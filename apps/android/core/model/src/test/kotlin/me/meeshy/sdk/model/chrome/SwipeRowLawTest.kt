@@ -19,18 +19,18 @@ class SwipeRowLawTest {
     }
 
     @Test
-    fun `au dela de la zone le decalage est amorti par le facteur elastique`() {
-        val lw = 2 * w
-        val expected = lw + 40f * SwipeRowLaw.RUBBER_FACTOR
-        assertThat(SwipeRowLaw.effectiveOffset(0f, lw + 40f, lw, 0f)).isWithin(0.001f).of(expected)
-        val tw = w
-        assertThat(SwipeRowLaw.effectiveOffset(0f, -(tw + 10f), 0f, tw)).isWithin(0.001f).of(-(tw + 10f * SwipeRowLaw.RUBBER_FACTOR))
+    fun `passe les boutons la ligne cede de moins en moins, jamais plus que la limite`() {
+        val steps = listOf(0f, 50f, 100f, 200f, 300f).map { SwipeRowLaw.effectiveOffset(0f, w + it, w, 0f) - w }
+        assertThat(steps.first()).isEqualTo(0f)
+        assertThat(steps).isInStrictOrder()
+        assertThat(steps[1]).isGreaterThan(steps[2] - steps[1])
+        assertThat(SwipeRowLaw.effectiveOffset(0f, -5_000f, 0f, w)).isGreaterThan(-(w + SwipeRowLaw.STRETCH_LIMIT_DP))
     }
 
     @Test
-    fun `un cote sans action ne bouge que d'une fraction du geste`() {
-        assertThat(SwipeRowLaw.effectiveOffset(0f, 100f, 0f, w)).isWithin(0.001f).of(100f * SwipeRowLaw.RUBBER_FACTOR)
-        assertThat(SwipeRowLaw.effectiveOffset(0f, -100f, w, 0f)).isWithin(0.001f).of(-100f * SwipeRowLaw.RUBBER_FACTOR)
+    fun `un cote sans action resiste des le premier point`() {
+        assertThat(SwipeRowLaw.effectiveOffset(0f, 60f, 0f, w)).isLessThan(15f)
+        assertThat(SwipeRowLaw.effectiveOffset(0f, -60f, w, 0f)).isGreaterThan(-15f)
     }
 
     @Test
@@ -95,9 +95,10 @@ class SwipeRowLawTest {
     }
 
     @Test
-    fun `balayage complet permis, la ligne suit le doigt au dela de la zone`() {
-        assertThat(SwipeRowLaw.effectiveOffset(0f, -250f, w, 2 * w, fullSwipe = true)).isEqualTo(-250f)
-        assertThat(SwipeRowLaw.effectiveOffset(0f, 200f, w, 2 * w, fullSwipe = true)).isEqualTo(200f)
+    fun `quand le balayage complet s'arme, la ligne a a peine depasse ses boutons`() {
+        val finger = SwipeRowLaw.fullSwipeDistance(w, 390f)
+        assertThat(SwipeRowLaw.armedEdge(finger, w, 0f, 390f)).isEqualTo(SwipeRowEdge.LEADING)
+        assertThat(SwipeRowLaw.effectiveOffset(0f, finger, w, 0f) - w).isLessThan(25f)
     }
 
     @Test

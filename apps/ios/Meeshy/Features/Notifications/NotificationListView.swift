@@ -3,7 +3,7 @@ import MeeshySDK
 import MeeshyUI
 
 struct NotificationListView: View {
-    @StateObject private var viewModel = NotificationListViewModel()
+    @StateObject private var viewModel = NotificationListViewModel(locks: ConversationLockManager.shared)
 
     var onNotificationTap: ((APINotification) -> Void)?
     var onDismiss: (() -> Void)?

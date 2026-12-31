@@ -229,6 +229,15 @@ enum SettingsInfoNotes {
         )
     }
 
+    /// D4 (#22911) — la note dit où naissent les suggestions, sans promettre plus : des compteurs d'usage sans texte
+    /// peuvent partir, comme ailleurs (D9, #22891) ; ni les messages ni les suggestions ne quittent l'appareil.
+    static var suggestedReplies: MeeshyInfoNote {
+        MeeshyInfoNote(
+            question: String(localized: "settings.messages.suggested_replies.question", defaultValue: "Où sont créées les réponses suggérées ?", bundle: .main),
+            text: String(localized: "settings.messages.suggested_replies.note", defaultValue: "Créées et effacées sur votre appareil : ni messages ni suggestions n'en sortent.", bundle: .main)
+        )
+    }
+
     static var encryption: MeeshyInfoNote {
         MeeshyInfoNote(
             question: String(localized: "settings.privacy.encryption.question", defaultValue: "Qu'est-ce qui change quand une conversation est chiffrée ?", bundle: .main),
@@ -293,7 +302,7 @@ enum SettingsInfoNotes {
     }
 
     static var all: [MeeshyInfoNote] {
-        [galleryAutosave, renderedCapture, captureOriginal, cameraArming, libraryOpening, readingModes, compression, transcriptionAuto, encryption,
-         onlineStatus, returnAnnouncement, readReceipts, contactSearch, callsFromNonContacts, analytics, hiddenCallAddress, bringOff]
+        [galleryAutosave, renderedCapture, captureOriginal, cameraArming, libraryOpening, readingModes, compression, transcriptionAuto,
+         suggestedReplies, encryption, onlineStatus, returnAnnouncement, readReceipts, contactSearch, callsFromNonContacts, analytics, hiddenCallAddress, bringOff]
     }
 }

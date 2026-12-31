@@ -34,6 +34,7 @@ import { bindPreferencesLiveLazily } from './preferences-live';
 import { appRowGestures, replayAppRowGestures } from './app-row-gestures';
 import { bindCommunityLiveLazily } from './community-live-binding';
 import { bindOwnProfileLiveLazily } from './own-profile-live-binding';
+import { bindOwnRelationGesturesLazily } from './own-relation-gestures-binding';
 import { bindPresenceLive } from './presence-live';
 import { presenceStore } from './presence-store';
 import { apiDeps } from './deps';
@@ -50,6 +51,7 @@ import { leaveThreadOfGoneConversation } from './realtime-conversation-gone';
 import { appProfileActionDeps } from './profile-action-deps';
 import { followServedProfile } from './served-profile-session';
 import { sessionStore } from './session';
+import { watchThreadLanguages } from './thread-languages';
 import { createRealtimeConnection, type RealtimeConnection } from './socket';
 import { typingStore } from './typing-store';
 import { resolveViewer } from './viewer';
@@ -169,6 +171,8 @@ function bridgeCalls(next: RealtimeConnection | null): void {
   next.socket.on<unknown>(SERVER_EVENTS.AUTHENTICATED, replayAppRowGestures);
   /* `profile:updated` (#18924) : mes langues, mon nom, ma photo et ma bannière changés sur un autre appareil, sans relire `GET /me`. */
   const unprofile = bindOwnProfileLiveLazily({ socket: next.socket, queryClient: appQueryClient });
+  /* Un lien baissé, une personne bloquée ou débloquée sur un autre de mes appareils (#19366). */
+  const unrelations = bindOwnRelationGesturesLazily({ socket: next.socket, queryClient: appQueryClient });
   /* `community:updated` (#18435) et `community:member-*` (#18766) : un renommage, une entrée, un départ ou un rôle se voient chez chaque membre. */
   /* Les interlocuteurs des directes relus à chaque (ré)authentification (#23311) : un nom, une photo ou un contour changés hors ligne repeignent la liste, au plus 300, au plus toutes les 5 min. */
   const uninterlocutors = bindInterlocutorRevalidationLazily({
@@ -202,6 +206,7 @@ function bridgeCalls(next: RealtimeConnection | null): void {
     unpreferences();
     next.socket.off<unknown>(SERVER_EVENTS.AUTHENTICATED, replayAppRowGestures);
     unprofile();
+    unrelations();
     uninterlocutors();
     uncommunity();
     unpresence();
@@ -288,10 +293,13 @@ function syncConnection(): void {
    frappe) se vident dès qu'elle change (#8674, `identity-scoped-stores.ts`). */
 watchIdentityScopedStores({ session: sessionStore, outbox: outboxStore, conversations: conversationStore, typing: typingStore, engagement: engagementStore, endToEndRegime: endToEndRegimeLedger });
 /* LA SESSION SUIT LE PROFIL SERVI (#18914) — une langue, un nom ou une photo
-   changés sur un autre appareil arrivent par `GET /me`, relu à chaque
-   (re)connexion (`CATCH_UP_FAMILIES`), avec le même assemblage que
-   les gestes du profil. */
+   changés sur un autre appareil arrivent par `GET /me` — la réponse que la
+   page a déjà reçue, puis chaque relecture de reconnexion
+   (`CATCH_UP_FAMILIES`) —, avec le même assemblage que les gestes du profil. */
 followServedProfile(appProfileActionDeps());
+/* CHANGER DE LANGUE RELIT LES FILS TENUS (#26651) — une fenêtre lue sans une
+   langue que le lecteur demande désormais n'en porte pas les traductions. */
+watchThreadLanguages(appQueryClient);
 /* LE CLIENT SE DÉCLARE (#9611) — appris après la première peinture, publié
    pour le flux de connexion (`auth.ts`) ; la socket le relit elle-même. */
 void import('@/lib/net/client-session').then(({ publishClientDeclaration }) => publishClientDeclaration()).catch(() => undefined);

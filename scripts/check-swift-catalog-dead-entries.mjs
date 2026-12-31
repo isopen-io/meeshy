@@ -657,9 +657,6 @@ const PENDING_CLIENT_ENTRIES = {
   // la feuille des messages (#26314) ; l'écriture des paires reste à la console web.
   'AdminEndpoint.translationDisplay': { issue: 26319, reason: 'GET+PUT /admin/translation-display — ouvrir ou fermer une paire, console web seulement' },
   'AdminEndpoint.translationQuality': { issue: 26319, reason: 'GET /admin/translation-quality — les nombres par paire de langues, console web seulement' },
-  // Les réglages de l'appareil en une réponse (#26646) : l'écran du web les ouvrait en dix lectures. iOS garde les
-  // siennes, chacune fraîche cinq minutes.
-  'MeEndpoint.deviceSettings': { issue: 26646, reason: 'GET /me/device/settings — réglages groupés, dont le web est le premier client' },
   // Les dossiers gardés du Kernel (#26055) : le serveur est en ligne, l'écran « Messages » de l'iPhone l'appellera.
 };
 
@@ -675,7 +672,8 @@ const PENDING_CLIENT_ENTRIES = {
 // 326 -> 327 (#26652, #26650) : `AuthEndpoint.me` et `ConversationsEndpoint.byIdMarkRead` perdent leur appelant iOS. Le
 // profil se lit une fois par `/me`, et les accusés partent par `/conversations/:id/receipts` ; les deux routes restent
 // servies aux versions déjà installées. `MeEndpoint.root` gagne le sien.
-const BASELINE_DEAD_ENTRIES = 327;
+// 326 -> 325 (#26882) : `UsersEndpoint.meReferralCode` gagne son appelant, la page Parrainage.
+const BASELINE_DEAD_ENTRIES = 325;
 
 const CATALOG_ENUM_RE = /public enum ([A-Za-z0-9_]+)\s*:\s*MeeshyEndpoint\b/;
 // Une déclaration de cas n'a jamais de point après `case` ; une branche de

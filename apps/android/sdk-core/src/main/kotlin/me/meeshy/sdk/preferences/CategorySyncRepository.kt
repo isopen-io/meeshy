@@ -26,6 +26,7 @@ import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.translation.ServedTranslationRules
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -131,6 +132,9 @@ public class CategorySyncRepository @Inject constructor(
     internal fun accountId(): String? = sessionRepository.currentUserId?.takeIf { it.isNotBlank() }
 
     internal fun nowMillis(): Long = clock.nowMillis()
+
+    /** Les règles de traduction gardées sur l'appareil, dans le même rangement que les blocs. */
+    internal fun translationRules(): ServedTranslationRules = ServedTranslationRules(store, clock::nowMillis)
 
     /** Toutes les catégories en une réponse, ou un 304 quand [ifNoneMatch] vaut encore. */
     internal suspend fun readBlocks(ifNoneMatch: String?): ConditionalResult<JsonObject> =

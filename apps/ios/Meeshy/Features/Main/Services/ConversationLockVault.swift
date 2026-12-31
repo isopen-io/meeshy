@@ -15,13 +15,27 @@ protocol ConversationLockVault {
     /// énumérer (trousseau avant le premier déverrouillage) : « aucun compte »
     /// et « illisible » ne se confondent pas.
     func accounts() -> [String]?
-    /// Efface TOUT ce que le coffre tient : codes, compteurs, PIN maître,
-    /// biométrie. `false` quand il ne s'efface pas (trousseau avant le premier
-    /// déverrouillage, erreur du système) : la déconnexion rejoue alors
-    /// l'effacement — et aussi après un `true` rendu sans données protégées,
-    /// qui peut n'être qu'un « aucun élément » de trousseau scellé.
-    @discardableResult
-    func deleteAll() -> Bool
+}
+
+/// Les noms sous lesquels les codes se rangent.
+nonisolated enum ConversationLockKey {
+    static let masterPin = "meeshy_master_pin"
+    static let lockPrefix = "meeshy_lock_"
+    static let throttleSuffix = ".attempts"
+    static let biometricState = "meeshy_lock_biometric_state"
+    static let kernelIds = "meeshy_kernel_conversations"
+    static let protectedCode = "meeshy_protected_chats_code"
+
+    /// Ni un compteur d'essais, ni l'état biométrique, ni la liste du Kernel ne sont des codes.
+    static func isCode(_ account: String) -> Bool {
+        guard !account.hasSuffix(throttleSuffix), account != biometricState else { return false }
+        return account == masterPin || account == protectedCode || account.hasPrefix(lockPrefix)
+    }
+}
+
+extension ConversationLockVault {
+    /// L'appareil porte-t-il un code de chat, quel qu'il soit ? `nil` : le coffre ne se laisse pas énumérer.
+    func holdsCodes() -> Bool? { accounts().map { $0.contains(where: ConversationLockKey.isCode) } }
 }
 
 struct KeychainConversationLockVault: ConversationLockVault {
@@ -96,12 +110,6 @@ struct KeychainConversationLockVault: ConversationLockVault {
         SecItemDelete(itemQuery(key) as CFDictionary)
     }
 
-    @discardableResult
-    func deleteAll() -> Bool {
-        let status = SecItemDelete(serviceQuery as CFDictionary)
-        return status == errSecSuccess || status == errSecItemNotFound
-    }
-
     func accounts() -> [String]? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -131,8 +139,4 @@ struct SecretsConversationLockVault: ConversationLockVault {
 
     /// Trois fonctions ne s'énumèrent pas : le coffre ne dit rien.
     func accounts() -> [String]? { nil }
-
-    /// Ni ne s'effacent en bloc.
-    @discardableResult
-    func deleteAll() -> Bool { false }
 }

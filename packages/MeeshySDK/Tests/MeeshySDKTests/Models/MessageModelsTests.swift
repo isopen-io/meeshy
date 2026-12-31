@@ -302,6 +302,11 @@ final class MessageModelsTests: XCTestCase {
         XCTAssertEqual(try attachment(#"{"id":"a1","isViewOnce":false,"isBlurred":false}"#).declaredProtection, false)
         XCTAssertEqual(try attachment(#"{"id":"a1","isViewOnce":true,"isBlurred":false}"#).declaredProtection, true)
         XCTAssertEqual(try attachment(#"{"id":"a1","isBlurred":true}"#).declaredProtection, true)
+        for flags in [2, 4] {
+            XCTAssertEqual(try attachment(#"{"id":"a1","isViewOnce":false,"isBlurred":false,"effectFlags":\#(flags)}"#).declaredProtection, true)
+            XCTAssertEqual(try attachment(#"{"id":"a1","effectFlags":\#(flags)}"#).declaredProtection, true)
+        }
+        XCTAssertNil(try attachment(#"{"id":"a1","effectFlags":0}"#).declaredProtection)
     }
 
     /// #7070/#7098 — décoder (`APIMessageAttachment`) n'est pas lire : la

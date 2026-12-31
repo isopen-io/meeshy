@@ -21,6 +21,8 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/me' });
+  /* LE TÉLÉPHONE : la largeur par défaut de happy-dom (1024) ouvre les trois colonnes, mesurées par `profile-wide.test.tsx`. */
+  (window as Window & { readonly happyDOM?: { readonly setViewport: (viewport: { width: number; height: number }) => void } }).happyDOM?.setViewport({ width: 390, height: 844 });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -94,6 +96,31 @@ describe('son profil se lit par onglets', () => {
     expect(followsIn(line, el.querySelector('[role="tablist"]'))).toBe(true);
     expect(el.querySelector('#profile-member-since')).toBeNull();
     expect(el.querySelector('#profile-stats')).toBeNull();
+  });
+
+  test('« Voir comme… » se pose sur la bannière, plus dans une rangée sous l’ancienneté (#19342)', async () => {
+    const el = await mount();
+    expect(el.querySelector('[data-profile-banner] [data-profile-vitrine-entry]')).not.toBeNull();
+    expect(el.querySelectorAll('[data-profile-vitrine-entry]').length).toBe(1);
+  });
+
+  test('mes publications s’aperçoivent dans la fiche, et « Tout voir » ouvre l’onglet Publications (#19342)', async () => {
+    await import('./profile-vitrine-parts');
+    const el = await mount();
+    /* La fixture ne publie rien au nom du lecteur : sa première publication arrive ici. */
+    expect(el.querySelector('[data-vitrine-publications]')).toBeNull();
+    act(() => {
+      appQueryClient.setQueryData(authorPostsQueryKey(VIEWER_ID), {
+        pages: [{ posts: [{ id: 'mine-1', type: 'POST', createdAt: new Date().toISOString(), content: 'Bonjour' }], pagination: { hasMore: false, nextCursor: null } }],
+        pageParams: [undefined],
+      });
+    });
+    await settle();
+    const all = el.querySelector<HTMLButtonElement>('[data-vitrine-publications-all]');
+    expect(all).not.toBeNull();
+    act(() => all?.click());
+    await settle();
+    expect(selected(el)).toBe('posts');
   });
 
   test('Détails porte la fiche en blocs, dans l’ordre d’iOS : cercles, identité, contact, langues, activité, contenus', async () => {

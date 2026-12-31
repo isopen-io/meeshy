@@ -143,7 +143,7 @@ nonisolated extension ComposerAddPanelSeed {
             kinds.insert(.poll)
         }
         return ComposerAddPanelSeed(destination: .conversation, accepts: kinds, initialTab: .gallery,
-                                    selection: .multiple(limit: 10), isGuest: isGuest,
+                                    selection: .multiple(limit: MAX_POST_MEDIA), isGuest: isGuest,
                                     isEndToEnd: endToEndRefusal != nil)
     }
 
@@ -170,22 +170,22 @@ nonisolated extension ComposerAddPanelSeed {
     /// **Le réel** : la grille des récents s'ouvre sur ses vidéos.
     static let reel = ComposerAddPanelSeed(destination: .scene, accepts: sceneKinds, initialTab: .gallery,
                                            initialFilters: [.gallery: RecentMediaFilter.videos.rawValue],
-                                           selection: .multiple(limit: 10))
+                                           selection: .multiple(limit: MAX_POST_MEDIA))
 
     /// **Le message rapide d'une fiche** : photos, vidéos, fichiers et emoji.
     static let profileQuick = ComposerAddPanelSeed(
         destination: .conversation, accepts: [.photo, .video, .document, .audio, .emoji], initialTab: .gallery,
-        selection: .multiple(limit: 10))
+        selection: .multiple(limit: MAX_POST_MEDIA))
 
     /// **La réponse à un Bring** (#26050) : photos, vidéos, sticker et emoji. Le reste se fait dans la conversation.
     static let bringReply = ComposerAddPanelSeed(
         destination: .conversation, accepts: [.photo, .video, .sticker, .emoji], initialTab: .gallery,
-        selection: .multiple(limit: 10))
+        selection: .multiple(limit: MAX_POST_MEDIA))
 
     /// **Une scène** (story) : la feuille « Ajouter à la scène » (écran C1),
     /// ouverte sur l'onglet que la porte demande.
     static func scene(opening tab: ComposerDrawerTab = .gallery) -> ComposerAddPanelSeed {
-        ComposerAddPanelSeed(destination: .scene, accepts: sceneKinds, initialTab: tab, selection: .multiple(limit: 10))
+        ComposerAddPanelSeed(destination: .scene, accepts: sceneKinds, initialTab: tab, selection: .multiple(limit: MAX_POST_MEDIA))
     }
 
     /// **La feuille d'une scène, selon le format qui la gouverne** : le post
@@ -210,7 +210,7 @@ nonisolated extension ComposerAddPanelSeed {
 
     /// **Sans graine** : l'hôte n'a rien déclaré, ses portes décident seules.
     static let open = ComposerAddPanelSeed(destination: .conversation, accepts: Set(Kind.allCases), initialTab: nil,
-                                           selection: .multiple(limit: 10))
+                                           selection: .multiple(limit: MAX_POST_MEDIA))
 }
 
 // MARK: - Croiser la graine et les portes

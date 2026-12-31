@@ -131,6 +131,18 @@ class KernelScreenLawsTest {
         assertThat(KernelHomeChip.PUBLICATIONS.folder).isNull()
     }
 
+    /** #26785 : les chats rangés suivent « Récents » ; une pièce à envoyer ne s'y choisit pas. */
+    @Test
+    fun `la puce Chats n'existe que pour gérer le Kernel, jamais pour y choisir`() {
+        assertThat(KernelHomeChip.scrolling(servesKept = true, showsChats = true).take(3))
+            .containsExactly(KernelHomeChip.RECENTS, KernelHomeChip.CHATS, KernelHomeChip.CONVERSATIONS).inOrder()
+        assertThat(KernelHomeChip.scrolling(servesKept = true)).doesNotContain(KernelHomeChip.CHATS)
+        assertThat(KernelHomeChip.CHATS.filters).isTrue()
+        assertThat(KernelHomeChip.CHATS.folder).isNull()
+        assertThat(KernelHomeChip.CHATS.showsKept).isFalse()
+        assertThat(KernelBack.resolve(shown = KernelHomeChip.CHATS)).isEqualTo(KernelBack.LEAVE_FOLDER)
+    }
+
     @Test
     fun `toucher ouvre, choisir montre avant d'envoyer, en sélection un toucher coche`() {
         assertThat(KernelEntryTouch.resolve(picking = false, selecting = false)).isEqualTo(KernelEntryTouch.VIEW)

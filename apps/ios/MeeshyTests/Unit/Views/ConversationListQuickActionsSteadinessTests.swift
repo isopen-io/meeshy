@@ -100,6 +100,7 @@ final class ConversationListQuickActionsSteadinessTests: XCTestCase {
 
     func test_quickActionsTail_waitsUnderASkeleton_andShowsUnderAKnownContent() {
         XCTAssertFalse(ConversationListView.showsQuickActionsTail(emptyBranch: .skeleton))
+        XCTAssertFalse(ConversationListView.showsQuickActionsTail(emptyBranch: .emptyShelf(.protected)))
         XCTAssertTrue(ConversationListView.showsQuickActionsTail(emptyBranch: nil))
         for branch: ConversationListEmptyBranch in [.searchNoResults, .createFirstConversation] {
             XCTAssertTrue(ConversationListView.showsQuickActionsTail(emptyBranch: branch), "\(branch)")

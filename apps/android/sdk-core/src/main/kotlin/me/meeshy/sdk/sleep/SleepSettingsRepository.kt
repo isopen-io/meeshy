@@ -80,7 +80,7 @@ class SleepSettingsRepository internal constructor(
             person = { userId ->
                 settings.read(userId, PersonSettingsDomain.SLEEP, SleepPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
+            setPerson = { userId, body -> settings.writing(userId) { apiCall { api.setPersonSettings(userId, body) } } },
             now = { Instant.now().toString() },
         ),
     )

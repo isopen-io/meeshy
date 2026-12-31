@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,9 +32,12 @@ import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.banner.entityBanner
 import me.meeshy.ui.component.banner.entityBannerBite
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.profile.LocalProfileGameSlot
 import me.meeshy.ui.profile.ProfileGamePieces
 import me.meeshy.ui.profile.ProfileFullscreenImage
+import me.meeshy.ui.profile.profileAvatarRoomBelow
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -116,7 +118,7 @@ internal fun OwnProfileHeader(
         }
         if (!isEditing) {
             Column(
-                modifier = Modifier.padding(top = MeeshySpacing.sm),
+                modifier = Modifier.padding(top = profileAvatarRoomBelow(ring, OwnProfileHeaderMetrics.AvatarSize, gap = MeeshySpacing.sm)),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
             ) {
@@ -194,7 +196,7 @@ private fun OwnProfileBannerFrame(
                 Modifier.matchParentSize().background(UploadVeil),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = MeeshyMediaChromeColors.OnMedia, modifier = Modifier.size(28.dp))
+                MeeshyProgressRing(progress = null, label = stringResource(me.meeshy.ui.R.string.media_sending), diameter = 28.dp, tone = MeeshyGlassTone.Plain)
             }
         }
     }
@@ -237,7 +239,7 @@ private fun OwnProfileEditableAvatar(
                 Modifier.matchParentSize().clip(CircleShape).background(UploadVeil),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = MeeshyMediaChromeColors.OnMedia, modifier = Modifier.size(24.dp))
+                MeeshyProgressRing(progress = null, label = stringResource(me.meeshy.ui.R.string.media_sending), diameter = 24.dp, tone = MeeshyGlassTone.Plain)
             }
         } else {
             Box(

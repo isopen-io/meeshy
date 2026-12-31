@@ -14,6 +14,13 @@ final class ConversationViewModelPeekTests: XCTestCase {
     private final class ReadReceiptSpy: ConversationReadReceiptSenderProviding {
         private(set) var sentBatches: [[String]?] = []
         private(set) var sentLanguages: [ConsumedLanguages?] = []
+        private(set) var openings: [Int] = []
+        private(set) var ledgerCountsAtOpening: [Int?] = []
+
+        func noteOpening(conversationId: String, unreadCount: Int) {
+            openings.append(unreadCount)
+            ledgerCountsAtOpening.append(ConversationReadLedger.shared.state(for: conversationId)?.unreadCount)
+        }
 
         func send(conversationId: String, messageIds: [String]?, caughtUpId: String?, languages: ConsumedLanguages?) {
             sentBatches.append(messageIds)
@@ -153,6 +160,26 @@ final class ConversationViewModelPeekTests: XCTestCase {
         sut.markAsRead(messageIds: [Self.messageId])
 
         XCTAssertEqual(receipts.sentBatches, [[Self.messageId]])
+    }
+
+    /// #26650 — des non-lus à l'ouverture, et la lecture se redit même si la passerelle l'avait déjà reçue.
+    func test_start_tellsTheReceiptsHowManyUnreadTheRowCounts() throws {
+        let (_, receipts) = try makeSUT(conversationId: "00000000000000000000e0c1", peeking: false)
+
+        XCTAssertEqual(receipts.openings, [3])
+    }
+
+    /// #26650 — ouvrir remet le registre des non-lus à zéro : l'accusé en a lu le compte avant.
+    func test_start_tellsTheReceiptsBeforeTheOpeningClearsTheLedger() throws {
+        let conversationId = "00000000000000000000e0c2"
+        let ledger = ConversationReadLedger.shared
+        ledger.apply(.serverUnread(conversationId: conversationId, unreadCount: 2))
+        defer { ledger.apply(.forget(conversationId: conversationId)) }
+
+        let (_, receipts) = try makeSUT(conversationId: conversationId, peeking: false)
+
+        XCTAssertEqual(receipts.ledgerCountsAtOpening, [2])
+        XCTAssertEqual(ledger.state(for: conversationId)?.unreadCount, 0)
     }
 
     func test_noteUserActed_openedNormally_sendsNothingMore() throws {

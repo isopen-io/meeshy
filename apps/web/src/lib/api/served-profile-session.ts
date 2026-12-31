@@ -1,12 +1,14 @@
 import type { QueryClient } from '@tanstack/react-query';
 
+import { overOwnVitrine } from '@/lib/profile/served-vitrine';
 import { ownProfileSnapshotIsStale, type OwnProfileSnapshot, type ProfileUpdatedEventData } from '@meeshy/shared/types/own-profile-sync-order';
 
 import type { AccountVault } from './accounts';
 import { relistConversations } from './conversations';
 import { MY_PROFILE_QUERY_KEY } from './me-keys';
+import { ownReadAt } from './own-reads';
 import type { MyProfile } from './profile';
-import type { SessionProfileFields, SessionStoreApi, SessionUser } from './session';
+import { sessionIdentityKey, type SessionProfileFields, type SessionStoreApi, type SessionUser } from './session';
 
 /**
  * **LA SESSION SUIT LE PROFIL SERVI** (#18914, WEB-01).
@@ -16,15 +18,16 @@ import type { SessionProfileFields, SessionStoreApi, SessionUser } from './sessi
  * profil fait sur CE navigateur l'écrivaient. Une langue, un nom ou une photo
  * changés sur un autre appareil restaient donc absents du web — rechargement
  * compris, puisque `restoreSession` relit le `localStorage` — jusqu'à la
- * prochaine connexion. Et aucun événement ne les apporte : la passerelle
- * n'émet `user:updated` que vers les partenaires, jamais vers soi.
+ * prochaine connexion.
  *
  * `GET /me` devient la source : chaque réponse RÉSEAU de `['me', 'profile']`
  * se projette sur la session et sur la ligne du compte dans la liste de
  * l'appareil — la moitié « serveur » de `confirm()` (`profile-actions.ts`),
  * avec ses champs (`sessionFieldsOfProfile`, écrite une fois pour les deux).
- * Le socket relit cette requête à chaque (re)connexion
- * (`CATCH_UP_FAMILIES`, `socket.ts`).
+ * Le socket relit cette requête à chaque reconnexion (`CATCH_UP_FAMILIES`,
+ * `socket.ts`), et à la première connexion si la page ne vient pas de la lire :
+ * une réponse arrivée avant que cette projection ne soit montée — le temps réel
+ * se charge après le premier contenu — est donc prise au montage (#26652).
  *
  * Ne se projette JAMAIS :
  *  - un cache réhydraté ni une écriture locale (`manual`) : le geste qui
@@ -127,11 +130,18 @@ const sessionFieldsOfSnapshot = (snapshot: OwnProfileSnapshot): SessionProfileFi
   customDestinationLanguage: snapshot.customDestinationLanguage,
 });
 
+/** Ma ville et ma voix suivent leur propre règle (`null` efface, absent garde) ; tout le reste de l'instantané remplace. */
+const snapshotOver = (held: MyProfile, event: ProfileUpdatedEventData): MyProfile => {
+  const { city: _city, cityCircle: _circle, voicePublic: _voice, voiceSampleUrl: _url, voiceSampleDurationMs: _ms, ...rest } = held;
+  const { city: _nextCity, cityCircle: _nextCircle, voicePublic: _nextVoice, ...next } = event.profile;
+  return { ...rest, ...next, ...overOwnVitrine(held, event.profile), updatedAt: event.updatedAt };
+};
+
 const servedOfSnapshot = (event: ProfileUpdatedEventData): Served => ({
   userId: event.userId,
   updatedAt: event.updatedAt,
   fields: sessionFieldsOfSnapshot(event.profile),
-  profileOver: (held) => (held?.id === event.userId ? { ...held, ...event.profile, updatedAt: event.updatedAt } : undefined),
+  profileOver: (held) => (held?.id === event.userId ? snapshotOver(held, event) : undefined),
 });
 
 const editsInFlight = new WeakMap<QueryClient, number>();
@@ -198,14 +208,28 @@ function releaseWithheld(queryClient: QueryClient): void {
 
 /** Une édition de profil commence : rend sa fin. Tant qu'il en reste une en
  * vol, aucune donnée servie ne touche la session ; la plus récente est retenue
- * jusqu'à la fin de la dernière édition. */
-export function holdProfileEdit(queryClient: QueryClient): () => void {
+ * jusqu'à la fin de la dernière édition. Le compte de `session` parti,
+ * l'édition finit avec lui : la réponse qu'elle attend ne se règle jamais
+ * (#8674), et elle ne tient pas le profil du compte suivant (#6325). */
+export function holdProfileEdit(queryClient: QueryClient, session?: SessionStoreApi): () => void {
   editsInFlight.set(queryClient, (editsInFlight.get(queryClient) ?? 0) + 1);
-  return () => {
+  let ended = false;
+  let unfollow: () => void = () => undefined;
+  const end = (): void => {
+    if (ended) return;
+    ended = true;
+    unfollow();
     const left = Math.max(0, (editsInFlight.get(queryClient) ?? 0) - 1);
     editsInFlight.set(queryClient, left);
     if (left === 0) releaseWithheld(queryClient);
   };
+  if (session !== undefined) {
+    const owner = sessionIdentityKey(session.getState().session);
+    unfollow = session.subscribe((state) => {
+      if (sessionIdentityKey(state.session) !== owner) end();
+    });
+  }
+  return end;
 }
 
 const takeOrWithhold = (queryClient: QueryClient, served: Served): void => {
@@ -250,6 +274,10 @@ export function followServedProfile(params: {
     if (relist) relistConversations(queryClient);
   };
   projections.set(queryClient, project);
+  const answered = queryClient.getQueryCache().find<MyProfile>({ queryKey: MY_PROFILE_QUERY_KEY, exact: true });
+  if (answered?.state.data !== undefined && ownReadAt(queryClient, answered) === answered.state.dataUpdatedAt) {
+    takeOrWithhold(queryClient, servedOfProfile(answered.state.data));
+  }
   const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success' || event.action.manual === true) return;
     if (!isMyProfileKey(event.query.queryKey)) return;

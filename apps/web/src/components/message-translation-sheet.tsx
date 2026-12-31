@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useStore } from 'zustand/react';
 
 import { getLanguagesWithTranslation } from '@meeshy/shared/utils/languages';
@@ -8,6 +8,9 @@ import { resolveTranslationEngine, type TranslationEngineDecision } from '@meesh
 import { translationEntriesForContent } from '@meeshy/shared/utils/translation-request-ledger';
 import { resolveTranslationSheet, type TranslationTranscriptState } from '@meeshy/shared/utils/translation-sheet';
 
+import { apiDeps } from '@/lib/api/deps';
+import { readMessageLanguages } from '@/lib/api/message-languages';
+import { appQueryClient } from '@/lib/api/query-client';
 import type { Message } from '@/lib/api/types';
 import { OPUS_MT_LANGUAGES } from '@/lib/device-translation/opus-mt-routes';
 import { interfaceLanguageOf } from '@/lib/interface-language';
@@ -22,9 +25,9 @@ import { closeTranslationSheet } from '@/lib/translation/sheet-opener';
 import { spokenLanguageName } from '@/lib/view/language-name';
 import { displayPrism } from '@/lib/view/display-prism';
 import { useIsAccountDisplayRead } from '@/lib/view/use-display-languages';
-import { servedMessageLanguage, translatedLanguagesOf } from '@/lib/view/message';
+import { knownTranslationLanguagesOf, servedMessageLanguage, translatedLanguagesOf } from '@/lib/view/message';
 import { transcribablePieceOf } from '@/lib/view/message-actions';
-import { messageCarriesVoice, readMessage, translatedKindOf, type MessageTranslationHost } from '@/lib/view/message-translation';
+import { mayHaveOtherLanguages, messageCarriesVoice, readMessage, translatedKindOf, type MessageTranslationHost } from '@/lib/view/message-translation';
 import { useTranslationSheetWords } from '@/lib/view/translation-sheet-words';
 
 import { MeeshyTranslationSheet } from './kit/meeshy-translation-sheet';
@@ -62,8 +65,20 @@ export function MessageTranslationSheet({
   const chosen = useStore(translationChoiceStore, (state) => state.byContent.get(message.id));
   const entries = useStore(translationRequestStore.store, (state) => state.entries);
 
+  /* Le fil ne tient que les langues du lecteur : les autres se lisent à l'ouverture, ou au retour du réseau (#26651). Une
+     passerelle qui les nomme avec le message n'a rien à relire : la version choisie se lit au geste (#26684). */
+  const messageId = message.id;
+  const readsOthers = isOnline && message.availableLanguages === undefined && mayHaveOtherLanguages(conversationId, message);
+  useEffect(() => {
+    if (!readsOthers) return undefined;
+    const reading = new AbortController();
+    void readMessageLanguages({ queryClient: appQueryClient, transport: apiDeps.transport, conversationId, messageId, signal: reading.signal });
+    return () => reading.abort();
+  }, [readsOthers, conversationId, messageId]);
+
   const { sheet, reported } = useMemo(() => {
-    const available = translatedLanguagesOf(message);
+    /* Hors ligne, seules les versions tenues par cet appareil peuvent s'afficher (#26684). */
+    const available = isOnline ? knownTranslationLanguagesOf(message) : translatedLanguagesOf(message);
     const displayed = servedMessageLanguage({ message, chosen: standingLanguage(readMessage(message), chosen, entries), languages: displayPrism(host) });
     const requests = translationEntriesForContent(entries, message).map(({ request }) => request);
     const serverReads = sharedTranslationServerReadsMessage({

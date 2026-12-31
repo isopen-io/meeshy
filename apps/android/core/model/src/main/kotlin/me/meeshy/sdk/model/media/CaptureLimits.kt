@@ -26,6 +26,12 @@ object CaptureLimitLaw {
 
     fun reached(elapsedSeconds: Double, limitSeconds: Double): Boolean = elapsedSeconds >= limitSeconds
 
+    /** La part du plafond déjà prise, de 0 à 1 (iOS `CaptureCountdown.fraction`) ; sans plafond, rien à dessiner. */
+    fun fraction(elapsedSeconds: Double, limitSeconds: Double?): Float? {
+        if (limitSeconds == null || limitSeconds <= 0.0 || !elapsedSeconds.isFinite()) return null
+        return (elapsedSeconds / limitSeconds).coerceIn(0.0, 1.0).toFloat()
+    }
+
     fun entersCountdown(previousSeconds: Double, currentSeconds: Double, limitSeconds: Double): Boolean =
         remainingSeconds(previousSeconds, limitSeconds) == null && remainingSeconds(currentSeconds, limitSeconds) != null
 

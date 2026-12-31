@@ -87,3 +87,20 @@ export const TranslationRequestInputSchema = z
   .object({ target: TranslationTargetSchema, targetLanguage: language })
   .strict();
 export type TranslationRequestInput = z.infer<typeof TranslationRequestInputSchema>;
+
+/** Au plus autant de contenus par lot (#26658) : le plafond d'une minute de demandes, compté par contenu. */
+export const TRANSLATION_REQUEST_BATCH_MAX = 20;
+
+/** Plusieurs contenus dans une même langue, en un seul appel. Une passerelle plus ancienne rend 400. */
+export const TranslationRequestBatchInputSchema = z
+  .object({ targets: z.array(TranslationTargetSchema).min(1).max(TRANSLATION_REQUEST_BATCH_MAX), targetLanguage: language })
+  .strict();
+export type TranslationRequestBatchInput = z.infer<typeof TranslationRequestBatchInputSchema>;
+
+/** Ce que rend un lot, dans l'ordre demandé : pour chaque contenu, sa demande OU son refus. */
+export type TranslationRequestBatchEntry = {
+  readonly target: TranslationTarget;
+  readonly request?: TranslationRequest;
+  /** Le statut et le code qu'aurait rendus l'appel unitaire. */
+  readonly refusal?: { readonly status: number; readonly code: string };
+};

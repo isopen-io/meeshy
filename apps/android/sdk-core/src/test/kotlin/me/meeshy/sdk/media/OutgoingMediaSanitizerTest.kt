@@ -291,4 +291,13 @@ class OutgoingMediaSanitizerTest {
         val blob = byteArrayOf(1, 2, 3)
         assertThat(clean(blob, name = "a.bin", mime = "application/octet-stream").bytes).isEqualTo(blob)
     }
+
+    @Test
+    fun `a 48 Mpx photo is read at half size to be re-encoded, a 12 or 24 Mpx one keeps every pixel`() {
+        assertThat(reencodeSampleSize(8064, 6048)).isEqualTo(2)
+        assertThat(reencodeSampleSize(16320, 12240)).isEqualTo(4)
+        assertThat(reencodeSampleSize(4032, 3024)).isEqualTo(1)
+        assertThat(reencodeSampleSize(5712, 4284)).isEqualTo(1)
+        assertThat(reencodeSampleSize(-1, -1)).isEqualTo(1)
+    }
 }

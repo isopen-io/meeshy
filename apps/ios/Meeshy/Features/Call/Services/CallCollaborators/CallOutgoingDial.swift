@@ -118,7 +118,7 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
         // Optimistic local state — `currentCallId` is reassigned to the real
         // gateway-issued ObjectId once the ACK lands.
         call.remoteUserId = userId
-        call.remoteUsername = displayName
+        call.remoteUsername = GroupCallMeshCoordinator.shared.screenName(displayName, in: conversationId)
         call.conversationId = conversationId
         call.isVideoEnabled = isVideo
         call.isMuted = false
@@ -152,7 +152,7 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
         // de 45s prend le relais comme avant.
         call.ringTimeouts.startOutgoingRingTimeout()
 
-        let uuid = beginOutgoingRing(userId: userId, displayName: displayName, isVideo: isVideo)
+        let uuid = beginOutgoingRing(userId: userId, displayName: GroupCallMeshCoordinator.shared.systemName(displayName, in: conversationId), isVideo: isVideo)
 
         // Await call:initiate ACK to obtain the real callId + per-user ICE
         // servers. WebRTC MUST be configured with these BEFORE local media or
@@ -368,7 +368,7 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
         call.currentCallId = callId
         CallResumeLedger.shared.begin(callId)
         call.remoteUserId = remoteUserId
-        call.remoteUsername = remoteUsername
+        call.remoteUsername = GroupCallMeshCoordinator.shared.screenName(remoteUsername, in: conversationId)
         call.conversationId = conversationId
         call.isVideoEnabled = isVideo
         call.isMuted = false

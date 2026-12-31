@@ -51,6 +51,8 @@ extension StickerPaletteTab {
             return String(localized: "sticker.tab.place", defaultValue: "Lieu", bundle: .module)
         case .link:
             return String(localized: "sticker.tab.link", defaultValue: "Lien", bundle: .module)
+        case .mention:
+            return String(localized: "sticker.tab.mention", defaultValue: "Mention", bundle: .module)
         case .library:
             return String(localized: "story.sticker.library.title",
                           defaultValue: "Mes stickers", bundle: .module)

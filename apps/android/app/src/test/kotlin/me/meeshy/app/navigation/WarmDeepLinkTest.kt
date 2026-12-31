@@ -12,6 +12,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.app.navigation.graph.GameRoutes
+import me.meeshy.sdk.chat.ChatRouterBus
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -88,6 +89,39 @@ class WarmDeepLinkTest {
             assertThat(nav.currentBackStackEntry?.arguments?.getString("conversationId")).isEqualTo("abc123")
             nav.popBackStack()
             assertThat(nav.currentDestination?.route).isEqualTo(Routes.CONVERSATIONS)
+        }
+    }
+
+    /** #26637 — un raccourci, un widget ou un lien vers la conversation déjà ouverte la rejoint au lieu de la refaire. */
+    @Test
+    fun `an address of the open conversation rejoins it on its message, under another screen too`() {
+        listOf(false, true).forEach { covered ->
+            val nav = startedNavigation()
+            val chats = ChatRouterBus()
+            val navigator = AppNavigator(nav, RouteTracker(), PresentedSurfaceRegistry(), NavigationRequests(), chats)
+            open(nav, "meeshy://c/abc123")
+            val opened = nav.currentBackStackEntry?.id
+            if (covered) nav.navigate(GameRoutes.PROGRESSION)
+
+            assertThat(WarmDeepLink.open(nav, Uri.parse("meeshy://chat/abc123?messageId=m1"), navigator)).isTrue()
+
+            assertThat(nav.currentBackStackEntry?.id).isEqualTo(opened)
+            assertThat(chats.consume("abc123").highlightMessageId).isEqualTo("m1")
+            nav.popBackStack()
+            assertThat(nav.currentDestination?.route).isEqualTo(Routes.CONVERSATIONS)
+        }
+    }
+
+    @Test
+    fun `an address with a draft, or of anything else, keeps its own way in`() {
+        fun conversationOf(uri: String) = WarmDeepLink.conversationOf(Uri.parse(uri))
+
+        listOf("conversation", "conversations", "c", "chat").forEach { host ->
+            assertThat(conversationOf("meeshy://$host/abc123")).isEqualTo(ChatRouteArgs.Target("abc123", null))
+        }
+        assertThat(conversationOf("meeshy://chat/a?messageId=m1")).isEqualTo(ChatRouteArgs.Target("a", "m1"))
+        listOf("meeshy://conversation/a?draft=bonjour", "meeshy://conversations", "meeshy://story/a", "https://meeshy.me/c/a").forEach { uri ->
+            assertThat(conversationOf(uri)).isNull()
         }
     }
 

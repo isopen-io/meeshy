@@ -170,10 +170,13 @@ final class WidgetDataManager: NotificationWidgetSink {
     /// (#11387, `republishForContentLocks`). Vidé par le wipe de logout.
     private var lastPublishedConversations: [MeeshyConversation] = []
 
-    /// #11387 — le verrou PIN protège le CONTENU : une conversation verrouillée
-    /// ne sort ni son dernier message sur l'écran d'accueil, ni en clair dans
-    /// le cliché que lit l'extension de notification. Seam de test.
-    private let contentLocksProvider: @MainActor () -> Set<String>
+    /// Un chat protégé ne paraît sur aucun widget, pas même par son nom : l'écran d'accueil se voit sans ouvrir l'app
+    /// (#26791). Le partage le propose encore ; le cliché de l'extension de notification y lit son verrou (#11387).
+    /// `nil` : les verrous ne se lisent pas encore. Rien ne sort alors de l'app ; leur lecture annoncée republie.
+    private let contentLocksProvider: @MainActor () -> Set<String>?
+    /// #26777 — un chat rangé dans le Kernel ne sort pas du tout de l'app : ni son nom sur l'écran d'accueil, ni sa ligne
+    /// parmi les destinataires du partage. Le cliché de l'extension de notification le garde : il y lit son verrou.
+    private let kernelChatsProvider: @MainActor () -> Set<String>
     private var contentLockObservation: AnyCancellable?
 
     private let encoder: JSONEncoder = {
@@ -232,12 +235,14 @@ final class WidgetDataManager: NotificationWidgetSink {
         shareOffersKernel: @escaping @MainActor () -> Bool = {
             KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
         },
-        contentLocks: @escaping @MainActor () -> Set<String> = {
-            ConversationLockManager.shared.contentLockedConversationIds
+        contentLocks: @escaping @MainActor () -> Set<String>? = {
+            ConversationLockManager.shared.readContentLockedIds
         },
+        kernelChats: @escaping @MainActor () -> Set<String> = { ConversationLockManager.shared.possibleKernelConversationIds },
         contentLockChanges: NotificationCenter = .default
     ) {
         self.contentLocksProvider = contentLocks
+        self.kernelChatsProvider = kernelChats
         self.preferredContentLanguagesProvider = preferredContentLanguages
         self.presenceStateProvider = presenceState
         self.shareDirectoryOwner = shareDirectoryOwner
@@ -247,6 +252,8 @@ final class WidgetDataManager: NotificationWidgetSink {
         self.stagingDirectoriesOverride = stagingDirectories
         contentLockObservation = contentLockChanges
             .publisher(for: .conversationContentLocksDidChange)
+            // Un Kernel de nouveau servi retire ses chats du partage.
+            .merge(with: contentLockChanges.publisher(for: GatewayCapabilityMemory.didChange))
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.republishForContentLocks() }
     }
@@ -263,6 +270,7 @@ final class WidgetDataManager: NotificationWidgetSink {
         guard !lastPublishedConversations.isEmpty,
               let owner = shareDirectoryOwner(), !owner.isEmpty else { return }
         publishConversations(lastPublishedConversations)
+        publishFavoriteContacts(lastPublishedConversations)
         reloadTimelines()
     }
 
@@ -363,8 +371,11 @@ final class WidgetDataManager: NotificationWidgetSink {
 
     func publishConversations(_ conversations: [MeeshyConversation]) {
         lastPublishedConversations = conversations
-        let lockedIds = contentLocksProvider()
-        let widgetConversations = conversations
+        guard let lockedIds = contentLocksProvider() else { return }
+        let kernelIds = kernelChatsProvider()
+        let shareable = conversations.filter { !kernelIds.contains($0.id) }
+        let widgetConversations = shareable
+            .filter { !hidesContent(of: $0.id, lockedIds: lockedIds) }
             .sorted { ($0.userState.isPinned ? 0 : 1, $0.lastMessageAt) < ($1.userState.isPinned ? 0 : 1, $1.lastMessageAt) }
             .reversed()
             // 50 et non 10 : l'extension de partage lit cette MÊME clé pour
@@ -378,9 +389,7 @@ final class WidgetDataManager: NotificationWidgetSink {
                     id: conv.id,
                     contactName: conv.displayName,
                     contactAvatar: conv.type == .group ? "person.3.fill" : "person.circle.fill",
-                    lastMessage: hidesContent(of: conv.id, lockedIds: lockedIds)
-                        ? ConversationLockedPreviewLine.label
-                        : formatLastMessage(conv, preferredLanguages: preferredContentLanguagesProvider(conv.id)),
+                    lastMessage: formatLastMessage(conv, preferredLanguages: preferredContentLanguagesProvider(conv.id)),
                     timestamp: conv.lastMessageAt,
                     isUnread: conv.userState.unreadCount > 0,
                     isPinned: conv.userState.isPinned,
@@ -401,10 +410,10 @@ final class WidgetDataManager: NotificationWidgetSink {
         // sans requête serveur. La résolution du nom de catégorie UTILISATEUR
         // est async (acteur `UserCategoryStore`) ; le publish keyé attend donc
         // un Task, le store array du widget reste synchrone ci-dessus.
-        Task { [conversations] in
+        Task { [conversations, shareable] in
             let userCategoryNamesById = await Self.resolveUserCategoryNames()
             self.publishConversationSnapshots(conversations, categoryNamesById: userCategoryNamesById)
-            await self.publishShareDirectory(conversations)
+            await self.publishShareDirectory(shareable)
         }
     }
 
@@ -421,7 +430,8 @@ final class WidgetDataManager: NotificationWidgetSink {
             savedAt: Date(),
             conversations: conversations.filter(\.isActive).map { ShareRecipient(conversation: $0) },
             people: people,
-            offersKernel: shareOffersKernel()
+            offersKernel: shareOffersKernel(),
+            keptInKernel: kernelChatsProvider()
         )
         guard let defaults = sharedDefaults, let data = snapshot.encoded() else { return }
         writingToSharedContainer { defaults.set(data, forKey: ShareDirectorySnapshot.defaultsKey) }
@@ -442,24 +452,25 @@ final class WidgetDataManager: NotificationWidgetSink {
         _ conversations: [MeeshyConversation],
         categoryNamesById: [String: String]
     ) {
-        guard let defaults = sharedDefaults else { return }
-        let lockedIds = contentLocksProvider()
+        guard let defaults = sharedDefaults, let lockedIds = contentLocksProvider() else { return }
         let snapshots: [String: ConversationSnapshotPayload] = conversations
             .prefix(snapshotsCap)
             .reduce(into: [:]) { acc, conv in
-                let categoryName = conv.userState.sectionId.flatMap { categoryNamesById[$0] }
+                let isLocked = conv.userState.isLocked || hidesContent(of: conv.id, lockedIds: lockedIds)
+                // #26800 — une conversation protégée ne laisse au groupe d'apps que son verrou et ses compteurs.
+                let categoryName = isLocked ? nil : conv.userState.sectionId.flatMap { categoryNamesById[$0] }
                 acc[conv.id] = ConversationSnapshotPayload(
                     id: conv.id,
                     type: conv.type.rawValue,
-                    title: conv.title,
-                    customName: conv.userState.customName,
+                    title: isLocked ? nil : conv.title,
+                    customName: isLocked ? nil : conv.userState.customName,
                     isPinned: conv.userState.isPinned,
                     isMuted: conv.userState.isMuted,
                     isArchived: conv.userState.isArchived,
-                    isLocked: conv.userState.isLocked || hidesContent(of: conv.id, lockedIds: lockedIds),
-                    favoriteEmoji: conv.userState.reaction,
+                    isLocked: isLocked,
+                    favoriteEmoji: isLocked ? nil : conv.userState.reaction,
                     categoryName: categoryName,
-                    accentColor: conv.accentColor,
+                    accentColor: isLocked ? nil : conv.accentColor,
                     unreadCount: conv.userState.unreadCount
                 )
             }
@@ -517,10 +528,11 @@ final class WidgetDataManager: NotificationWidgetSink {
     /// `WidgetDataManagerTests.test_publishFavoriteContacts_*`.
     ///
     /// - Parameter conversations: Conversations candidates (le filtre
-    ///   épinglé + directe et le cap à 8 sont appliqués ici)
+    ///   épinglé + directe, sans les chats protégés, et le cap à 8 sont appliqués ici)
     func publishFavoriteContacts(_ conversations: [MeeshyConversation]) {
+        guard let lockedIds = contentLocksProvider() else { return }
         let favorites = conversations
-            .filter { $0.userState.isPinned && $0.type == .direct }
+            .filter { $0.userState.isPinned && $0.type == .direct && !hidesContent(of: $0.id, lockedIds: lockedIds) }
             .prefix(8)
             .map { conv in
                 WidgetFavoriteContact(

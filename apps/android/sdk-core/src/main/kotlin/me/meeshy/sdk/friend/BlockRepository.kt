@@ -28,19 +28,25 @@ class BlockRepository @Inject constructor(
     private val blockApi: BlockApi,
     private val blockCache: BlockCache,
     private val outboxRepository: OutboxRepository,
+    private val reads: PeopleReads = PeopleReads.unshared(),
 ) {
+    /** Tirer pour rafraîchir : la prochaine lecture de la liste part, quoi qu'on ait gardé. */
+    fun forgetReads() = reads.forgetBlocks()
+
     /**
      * The whole blocklist, a hundred rows a page by cursor. The gateway bounds a page
      * (it served an unbounded list before #4164), and [BlockCache.hydrate] REPLACES the
      * set: hydrating from a first page of a longer list would silently unblock everyone
      * past it for every relationship surface. So the cache is only touched by a read
-     * that completed — a failing page leaves it as it was.
+     * that completed — a failing page leaves it as it was, and a list shared with another screen
+     * ([PeopleReads]) has already hydrated it.
      */
-    suspend fun listBlocked(): NetworkResult<List<BlockedUser>> =
+    suspend fun listBlocked(): NetworkResult<List<BlockedUser>> = reads.blocked {
         drainByCursor(cap = BLOCKED_FETCH_CAP) { cursor ->
             pagedApiCall { blockApi.listBlocked(cursor = cursor, limit = BLOCKED_PAGE_SIZE) }
                 .map { DrainedPage(it.data, it.pagination?.nextCursor, it.pagination?.hasMore == true) }
         }.also { if (it is NetworkResult.Success) blockCache.hydrate(it.data) }
+    }
 
     /**
      * Optimistically sets a user's block state and queues its durable delivery.
@@ -54,6 +60,7 @@ class BlockRepository @Inject constructor(
      */
     suspend fun setBlockedDurably(userId: String, blocked: Boolean): String? {
         if (userId.isBlank()) return null
+        reads.forgetAll()
         blockCache.setBlocked(userId, blocked)
         return outboxRepository.enqueue(
             OutboxMutation(
@@ -72,8 +79,14 @@ class BlockRepository @Inject constructor(
      * answers the same state and the same status — never the `409` the old `POST` alias
      * raised, which the queue read as a failure and rolled the cache back on.
      */
-    suspend fun deliverBlock(userId: String): NetworkResult<Unit> =
-        apiCall { blockApi.block(userId) }.map { }
+    suspend fun deliverBlock(userId: String): NetworkResult<Unit> = writing { apiCall { blockApi.block(userId) } }.map { }
+
+    /** Une écriture qui a pu atteindre la passerelle, réponse perdue comprise, périme ce qui était gardé. */
+    private suspend fun <T> writing(write: suspend () -> T): T = try {
+        write()
+    } finally {
+        reads.forgetAll()
+    }
 
     /**
      * Delivers one queued `UNBLOCK_USER` row: `DELETE /directory/blocks/{userId}`.
@@ -85,7 +98,7 @@ class BlockRepository @Inject constructor(
      * itself is unknown) stays a failure.
      */
     suspend fun deliverUnblock(userId: String): NetworkResult<Unit> {
-        val outcome = apiCall { blockApi.unblock(userId) }.map { }
+        val outcome = writing { apiCall { blockApi.unblock(userId) } }.map { }
         val alreadyUnblocked = outcome is NetworkResult.Failure &&
             outcome.error.httpStatus == HTTP_NOT_FOUND &&
             !outcome.error.isRouteNotServed()

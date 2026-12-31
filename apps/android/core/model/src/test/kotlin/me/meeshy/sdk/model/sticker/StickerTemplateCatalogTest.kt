@@ -58,17 +58,17 @@ class StickerTemplateCatalogTest {
     }
 
     @Test
-    fun `les vingt et une familles portent dix gabarits, la carte de lieu et les deux liens en plus`() {
+    fun `les vingt et une familles portent dix gabarits, la carte de lieu et les six liens en plus`() {
         assertThat(StickerTemplateFamily.entries).hasSize(21)
         StickerTemplateFamily.entries.forEach {
             val expected = when (it) {
                 StickerTemplateFamily.LOCATION -> 11
-                StickerTemplateFamily.LINK -> 2
+                StickerTemplateFamily.LINK -> 6
                 else -> 10
             }
             assertThat(StickerTemplateCatalog.templates(it)).hasSize(expected)
         }
-        assertThat(StickerTemplateCatalog.all).hasSize(203)
+        assertThat(StickerTemplateCatalog.all).hasSize(207)
         assertThat(StickerTemplateCatalog.all.map { it.family }.distinct()).containsExactlyElementsIn(StickerTemplateFamily.entries).inOrder()
     }
 

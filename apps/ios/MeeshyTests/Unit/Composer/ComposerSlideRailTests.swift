@@ -316,7 +316,7 @@ final class ComposerSlideRailTests: XCTestCase {
         XCTAssertFalse(SceneThumbnailContent.isBlank(tuiles[0], bgImage: nil))
     }
 
-    /// **Le plafond de dix scènes se DIT** (#5009) : `addSlide()` y est un
+    /// **Le plafond de scènes se DIT** (#5009) : `addSlide()` y est un
     /// no-op, et un geste sans effet visible se lit comme un bouton inerte.
     func test_additionOutcome_auPlafond_refuseEtAnnonce() {
         XCTAssertEqual(ComposerSceneAddition.outcome(canAddSlide: true), .added)
@@ -359,7 +359,7 @@ final class ComposerSlideRailTests: XCTestCase {
         XCTAssertTrue(code.contains("SceneThumbnailRenderer.thumbnail("))
     }
 
-    /// **Le refus du onzième `(+)` se VOIT** (#5009) : le meuble est présenté
+    /// **Le refus du `(+)` de trop se VOIT** (#5009) : le meuble est présenté
     /// en `fullScreenCover` par chacune de ses portes, qui couvre l'hôte de
     /// toasts de la racine. L'hôte est donc monté par le meuble lui-même, une
     /// seule fois — une porte qui le reposerait doublerait chaque toast.

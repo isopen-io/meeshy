@@ -1,17 +1,22 @@
 import { createContext, useCallback } from 'react';
 import { useStore } from 'zustand/react';
 
+import { isSameLanguage, normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
+import { isServerTranslatableLanguage } from '@meeshy/shared/utils/server-translatable-language';
 import type { TranslatableContentKind, TranslationAction } from '@meeshy/shared/utils/translation-display';
 import { contentTranslationAction, type TranslationOfferInput, type TranslationOfferSettings } from '@meeshy/shared/utils/translation-offer';
 import { translationEntriesForContent, type TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
+import { apiDeps } from '@/lib/api/deps';
+import { currentThreadLanguages } from '@/lib/api/thread-languages';
 import type { Message } from '@/lib/api/types';
 import { sameItems } from '@/lib/grouping';
 import { translationChoiceStore, type ReadContent } from '@/lib/translation/choices';
 import { useStandingLanguageOf } from '@/lib/translation/standing-language';
 import { translationRequestStore, type TranslationRequests } from '@/lib/translation/request-store';
 
-import { kindOf, translatedLanguagesOf } from './message';
+import { endToEndSealed } from './end-to-end-sealed';
+import { kindOf, translatedLanguagesOf, unheldTranslationLanguagesOf } from './message';
 
 /**
  * L'ACTION « VOIR EN FRANÇAIS » D'UN MESSAGE (#26314) — ce que la rangée pose
@@ -38,6 +43,23 @@ export const messageCarriesVoice = (message: Message): boolean => (message.attac
 /** Un vocal sans texte se lit par sa transcription ; tout autre message par son texte. */
 export const translatedKindOf = (message: Message): TranslatableContentKind => (message.content.trim() === '' && messageCarriesVoice(message) ? 'voice' : 'message');
 
+/** La règle d'envoi au traducteur (`ZmqRequestSender`, `translatableSource`) : une langue tue se devine ; une langue qu'il ne sert pas n'a jamais donné aucune version. */
+const mayHaveBeenTranslated = ({ originalLanguage }: Message): boolean =>
+  !originalLanguage || originalLanguage === 'auto' || isServerTranslatableLanguage(normalizeLanguageForDedup(originalLanguage));
+
+/**
+ * LA PASSERELLE PEUT TENIR DE CE MESSAGE DES LANGUES QUE LE FIL N'A PAS (#26651) — la page part avec les langues du lecteur
+ * et elles seules. « Traduire » s'offre donc sans compter ce que le fil tient, et la feuille lit le reste à son ouverture.
+ * Sans compte, la page est arrivée entière ; un message sans texte, scellé ou d'une langue que Meeshy ne traduit pas n'a
+ * rien de plus à donner. Une passerelle qui dit les langues tenues (`availableLanguages`, #26684) tranche sans lecture.
+ */
+export const mayHaveOtherLanguages = (conversationId: string, message: Message): boolean =>
+  apiDeps.source === 'gateway' &&
+  message.content.trim() !== '' &&
+  !endToEndSealed(message) &&
+  mayHaveBeenTranslated(message) &&
+  (message.availableLanguages === undefined ? currentThreadLanguages(conversationId) !== null : unheldTranslationLanguagesOf(message).length > 0);
+
 export const messageTranslationAction = ({
   message,
   ...input
@@ -47,7 +69,20 @@ export const messageTranslationAction = ({
     content: { kind: message.content.trim() === '' ? 'voice' : 'message', originalLanguage: message.originalLanguage, languages: translatedLanguagesOf(message) },
   });
 
-export const readMessage = (message: Message): ReadContent => ({ id: message.id, originalLanguage: message.originalLanguage, languages: translatedLanguagesOf(message), editedAt: message.editedAt });
+/** Les langues que ses vocaux parlent : la transcription les entend, et elles peuvent ne pas être celle du message (#26780). */
+export const spokenLanguagesOf = (message: Message): readonly string[] =>
+  (message.attachments ?? []).filter((piece) => kindOf(piece) === 'audio').flatMap(({ transcription }) => (transcription?.language ? [transcription.language] : []));
+
+/** Une version de ce message est déjà là dans cette langue : écrite, traduite, ou parlée par l'un de ses vocaux. */
+export const holdsVersionIn = (message: Message, language: string): boolean =>
+  [message.originalLanguage, ...translatedLanguagesOf(message), ...spokenLanguagesOf(message)].some((known) => isSameLanguage(known, language));
+
+export const readMessage = (message: Message): ReadContent => ({
+  id: message.id,
+  originalLanguage: message.originalLanguage,
+  languages: [...translatedLanguagesOf(message), ...spokenLanguagesOf(message)],
+  editedAt: message.editedAt,
+});
 
 /** La langue choisie sur un message du fil, tant qu'elle vaut encore : son texte, ses pièces, sa copie et son plein écran la lisent ici. */
 export function useDisplayLanguageOf(messageOf: (id: string) => Message | undefined): (id: string) => string | undefined {

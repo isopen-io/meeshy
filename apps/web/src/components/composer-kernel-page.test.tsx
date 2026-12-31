@@ -41,7 +41,7 @@ async function page(attached: readonly string[] = [], folderCode?: string, zone:
   let who = 'u:lea';
   const session = createKernelSession({ createVault: () => bench.vault, identity: () => who, watchIdentity: (listener) => { heard = listener; return () => undefined; }, watchState: () => () => undefined, document, window });
   const joined: { readonly name: string; readonly type: string; readonly text: string; readonly mark: PendingMark }[] = [];
-  const seen = { left: [] as string[], exits: 0 };
+  const seen = { left: [] as string[], exits: 0, opened: [] as unknown[] };
   const host = await mounter.mount(
     <KernelTextProvider value={kernelTextOf('fr')}>
       <KernelPage
@@ -54,6 +54,8 @@ async function page(attached: readonly string[] = [], folderCode?: string, zone:
         onJoin={(files, markOf) => void Promise.all(files.map(async (file) => ({ name: file.name, type: file.type, text: await file.text(), mark: markOf(file) }))).then((list) => joined.push(...list))}
         onLeave={(key) => void seen.left.push(key)}
         onExit={() => void (seen.exits += 1)}
+        chats={{ answer: async () => 'reachable' }}
+        onOpenConversation={(place) => void seen.opened.push([place, bench.vault.store.getState().phase.kind])}
       />
     </KernelTextProvider>,
   );
@@ -157,6 +159,25 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     await s.press('[data-kernel-action="close-viewer"]');
     await s.until('la liste', () => s.host.querySelectorAll('[data-kernel-entry]').length === 2);
     expect(document.activeElement).toBe(s.host.querySelector('[data-kernel-pick]'));
+  });
+
+  test('rien de gardé : les trois étages ont leur puce, et chacun dit comment y garder quelque chose (#26081)', async () => {
+    const s = await page();
+    await s.open();
+    await s.press('[data-kernel-tab="PUBLICATIONS"]');
+    await s.until('la phrase des publications', () => (s.host.textContent ?? '').includes('« Ajouter au Kernel » sur une publication ou une story garde son lien ici'));
+    await s.press('[data-kernel-tab="CONVERSATIONS"]');
+    await s.until('la phrase des messages', () => (s.host.textContent ?? '').includes('Appuie longuement sur un message pour le garder ici'));
+  });
+
+  test('d’un message gardé à sa conversation : le Kernel est refermé quand elle s’ouvre (#26055)', async () => {
+    const s = await page([], undefined, null, (kernel) => keepMessage(kernel, { text: { content: 'Hello', language: 'en', translations: [] } }));
+    await s.open();
+    await s.press('[data-kernel-tab="CONVERSATIONS"]');
+    await s.press('[data-kernel-entry]');
+    await s.press('[data-kernel-action="open-conversation"]');
+    await s.until('la conversation', () => s.seen.opened.length > 0);
+    expect(s.seen.opened).toEqual([[{ conversationId: 'c-awa', messageId: 'm-1' }, 'loading']]);
   });
 
   test('le pavé ne compte que ses propres frappes, et prend le focus en paraissant', async () => {

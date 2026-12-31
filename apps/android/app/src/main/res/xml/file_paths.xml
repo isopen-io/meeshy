@@ -32,4 +32,9 @@
     <cache-path
         name="media-intake"
         path="media-intake/" />
+    <!-- A received file opened or shared from a conversation (FileAttachmentDownloader): the kept copy itself is lent,
+         one file at a time, to the app the reader chooses (#26861). -->
+    <cache-path
+        name="media-cache"
+        path="media-cache/" />
 </paths>

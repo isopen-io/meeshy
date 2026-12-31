@@ -33,7 +33,9 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.appearance.rememberAvatarRing
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyControlSize
@@ -126,7 +128,8 @@ private fun AvatarBadgeScope.AvatarPeekTouchZone(spoken: String?, onTap: () -> U
 
 /**
  * Le même 👀 pour une ligne dont la conversation a un pictogramme à la place d'un avatar (un canal de communauté) :
- * à poser par-dessus, sur la même empreinte [footprint].
+ * à poser par-dessus, sur la même empreinte [footprint]. [decorRing] = le contour de l'avatar qu'il recouvre, quand cet
+ * avatar tait ses descendants à TalkBack et que 👀 se pose donc à côté de lui : il s'en écarte comme les autres badges.
  */
 @Composable
 public fun ConversationPeekOverlay(
@@ -134,9 +137,11 @@ public fun ConversationPeekOverlay(
     footprint: Dp,
     modifier: Modifier = Modifier,
     spoken: String? = null,
+    decorRing: ServedProfileDecorItem? = null,
     onTap: (() -> Unit)? = null,
 ) {
-    AvatarBadgeLayer(footprint = footprint, modifier = modifier) { AvatarPeekBadge(peeked, spoken, onTap) }
+    val outerRadius = avatarPaintedRadius(rememberAvatarRing(decorRing), footprint)
+    AvatarBadgeLayer(footprint = footprint, modifier = modifier, outerRadius = outerRadius) { AvatarPeekBadge(peeked, spoken, onTap) }
 }
 
 /** 👀 prêt à poser dans le créneau `badges` d'un `MeeshyAvatar` : l'hôte n'écrit ni taille ni position. */

@@ -1,3 +1,4 @@
+import { heldAccount } from '@/test-support/account-hold';
 import { QueryClient } from '@tanstack/react-query';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -8,7 +9,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { acceptPendingFiles, attachmentPreviewOf, pendingAttachmentOf, replacePendingAttachment } from './attachments';
 import { createOutboxStore } from './outbox-store';
-import { textOriginAfterEdit, textOriginAfterPaste } from './paste-route';
+import { textOriginAfterEdit, textOriginAfterPaste, textOriginAfterSuggestion } from './paste-route';
 import { performSend, type SendDeps } from './perform-send';
 import { uploadPending } from './upload-pending';
 
@@ -123,9 +124,9 @@ describe('chaque pièce déclare son origine (#21177)', () => {
       });
     }) as typeof fetch;
     const base = { source: 'gateway', base: 'https://gate.example', credential: () => ({ kind: 'registered', token: 't' }) as const, fetchImpl, checkpoints: null } as const;
-    await uploadMessageAttachment({ ...base, file: file('film.mp4', 'video/mp4'), origin: 'captured' });
-    await uploadMessageAttachment({ ...base, file: file('doc.pdf', 'application/pdf'), origin: 'pasted' });
-    await uploadMessageAttachment({ ...base, file: file('vieux.pdf', 'application/pdf') });
+    await uploadMessageAttachment({ owner: heldAccount(), ...base, file: file('film.mp4', 'video/mp4'), origin: 'captured' });
+    await uploadMessageAttachment({ owner: heldAccount(), ...base, file: file('doc.pdf', 'application/pdf'), origin: 'pasted' });
+    await uploadMessageAttachment({ owner: heldAccount(), ...base, file: file('vieux.pdf', 'application/pdf') });
     expect(created[0]).toEqual({ filename: 'film.mp4', filetype: 'video/mp4', origin: 'captured', capturedinapp: 'true' });
     expect(created[1]).toEqual({ filename: 'doc.pdf', filetype: 'application/pdf', origin: 'pasted' });
     expect(created[2]).toEqual({ filename: 'vieux.pdf', filetype: 'application/pdf' });
@@ -150,7 +151,7 @@ describe('chaque pièce déclare son origine (#21177)', () => {
         },
       },
     };
-    await uploadPending({ deps, pending: [{ file: file('film.mp4', 'video/mp4'), origin: 'imported' }], clientMessageId: 'c1' });
+    await uploadPending({ owner: heldAccount(), deps, pending: [{ file: file('film.mp4', 'video/mp4'), origin: 'imported' }], clientMessageId: 'c1' });
     expect(seen).toEqual(['imported']);
   });
 });
@@ -176,5 +177,44 @@ describe('le texte part avec son origine (#21177)', () => {
   test('sans texte ou sans origine, la clé est absente', async () => {
     expect('origin' in (await sent({ content: 'J’arrive', originalLanguage: 'fr' }))).toBe(false);
     expect('origin' in (await sent({ content: '  ', originalLanguage: 'fr', origin: 'pasted', attachments: [pendingAttachmentOf(file('a.png', 'image/png'))] }))).toBe(false);
+  });
+});
+
+describe('un texte né d’une suggestion porte l’origine suggested tant qu’il est inchangé (D8, #26784)', () => {
+  test('une suggestion insérée dans un champ vide fait passer le brouillon à « suggéré »', () => {
+    expect(textOriginAfterSuggestion('typed', '')).toBe('suggested');
+    expect(textOriginAfterSuggestion(undefined, '  ')).toBe('suggested');
+  });
+
+  test('ajoutée à un texte déjà écrit, elle ne change pas l’origine : le texte est mixte', () => {
+    expect(textOriginAfterSuggestion('typed', 'Oui')).toBe('typed');
+    expect(textOriginAfterSuggestion('pasted', 'lien')).toBe('pasted');
+  });
+
+  test('« suggéré » survit au texte inchangé, blancs de bord compris, et tombe à « tapé » à la première retouche', () => {
+    expect(textOriginAfterEdit('suggested', 'Avec plaisir', 'Avec plaisir')).toBe('suggested');
+    expect(textOriginAfterEdit('suggested', 'Avec plaisir ', 'Avec plaisir')).toBe('suggested');
+    expect(textOriginAfterEdit('suggested', 'Avec plaisir !', 'Avec plaisir')).toBe('typed');
+    expect(textOriginAfterEdit('suggested', '', 'Avec plaisir')).toBe('typed');
+  });
+
+  test('sans la suggestion insérée pour comparer, « suggéré » ne se garde pas', () => {
+    expect(textOriginAfterEdit('suggested', 'Avec plaisir')).toBe('typed');
+  });
+
+  test('un collage l’emporte sur la suggestion', () => {
+    expect(textOriginAfterPaste('suggested', { kind: 'native' }, 'collé')).toBe('pasted');
+  });
+
+  test('l’origine suggested part sur le corps du POST', async () => {
+    const { impl, calls } = recordingFetch();
+    await performSend({
+      conversationId: 'c-a',
+      draft: { content: 'Avec plaisir', originalLanguage: 'fr', origin: 'suggested' },
+      viewerId: 'u-v',
+      deps: { source: 'gateway', transport: createHttpTransport({ base: '', fetchImpl: impl }), queryClient: new QueryClient(), outbox: createOutboxStore(), online: true },
+    });
+    const post = calls.find((call) => call.url.includes('/messages'));
+    expect((JSON.parse(String(post?.init.body)) as Record<string, unknown>).origin).toBe('suggested');
   });
 });

@@ -2,7 +2,8 @@ import { act } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
-import type { ApiResult } from '@/lib/api/http';
+import { apiDeps } from '@/lib/api/deps';
+import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { deletePost, type PostActionOutcome } from '@/lib/api/publication-actions';
 import { appQueryClient } from '@/lib/api/query-client';
 import { STORY_TRAY_QUERY_KEY, type StoryTrayPost } from '@/lib/api/stories';
@@ -85,6 +86,26 @@ async function mountScreen(remove?: RemoveStory): Promise<HTMLElement> {
   return host;
 }
 
+const live = apiDeps as { source: typeof apiDeps.source; transport: HttpTransport };
+const restores: (() => void)[] = [];
+afterEach(() => restores.splice(0).forEach((restore) => restore()));
+
+/** L'écran ouvert sur une passerelle qui sert ces stories ; `stories()` rend les lectures de stories parties. */
+async function openedOnGateway(served: readonly StoryTrayPost[]) {
+  const { source, transport } = live;
+  const paths: string[] = [];
+  live.source = 'gateway';
+  live.transport = Object.assign(Object.create(transport) as HttpTransport, {
+    request: async (request: HttpRequest) => {
+      paths.push(request.path);
+      return { ok: true, data: request.path.includes('scope=stories') ? served : [] };
+    },
+  });
+  restores.push(() => Object.assign(live, { source, transport }));
+  const host = await mountScreen();
+  return { host, stories: () => paths.filter((path) => path.includes('scope=stories')) };
+}
+
 const SETTLED_STATE = '[data-my-stories-list], [data-my-stories-empty], [data-my-stories-offline]';
 
 const rows = (host: HTMLElement): readonly string[] =>
@@ -113,12 +134,19 @@ describe('StoriesMineView — les trois états', () => {
     const autrui: readonly StoryTrayPost[] = [
       { id: 'st-x', type: 'STORY', createdAt: new Date().toISOString(), author: { id: 'u-ines', username: 'ines' } },
     ];
-    appQueryClient.setQueryData(STORY_TRAY_QUERY_KEY, autrui);
-    const host = await mountScreen();
+    const { host } = await openedOnGateway(autrui);
     expect(rows(host)).toEqual([]);
     expect(host.querySelector('[data-my-stories-empty]')?.textContent).toContain('Aucune story envoyée');
     expect(host.querySelector('[data-my-stories-empty] a')).toBeNull();
     expect([...host.querySelectorAll('a[href="/stories/new"]')]).toEqual([host.querySelector('[data-my-stories-create]')]);
+  });
+
+  test('ouvrir l’écran ne lit les stories qu’UNE fois ; le plateau en cache se peint en attendant (#26655)', async () => {
+    const mienne: StoryTrayPost = { id: 'st-neuve', type: 'STORY', createdAt: new Date().toISOString(), author: { id: 'u-moi', username: 'moi' } };
+    appQueryClient.setQueryData(STORY_TRAY_QUERY_KEY, [mienne], { updatedAt: Date.now() - 10 * 60_000 });
+    const { stories } = await openedOnGateway([mienne]);
+    expect(stories()).toHaveLength(1);
+    expect(stories()[0]).not.toContain('projection=tray');
   });
 
   test('l’en-tête porte le (+) « Créer une story » — la barre d’iOS, même quand la liste n’est pas vide', async () => {
@@ -175,6 +203,7 @@ describe('StoriesMineView — supprimer, optimiste', () => {
   test('un refus de la passerelle RAMÈNE la rangée et le DIT, visiblement', async () => {
     const { transport } = scriptedTransport({
       'DELETE /api/v1/posts/st-mienne': { ok: false, status: 500, error: 'INTERNAL_ERROR' },
+      'GET /api/v1/posts/st-mienne': { ok: true, data: { id: 'st-mienne', type: 'STORY' } },
     });
     const remove: RemoveStory = (postId) =>
       deletePost({ postId, deps: { source: 'gateway', transport, queryClient: appQueryClient } });
@@ -204,6 +233,11 @@ describe('StoriesMineView — supprimer, optimiste', () => {
     const host = await mountScreen(remove);
 
     await confirmDeleteOf(host, 'st-mienne');
+    /* Elle part tout de suite, inerte, en fondu (#18335) ; la réponse n'est toujours pas venue. */
+    expect(host.querySelectorAll('li[data-my-story="st-mienne"]:not([inert])')).toHaveLength(0);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
     expect(rows(host)).toEqual([]);
     expect(host.querySelectorAll('[data-my-stories-empty]').length).toBe(1);
 
@@ -223,6 +257,51 @@ describe('StoriesMineView — supprimer, optimiste', () => {
     expect(document.activeElement?.tagName).toBe('H1');
     expect(document.activeElement?.textContent).toBe('Mes stories');
     await gateway.answer('done');
+  });
+});
+
+describe('StoriesMineView — la carte supprimée sort gardée montée (#18335)', () => {
+  test('suppression confirmée : la carte reste montée, inerte, puis quitte la grille', async () => {
+    const { transport } = scriptedTransport({});
+    let answer: () => void = () => undefined;
+    transport.request = <T,>() =>
+      new Promise<ApiResult<T>>((resolve) => {
+        answer = () => resolve({ ok: true, data: null as T });
+      });
+    const remove: RemoveStory = (postId) => deletePost({ postId, deps: { source: 'gateway', transport, queryClient: appQueryClient } });
+    const host = await mountScreen(remove);
+
+    await menuOf(host, 'st-mienne');
+    await mounter.click(deleteEntryOf(host, 'st-mienne'));
+    act(() => host.querySelector<HTMLButtonElement>('[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]')!.click());
+    const leaving = host.querySelector<HTMLLIElement>('li[data-my-story="st-mienne"]');
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('data-row-exiting')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    await mounter.settle();
+    expect(rows(host)).toEqual([]);
+  });
+
+  test('refus de la passerelle : la carte est rendue, sans sortie', async () => {
+    const { transport } = scriptedTransport({
+      'DELETE /api/v1/posts/st-mienne': { ok: false, status: 500, error: 'INTERNAL_ERROR' },
+      'GET /api/v1/posts/st-mienne': { ok: true, data: { id: 'st-mienne', type: 'STORY' } },
+    });
+    const remove: RemoveStory = (postId) => deletePost({ postId, deps: { source: 'gateway', transport, queryClient: appQueryClient } });
+    const host = await mountScreen(remove);
+
+    await confirmDeleteOf(host, 'st-mienne');
+    await mounter.settle();
+    await mounter.settle();
+    const card = host.querySelector<HTMLLIElement>('li[data-my-story="st-mienne"]');
+    expect(card).not.toBeNull();
+    expect(card?.hasAttribute('data-row-exiting')).toBe(false);
+    expect(card?.hasAttribute('inert')).toBe(false);
   });
 });
 

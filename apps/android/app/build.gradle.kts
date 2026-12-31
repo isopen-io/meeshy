@@ -51,8 +51,9 @@ android {
         // arrête un Bring (#13936) — plancher Android de `bring_stopped` dans `services/gateway/src/services/push-type-routing.ts`.
         // 3.1.1 : la première après la 3.1.0 publiée — plancher Android du rappel du soir (#20615) et de la messagerie
         // d'appel manqué (`voicemail`, #21239) dans le même fichier. 3.1.2 : la release du 19 décembre (#25030).
-        // 3.1.3 : la release du 22 décembre (#25842).
-        versionName = "3.1.3"
+        // 3.1.3 : la release du 22 décembre (#25842). 3.1.4 : les plantages de la 3.1.3 (#22091, #26884).
+        // 3.1.5 : un message reçu par notification garde son vrai texte dans le fil (#26920).
+        versionName = "3.1.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // #14628 — le commit EXACT du build, servi par l'offre de source de l'écran Licences (AGPL-3.0 de libsignal).
         // GitHub Actions pose `GITHUB_SHA` ; un build local n'en a aucun et l'écran renvoie au dépôt.
@@ -140,6 +141,12 @@ android {
             resources.srcDir(rootProject.file("test-support/compose-robolectric/resources"))
         }
     }
+}
+
+// socket.io-client porte org.json:json, qu'Android fournit déjà. En débogage la classe du téléphone gagne ; dans l'app
+// publiée R8 renomme la copie embarquée, et tout le code l'utilisait — avec ses objets sans ordre des clés (#22091).
+configurations.matching { it.name.endsWith("RuntimeClasspath") && !it.name.contains("Test") }.configureEach {
+    exclude(group = "org.json", module = "json")
 }
 
 dependencies {

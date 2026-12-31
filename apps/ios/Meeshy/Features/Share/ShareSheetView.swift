@@ -17,6 +17,9 @@ struct ShareSheetHostActions {
     /// l'hôte prépare le fichier — cache d'abord, réseau sinon — et rend ce que
     /// la feuille système reçoit, ou `nil` quand il n'a pas pu le préparer.
     var onShareOut: (@MainActor () async -> [Any]?)?
+    /// Le texte que la bulle MONTRE (#21305) : « Copier le texte » emporte ce que
+    /// le lecteur a sous les yeux, traduction comprise. `nil` ⇒ le texte d'origine.
+    var displayedText: ((Message) -> String)?
     /// « Ajouter au Kernel » ce qui part (#26192) : l'écran se referme et rend la main.
     var kernelKeep: ShareKernelKeep?
     /// L'extension de partage sans session : « Connectez-vous pour envoyer »
@@ -350,13 +353,19 @@ struct ShareSheetView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: MeeshySpacing.md) {
-                if let compose = actions.onCompose {
+                if let compose = actions.onCompose, model.studioHasMatter {
                     MeeshyButton(ShareSheetCopy.studioShort, kind: .outline, size: .s50, width: .fill, tint: accent,
                                  action: { close(); compose() })
                 }
                 MeeshyButton(ShareSheetCopy.openMeeshy, kind: .accent, size: .s50, width: .fill, tint: accent,
                              action: prompt.onOpenApp)
                 .accessibilityIdentifier("share.sheet.open-app")
+            }
+            .disabled(model.isPreparing)
+            if model.isPreparing {
+                Text(ShareSheetCopy.preparing)
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
+                    .foregroundStyle(theme.textMuted)
             }
         }
         .padding(MeeshySpacing.xl)

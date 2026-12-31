@@ -20,4 +20,16 @@ describe('composer-insert — une demande d’écriture dans le composeur du fil
     expect(appendToComposerText('Bonjour', '@a ')).toBe('Bonjour @a ');
     expect(appendToComposerText('Bonjour ', '@a ')).toBe('Bonjour @a ');
   });
+
+  test('une suggestion arrive marquée comme telle ; toute autre demande non (D8, #26784)', () => {
+    const received: { readonly chunk: string; readonly kind: string }[] = [];
+    const stop = composerInsertStore.subscribe((chunk, kind) => received.push({ chunk, kind }));
+    composerInsertStore.requestSuggestion('Avec plaisir');
+    composerInsertStore.request('@a ');
+    stop();
+    expect(received).toEqual([
+      { chunk: 'Avec plaisir', kind: 'suggestion' },
+      { chunk: '@a ', kind: 'text' },
+    ]);
+  });
 });

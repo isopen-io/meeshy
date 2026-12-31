@@ -82,29 +82,22 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
   const called = useRef(false);
 
   useEffect(() => {
-    if (token === null) return;
-    if (called.current) return;
+    if (token === null || called.current) return;
     called.current = true;
-    void run();
-
-    async function run() {
-      setState('checking');
-      const result = await deps.verifyResetToken(token as string);
-      const tokenState = resolveResetTokenState(result);
-      if (resetTokenProvenSpent(result)) forgetEmailLinkSecret();
-      setNeedsSecondFactor(resetTokenRequiresSecondFactor(result));
-      if (tokenState === 'valid') setState('form');
-      else if (tokenState === 'offline') setState('offline-check');
-      else setState('invalid');
-    }
-    // `deps` est STABLE par appelant (le défaut est un module-level const) —
-    // le suivre romprait la garde « exactement une fois ».
+    void checkToken(token);
+    // `checkToken` se relit à chaque rendu : le suivre romprait la garde « exactement une fois ».
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  function retryCheck() {
-    called.current = false;
-    setState(token === null ? 'invalid' : 'checking');
+  async function checkToken(resetToken: string) {
+    setState('checking');
+    const result = await deps.verifyResetToken(resetToken);
+    const tokenState = resolveResetTokenState(result);
+    if (resetTokenProvenSpent(result)) forgetEmailLinkSecret();
+    setNeedsSecondFactor(resetTokenRequiresSecondFactor(result));
+    if (tokenState === 'valid') setState('form');
+    else if (tokenState === 'offline') setState('offline-check');
+    else setState('invalid');
   }
 
   const [password, setPassword] = useState('');
@@ -197,7 +190,7 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
           <AuthRefusal className="text-center">{translate(language, 'verifyEmail.error.offline')}</AuthRefusal>
           <button
             type="button"
-            onClick={retryCheck}
+            onClick={() => void (token !== null && checkToken(token))}
             className="btn-press mx-auto grid place-items-center rounded-field px-6 font-semibold text-ios-on-brand"
             style={{ minHeight: 44, background: RESET_TINT }}
           >

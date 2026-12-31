@@ -32,8 +32,6 @@ import me.meeshy.sdk.network.NetworkMonitor
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.model.StoryFilter
-import me.meeshy.sdk.model.composer.ComposerObjectKind
-import me.meeshy.sdk.model.composer.SceneObjectMenu
 import me.meeshy.sdk.model.composer.AudienceCandidate
 import me.meeshy.sdk.model.composer.ComposerFormat
 import me.meeshy.sdk.model.composer.ComposerPublishChannel
@@ -45,6 +43,7 @@ import me.meeshy.sdk.model.composer.StoryToolMode
 import me.meeshy.sdk.model.composer.sound.ComposerAudioRole
 import me.meeshy.sdk.model.media.TusUploadContext
 import me.meeshy.sdk.model.media.UnclaimedMediaSweep
+import me.meeshy.sdk.model.scene.SceneLinkFacts
 import me.meeshy.sdk.model.scene.StoryCanvasTransform
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.model.net.MediaRequestCredential
@@ -137,6 +136,16 @@ class StoryComposerViewModel @Inject constructor(
     /** One-shot signal that a story was queued — the screen dismisses on it. */
     private val _published = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val published: SharedFlow<Unit> = _published.asSharedFlow()
+
+    /** Les liens nés d'un texte qu'on vient de finir d'écrire (#26804) : l'écran les annonce et lit leur titre. */
+    private val _bornLinks = MutableSharedFlow<StoryBornLink>(extraBufferCapacity = BORN_LINKS_BUFFER)
+    val bornLinks: SharedFlow<StoryBornLink> = _bornLinks.asSharedFlow()
+
+    /** Ce que l'adresse d'un lien né d'un texte a à dire : il se complète partout où il est encore, sans cran d'annulation. */
+    fun onBornLinkRead(born: StoryBornLink, facts: SceneLinkFacts) {
+        _state.update { it.copy(deck = StoryTypedLinkReducer.completed(it.deck, born, facts)) }
+        history = history.mapped { ComposerSnapshot(StoryTypedLinkReducer.completed(it.deck, born, facts), it.attachments) }
+    }
 
     /** A repost door brings its own matter: the stored draft is not this session's until it restored or wrote it. */
     private var seededByDoor = false
@@ -279,29 +288,6 @@ class StoryComposerViewModel @Inject constructor(
     /** Appui long sur un sticker : ouvre son menu, le sélectionne. */
     fun onOpenStickerMenu(id: String) = reduce { StoryComposerSceneReducer.stickerMenuOpened(it, id) }
 
-    /**
-     * Exécute l'[action] choisie sur l'objet dont le menu est ouvert, puis ferme le menu. Une action
-     * que la loi n'offre pas (ou un menu périmé) ne touche à rien : loi 4, un geste sans effet n'existe pas.
-     */
-    fun onSceneMenuAction(action: SceneObjectMenu.Action) {
-        val menu = _state.value.sceneContextMenu
-        if (menu != null && action in menu.actions) {
-            val id = menu.ref.id
-            val text = menu.ref.kind == ComposerObjectKind.TEXT
-            when (action) {
-                SceneObjectMenu.Action.EDIT -> onSelectTextElement(id)
-                SceneObjectMenu.Action.DUPLICATE -> if (text) onDuplicateTextElement(id) else onDuplicateSticker(id)
-                SceneObjectMenu.Action.DELETE -> if (text) onRemoveTextElement(id) else onRemoveSticker(id)
-                SceneObjectMenu.Action.TRIM,
-                SceneObjectMenu.Action.LEAVE_SCENE,
-                SceneObjectMenu.Action.SET_AS_BACKGROUND,
-                SceneObjectMenu.Action.REPLACE_BACKGROUND,
-                -> Unit
-            }
-        }
-        onDismissElementMenu()
-    }
-
     fun onDuplicateSticker(id: String) {
         val newId = newStickerId()
         reduce { StoryComposerSceneReducer.stickerDuplicated(it, id, newId) }
@@ -317,6 +303,8 @@ class StoryComposerViewModel @Inject constructor(
 
     /** Les répétitions des transitions d'ouverture et de fermeture, rejouées à chaque choix d'effet (#8792). */
     internal val rehearsals = ComposerRehearsals()
+
+    internal val stickerLifts = ComposerStickerLifts()
 
     fun onRehearseTransitions() = _state.value.deck.selectedSlide.frame.let { rehearsals.rehearse(it.opening, it.closing) }
 
@@ -533,7 +521,7 @@ class StoryComposerViewModel @Inject constructor(
     private val uploads = StoryComposerBackgroundUploads(
         viewModelScope, _state, mediaUploader, mediaUploadQueue, { cmid, media -> onPendingUploadResolved(cmid, media, queued = false) }, ::onUploadDropped,
     )
-    private val mediaPick = StoryComposerMediaPick(viewModelScope, _state, uploads, mediaIds) { record() }
+    private val mediaPick = StoryComposerMediaPick(viewModelScope, _state, uploads, mediaIds, ::record)
     private val soundUploads = StoryComposerSoundUploads(viewModelScope, _state, mediaUploader, ::onSoundReceived)
 
     /**
@@ -617,8 +605,14 @@ class StoryComposerViewModel @Inject constructor(
     }
 
     private fun reduce(gesture: String? = null, next: (StoryComposerUiState) -> StoryComposerUiState) {
-        _state.update { StoryComposerTextReducer.blankLeftBehind(it, next(it)) }
+        var born: StoryBornLink? = null
+        _state.update { before ->
+            val settled = StoryTypedLinkReducer.settled(before, StoryComposerTextReducer.blankLeftBehind(before, next(before)), ::newStickerId)
+            born = settled.born
+            settled.state
+        }
         record(gesture)
+        born?.let { _bornLinks.tryEmit(it) }
     }
 
     /** Applies a structural deck transform, re-syncing the editor buffer to the selected slide. */
@@ -634,14 +628,9 @@ class StoryComposerViewModel @Inject constructor(
     fun onMediaPicked(items: List<MediaUploadItem>, asBackground: Boolean = false, replacing: String? = null) =
         mediaPick.pick(items, asBackground, replacing)
 
-    /** [count] files chosen in a system picker: their placeholder holds the screen while [prepare] copies them (#15598). */
-    fun onMediaChosen(
-        count: Int,
-        asBackground: Boolean = false,
-        replacing: String? = null,
-        hints: List<IncomingMediaHint> = emptyList(),
-        prepare: suspend () -> List<MediaUploadItem>,
-    ) = mediaPick.choose(count, asBackground, replacing, hints, prepare)
+    /** Files chosen in a system picker or shot in the viewfinder: their placeholder holds the screen while each is copied (#15598). */
+    internal fun onMediaChosen(choices: List<StoryMediaChoice>, asBackground: Boolean = false, replacing: String? = null) =
+        mediaPick.choose(choices, asBackground, replacing)
 
     /** ✕ sur l'espace réservé (R5 de #13863) : la préparation s'annule, et l'écran se libère dans la même image. */
     fun onCancelMediaPick() = mediaPick.cancel()
@@ -779,6 +768,7 @@ class StoryComposerViewModel @Inject constructor(
 
     internal companion object {
         const val MENTION_DISPLAY = "NOTE"
+        const val BORN_LINKS_BUFFER = 8
         const val REPOSITIONED_BANNER_MILLIS = 4_000L
         /** Plafond de la passerelle (`mentions.max(50)`) : au-delà, toute la story serait refusée. */
         const val MAX_MENTIONS = 50

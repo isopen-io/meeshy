@@ -33,12 +33,13 @@ public class AvatarBadgeScope internal constructor(
 
 /**
  * LA COUCHE DE BADGES D'UN AVATAR (#22623) : un carré de la taille de l'EMPREINTE [footprint] — la taille que l'hôte
- * demande —, posé AU-DESSUS du visage et de sa décoration (anneau de story, contour, films d'un cadre), jamais réduit
- * avec lui ni glissé sous un film. Tout ce qu'un avatar porte s'y pose par [avatarBadge], aux tailles et aux ancres
- * de la loi : identique avec ou sans story, contour, cadre fixe ou animé.
+ * demande —, jamais réduit avec le visage ni glissé sous un film. Tout ce qu'un avatar porte s'y pose par
+ * [avatarBadge], aux tailles et aux ancres de la loi : mêmes tailles avec ou sans story, contour, cadre fixe ou animé.
  *
- * À poser centrée sur l'avatar. [outerRadius] est le rayon de ce qu'une décoration peint au-delà de l'empreinte ;
- * seule l'orbite d'écoute s'en écarte.
+ * À poser centrée sur l'avatar. [outerRadius] est le rayon de ce que peint sa décoration ([avatarPaintedRadius]) : les
+ * badges et l'orbite d'écoute se posent hors d'elle, jamais dessus (décision porteur, #20532) ; `null` sans décoration.
+ * L'hôte donne le contour, jamais un décalage. Les badges débordent alors l'empreinte de [avatarDecoratedSpill] : aucun
+ * parent ne les rogne.
  */
 @Composable
 public fun AvatarBadgeLayer(
@@ -79,11 +80,18 @@ internal fun Modifier.avatarCornerBadge(frame: AvatarBadgeFrame, nominal: Float)
         .requiredSize(width = frame.width.dp, height = frame.height.dp)
 
 /**
- * Le rayon de ce que le contour [design] peint au-delà d'une empreinte de [footprint] (un cadre illustré déborde) :
- * l'orbite d'écoute passe au-delà. `null` sans contour.
+ * Le rayon de ce que le contour [design] peint autour d'une empreinte de [footprint] : les badges et l'orbite d'écoute
+ * passent au-delà. `null` sans contour.
  */
 internal fun avatarPaintedRadius(design: AvatarRingDesign?, footprint: Dp, storyRingSize: Dp? = null): Dp? =
     design?.let {
         val side = footprint.value.toDouble()
         (AvatarRingLayout.make(it, side, storyRingSize?.value?.toDouble()).paintedSide(side) / 2).toFloat().dp
     }
+
+/**
+ * Ce que les badges du bas d'un avatar qui porte [design] peignent au-delà de son empreinte, liseré compris : la marge
+ * qu'un hôte serré lui laisse, sans découpe, ni texte, ni voisin (#20532). Nulle sans contour : rien ne bouge.
+ */
+public fun avatarDecoratedSpill(design: AvatarRingDesign?, footprint: Dp): Dp =
+    (avatarPaintedRadius(design, footprint)?.let { AvatarBadgeLayout(footprint.value, it.value).spill } ?: 0f).dp

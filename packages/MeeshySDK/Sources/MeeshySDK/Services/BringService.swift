@@ -43,11 +43,13 @@ public extension BringProviding {
 }
 
 public final class BringService: BringProviding, Sendable {
-    public static let shared = BringService()
+    public static let shared = BringService(personReader: PersonSettingsReader.shared)
     private let api: APIClientProviding
+    let personReader: PersonSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, personReader: PersonSettingsReader? = nil) {
         self.api = api
+        self.personReader = personReader ?? PersonSettingsReader(api: api)
     }
 
     public func availability(userId: String) async throws -> BringAvailability {
@@ -78,10 +80,7 @@ public final class BringService: BringProviding, Sendable {
     }
 
     public func personSettings(userId: String) async throws -> RelationPersonSettings {
-        let response: APIResponse<RelationPersonSettings> = try await api.request(
-            RelationsEndpoint.byUserIdSettings(userId: userId), method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await personReader.settings(of: userId)
     }
 
     public func setReceptionBlocked(_ setting: RelationReceptionSetting, userId: String, blocked: Bool) async throws -> RelationPersonSettings {

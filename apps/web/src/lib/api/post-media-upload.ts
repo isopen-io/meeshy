@@ -2,6 +2,7 @@ import * as uploadsEndpoints from '@meeshy/shared/api/endpoints/uploads';
 import type { AudioKind, DeclarableOrigin } from '@meeshy/shared/types/content-origin';
 
 import { anySignal, timeoutSignal } from './abort';
+import type { AccountHold } from './account-hold';
 import type { DataSource } from './config';
 import { credentialHeaders, type ApiFailure, type ApiResult, type Credential } from './http';
 import { TUS_CHECKPOINT_MAX_AGE_MS, claimTusLease, idbTusCheckpointStore, tusFingerprint, type TusCheckpointStore } from './tus-checkpoint';
@@ -53,6 +54,8 @@ export type PostMediaUploadDeps = {
 };
 
 export type PostMediaUploadParams = PostMediaUploadDeps & {
+  /** Le compte pris AU GESTE (`holdAccount()`), jamais relu au départ (#8682). */
+  readonly owner: AccountHold;
   readonly file: File;
   readonly uploadContext: PostMediaUploadContext;
   /** Une empreinte CLIENTE (`thumbhash`, `tus-handler.ts:457-465`) — servie
@@ -260,6 +263,7 @@ export async function uploadPostMedia(params: PostMediaUploadParams): Promise<Ap
     };
   }
 
+  if (!params.owner.held()) return ownerLeft();
   const credential = params.credential();
   if (credential === null) return failure(401, 'Authentification requise', 'UNAUTHORIZED');
   if (credential.kind === 'anonymous') {
@@ -278,24 +282,39 @@ export async function uploadMessageAttachment(params: MessageAttachmentUploadPar
     params.onProgress?.(1);
     return { ok: true, data: { attachmentId: `fx-att-tus-${fixtureAttachments}` } };
   }
+  if (!params.owner.held()) return ownerLeft();
   const credential = params.credential();
   if (credential === null) return failure(401, 'Authentification requise', 'UNAUTHORIZED');
   const result = await resumableUpload(params, credential);
   return result.ok ? { ok: true, data: { attachmentId: result.data.postMediaId } } : result;
 }
 
-async function resumableUpload(params: TusParams, credential: Credential): Promise<ApiResult<PostMediaUploadResult>> {
+const ownerLeft = (): ApiFailure => failure(0, 'Le compte a changé pendant l’envoi', 'ABORTED');
+
+/**
+ * L'ENVOI APPARTIENT AU COMPTE DU GESTE (#8682) — TUS ne passe pas par le
+ * transport commun, donc sa garde d'identité non plus. Dès que ce compte part,
+ * les requêtes en vol s'annulent, le jeton cesse d'être lu et plus rien ne se
+ * range : aucune tranche d'Ada ne part sous le jeton de Bob.
+ */
+async function resumableUpload(given: TusParams, credential: Credential): Promise<ApiResult<PostMediaUploadResult>> {
+  const { owner } = given;
+  const params: TusParams = {
+    ...given,
+    credential: () => (owner.held() ? given.credential() : null),
+    signal: given.signal === undefined ? owner.signal : anySignal([given.signal, owner.signal]),
+  };
   const store = params.checkpoints === undefined ? idbTusCheckpointStore() : params.checkpoints;
   /* Une pièce jointe et un média de publication du MÊME fichier ne se reprennent jamais l'un l'autre :
      la session TUS a créé une ligne de l'une OU de l'autre table. */
   const declared = [params.origin, params.audioKind, params.voicemailCallId].filter((part) => part !== undefined);
-  const fingerprint = tusFingerprint({ ...params, uploadContext: [params.uploadContext ?? 'message', ...declared].join(':') });
+  const fingerprint = tusFingerprint({ ...params, identity: owner.identity, uploadContext: [params.uploadContext ?? 'message', ...declared].join(':') });
   const release = store === null ? null : claimTusLease(fingerprint);
   const checkpoints = release === null ? null : store;
   try {
     const result = await transmit(params, credential, { checkpoints, fingerprint });
     if (checkpoints !== null && settlesCheckpoint(result)) await checkpoints.remove(fingerprint);
-    return result;
+    return result.ok || owner.held() ? result : ownerLeft();
   } finally {
     release?.();
   }
@@ -369,7 +388,7 @@ async function transmit(
   const chunkSize = Math.max(1, params.chunkSize ?? WEB_TUS_CHUNK_BYTES);
   const { checkpoints, fingerprint } = context;
   const remember = (location: string, offset: number): Promise<void> =>
-    checkpoints === null ? Promise.resolve() : checkpoints.save({ location, offset, fileSize: total, fingerprint, savedAt: (params.now ?? Date.now)() });
+    checkpoints === null || !params.owner.held() ? Promise.resolve() : checkpoints.save({ location, offset, fileSize: total, fingerprint, savedAt: (params.now ?? Date.now)() });
 
   const resumed = checkpoints === null ? null : await resumedSession(params, credential, { checkpoints, fingerprint });
   if (resumed !== null && 'ok' in resumed) return resumed;

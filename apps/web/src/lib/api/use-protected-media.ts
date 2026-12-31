@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import { currentIdentity } from './client';
 import {
   fetchProtectedObjectUrl,
   isProtectedMediaSrc,
@@ -7,6 +8,7 @@ import {
   type ProtectedMediaDeps,
   type ProtectedMediaUnavailableReason,
 } from './protected-media';
+import { sessionStore } from './session';
 
 /**
  * CE QUE `useProtectedMediaSrc` REND — revue-correction #7015 (défaut 2).
@@ -50,6 +52,10 @@ const PENDING: UseProtectedMediaSrcResult = { src: null, reason: null };
  */
 export function useProtectedMediaSrc(src: string, deps: ProtectedMediaDeps = protectedMediaDeps): UseProtectedMediaSrcResult {
   const protege = isProtectedMediaSrc(src);
+  /* LE COMPTE FAIT PARTIE DE LA SOURCE (#8682) : à la bascule, l'URL d'objet du compte précédent est révoquée et la piste
+     redemandée avec le jeton du nouveau. Un jeton renouvelé sous le même compte ne relance rien. */
+  const readIdentity = deps.identity ?? currentIdentity;
+  const identity = useSyncExternalStore(sessionStore.subscribe, readIdentity, readIdentity);
   const [resolved, setResolved] = useState<UseProtectedMediaSrcResult>(PENDING);
 
   useEffect(() => {
@@ -79,7 +85,7 @@ export function useProtectedMediaSrc(src: string, deps: ProtectedMediaDeps = pro
       setResolved(PENDING);
       if (objectUrl !== null) deps.revokeObjectURL(objectUrl);
     };
-  }, [src, protege, deps]);
+  }, [src, protege, deps, identity]);
 
   return protege ? resolved : { src, reason: null };
 }

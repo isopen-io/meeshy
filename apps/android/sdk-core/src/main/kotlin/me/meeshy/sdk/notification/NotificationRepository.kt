@@ -29,6 +29,7 @@ import me.meeshy.core.common.IoDispatcher
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.CacheResult
+import me.meeshy.sdk.cache.failedWith
 import me.meeshy.sdk.cache.SystemCacheClock
 import me.meeshy.sdk.model.ApiNotification
 import me.meeshy.sdk.model.MarkReadResponse
@@ -148,7 +149,7 @@ class NotificationRepository @Inject constructor(
     /** Ce que le flux porte jusqu'à son lecteur, dans l'ordre où c'est arrivé : un état du cache, ou l'échec de sa relecture. */
     private sealed interface StreamStep {
         data class Reading(val result: CacheResult<List<ApiNotification>>) : StreamStep
-        data class SyncFailed(val error: Throwable) : StreamStep
+        data class SyncFailed(val held: CacheResult<List<ApiNotification>>, val error: Throwable) : StreamStep
     }
 
     /**
@@ -167,12 +168,15 @@ class NotificationRepository @Inject constructor(
                 if (result is CacheResult.Fresh) return@transformLatest
                 var failure: Throwable? = null
                 revalidateNotifications { failure = it }
-                failure?.let { emit(StreamStep.SyncFailed(it)) }
+                failure?.let { emit(StreamStep.SyncFailed(result, it)) }
             }
             .transform { step ->
                 when (step) {
                     is StreamStep.Reading -> emit(step.result)
-                    is StreamStep.SyncFailed -> onSyncError(step.error)
+                    is StreamStep.SyncFailed -> {
+                        onSyncError(step.error)
+                        emit(step.held.failedWith(step.error))
+                    }
                 }
             }
 

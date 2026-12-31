@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { DetectedLanguage } from '@/lib/send/compose-language';
+import type { ComposeLanguageMemoryPort } from '@/lib/send/compose-language-memory';
 import type { LanguageDetector } from '@/lib/send/language-detector';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -48,6 +49,24 @@ const mount = (detector: LanguageDetector = hearsEnglish, initialLanguage?: stri
 };
 
 const write = (compose: () => ComposeLanguage, text: string) => act(async () => compose().setText(text));
+
+/** La mémoire d'UNE conversation, et ce que le composeur y a écrit. */
+const conversation = (remembered: string | null = null): ComposeLanguageMemoryPort & { readonly written: string[] } => {
+  const written: string[] = [];
+  return { written, read: () => written.at(-1) ?? remembered, write: (language) => void written.push(language) };
+};
+
+const mountIn = (memory: ComposeLanguageMemoryPort, initialLanguage?: string): (() => ComposeLanguage) => {
+  const seen: { current: ComposeLanguage | null } = { current: null };
+  function Host() {
+    seen.current = useComposeLanguage({ detector: hearsEnglish, initialLanguage, memory });
+    return null;
+  }
+  const mounted = createRoot(document.createElement('div'));
+  root = mounted;
+  act(() => mounted.render(<Host />));
+  return () => seen.current!;
+};
 const wait = (ms: number) => act(async () => new Promise((r) => setTimeout(r, ms)));
 
 describe('useComposeLanguage — la langue annoncée', () => {
@@ -142,5 +161,86 @@ describe('useComposeLanguage — la question à l’envoi', () => {
     const compose = mount(hearsEnglish, undefined, true);
     await write(compose, ENGLISH);
     expect(compose().question(ENGLISH)).toBe('en');
+  });
+});
+
+describe('useComposeLanguage — la langue retenue par la conversation (#26727)', () => {
+  test('à l’ouverture, la dernière langue écrite passe devant celle de l’interface', () => {
+    const compose = mountIn(conversation('en'));
+    expect([compose().language, compose().source]).toEqual(['en', 'conversation']);
+  });
+
+  test('le brouillon repris passe devant elle', () => {
+    const compose = mountIn(conversation('en'), 'de');
+    expect([compose().language, compose().source]).toEqual(['de', 'draft']);
+  });
+
+  test('écrire dans la langue retenue ne demande rien, même si l’interface en diffère', async () => {
+    const compose = mountIn(conversation('en'));
+    await write(compose, ENGLISH);
+    expect(compose().question(ENGLISH)).toBeNull();
+  });
+
+  test('une troisième langue se signale encore', async () => {
+    const compose = mountIn(conversation('es'));
+    await write(compose, ENGLISH);
+    expect(compose().question(ENGLISH)).toBe('en');
+  });
+
+  test('la langue confirmée à l’envoi est retenue : le message suivant ne la redemande pas', async () => {
+    const memory = conversation();
+    const compose = mountIn(memory);
+    await write(compose, ENGLISH);
+    expect(compose().question(ENGLISH)).toBe('en');
+    act(() => compose().noteAnswered());
+    act(() => compose().noteSent({ text: ENGLISH, language: 'en' }));
+    expect(memory.written).toEqual(['en']);
+    expect([compose().language, compose().source]).toEqual(['en', 'conversation']);
+    await write(compose, ENGLISH);
+    expect(compose().question(ENGLISH)).toBeNull();
+  });
+
+  test('« garder le français » retient le français : la question peut revenir', async () => {
+    const memory = conversation();
+    const compose = mountIn(memory);
+    await write(compose, ENGLISH);
+    act(() => compose().noteAnswered());
+    act(() => compose().noteSent({ text: ENGLISH, language: 'fr' }));
+    expect(memory.written).toEqual(['fr']);
+    await write(compose, ENGLISH);
+    expect(compose().question(ENGLISH)).toBe('en');
+  });
+
+  test('un choix fait à la main devient la langue de la conversation une fois le texte parti', () => {
+    const memory = conversation('en');
+    const compose = mountIn(memory);
+    act(() => compose().choose('de'));
+    act(() => compose().noteSent({ text: 'Bis morgen', language: 'de' }));
+    expect(memory.written).toEqual(['de']);
+    expect([compose().language, compose().source]).toEqual(['de', 'conversation']);
+  });
+
+  test('le brouillon parti, sa langue cède à celle qui vient d’être écrite', () => {
+    const memory = conversation('en');
+    const compose = mountIn(memory, 'de');
+    act(() => compose().noteSent({ text: 'Nos vemos mañana', language: 'es' }));
+    expect([compose().language, compose().source]).toEqual(['es', 'conversation']);
+  });
+
+  test('un envoi sans texte n’apprend rien et garde le choix', () => {
+    const memory = conversation('en');
+    const compose = mountIn(memory);
+    act(() => compose().choose('de'));
+    act(() => compose().noteSent({ text: '  ', language: 'de' }));
+    expect(memory.written).toEqual([]);
+    expect([compose().language, compose().source]).toEqual(['de', 'chosen']);
+  });
+
+  test('une langue hors catalogue ne s’écrit pas', () => {
+    const memory = conversation();
+    const compose = mountIn(memory);
+    act(() => compose().noteSent({ text: 'Bonjour', language: 'xx' }));
+    expect(memory.written).toEqual([]);
+    expect(compose().source).toBe('interface');
   });
 });

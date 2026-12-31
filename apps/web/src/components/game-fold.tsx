@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import { GlyphSvg } from '@/components/glyph';
 import { PROGRESSION_GLYPHS } from '@/components/glyphs-progression';
+import { LAYER_MOTION_MS, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 import { PRESS } from './game-press';
@@ -58,6 +59,13 @@ export function GameFold({
   const panel = `${id}-panel`;
   const button = useRef<HTMLButtonElement | null>(null);
   const touched = useRef(false);
+  /* Refermée par SON bouton, la rangée fond avant de se cacher (#18328). Fermée parce qu'une autre s'ouvre, elle cède sa
+     place tout de suite : tenue 200 ms, elle déplacerait la rangée ouverte juste après que l'écran s'est calé dessus. */
+  const closedByHand = useRef(false);
+  const shown = useLayerPresence(open ? true : null, closedByHand.current ? LAYER_MOTION_MS : 0);
+  useLayoutEffect(() => {
+    if (open) closedByHand.current = false;
+  }, [open]);
   useLayoutEffect(() => {
     if (!touched.current || !open) return;
     touched.current = false;
@@ -73,6 +81,7 @@ export function GameFold({
           aria-controls={panel}
           onClick={() => {
             touched.current = true;
+            closedByHand.current = open;
             onToggle();
           }}
           className={`${PRESS} flex w-full items-center gap-2 text-start`}
@@ -91,7 +100,7 @@ export function GameFold({
           </span>
         </button>
       </Heading>
-      <div id={panel} hidden={!open} {...(open ? { 'data-game-rise': '' } : {})} className="flex flex-col gap-3 pb-2">
+      <div id={panel} hidden={shown.value === null} {...(open ? { 'data-game-rise': '' } : shown.leaving ? layerMotion(true) : {})} className="flex flex-col gap-3 pb-2">
         {children}
       </div>
     </div>

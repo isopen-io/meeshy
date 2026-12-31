@@ -5,7 +5,7 @@ import { commentSettingAction } from '@/lib/api/query-stories';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { moderatesPlatformContent } from '@/lib/view/content-removal';
-import { useServedGlobalRole } from '@/lib/view/use-admin-access';
+import { useServedGlobalRole } from '@/lib/view/use-served-global-role';
 import { useOwnCommentsDisabled } from '@/lib/view/use-comments-closed';
 
 /**

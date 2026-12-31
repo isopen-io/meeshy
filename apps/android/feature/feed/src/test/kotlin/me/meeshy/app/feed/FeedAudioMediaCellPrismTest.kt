@@ -1,5 +1,8 @@
 package me.meeshy.app.feed
 
+import me.meeshy.sdk.model.media.AudioPresentation
+import me.meeshy.sdk.model.ApiPostMedia
+import me.meeshy.sdk.model.ApiAttachmentTranscription
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.FeedMediaType
 import me.meeshy.sdk.model.MessageTranscription
@@ -92,4 +95,48 @@ class FeedAudioMediaCellPrismTest {
         assertThat(other.liveFraction).isEqualTo(0.0)
         assertThat(other.durationSeconds).isEqualTo(10.0)
     }
+
+    @Test
+    fun `#21810 un son garde dans le fil la nature qu'il a dans une conversation, au repos comme en lecture`() {
+        val file = sound(audioKind = "file")
+        val cell = FeedAudioCellPrism.serve(file, null, listOf("fr"))
+
+        val resting = FeedAudioCellPrism.playerState(file, cell, AudioPlaybackState())
+        val playing = FeedAudioCellPrism.playerState(file, cell, AudioPlaybackState(attachmentId = "a1", isPlaying = true, currentTimeMs = 1_000, durationMs = 4_000))
+
+        assertThat(listOf(resting, playing).map { it.presentation }).containsExactly(AudioPresentation.FILE, AudioPresentation.FILE)
+        assertThat(listOf(resting, playing).map { it.title }).containsExactly("Podcast.mp3", "Podcast.mp3")
+        assertThat(playing.isPlaying).isTrue()
+    }
+
+    @Test
+    fun `#21810 une note de talkie publiee ne montre pas sa transcription, un vocal garde la sienne`() {
+        assertThat(FeedAudioCellPrism.serve(sound(audioKind = "talkie"), null, listOf("fr")).transcript).isNull()
+        assertThat(FeedAudioCellPrism.serve(sound(audioKind = "voice"), null, listOf("fr")).transcript).isEqualTo("bonjour")
+    }
+
+    @Test
+    fun `#21810 sans nature servie, le son reste un vocal sans nom`() {
+        val item = sound(audioKind = null)
+        val state = FeedAudioCellPrism.playerState(item, FeedAudioCellPrism.serve(item, null, listOf("fr")), AudioPlaybackState())
+
+        assertThat(state.presentation).isEqualTo(AudioPresentation.VOICE)
+        assertThat(state.title).isNull()
+    }
+
+    private fun sound(audioKind: String?): FeedMediaItem = FeedMediaMapper.map(
+        media = listOf(
+            ApiPostMedia(
+                id = "a1",
+                mimeType = "audio/mpeg",
+                fileUrl = "https://cdn.example/a1.mp3",
+                fileName = "9f3c.mp3",
+                originalName = "Podcast.mp3",
+                transcription = ApiAttachmentTranscription(text = "bonjour", language = "fr"),
+                audioKind = audioKind,
+            ),
+        ),
+        preferredLanguages = listOf("fr"),
+        mediaBaseUrl = null,
+    ).single()
 }

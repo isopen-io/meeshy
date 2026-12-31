@@ -42,11 +42,11 @@ public protocol RelationIdentitiesProviding: Sendable {
 }
 
 public final class RelationsService: RelationsProviding, Sendable {
-    /// Ce qui arrive par la socket (une élévation, un rituel mené au bout) change mes liens : la lecture partagée
-    /// l'oublie dans le même tour, avant qu'un écran prévenu par le même événement ne la relise.
+    /// Ce qui arrive par la socket (une élévation, un rituel mené au bout, un geste de mes autres appareils) change mes
+    /// liens : la lecture partagée l'oublie dans le même tour, avant qu'un écran prévenu par le même événement ne la relise.
     public static let shared: RelationsService = {
         let service = RelationsService()
-        [Notification.Name.relationLevelRaised, .relationRitualCompleted].forEach { name in
+        [Notification.Name.relationLevelRaised, .relationRitualCompleted, .ownRelationGesture].forEach { name in
             _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in service.forgetLinks() }
         }
         return service
@@ -56,9 +56,14 @@ public final class RelationsService: RelationsProviding, Sendable {
     /// écran qui s'ouvre relit, car une baisse reste silencieuse.
     static let linksFreshness: TimeInterval = 10
 
+    /// La table des cercles ne change qu'avec un réglage de la passerelle : une minute la partage entre le relevé du
+    /// Sang, « Mes cercles » et les fiches (#26653).
+    static let configFreshness: TimeInterval = 60
+
     private let api: APIClientProviding
     private let linksRead: SharedRead<[RelationLink]>
     private let identitiesRead: SharedRead<[RelationIdentity]>
+    private let configRead = SharedRead<RelationsConfig>(freshness: RelationsService.configFreshness)
 
     init(api: APIClientProviding = APIClient.shared, linksFreshness: TimeInterval = RelationsService.linksFreshness) {
         self.api = api
@@ -70,7 +75,7 @@ public final class RelationsService: RelationsProviding, Sendable {
     /// (#26653).
     public func links() async throws -> [RelationLink] {
         let api = self.api
-        return try await linksRead.value(scope: api.authToken ?? "") {
+        return try await linksRead.current(scope: api.authToken ?? "") {
             let response: APIResponse<[RelationLink]> = try await api.request(
                 RelationsEndpoint.root, method: "GET", body: nil, queryItems: nil
             )
@@ -78,8 +83,8 @@ public final class RelationsService: RelationsProviding, Sendable {
         }
     }
 
-    /// Je viens d'apprendre que mes liens ont pu changer : la prochaine lecture part au réseau, et celle qui court ne
-    /// sert plus à personne d'autre.
+    /// Je viens d'apprendre que mes liens ont pu changer : la prochaine lecture part au réseau, et celle qui court
+    /// repart.
     public func forgetLinks() {
         linksRead.forget()
         identitiesRead.forget()
@@ -101,11 +106,15 @@ public final class RelationsService: RelationsProviding, Sendable {
     }
 
     /// `GET /relations/config` — niveaux, libellés des sept langues, seuils servis.
+    /// Des lectures simultanées ou rapprochées partagent UNE requête ; un autre compte relit.
     public func config() async throws -> RelationsConfig {
-        let response: APIResponse<RelationsConfig> = try await api.request(
-            RelationsEndpoint.config, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        let api = self.api
+        return try await configRead.value(scope: api.authToken ?? "") {
+            let response: APIResponse<RelationsConfig> = try await api.request(
+                RelationsEndpoint.config, method: "GET", body: nil, queryItems: nil
+            )
+            return response.data
+        }
     }
 
     public func nowPlaying() async throws -> [NowPlayingChanged] {
@@ -182,7 +191,7 @@ public final class RelationsService: RelationsProviding, Sendable {
 extension RelationsService: RelationIdentitiesProviding {
     public func identities() async throws -> [RelationIdentity] {
         let api = self.api
-        return try await identitiesRead.value(scope: api.authToken ?? "") {
+        return try await identitiesRead.current(scope: api.authToken ?? "") {
             let response: APIResponse<[RelationIdentityLine]> = try await api.request(
                 RelationsEndpoint.root, method: "GET", body: nil,
                 queryItems: [URLQueryItem(name: "expand", value: "identity")]

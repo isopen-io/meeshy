@@ -30,6 +30,8 @@
 # le litteral de construction corrige. Les temoins comparent au SYMBOLE, pas a
 # une chaine ecrite.
 "__APP_VERSION__" = "\"0.0.0-test\""
+# `__SHELL_BUILD_NUMBER__` — `null` hors coque, donc sous `bun test` (#6263).
+"__SHELL_BUILD_NUMBER__" = "null"
 "__API_PROXY_TARGET__" = "\"https://proxy.test\""
 # `__BUILD_COMMIT__` — `null` sous `bun test`, comme un build local sans `VCS_REF` (#12654).
 "__BUILD_COMMIT__" = "null"
@@ -55,7 +57,9 @@
 # rend l'horloge réelle après chaque témoin. Laissée posée, elle fige
 # `Date.now`, `performance.now` ET le délai des témoins : le processus entier
 # s'arrête au premier témoin qui attend une minuterie.
+# LA VRAIE PASSERELLE EST REFUSÉE (#26690) : `real-gateway-guard.ts` coupe tout
+# appel vers `meeshy.me` et fait tomber le témoin qui l'a laissé partir.
 # LE LECTEUR DE FIXTURE se fixe avant tout DOM : `fixture-reader-isolation.ts`
 # importe `lib/reader.ts`, dont la langue se calcule une fois, à l'import.
 [test]
-preload = ["./src/test-support/timezone-isolation.ts", "./src/test-support/fake-clock-isolation.ts", "./src/test-support/act-leak-guard.ts", "./src/test-support/mounted-roots.ts", "./src/test-support/interface-catalog-preload.ts", "./src/test-support/end-to-end-regime-isolation.ts", "./src/test-support/presence-isolation.ts", "./src/test-support/caption-reveals-isolation.ts", "./src/test-support/fixture-story-removals-isolation.ts", "./src/test-support/playback-interruption-isolation.ts", "./src/test-support/fixture-reader-isolation.ts"]
+preload = ["./src/test-support/timezone-isolation.ts", "./src/test-support/real-gateway-guard.ts", "./src/test-support/fake-clock-isolation.ts", "./src/test-support/act-leak-guard.ts", "./src/test-support/mounted-roots.ts", "./src/test-support/interface-catalog-preload.ts", "./src/test-support/end-to-end-regime-isolation.ts", "./src/test-support/presence-isolation.ts", "./src/test-support/typing-isolation.ts", "./src/test-support/call-store-isolation.ts", "./src/test-support/caption-reveals-isolation.ts", "./src/test-support/fixture-story-removals-isolation.ts", "./src/test-support/playback-interruption-isolation.ts", "./src/test-support/fixture-reader-isolation.ts"]

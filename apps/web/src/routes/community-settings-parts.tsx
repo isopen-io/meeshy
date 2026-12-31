@@ -23,15 +23,17 @@ const ON_MEDIA = 'var(--color-on-media)';
 
 export type ShownImages = { readonly avatar: string | null; readonly banner: string | null };
 export type UploadingImages = Readonly<Partial<Record<CommunityImageKind, true>>>;
+/** La part montée de chaque image en vol ; `null` ou absente tant qu'elle se prépare (#26812). */
+export type UploadingProgress = Readonly<Partial<Record<CommunityImageKind, number | null>>>;
 
-function UploadVeil({ language, round }: { readonly language: InterfaceLanguage; readonly round: boolean }) {
+function UploadVeil({ language, round, progress }: { readonly language: InterfaceLanguage; readonly round: boolean; readonly progress: number | null }) {
   return (
     <span
       data-community-settings-uploading=""
       className="absolute inset-0 grid place-items-center"
       style={{ backgroundColor: 'var(--color-scrim)', borderRadius: round ? 18 : 16 }}
     >
-      <MeeshyProgressRing progress={null} label={null} busyText={translateCommunitySettings(language, 'community.settings.image.uploading')} tone="deep" diameter={28} />
+      <MeeshyProgressRing progress={progress} label={null} busyText={translateCommunitySettings(language, 'community.settings.image.uploading')} tone="deep" diameter={28} />
       <span className="sr-only">{translateCommunitySettings(language, 'community.settings.image.uploading')}</span>
     </span>
   );
@@ -48,6 +50,7 @@ export function SettingsImages({
   name,
   shown,
   uploading,
+  progress = {},
   disabled,
   onPick,
 }: {
@@ -55,6 +58,7 @@ export function SettingsImages({
   readonly name: string;
   readonly shown: ShownImages;
   readonly uploading: UploadingImages;
+  readonly progress?: UploadingProgress;
   readonly disabled: boolean;
   readonly onPick: (kind: CommunityImageKind) => void;
 }) {
@@ -65,7 +69,7 @@ export function SettingsImages({
     <div data-community-settings-images className="grid justify-items-center">
       <div className="relative w-full overflow-hidden" style={{ ...entityBannerBox('card'), borderRadius: 16 }} aria-busy={bannerBusy || undefined}>
         <CommunityBanner accent={accent} banner={shown.banner} />
-        {bannerBusy ? <UploadVeil language={language} round={false} /> : null}
+        {bannerBusy ? <UploadVeil language={language} round={false} progress={progress.banner ?? null} /> : null}
         <button
           type="button"
           data-community-settings-pick="banner"
@@ -86,7 +90,7 @@ export function SettingsImages({
       </div>
       <div className="relative" style={{ marginTop: -entityBannerAvatarOverlap(ENTITY_AVATAR_SIDE) }} aria-busy={avatarBusy || undefined}>
         <EntityAvatar name={name} avatar={shown.avatar} accent={accent} />
-        {avatarBusy ? <UploadVeil language={language} round /> : null}
+        {avatarBusy ? <UploadVeil language={language} round progress={progress.avatar ?? null} /> : null}
         <button
           type="button"
           data-community-settings-pick="avatar"

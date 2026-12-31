@@ -21,11 +21,33 @@ final class FocalGlassRenderTests: XCTestCase {
         }
     }
 
+    /// #10843 — le fond déborde de sa rangée : posé avant que ses voisines se soient écartées, il recouvrait leur texte.
+    func test_cardGround_waitsForThePassage_thenShows() throws {
+        XCTAssertGreaterThanOrEqual(FocalMetrics.Scene.cardRevealDelay, FocalMetrics.Scene.enterDuration)
+        let chrome = try String(contentsOf: Self.sources.appendingPathComponent("FocalFocusChrome.swift"), encoding: .utf8)
+        let grounds = chrome.components(separatedBy: "FocalGlassBlock()").dropFirst()
+        XCTAssertFalse(grounds.isEmpty)
+        for ground in grounds {
+            XCTAssertTrue(ground.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(".modifier(FocalCardReveal())"))
+        }
+
+        let settle = FocalMetrics.Scene.cardRevealDelay + FocalMetrics.Scene.cardRevealDuration + 1
+        let revealed = try render(glass: true, style: .light, revealed: true, settle: settle)
+        let bare = try render(glass: false, style: .light, revealed: true, settle: settle)
+        XCTAssertNotEqual(revealed.pngData(), bare.pngData(), "le passage ouvert, le fond paraît")
+    }
+
     // MARK: - Rendu
+
+    private static let sources = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Meeshy/Features/Focal/Row")
 
     private static let size = CGSize(width: 390, height: 360)
 
-    private func render(glass: Bool, style: UIUserInterfaceStyle) throws -> UIImage {
+    private func render(
+        glass: Bool, style: UIUserInterfaceStyle, revealed: Bool = false, settle: TimeInterval = 0.2
+    ) throws -> UIImage {
         let scene = try XCTUnwrap(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first,
             "un rendu hors scène sort blanc : la fenêtre doit appartenir à la scène de l'hôte"
@@ -33,12 +55,12 @@ final class FocalGlassRenderTests: XCTestCase {
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(origin: .zero, size: Self.size)
         window.overrideUserInterfaceStyle = style
-        let host = UIHostingController(rootView: Scene(glass: glass))
+        let host = UIHostingController(rootView: Scene(glass: glass, revealed: revealed))
         host.view.frame = window.bounds
         window.rootViewController = host
         window.makeKeyAndVisible()
         host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        RunLoop.main.run(until: Date().addingTimeInterval(settle))
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
@@ -57,6 +79,7 @@ final class FocalGlassRenderTests: XCTestCase {
     /// sur le bloc de verre aux cotes partagées.
     private struct Scene: View {
         let glass: Bool
+        let revealed: Bool
         @Environment(\.colorScheme) private var colorScheme
 
         var body: some View {
@@ -64,7 +87,9 @@ final class FocalGlassRenderTests: XCTestCase {
             VStack(alignment: .leading, spacing: 14) {
                 row("Bonjour, tu as vu le message ?", isDark: isDark)
                 ZStack(alignment: .topLeading) {
-                    if glass {
+                    if glass, revealed {
+                        FocalGlassBlock().modifier(FocalCardReveal())
+                    } else if glass {
                         FocalGlassBlock()
                     }
                     Text("This is literally the easiest way to build an AI agent. Zero code. You only need to run a couple of commands.")

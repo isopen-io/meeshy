@@ -110,21 +110,18 @@ extension StoryComposerViewModel {
         guard let target = currentEffects.textObjects.first(where: { $0.id == textId }),
               target.isLocked != true else { return }
         selectedElementId = textId
+        typedLinkPose.begin(with: target)
         textEditingMode = .active(textId: textId, expandedTool: nil)
     }
 
-    /// Sort du mode édition. Rien à restaurer (la géométrie n'a jamais bougé).
+    /// Sort du mode édition, au seul point de sortie COMMUN. Un texte resté VIDE
+    /// est un fantôme (compté, sérialisé, traduit pour rien) : il est retiré.
+    /// Un texte qui est une adresse devient un lien (#26804).
     public func exitTextEditingMode() {
-        // Audit it.90 : un texte resté VIDE à la fermeture de l'éditeur est un
-        // fantôme — invisible au canvas, compté par le badge du FAB, sérialisé
-        // au publish (et traduit côté gateway pour rien). On le retire au seul
-        // point de sortie COMMUN (X du toolbar, tap ailleurs, changement de
-        // slide, row « éditer » refermée). `deleteElement` garde déjà les
-        // textes verrouillés (badge repost) et route le staging C9.
         if case .active(let id, _) = textEditingMode,
-           let obj = currentEffects.textObjects.first(where: { $0.id == id }),
-           obj.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            deleteElement(id: id)
+           let obj = currentEffects.textObjects.first(where: { $0.id == id }) {
+            let isEmpty = obj.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if isEmpty { deleteElement(id: id) } else { SceneTypedLinkPose.finish(obj, on: self) }
         }
         textEditingMode = .inactive
     }

@@ -627,11 +627,7 @@ extension MeeshyComposerHost {
     /// est un son POSÉ) ; absent, le choix de la feuille son décide.
     func ingestSoundFiles(_ urls: [URL], placement: ComposerAudioRole? = nil) async {
         for sourceURL in urls {
-            let scoped = sourceURL.startAccessingSecurityScopedResource()
-            defer { if scoped { sourceURL.stopAccessingSecurityScopedResource() } }
-            let destination = FileManager.default.temporaryDirectory
-                .appendingPathComponent(ImportedCopyName.copyName(of: sourceURL.lastPathComponent, through: .composerSound))
-            guard (try? FileManager.default.copyItem(at: sourceURL, to: destination)) != nil else { continue }
+            guard let destination = await ComposerPhotoLibraryStaging.copy(sourceURL, through: .composerSound) else { continue }
             switch placement ?? chosenSoundPlacement {
             case .background:
                 attachBackgroundSound(url: destination)

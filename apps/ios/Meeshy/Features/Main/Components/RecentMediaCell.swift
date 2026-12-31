@@ -79,23 +79,10 @@ struct RecentMediaCell: View {
                 }
 
                 if asset.mediaType == .video {
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Image(systemName: "video.fill")
-                                .font(.caption2)
-                            Text(MediaFormat.duration(asset.duration))
-                                .font(.caption2.weight(.semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.6)
-                            Spacer()
-                        }
+                    MediaDurationPill(seconds: asset.duration)
                         .modifier(DiscGlyphScale())
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, MeeshySpacing.xs)
-                        .padding(.vertical, MeeshySpacing.xxs)
-                        .background(LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .bottom, endPoint: .top))
-                    }
+                        .padding(MediaDurationPill.inset)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 }
 
                 selectionBadge
@@ -103,7 +90,8 @@ struct RecentMediaCell: View {
                 if isResolving {
                     RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
                         .fill(Color.black.opacity(0.35))
-                    ProgressView().tint(.white)
+                    MeeshyProgressRing(progress: nil, label: nil,
+                                       diameter: min(cell * 0.6, MeeshyControlSize.tapTarget), tone: .deep)
                 }
             }
             .frame(width: cell, height: cell)
@@ -159,6 +147,7 @@ struct RecentMediaCell: View {
     }
 
     private var accessibilityState: String {
+        if isResolving { return AttachmentPreparationStage.loading.spokenLabel }
         if isAttached {
             return String(localized: "composer.recent.alreadyAttached", defaultValue: "Déjà dans les pièces jointes", bundle: .main)
         }

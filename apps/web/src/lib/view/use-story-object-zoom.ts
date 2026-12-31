@@ -26,7 +26,8 @@ type Zoomed = { readonly storyId: string; readonly objectId: string };
 
 function paintedCandidates(root: HTMLElement): readonly ZoomCandidate[] {
   return Array.from(root.querySelectorAll<HTMLElement>('[data-scene-object][data-scene-object-id]')).flatMap((element) => {
-    if (element.hidden) return [];
+    /* Un lien, une publication ou un lieu posés ne sont pas un dessin à grossir (#25082) : le doigt les traverse, comme la puce d'un lieu. */
+    if (element.hidden || element.dataset.sceneObjectDrawn !== undefined) return [];
     const { left, top, width, height } = element.getBoundingClientRect();
     return [{ id: element.dataset.sceneObjectId ?? '', kind: element.dataset.sceneObject ?? '', rect: { left, top, width, height } }];
   });

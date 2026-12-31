@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import MeeshySDK
 
@@ -75,5 +76,39 @@ struct ProgressiveResumeLawTests {
 
     @Test func nonHTTPResponse_cannotResume() {
         #expect(Law.acceptance(statusCode: nil, contentRange: nil, contentLength: 10, resumingAt: 5) == nil)
+    }
+
+    // MARK: - Reprise conditionnelle (#26836)
+
+    @Test func conditionalResume_ofAChangedFile_startsOverFromTheWholeAnswer() {
+        let answer = Law.acceptance(
+            statusCode: 200, contentRange: nil, contentLength: 5_000_000, resumingAt: 262_144, conditional: true
+        )
+        #expect(answer == Law.Acceptance(totalBytes: 5_000_000, resumable: false, startsOver: true))
+    }
+
+    @Test func conditionalResume_stillRefusesAnotherOffset() {
+        let answer = Law.acceptance(
+            statusCode: 206, contentRange: "bytes 0-99/100", contentLength: 100, resumingAt: 50, conditional: true
+        )
+        #expect(answer == nil)
+    }
+
+    private func answer(_ headers: [String: String], status: Int = 200) throws -> URLResponse {
+        let url = try #require(URL(string: "https://media.meeshy.test/a"))
+        return try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers))
+    }
+
+    @Test func strongETag_onAServerWithRanges_isAValidator() throws {
+        #expect(Law.validator(of: try answer(["ETag": "\"a-1\"", "Accept-Ranges": "bytes"])) == "\"a-1\"")
+        #expect(Law.validator(of: try answer(["ETag": "\"a-1\""], status: 206)) == "\"a-1\"")
+    }
+
+    @Test func weakETag_recodedBody_orServerWithoutRanges_areNotResumable() throws {
+        #expect(Law.validator(of: try answer(["ETag": "W/\"a-1\"", "Accept-Ranges": "bytes"])) == nil)
+        #expect(Law.validator(of: try answer(["ETag": "\"a-1\"", "Accept-Ranges": "bytes", "Content-Encoding": "gzip"])) == nil)
+        #expect(Law.validator(of: try answer(["ETag": "\"a-1\""])) == nil)
+        #expect(Law.validator(of: try answer(["Accept-Ranges": "bytes"])) == nil)
+        #expect(Law.validator(of: try answer(["ETag": "\"a-1\"", "Accept-Ranges": "bytes"], status: 404)) == nil)
     }
 }

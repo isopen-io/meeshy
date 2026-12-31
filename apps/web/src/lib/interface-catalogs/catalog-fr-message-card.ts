@@ -5,10 +5,8 @@
  * ne soit chargé vivent ici : le menu du message, « Plus… », le commentaire.
  */
 const frMessageCard = {
-  'message.menu.export': 'Imager',
   'message.menu.exportQuick': 'Imager rapide',
   'message.menu.exportDiscussion': 'Imager la discussion',
-  'message.menu.compose': 'Composer',
   'comments.action.image': 'Imager',
 } as const;
 

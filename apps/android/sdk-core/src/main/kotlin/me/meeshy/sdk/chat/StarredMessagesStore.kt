@@ -9,6 +9,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.StarredMessage
 import me.meeshy.sdk.model.StarredMessages
+import me.meeshy.sdk.model.lock.ConversationShelter
 
 /**
  * Persistent, observable store of starred (bookmarked) messages — the Android
@@ -44,8 +45,11 @@ interface StarredMessagesStore {
     /** Rafraîchit l'aperçu d'un message étoilé édité ailleurs (inerte s'il ne l'est pas). */
     fun updatePreview(messageId: String, contentPreview: String)
 
-    /** Retire toutes les étoiles (menu « Tout retirer », déconnexion). */
+    /** Retire toutes les étoiles (déconnexion). */
     fun clearAll()
+
+    /** « Tout retirer » : les étoiles des chats de [shelter], que l'écran ne montre pas, restent. */
+    fun clearShown(shelter: ConversationShelter)
 }
 
 /** Volatile [StarredMessagesStore] — for tests and previews. */
@@ -62,6 +66,7 @@ class InMemoryStarredMessagesStore(
     override fun updatePreview(messageId: String, contentPreview: String) =
         mutate { it.updatePreview(messageId, contentPreview) }
     override fun clearAll() = mutate { it.clear() }
+    override fun clearShown(shelter: ConversationShelter) = mutate { it.clearShown(shelter) }
 
     private fun mutate(op: (StarredMessages) -> StarredMessages) {
         val next = op(_starred.value)
@@ -94,6 +99,7 @@ class SharedPrefsStarredMessagesStore(
     override fun updatePreview(messageId: String, contentPreview: String) =
         mutate { it.updatePreview(messageId, contentPreview) }
     override fun clearAll() = mutate { it.clear() }
+    override fun clearShown(shelter: ConversationShelter) = mutate { it.clearShown(shelter) }
 
     private fun mutate(op: (StarredMessages) -> StarredMessages) {
         val next = op(_starred.value)

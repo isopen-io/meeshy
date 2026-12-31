@@ -35,7 +35,8 @@
  *  6. la création : pas de slug, bouton désactivé tant qu'aucune conversation
  *     n'est choisie, aucun DM proposé, « compte requis » éteint ses voisins, une
  *     limite hors bornes se refuse SOUS son champ, puis le lien créé REMPLACE
- *     l'écran et se lit en tête de liste au retour ;
+ *     l'écran et se lit en tête de liste au retour ; le supprimer passe par la
+ *     confirmation partagée, qu'« Annuler » ferme sans effet (#7858) ;
  *  7. hors ligne, la liste reste lisible et le dit, et « Désactiver » ne change
  *     rien et le dit ;
  *  8. aucune erreur de page.
@@ -192,25 +193,37 @@ try {
 
       // ------------------------------------------------ 1. le hub, et plus l'écran d'attente
       await page.goto(`${BASE}/links`, { waitUntil: 'load' });
-      await page.waitForSelector('[data-links-family="share"]');
+      await page.waitForSelector('[data-links-created-all]');
       const menus = await page.waitForSelector('.floating-menus', { timeout: 8000 }).then(() => true, () => false);
       await page.waitForTimeout(300);
       check(menus, `${label} : les disques flottants sont posés sur le hub — l'atteignabilité se mesure contre eux`);
       check((await page.$('text=Cet écran arrive bientôt.')) === null, `${label} : l'écran d'attente a disparu`);
       check((await textOf(page, 'header h1')) === 'Mes liens', `${label} : le titre du hub`);
-      check((await page.$$('[data-links-family]')).length === 4, `${label} : le hub montre les quatre familles d'iOS`);
-      check((await page.getAttribute('[data-links-family-create]', 'href')) === '/links/share/new', `${label} : « + » mène à la création`);
+      check((await page.$$('[data-created-link]')).length === 2, `${label} : au repos, « Tous » montre ses deux billets les plus récents`);
       await capture(page, `hub-${slug}`);
-      assertReach(label, 'le hub', await reachAtRest(page, { controls: 'header a, [data-links-family] a', texts: 'header h1, [data-links-family-title]' }), {
+      await page.click('[data-links-created-all] button');
+      const created = await page.$$eval('[data-created-family]', (els) => [...new Set(els.map((el) => el.getAttribute('data-created-family')))].sort());
+      check(JSON.stringify(created) === JSON.stringify(['affiliate', 'community', 'share', 'tracking']), `${label} : « Liens créés » mêle les quatre familles (#19341) — ${JSON.stringify(created)}`);
+      await page.evaluate(() => document.querySelector('main')?.scrollTo(0, 0));
+      assertReach(label, 'le hub', await reachAtRest(page, { controls: 'header a, header button, [data-links-profile] button', texts: 'header h1, [data-links-profile] [data-kit-ticket-code]' }), {
         controls: 3,
         texts: 2,
       });
+      await page.click('header [data-row-action="more"]');
+      await page.waitForSelector('[data-row-action^="create-"]');
+      check((await page.$$('[data-row-action^="create-"]')).length === 3, `${label} : « + » propose les trois créations`);
+      await page.keyboard.press('Escape');
+      await page.click('[data-kit-chip="share"]');
+      await page.waitForSelector('[data-links-family="share"]');
+      const filtered = await page.$$eval('[data-created-family]', (els) => els.map((el) => el.getAttribute('data-created-family')));
+      check(filtered.length > 0 && filtered.every((family) => family === 'share'), `${label} : la puce « Partage » ne garde que ses liens — ${JSON.stringify(filtered)}`);
+      check((await page.getAttribute('[data-links-family-create]', 'href')) === '/links/share/new', `${label} : la carte de la famille mène à sa création`);
       await assertInks(label, 'le hub', page, {
         titre: 'header h1',
         famille: '[data-links-family-title]',
         'famille, description': '[data-links-family-description]',
       });
-      check((await page.$$('[data-links-family-description]')).length === 4, `${label} : chaque famille dit, sous son nom, à quoi elle sert (#17641)`);
+      check((await page.$$('[data-links-family-description]')).length === 1, `${label} : la famille filtrée dit, sous son nom, à quoi elle sert (#17641)`);
 
       // ------------------------------------------------ 2. la liste
       await page.click('[data-links-family-open]');
@@ -476,10 +489,38 @@ try {
       check(((await shownLinks(page))[0] ?? '').startsWith('mshy_recette_'), `${label} : au retour, le lien créé est EN TÊTE`);
       check((await textsOf(page, '[data-share-links-stat] strong'))[0] === '6', `${label} : et le compte des liens monte`);
 
+      /* LA SUPPRESSION PASSE PAR LA CONFIRMATION PARTAGÉE (#7858) : même prise que
+         Réglages › Déconnexion et Découvrir › Débloquer, sur le lien jetable. */
+      await page.click('[data-share-link^="mshy_recette_"] a');
+      await page.waitForSelector('[data-share-link-hero]');
+      const askDelete = async () => {
+        await page.click('[data-links-more]:visible');
+        await page.click('[data-links-more-action="delete"]');
+        await page.waitForSelector('dialog[open][data-confirm-dialog="deleteShareLink"]');
+        await page.waitForSelector('[data-links-more-sheet]', { state: 'detached' });
+        await page.waitForTimeout(300);
+      };
+      await askDelete();
+      await assertInks(label, 'la confirmation de suppression', page, {
+        titre: '[data-confirm-dialog="deleteShareLink"] h2',
+        corps: '[data-confirm-dialog="deleteShareLink"] p',
+        annuler: '[data-confirm-dialog="deleteShareLink"] [data-confirm="cancel"]',
+        supprimer: '[data-confirm-dialog="deleteShareLink"] [data-confirm="confirm"]',
+      });
+      await capture(page, `suppression-${slug}`);
+      await page.click('[data-confirm-dialog="deleteShareLink"] [data-confirm="cancel"]');
+      await page.waitForSelector('[data-confirm-dialog="deleteShareLink"]', { state: 'detached' });
+      check((await page.$('[data-share-link-hero]')) !== null, `${label} : « Annuler » ferme la confirmation sans supprimer`);
+      await askDelete();
+      await page.click('[data-confirm-dialog="deleteShareLink"] [data-confirm="confirm"]');
+      await page.waitForURL('**/links/share');
+      await page.waitForFunction(() => document.querySelector('[data-share-link^="mshy_recette_"]') === null);
+      check((await shownLinks(page)).length === 5, `${label} : confirmer supprime le lien et rend la liste sans lui`);
+
       // ------------------------------------------------ 7. hors ligne
       await context.setOffline(true);
       await page.waitForSelector('[data-links-offline]');
-      check((await shownLinks(page)).length === 6, `${label} : hors ligne, la liste reste lisible et le dit`);
+      check((await shownLinks(page)).length === 5, `${label} : hors ligne, la liste reste lisible et le dit`);
       await assertInks(label, 'hors ligne', page, { annonce: '[data-links-offline] .text-caption' });
       await page.click(`[data-share-link="${ANNONCES}"] a`);
       await page.waitForSelector('[data-share-link-action="edit"] button');

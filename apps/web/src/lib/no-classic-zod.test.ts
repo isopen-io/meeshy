@@ -42,23 +42,29 @@ const WORKER_ENTRY = /new\s+Worker\(\s*new\s+URL\(\s*['"]([^'"]+)['"]\s*,\s*impo
 
 /** Les entrées de Worker que les sources livrées instancient : chacune est un paquet à part. */
 const workerEntriesOf = (files: readonly string[]): ReadonlySet<string> =>
-  new Set(files.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(WORKER_ENTRY)].map((match) => resolve(dirname(file), match[1] ?? ''))));
+  new Set(files.flatMap((file) => [...textOf(file).matchAll(WORKER_ENTRY)].map((match) => resolve(dirname(file), match[1] ?? ''))));
 
-const pageSources = (): readonly string[] => {
-  const shipped = filesUnder(WEB_SRC).filter(isShippedWebSource);
-  const workers = workerEntriesOf(shipped);
-  return shipped.filter((file) => !workers.has(file));
+/** L'arbre se parcourt et se lit UNE fois : trois passages par fichier dépassaient cinq secondes sur une machine chargée. */
+const SHIPPED = filesUnder(WEB_SRC).filter(isShippedWebSource);
+const TEXTS = new Map<string, string>();
+const textOf = (file: string): string => {
+  const text = TEXTS.get(file) ?? readFileSync(file, 'utf8');
+  TEXTS.set(file, text);
+  return text;
 };
+const WORKERS = workerEntriesOf(SHIPPED);
+const PAGE_SOURCES = SHIPPED.filter((file) => !WORKERS.has(file));
 
-type RuntimeImport = { readonly specifier: string; readonly line: number };
+type RuntimeImport = { readonly specifier: string; readonly at: number };
+
+const lineOf = (source: string, index: number): number => source.slice(0, index).split('\n').length;
 
 const STATIC_IMPORT = /(?:^|\n)[ \t]*(?:import|export)[ \t]+(?!type\b)(?:[^'";]*?[\s}*]from[ \t]*)?['"]([^'"\n]+)['"]/g;
 const DYNAMIC_IMPORT = /\bimport\(\s*['"]([^'"\n]+)['"]\s*\)/g;
 
 function runtimeImportsOf(source: string): readonly RuntimeImport[] {
-  const lineOf = (index: number): number => source.slice(0, index).split('\n').length;
   const found = (pattern: RegExp): readonly RuntimeImport[] =>
-    [...source.matchAll(pattern)].map((match) => ({ specifier: match[1] ?? '', line: lineOf((match.index ?? 0) + match[0].indexOf(match[1] ?? '')) }));
+    [...source.matchAll(pattern)].map((match) => ({ specifier: match[1] ?? '', at: (match.index ?? 0) + match[0].indexOf(match[1] ?? '') }));
   return [...found(STATIC_IMPORT), ...found(DYNAMIC_IMPORT)];
 }
 
@@ -77,7 +83,7 @@ function classicZodChain(file: string, memo: Map<string, readonly string[] | nul
   const known = memo.get(file);
   if (known !== undefined || memo.has(file)) return known ?? null;
   memo.set(file, null);
-  const imports = runtimeImportsOf(readFileSync(file, 'utf8'));
+  const imports = runtimeImportsOf(textOf(file));
   const chain = imports.reduce<readonly string[] | null>((reached, { specifier }) => {
     if (reached !== null) return reached;
     if (isClassicZod(specifier)) return [file];
@@ -95,27 +101,26 @@ const repo = (path: string): string => relative(resolve(WEB_SRC, '../../..'), pa
 function offendersOf(files: readonly string[]): readonly string[] {
   const memo = new Map<string, readonly string[] | null>();
   return files.flatMap((file) =>
-    runtimeImportsOf(readFileSync(file, 'utf8')).flatMap(({ specifier, line }) => {
-      if (isClassicZod(specifier)) return [`${repo(file)}:${line} → zod`];
+    runtimeImportsOf(textOf(file)).flatMap(({ specifier, at }) => {
+      if (isClassicZod(specifier)) return [`${repo(file)}:${lineOf(textOf(file), at)} → zod`];
       const shared = sharedFileOf(specifier);
       const chain = shared === undefined ? null : classicZodChain(shared, memo);
-      return chain === null ? [] : [`${repo(file)}:${line} → ${chain.map(repo).join(' → ')} → zod`];
+      return chain === null ? [] : [`${repo(file)}:${lineOf(textOf(file), at)} → ${chain.map(repo).join(' → ')} → zod`];
     }),
   );
 }
 
 describe('le web ne tire jamais zod classique par un module partagé (#18924)', () => {
   test('aucun fichier livré de apps/web/src n’importe à l’exécution un module de @meeshy/shared qui atteint zod classique', () => {
-    expect(offendersOf(pageSources())).toEqual([]);
+    expect(offendersOf(PAGE_SOURCES)).toEqual([]);
   });
 
   test('une entrée de Worker est un paquet à part : elle seule n’est pas lue', () => {
-    const shipped = filesUnder(WEB_SRC).filter(isShippedWebSource);
     const seal = join(WEB_SRC, 'lib', 'device-translation', 'shared-translation-seal-worker.ts');
 
-    expect(workerEntriesOf(shipped).has(seal)).toBe(true);
-    expect(pageSources()).not.toContain(seal);
-    expect(pageSources()).toContain(join(WEB_SRC, 'lib', 'device-translation', 'seal-protocol.ts'));
+    expect(WORKERS.has(seal)).toBe(true);
+    expect(PAGE_SOURCES).not.toContain(seal);
+    expect(PAGE_SOURCES).toContain(join(WEB_SRC, 'lib', 'device-translation', 'seal-protocol.ts'));
   });
 
   test('la garde voit un module qui importe zod classique, et ne voit rien dans un import type ni dans zod/mini', () => {

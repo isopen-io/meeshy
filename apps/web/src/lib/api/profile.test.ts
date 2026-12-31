@@ -181,6 +181,36 @@ describe('la frontière d’écriture — validée avant tout octet', () => {
     expect(validateProfilePatch({ bio: 'x'.repeat(500), customDestinationLanguage: 'es' }).ok).toBe(true);
   });
 
+  test('un prénom avec emoji est refusé sous son champ, sans requête (#6331)', () => {
+    expect(validateProfilePatch({ firstName: 'Awa 🌍' })).toEqual({ ok: false, field: 'firstName' });
+  });
+
+  test('un nom avec emoji est refusé sous son champ, en début, milieu ou fin de chaîne', () => {
+    expect(validateProfilePatch({ lastName: '🌍 Diallo' })).toEqual({ ok: false, field: 'lastName' });
+    expect(validateProfilePatch({ lastName: 'Dia🌍llo' })).toEqual({ ok: false, field: 'lastName' });
+    expect(validateProfilePatch({ lastName: 'Diallo 🌍' })).toEqual({ ok: false, field: 'lastName' });
+    expect(validateProfilePatch({ firstName: '🇫🇷 Awa' })).toEqual({ ok: false, field: 'firstName' });
+    expect(validateProfilePatch({ firstName: 'Awa 👩‍💻' })).toEqual({ ok: false, field: 'firstName' });
+    expect(validateProfilePatch({ lastName: 'Diallo ❤️' })).toEqual({ ok: false, field: 'lastName' });
+  });
+
+  test('seuls les noms propres refusent les emojis : displayName, bio et noms sans emoji passent', () => {
+    expect(validateProfilePatch({ displayName: 'Ada 🌍' })).toEqual({ ok: true, patch: { displayName: 'Ada 🌍' } });
+    expect(validateProfilePatch({ bio: 'Pionnière 🌍' })).toEqual({ ok: true, patch: { bio: 'Pionnière 🌍' } });
+    expect(validateProfilePatch({ firstName: 'Awa', lastName: 'Diallo' })).toEqual({
+      ok: true,
+      patch: { firstName: 'Awa', lastName: 'Diallo' },
+    });
+    expect(validateProfilePatch({})).toEqual({ ok: true, patch: {} });
+  });
+
+  test('les autres refus de nom subsistent, et le premier champ fautif est nommé', () => {
+    expect(validateProfilePatch({ firstName: '   ' })).toEqual({ ok: false, field: 'firstName' });
+    expect(validateProfilePatch({ lastName: '' })).toEqual({ ok: false, field: 'lastName' });
+    expect(validateProfilePatch({ firstName: 42 })).toEqual({ ok: false, field: 'firstName' });
+    expect(validateProfilePatch({ firstName: 'Awa 🌍', lastName: 'Diallo 🚀' })).toEqual({ ok: false, field: 'firstName' });
+  });
+
   test('PATCH /api/v1/users/me porte EXACTEMENT le corps demandé, et la réponse est projetée', async () => {
     const { calls, deps } = gatewayReplying([
       { status: 200, body: { success: true, data: { user: wireUser({ bio: 'Pionnière' }), message: 'Profile updated successfully' } } },
@@ -195,6 +225,13 @@ describe('la frontière d’écriture — validée avant tout octet', () => {
     const result = await patchMyProfile(deps, { bio: 'x'.repeat(501) });
     expect(calls).toHaveLength(0);
     expect(result.ok ? null : { status: result.status, field: result.field }).toEqual({ status: 0, field: 'bio' });
+  });
+
+  test('un prénom avec emoji ne part JAMAIS, et le champ fautif est nommé', async () => {
+    const { calls, deps } = gatewayReplying([]);
+    const result = await patchMyProfile(deps, { firstName: 'Awa 🌍' });
+    expect(calls).toHaveLength(0);
+    expect(result.ok ? null : { status: result.status, field: result.field }).toEqual({ status: 0, field: 'firstName' });
   });
 
   test('un refus de la passerelle remonte tel quel', async () => {
@@ -232,5 +269,76 @@ describe('la frontière d’écriture — validée avant tout octet', () => {
     expect(calls).toEqual([
       { url: 'https://gate.test/api/v1/users/me/avatar', method: 'PATCH', body: { avatar: '/api/v1/attachments/file/2026/11/a.webp' } },
     ]);
+  });
+});
+
+/**
+ * LA VITRINE (#19342) — la passerelle sert déjà, au titulaire, la ville et
+ * son cercle (`own-city.ts`) et l'échantillon de voix public ou privé
+ * (`own-voice.ts`) : le port les projette, sans les inventer devant un
+ * serveur antérieur qui ne les sert pas.
+ */
+describe('la projection Vitrine : ville et voix servies au titulaire', () => {
+  test('ville, cercle et échantillon de voix traversent tels que servis', () => {
+    const profile = decodeMyProfile(
+      wireUser({
+        city: 'Lyon',
+        cityCircle: 'FRIEND',
+        voicePublic: true,
+        voiceSampleUrl: 'https://static.test/ada-voice.webm',
+        voiceSampleDurationMs: 4200,
+      }),
+    );
+    expect(profile?.city).toBe('Lyon');
+    expect(profile?.cityCircle).toBe('FRIEND');
+    expect(profile?.voicePublic).toBe(true);
+    expect(profile?.voiceSampleUrl).toBe('https://static.test/ada-voice.webm');
+    expect(profile?.voiceSampleDurationMs).toBe(4200);
+  });
+
+  test('une voix privée avec échantillon se lit privée — jamais publique par défaut', () => {
+    const profile = decodeMyProfile(
+      wireUser({ voicePublic: false, voiceSampleUrl: 'https://static.test/ada-voice.webm', voiceSampleDurationMs: 3000 }),
+    );
+    expect(profile?.voicePublic).toBe(false);
+    expect(profile?.voiceSampleUrl).toBe('https://static.test/ada-voice.webm');
+    expect(profile?.voiceSampleDurationMs).toBe(3000);
+  });
+
+  test('devant un ancien serveur, aucun champ Vitrine n’est inventé', () => {
+    const profile = decodeMyProfile(wireUser());
+    expect(profile).not.toBeNull();
+    expect(profile?.city).toBeUndefined();
+    expect(profile?.cityCircle).toBeUndefined();
+    expect(profile?.voicePublic).toBeUndefined();
+    expect(profile?.voiceSampleUrl).toBeUndefined();
+    expect(profile?.voiceSampleDurationMs).toBeUndefined();
+    expect(JSON.stringify(profile)).not.toContain('voicePublic');
+    expect(JSON.stringify(profile)).not.toContain('"city"');
+  });
+
+  test('ville ou cercle nuls servent une absence, jamais une valeur', () => {
+    const profile = decodeMyProfile(wireUser({ city: null, cityCircle: null }));
+    expect(profile?.city).toBeUndefined();
+    expect(profile?.cityCircle).toBeUndefined();
+  });
+
+  test('une ville vide ou un cercle illisible tombent, le profil survit', () => {
+    const profile = decodeMyProfile(wireUser({ city: '   ', cityCircle: 'EVERYONE' }));
+    expect(profile).not.toBeNull();
+    expect(profile?.city).toBeUndefined();
+    expect(profile?.cityCircle).toBeUndefined();
+  });
+
+  test('une durée illisible ou un échantillon vide tombent, la visibilité survit', () => {
+    const profile = decodeMyProfile(wireUser({ voicePublic: true, voiceSampleUrl: '   ', voiceSampleDurationMs: '4200' }));
+    expect(profile?.voicePublic).toBe(true);
+    expect(profile?.voiceSampleUrl).toBeUndefined();
+    expect(profile?.voiceSampleDurationMs).toBeUndefined();
+  });
+
+  test('une visibilité non booléenne ne dit ni publique ni privée', () => {
+    const profile = decodeMyProfile(wireUser({ voicePublic: 'oui' }));
+    expect(profile?.voicePublic).toBeUndefined();
   });
 });

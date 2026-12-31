@@ -39,6 +39,7 @@ class CacheAttributionDeriverTest {
         assertThat(index.images).containsExactly("https://x/a.bin", "https://x/t", "https://x/v.webp")
         assertThat(index.videos).containsExactly("https://x/b.bin")
         assertThat(index.audio).containsExactly("https://x/c.bin", "https://x/c-en")
+        assertThat(index.documents).containsExactly("https://x/d.pdf")
     }
 
     @Test

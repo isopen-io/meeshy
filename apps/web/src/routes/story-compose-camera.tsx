@@ -27,7 +27,7 @@ import { createBrowserCameraEngine, type CameraEngine, type CameraOpenResult } f
 import { dropLastTake, segmentBadge, segmentCount, segmentCountLabel, takeToPlace } from '@/lib/stories/studio-capture-segments';
 import { cameraFlashPlan, quickCaptureArmedHold, quickCaptureArmedTap, quickCaptureRelease, type CameraFacing } from '@/lib/stories/studio-quick-capture';
 import { browserCaptureClock, useCaptureLimitWatch, useElapsedWhile, type CaptureClock } from '@/lib/view/capture-countdown';
-import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
+import { INFORM_FADE, LAYER_MOTION_MS, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { appSettingsOpener } from '@/lib/view/settings-recovery';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { StudioCameraFlash } from '@/routes/story-compose-camera-flash';
@@ -44,6 +44,9 @@ function viewerStorage(): Storage | null {
 
 /** La famille « Cadres » (#10190) : chargée au premier toucher, jamais avec la caméra. */
 const SHUTTER_CORE = { transition: 'scale var(--motion-morph-duration) var(--motion-morph), opacity var(--motion-morph-duration) var(--motion-morph)' } as const;
+
+/** Le cadenas suit le doigt sur le ressort du kit, réduit par le même jeton. */
+const LOCK_TRANSITION = 'transform var(--motion-morph-duration) var(--motion-morph)';
 
 const StudioCameraFrames = lazy(() => import('@/routes/story-compose-camera-frames'));
 
@@ -238,6 +241,7 @@ export function StudioCamera({
   holdingRef.current = holding;
   const [engine] = useState(() => injected ?? createBrowserCameraEngine());
   const [framesOpen, setFramesOpen] = useState(false);
+  const framesHeld = useLayerPresence(framesOpen ? true : null, LAYER_MOTION_MS * 2);
   const [frameId, setFrameId] = useState<string | null>(null);
   const [windowHost, setWindowHost] = useState<HTMLDivElement | null>(null);
   const framed = useRef<StudioCameraFramesHandle | null>(null);
@@ -807,7 +811,7 @@ export function StudioCamera({
         {/* L'ÉTAT DU FILM, au-dessus du déclencheur (la barre haute porte le
             curseur du flash déplié) : enregistrement ou verrou, et le zoom. */}
         {recording !== null ? (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2" {...layerMotion(false)}>
             {filmRemaining === null ? null : (
               <span
                 data-story-camera-countdown
@@ -825,7 +829,7 @@ export function StudioCamera({
             ) : null}
           </div>
         ) : null}
-        {framesOpen || frameId !== null ? (
+        {framesHeld.value !== null || frameId !== null ? (
           <Suspense fallback={null}>
             <StudioCameraFrames
               lang={lang}
@@ -870,8 +874,8 @@ export function StudioCamera({
             <span
               aria-hidden="true"
               data-story-camera-lock={recording === 'hold' ? (lockProgress > 0 ? 'near' : 'shown') : undefined}
-              className="grid size-11 place-items-center rounded-full motion-safe:transition-transform"
-              style={recording === 'hold' ? { transform: `scale(${1 + lockProgress * 0.25})` } : { visibility: 'hidden' }}
+              className="grid size-11 place-items-center rounded-full"
+              style={recording === 'hold' ? { transform: `scale(${1 + lockProgress * 0.25})`, transition: LOCK_TRANSITION } : { visibility: 'hidden' }}
             >
               <MeeshyGlassButtonFace size={44} tone="deep" glyph={<GlyphSvg glyph={GLYPHS.lock} size={20} />} />
             </span>

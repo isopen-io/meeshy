@@ -10,40 +10,75 @@ extension StickerPickerView {
     var typedLinkURL: URL? { SceneLink.typed(typedLink) }
 
     /// Les emplacements des vignettes de la famille lien.
-    var linkSlots: [String: String] { StickerLinkField.slots(for: typedLinkURL, title: linkTitle) }
+    var linkSlots: [String: String] { StickerLinkField.slots(for: typedLinkURL, facts: linkFacts) }
+
+    /// Le lien écrit dans l'onglet Texte (#26804), là où l'hôte pose des liens.
+    var typedTextLink: SceneTypedLink? {
+        sceneLinkPreview == nil ? nil : SceneLink.recognized(in: typedStickerTextTrimmed)
+    }
 
     /// **Un champ, un bouton COLLER, la grille dessous.** Le cas nominal tient
     /// en trois gestes : ouvrir, coller, taper un style.
     @ViewBuilder
     var linkTab: some View {
         VStack(alignment: .leading, spacing: 8) {
-            StickerLinkField(typed: $typedLink, title: $linkTitle, preview: sceneLinkPreview)
+            StickerLinkField(typed: $typedLink)
+                .modifier(StickerLinkFactsReader(url: typedLinkURL, preview: sceneLinkPreview, facts: $linkFacts))
             templateGrid(family: .link, enabled: typedLinkURL != nil)
         }
         .padding(.top, 6)
     }
+
+    /// Le texte tapé est une adresse : ses formes de lien prennent la place des
+    /// cadres de texte, qui n'en feraient rien de cliquable.
+    func typedLinkGrid(_ link: SceneTypedLink) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(String(localized: "sticker.text.isLink", defaultValue: "C'est un lien : choisissez sa forme",
+                        bundle: .module))
+                .font(MeeshyFont.relative(12))
+                .foregroundStyle(.secondary)
+            templateGrid(family: .link, slots: SceneLink.posedSlots(url: link.url, facts: linkFacts))
+        }
+        .modifier(StickerLinkFactsReader(url: link.url, preview: sceneLinkPreview, facts: $linkFacts))
+    }
+}
+
+/// Lit ce qu'une adresse annonce, à chaque adresse nouvelle. Une adresse qui
+/// change efface d'abord l'ancienne réponse : la carte ne nomme jamais une
+/// autre page.
+struct StickerLinkFactsReader: ViewModifier {
+    let url: URL?
+    let preview: StickerSceneLinkPreview?
+    @Binding var facts: SceneLinkFacts
+
+    func body(content: Content) -> some View {
+        content.task(id: url) {
+            facts = .none
+            guard let url, let preview, await cancellableSleep(for: .milliseconds(300)) else { return }
+            let read = await preview.facts(about: url)
+            guard !Task.isCancelled else { return }
+            facts = read
+        }
+    }
 }
 
 /// Le champ d'adresse de l'onglet Lien : la saisie, le collage, le refus d'une
-/// adresse qui n'ouvre pas le web (`javascript:`, `file:`) et le titre de la
-/// page, lu par l'aperçu que l'app injecte.
+/// adresse qui n'ouvre pas le web (`javascript:`, `file:`).
 struct StickerLinkField: View {
     @Binding var typed: String
-    @Binding var title: String?
-    let preview: StickerSceneLinkPreview?
 
     private var url: URL? { SceneLink.typed(typed) }
 
     /// L'adresse saisie, sinon un spécimen qui montre le style sans rien
     /// poser — la grammaire de l'onglet Texte.
-    static func slots(for url: URL?, title: String?) -> [String: String] {
+    static func slots(for url: URL?, facts: SceneLinkFacts) -> [String: String] {
         guard let url else {
             return [SceneLink.hostSlot: String(localized: "sticker.link.specimen.host",
                                                defaultValue: "votre-lien.com", bundle: .module),
                     SceneLink.titleSlot: String(localized: "sticker.link.specimen.title",
                                                 defaultValue: "Le titre de la page", bundle: .module)]
         }
-        return SceneLink.slots(url: url, title: title)
+        return SceneLink.posedSlots(url: url, facts: facts)
     }
 
     var body: some View {
@@ -60,7 +95,6 @@ struct StickerLinkField: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .task(id: url?.absoluteString) { await refreshTitle() }
     }
 
     private var linkField: some View {
@@ -92,16 +126,5 @@ struct StickerLinkField: View {
         .labelStyle(.iconOnly)
         .buttonBorderShape(.capsule)
         .frame(minHeight: 44)
-    }
-
-    /// Une adresse qui change efface l'ancien titre : la carte ne nomme
-    /// jamais une autre page.
-    @MainActor
-    private func refreshTitle() async {
-        title = nil
-        guard let url, let preview else { return }
-        let lu = await preview.title(for: url)
-        guard !Task.isCancelled, self.url == url else { return }
-        title = lu
     }
 }

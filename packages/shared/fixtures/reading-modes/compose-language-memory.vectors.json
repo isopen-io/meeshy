@@ -1,0 +1,22 @@
+{
+  "$format": {"rule": "resolveComposeLanguage + rememberComposeLanguage : la langue qui part, d'où elle vient, et ce que la conversation retient une fois ce texte parti (#26727)."},
+  "vectors": [
+    {"_label": "rien de retenu : l'interface", "input": {"chosen": null, "draft": null, "remembered": null, "interfaceLanguage": "fr", "text": "On se voit demain à la gare"}, "expected": {"language": "fr", "source": "interface", "remembered": "fr"}},
+    {"_label": "la dernière langue écrite passe devant l'interface", "input": {"chosen": null, "draft": null, "remembered": "en", "interfaceLanguage": "fr", "text": "See you tomorrow at the station"}, "expected": {"language": "en", "source": "conversation", "remembered": "en"}},
+    {"_label": "le brouillon repris passe devant la langue retenue", "input": {"chosen": null, "draft": "es", "remembered": "en", "interfaceLanguage": "fr", "text": "Nos vemos mañana"}, "expected": {"language": "es", "source": "draft", "remembered": "es"}},
+    {"_label": "le choix de l'auteur passe devant tout", "input": {"chosen": "de", "draft": "es", "remembered": "en", "interfaceLanguage": "fr", "text": "Bis morgen"}, "expected": {"language": "de", "source": "chosen", "remembered": "de"}},
+    {"_label": "un choix remplace ce que la conversation retenait", "input": {"chosen": "fr", "draft": null, "remembered": "en", "interfaceLanguage": "en", "text": "À demain"}, "expected": {"language": "fr", "source": "chosen", "remembered": "fr"}},
+    {"_label": "la langue retenue égale à l'interface reste celle de la conversation", "input": {"chosen": null, "draft": null, "remembered": "fr", "interfaceLanguage": "fr", "text": "Salut"}, "expected": {"language": "fr", "source": "conversation", "remembered": "fr"}},
+    {"_label": "un code régional retenu se ramène à sa langue", "input": {"chosen": null, "draft": null, "remembered": "pt-BR", "interfaceLanguage": "fr", "text": "Até amanhã"}, "expected": {"language": "pt", "source": "conversation", "remembered": "pt"}},
+    {"_label": "une langue retenue hors catalogue ne compte pas", "input": {"chosen": null, "draft": null, "remembered": "xx", "interfaceLanguage": "fr", "text": "Bonjour"}, "expected": {"language": "fr", "source": "interface", "remembered": "fr"}},
+    {"_label": "un choix hors catalogue laisse la main au rang suivant", "input": {"chosen": "xx", "draft": null, "remembered": "en", "interfaceLanguage": "fr", "text": "Hello there"}, "expected": {"language": "en", "source": "conversation", "remembered": "en"}},
+    {"_label": "un brouillon hors catalogue laisse la main à la conversation", "input": {"chosen": null, "draft": "", "remembered": "ar", "interfaceLanguage": "fr", "text": "مرحبا"}, "expected": {"language": "ar", "source": "conversation", "remembered": "ar"}},
+    {"_label": "une région de l'interface se ramène à sa langue", "input": {"chosen": null, "draft": null, "remembered": null, "interfaceLanguage": "en-US", "text": "Hello"}, "expected": {"language": "en", "source": "interface", "remembered": "en"}},
+    {"_label": "une interface illisible retombe sur le français", "input": {"chosen": null, "draft": null, "remembered": null, "interfaceLanguage": "xx", "text": "Bonjour"}, "expected": {"language": "fr", "source": "interface", "remembered": "fr"}},
+    {"_label": "aucune interface connue retombe sur le français", "input": {"chosen": null, "draft": null, "remembered": null, "interfaceLanguage": null, "text": "Bonjour"}, "expected": {"language": "fr", "source": "interface", "remembered": "fr"}},
+    {"_label": "un envoi sans texte n'apprend rien", "input": {"chosen": null, "draft": null, "remembered": null, "interfaceLanguage": "fr", "text": ""}, "expected": {"language": "fr", "source": "interface", "remembered": null}},
+    {"_label": "un envoi sans texte garde ce qui était retenu", "input": {"chosen": "de", "draft": null, "remembered": "en", "interfaceLanguage": "fr", "text": "  \n "}, "expected": {"language": "de", "source": "chosen", "remembered": "en"}},
+    {"_label": "sans texte, une langue retenue hors catalogue s'oublie", "input": {"chosen": null, "draft": null, "remembered": "xx", "interfaceLanguage": "fr", "text": ""}, "expected": {"language": "fr", "source": "interface", "remembered": null}},
+    {"_label": "une langue à trois lettres du catalogue est retenue telle quelle", "input": {"chosen": null, "draft": null, "remembered": "bas", "interfaceLanguage": "fr", "text": "Mè nyéga"}, "expected": {"language": "bas", "source": "conversation", "remembered": "bas"}}
+  ]
+}

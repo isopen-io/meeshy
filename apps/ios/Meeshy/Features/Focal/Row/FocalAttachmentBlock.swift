@@ -242,6 +242,7 @@ struct FocalGridCell: View {
     /// L'image affichée est arrivée — relayé au badge (#10370, #18678).
     @State private var displayedImageLanded = false
     @Environment(\.focalMessageRevealed) private var messageRevealed
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
@@ -306,7 +307,7 @@ struct FocalGridCell: View {
         .overlay(alignment: .bottomLeading) { reactionsBadge }
         .modifier(ElasticPress())
         .modifier(MessagePieceLongPress(attachmentId: attachment.id,
-                                        enabled: !isSolo && !ComposableAttachment.isProtected(attachment)))
+                                        enabled: !ComposableAttachment.isProtected(attachment), alone: isSolo))
         .modifier(PieceSpotlightRing(attachmentId: attachment.id, accentHex: accentHex))
         .modifier(MediaZoomAnchor(id: MediaZoomLaw.id(.conversation, attachment.id), cornerRadius: FocalMetrics.Media.radius))
         .overlay {
@@ -362,16 +363,21 @@ struct FocalGridCell: View {
         return ""
     }
 
+    /// L'image de la case : la forme servie qui couvre SA largeur, comme la tuile de bulle, jamais l'original (#26656).
+    private var imageSource: FeedImageSource {
+        FeedImageSource.of(attachment, targetWidthPx: Int((slot.width * displayScale).rounded()))
+    }
+
     /// L'URL que la case charge, relue par le badge (#18678).
     private var displayedImageURL: String? {
-        attachment.fileUrl.isEmpty ? nil : attachment.fileUrl
+        guard attachment.type != .image else { return imageSource.url }
+        return attachment.fileUrl.isEmpty ? nil : attachment.fileUrl
     }
 
     @ViewBuilder
     private var mediaLayer: some View {
         switch attachment.type {
         case .image:
-            let thumbUrl = attachment.thumbnailUrl?.isEmpty == false ? attachment.thumbnailUrl : nil
             AnimatedAttachmentImage(mimeType: animationMimeType, fileUrl: attachment.fileUrl,
                                     pointSize: max(slot.width, slot.height),
                                     inGrid: !isSolo || slot.overflowCount > 0,
@@ -379,8 +385,7 @@ struct FocalGridCell: View {
                 OriginalLandingReload(fileUrl: attachment.fileUrl) { originalLanded in
                     ProgressiveCachedImage(
                         thumbHash: attachment.thumbHash,
-                        thumbnailUrl: thumbUrl,
-                        fullUrl: displayedImageURL,
+                        source: imageSource,
                         targetSize: CGSize(width: slot.width, height: slot.height),
                         onFullImageLoaded: { displayedImageLanded = true },
                         reloadToken: originalLanded,

@@ -243,13 +243,8 @@ struct ReelRepostEmbedCell: View {
             ReelFeedVideoSurface(media: videoMedia, isActive: isActive, isEngineOwned: $isEngineOwned, isSoundAudible: $isSoundAudible)
                 .aspectRatio(contentMode: .fill)
         } else if let media = repost.primaryReelMedia, media.type != .audio,
-                  case let source = FeedImageSource.of(media), let still = source.url {
-            ProgressiveCachedImage(
-                thumbHash: media.thumbHash,
-                thumbnailUrl: source.thumbnailURL,
-                fullUrl: still,
-                autoLoad: true
-            ) {
+                  case let source = FeedImageSource.of(media), source.url != nil {
+            ProgressiveCachedImage(thumbHash: media.thumbHash, source: source, autoLoad: true) {
                 Color(hex: media.thumbnailColor).shimmer()
             }
             .aspectRatio(contentMode: .fill)

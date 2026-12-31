@@ -260,8 +260,47 @@ const collectDayOpeners = async (page) => {
 /** Le virtualiseur monte la fenêtre au défilement, dans l'image qui suit : on attend deux images, jamais un délai. */
 const twoFrames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
+/**
+ * LE BAS DU FIL, d'où partent les gestes de ce gate. `c-rattrapage` s'ouvre SUR son séparateur (D-L2, comme sur
+ * l'iPhone), à quatre messages du haut : remonter de là ne défile presque pas, donc ne mesure rien (#26856). Le
+ * virtualiseur allonge le contenu à mesure qu'il mesure : on redescend jusqu'à ce que le bas ne bouge plus.
+ */
+const goToBottom = async (page, tries = 20) => {
+  const atBottom = await page.evaluate(() => {
+    const m = document.querySelector('main');
+    const reached = m.scrollTop > 600 && m.scrollTop >= m.scrollHeight - m.clientHeight - 1;
+    m.scrollTop = m.scrollHeight;
+    return reached;
+  });
+  if (atBottom || tries === 0) return atBottom;
+  await twoFrames(page);
+  return goToBottom(page, tries - 1);
+};
+
 for (const scheme of ['light', 'dark']) {
   console.log(`\n--- schéma ${scheme} ---`);
+
+  // ---------------------------------------------------------------------- 0
+  // L'OUVERTURE : le séparateur de non-lus se lit au milieu de l'écran (#26856).
+  {
+    const page = await openThread(scheme);
+    const opened = await page.evaluate(() => {
+      const separator = document.querySelector('[data-unread-separator]')?.getBoundingClientRect() ?? null;
+      const main = document.querySelector('main');
+      return {
+        top: separator === null ? null : Math.round(separator.top),
+        bottom: separator === null ? null : Math.round(separator.bottom),
+        header: Math.round(document.querySelector('header.thread-header').getBoundingClientRect().bottom),
+        scrollTop: Math.round(main.scrollTop),
+        middle: Math.round(main.clientHeight / 2),
+      };
+    });
+    expect(
+      opened.scrollTop > 0 && opened.top !== null && opened.top > opened.header && opened.bottom <= opened.middle,
+      `${scheme} · le fil s'ouvre sur ses non-lus : séparateur sous l'en-tête, dans la moitié haute (${JSON.stringify(opened)})`,
+    );
+    await close(page);
+  }
 
   // ------------------------------------------------------------------ 1 + 2
   {
@@ -270,6 +309,7 @@ for (const scheme of ['light', 'dark']) {
       (await page.locator('main li [data-reading-mode="focal"]').count()) > 0,
       `${scheme} · le fil est bien en rangée PLATE (Focal) — le corpus du gate`,
     );
+    expect(await goToBottom(page), `${scheme} · le geste part du BAS du fil`);
 
     // --- 2. UN APPUI N'EST PAS UN TIRAGE.
     await touch(page, 'start');
@@ -569,6 +609,7 @@ for (const scheme of ['light', 'dark']) {
   // ---------------------------------------------------------------------- 4
   {
     const page = await openThread(scheme);
+    expect(await goToBottom(page), `${scheme} · la remontée part du BAS du fil`);
     const twoScreensUp = await page.evaluate(() => {
       const m = document.querySelector('main');
       m.scrollTop -= m.clientHeight * 2;
@@ -626,7 +667,7 @@ for (const scheme of ['light', 'dark']) {
         return {
           scrollTop: m.scrollTop,
           max: m.scrollHeight - m.clientHeight,
-          stillThere: document.querySelector('.thread-scroll-to-bottom') !== null,
+          stillThere: document.querySelector('.thread-scroll-to-bottom:not([data-leaving])') !== null,
         };
       });
     })();

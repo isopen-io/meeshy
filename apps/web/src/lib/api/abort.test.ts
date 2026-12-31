@@ -13,6 +13,19 @@ import { anySignal, timeoutSignal } from './abort';
 const without = {};
 
 describe('anySignal', () => {
+  test('la version native refuse un signal d’une autre fenêtre : le repli annule quand même', () => {
+    const first = new AbortController();
+    const foreign = new AbortController();
+    const signal = anySignal([first.signal, foreign.signal], {
+      any: () => {
+        throw new TypeError('ERR_INVALID_ARG_TYPE');
+      },
+    });
+    expect(signal.aborted).toBe(false);
+    foreign.abort();
+    expect(signal.aborted).toBe(true);
+  });
+
   test('sans AbortSignal.any : annule quand le premier signal annule, avec sa cause', () => {
     const first = new AbortController();
     const second = new AbortController();

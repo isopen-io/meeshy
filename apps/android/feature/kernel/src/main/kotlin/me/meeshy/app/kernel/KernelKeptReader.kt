@@ -1,6 +1,7 @@
 package me.meeshy.app.kernel
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,7 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -24,10 +27,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import me.meeshy.core.kernel.kept.KernelKeptAuthor
 import me.meeshy.core.kernel.kept.KernelKeptLinks
 import me.meeshy.core.kernel.kept.KernelKeptMessage
@@ -42,6 +49,7 @@ import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonKind
 import me.meeshy.ui.component.kit.MeeshyButtonSize
 import me.meeshy.ui.component.kit.MeeshyMedallion
+import me.meeshy.ui.component.kit.MeeshyMedallionSize
 import me.meeshy.ui.component.kit.MeeshyNote
 import me.meeshy.ui.component.kit.MeeshyNoteLead
 import me.meeshy.ui.component.kit.MeeshyStateArt
@@ -119,7 +127,7 @@ private fun ReaderBar(onClose: () -> Unit, onDelete: (() -> Unit)?) {
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         if (onDelete != null) {
-            IconButton(onClick = onDelete) { Icon(MeeshyIcons.Delete, contentDescription = stringResource(R.string.kernel_delete), tint = MeeshyTheme.tokens.error) }
+            IconButton(onClick = onDelete) { Icon(MeeshyIcons.Delete, contentDescription = stringResource(R.string.kernel_takeOut), tint = MeeshyTheme.tokens.error) }
         }
         IconButton(onClick = onClose) { Icon(MeeshyIcons.Close, contentDescription = stringResource(R.string.kernel_close), tint = MeeshyTheme.tokens.textPrimary) }
     }
@@ -183,13 +191,31 @@ private fun KeptAuthorHeader(author: KernelKeptAuthor, sentAt: String) {
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
         modifier = Modifier.semantics(mergeDescendants = true) {},
     ) {
-        MeeshyMedallion(value = name.substring(0, name.offsetByCodePoints(0, 1)).uppercase())
+        KeptPortrait(author, name)
         Column {
             Text(text = name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary)
             KeptDetail(detail)
         }
     }
 }
+
+/** Le visage gardé avec le message, sinon sa première lettre. */
+@Composable
+private fun KeptPortrait(author: KernelKeptAuthor, name: String) {
+    val portrait = keptPreview(remember(author) { author.avatar?.bytes() })
+    if (portrait == null) {
+        MeeshyMedallion(value = name.substring(0, name.offsetByCodePoints(0, 1)).uppercase())
+    } else {
+        Image(
+            bitmap = portrait,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(MeeshyMedallionSize.S44.diameterDp.dp).clip(CircleShape).testTag(KEPT_PORTRAIT_TAG),
+        )
+    }
+}
+
+internal const val KEPT_PORTRAIT_TAG = "kernel-kept-portrait"
 
 @Composable
 private fun KeptText(kept: KernelKeptText, languages: List<String>) {
@@ -216,7 +242,7 @@ internal fun KernelKeptOriginalToggle(showsOriginal: Boolean, onToggle: () -> Un
 @Composable
 internal fun KernelKeptWords(text: String) = SelectionContainer {
     val style = MaterialTheme.typography.bodyLarge
-    if (KernelKeptLinks.tracks(text)) {
+    if (remember(text) { KernelKeptLinks.tracks(text) }) {
         Text(text = text, style = style, color = MeeshyTheme.tokens.textPrimary)
     } else {
         RichMessageText(text = text, color = MeeshyTheme.tokens.textPrimary, style = style, linkColor = MeeshyPalette.Indigo500, validUsernames = emptySet())

@@ -224,6 +224,7 @@ const en = {
   'map.publications.kind.STORY': 'Story',
   'map.publications.kind.STATUS': 'Mood',
   'map.publications.failed': 'Nearby posts could not be loaded.',
+  'map.zone.list.title': 'Publication areas',
   'map.zone.title': 'In this area',
   'map.zone.pin.one': '{count} post in this area',
   'map.zone.pin.other': '{count} posts in this area',

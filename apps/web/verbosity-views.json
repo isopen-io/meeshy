@@ -35,7 +35,7 @@
     {
       "name": "admin-anonymous-participant",
       "path": "/admin/anonymous/:participant",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "session administrateur absente des fixtures : seul le refus s’y peint"
     },
     {
       "name": "admin-audit",
@@ -48,7 +48,7 @@
     {
       "name": "admin-broadcasts-broadcast",
       "path": "/admin/broadcasts/:broadcast",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "session administrateur absente des fixtures : seul le refus s’y peint"
     },
     {
       "name": "admin-communities",
@@ -57,7 +57,7 @@
     {
       "name": "admin-communities-community",
       "path": "/admin/communities/:community",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "session administrateur absente des fixtures : seul le refus s’y peint"
     },
     {
       "name": "admin-conversations",
@@ -66,7 +66,7 @@
     {
       "name": "admin-conversations-conversation",
       "path": "/admin/conversations/:conversation",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "session administrateur absente des fixtures : seul le refus s’y peint"
     },
     {
       "name": "admin-engagement-scale",
@@ -79,7 +79,7 @@
     {
       "name": "admin-invitations-invitation",
       "path": "/admin/invitations/:invitation",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "session administrateur absente des fixtures : seul le refus s’y peint"
     },
     {
       "name": "admin-languages",
@@ -100,7 +100,7 @@
     {
       "name": "admin-posts-post",
       "path": "/admin/posts/:post",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "session administrateur absente des fixtures : seul le refus s’y peint"
     },
     {
       "name": "admin-ranking",
@@ -113,7 +113,7 @@
     {
       "name": "admin-reports-report",
       "path": "/admin/reports/:report",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "session administrateur absente des fixtures : seul le refus s’y peint"
     },
     {
       "name": "admin-settings",
@@ -126,7 +126,7 @@
     {
       "name": "admin-share-links-link",
       "path": "/admin/share-links/:link",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "session administrateur absente des fixtures : seul le refus s’y peint"
     },
     {
       "name": "admin-tracking-links",
@@ -135,7 +135,7 @@
     {
       "name": "admin-tracking-links-link",
       "path": "/admin/tracking-links/:link",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "session administrateur absente des fixtures : seul le refus s’y peint"
     },
     {
       "name": "admin-users",
@@ -144,7 +144,7 @@
     {
       "name": "admin-users-user",
       "path": "/admin/users/:user",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "session administrateur absente des fixtures : seul le refus s’y peint"
     },
     {
       "name": "auth-magic-link",
@@ -181,8 +181,7 @@
     },
     {
       "name": "chat-link",
-      "path": "/chat/:link",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/chat/mshy_equipe-deploiement_7f3a"
     },
     {
       "name": "chats",
@@ -288,18 +287,16 @@
     },
     {
       "name": "communities-community",
-      "path": "/communities/:community",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/communities/m-polyglottes"
     },
     {
       "name": "communities-community-members",
-      "path": "/communities/:community/members",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/communities/m-polyglottes/members"
     },
     {
       "name": "communities-community-settings",
       "path": "/communities/:community/settings",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "aucune communauté de fixtures n’appartient au lecteur : seul le refus s’y peint"
     },
     {
       "name": "communities-new",
@@ -331,8 +328,7 @@
     },
     {
       "name": "feeds-post-post",
-      "path": "/feeds/post/:post",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/feeds/post/post-image-fr"
     },
     {
       "name": "forgot-password",
@@ -340,8 +336,7 @@
     },
     {
       "name": "hashtag-tag",
-      "path": "/hashtag/:tag",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/hashtag/livraison"
     },
     {
       "name": "help",
@@ -354,12 +349,11 @@
     {
       "name": "l-token",
       "path": "/l/:token",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "la résolution du lien suivi vient de la passerelle : en fixtures, l’adresse mène à l-token-expired"
     },
     {
       "name": "l-token-expired",
-      "path": "/l/:token/expired",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/l/rentree/expired"
     },
     {
       "name": "links",
@@ -439,8 +433,7 @@
     },
     {
       "name": "me-progression-concept-concept",
-      "path": "/me/progression/concept/:concept",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/me/progression/concept/league"
     },
     {
       "name": "me-progression-defis",
@@ -452,8 +445,7 @@
     },
     {
       "name": "me-progression-ligue-semaine",
-      "path": "/me/progression/ligue/:semaine",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/me/progression/ligue/2026-W36"
     },
     {
       "name": "me-progression-prestige",
@@ -473,8 +465,7 @@
     },
     {
       "name": "me-progression-saison-saison",
-      "path": "/me/progression/saison/:saison",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/me/progression/saison/1"
     },
     {
       "name": "me-progression-succes",
@@ -502,8 +493,7 @@
     },
     {
       "name": "mood-post",
-      "path": "/mood/:post",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/mood/st-humeur-ines"
     },
     {
       "name": "notifications",
@@ -549,8 +539,7 @@
     },
     {
       "name": "reel-post",
-      "path": "/reel/:post",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/reel/reel-portrait"
     },
     {
       "name": "reels",
@@ -611,7 +600,7 @@
     {
       "name": "signup-affiliate-token",
       "path": "/signup/affiliate/:token",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "uncovered": "l’adresse mène à signup, déjà mesurée"
     },
     {
       "name": "status-new",

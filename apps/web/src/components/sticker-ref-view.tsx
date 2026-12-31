@@ -3,12 +3,14 @@ import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode
 import type { StickerPackRevision } from '@meeshy/shared/types/sticker-pack-revision';
 import type { PackStickerRef, ProviderMediaRef, StickerRef, UserStickerRef } from '@meeshy/shared/types/sticker-ref';
 
+import type { GifMedia } from '@/lib/api/gifs';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { sharedLottieBytes } from '@/lib/lottie/bytes-cache';
 import { packAssetUrl } from '@/lib/packs/pack-asset-url';
 import { sharedStickerRevisions, type StickerRevisionStore } from '@/lib/sticker-store/revisions';
 import { sharedUserStickerGrants, type UserStickerGrant, type UserStickerGrants } from '@/lib/sticker-store/user-stickers';
 import { renderInstantSvg } from '@/lib/sticker-packs/render';
+import { sharedProviderMedia, type ProviderMediaStore } from '@/lib/stickers/provider-media';
 import { packStickerArtOf, type PackStickerArt } from '@/lib/stickers/sticker-ref-art';
 import { stickerAssetOrigin, stickerFilmOf } from '@/lib/stickers/sticker-ref-film';
 import { useReaderLanguages } from '@/lib/view/use-reader';
@@ -25,7 +27,8 @@ import { LottieLayer } from './lottie-layer';
  *   lecteur, son actif WebP (`<img>`) ou son film (couche Lottie, empreinte
  *   complète vérifiée), et les textes de ses zones posés au-dessus ;
  * - `user` : l'adresse SIGNÉE que la passerelle remet au lecteur autorisé ;
- * - `provider` : une carte titrée à la taille du média.
+ * - `provider` : le GIF, demandé au fournisseur et chargé depuis son CDN (#26642) ; sans clé servie, retiré ou
+ *   injoignable, une carte titrée à la taille du média.
  *
  * L'ATTENTE N'EST PAS L'ÉCHEC (#26350). Tant que le dessin se lit, la place
  * est TENUE à sa taille (`pending` ; par défaut un cadre vide) : ni emoji, ni
@@ -48,15 +51,16 @@ export type StickerRefViewProps = {
   readonly pending?: ReactNode;
   readonly revisions?: StickerRevisionStore;
   readonly userGrants?: UserStickerGrants;
+  readonly providerMedia?: ProviderMediaStore;
   /** Le prisme du lecteur ; par défaut celui de la session (`useReaderLanguages`). */
   readonly prism?: readonly string[];
 };
 
-export function StickerRefView({ reference, side, alt, fallback, pending, revisions = sharedStickerRevisions, userGrants = sharedUserStickerGrants, prism }: StickerRefViewProps) {
+export function StickerRefView({ reference, side, alt, fallback, pending, revisions = sharedStickerRevisions, userGrants = sharedUserStickerGrants, providerMedia = sharedProviderMedia, prism }: StickerRefViewProps) {
   const held = pending ?? <span data-sticker-ref-pending role="img" aria-label={alt} style={frameStyle(side)} />;
   if (reference.kind === 'pack') return <PackStickerRefView reference={reference} side={side} alt={alt} fallback={fallback} pending={held} revisions={revisions} prism={prism} />;
   if (reference.kind === 'user') return <UserStickerRefView reference={reference} side={side} alt={alt} fallback={fallback} pending={held} grants={userGrants} />;
-  return <ProviderStickerRefView reference={reference} side={side} />;
+  return <ProviderStickerRefView reference={reference} side={side} store={providerMedia} />;
 }
 
 /**
@@ -220,8 +224,28 @@ function UserStickerRefView({
   );
 }
 
-/** La carte d'un média de fournisseur, à SA proportion, tenue dans le carré de la bulle. Sa résolution chez le fournisseur relève de #23223. */
-function ProviderStickerRefView({ reference, side }: { readonly reference: ProviderMediaRef; readonly side: number | string }) {
+/**
+ * Un média de fournisseur, à SA proportion, tenu dans le carré de la bulle. Pendant la lecture la place est tenue, vide ;
+ * la carte titrée ne sert qu'une fois l'absence établie. L'image se charge depuis le CDN du fournisseur, sans adresse de page.
+ */
+function ProviderStickerRefView({ reference, side, store }: { readonly reference: ProviderMediaRef; readonly side: number | string; readonly store: ProviderMediaStore }) {
+  const key = `${reference.provider}:${reference.media}:${reference.slug}`;
+  const [read, setRead] = useState<Read<GifMedia> | null>(null);
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (store.peek(reference) !== undefined) return undefined;
+    let live = true;
+    void store.load(reference).then((loaded) => {
+      if (live) setRead({ key, value: loaded });
+    });
+    return () => {
+      live = false;
+    };
+    // La référence est désignée par sa clé : le message en rend un objet neuf à chaque lecture.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, store]);
+  const known = store.peek(reference);
+  const media = known === undefined && read?.key === key ? read.value : known;
   const label = reference.title.trim() === '' ? 'GIF' : reference.title;
   const box: CSSProperties =
     typeof side === 'number'
@@ -230,6 +254,14 @@ function ProviderStickerRefView({ reference, side }: { readonly reference: Provi
           return { width: Math.max(1, Math.round(reference.width * scale)), height: Math.max(1, Math.round(reference.height * scale)) };
         })()
       : { width: side, aspectRatio: `${reference.width} / ${reference.height}` };
+  if (media === undefined) return <span data-sticker-ref-pending role="img" aria-label={label} style={{ ...frameStyle(side), ...box }} />;
+  if (media !== null && brokenUrl !== media.url) {
+    return (
+      <span data-sticker-ref="provider" role="img" aria-label={label} style={{ ...frameStyle(side), ...box }}>
+        <img alt="" decoding="async" referrerPolicy="no-referrer" style={{ ...FILL, objectFit: 'contain' }} src={media.url} onError={() => setBrokenUrl(media.url)} />
+      </span>
+    );
+  }
   return (
     <span
       data-sticker-ref="provider"

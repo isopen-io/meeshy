@@ -81,6 +81,15 @@ function makePhoneTransferService(overrides: Record<string, any> = {}) {
   };
 }
 
+/** Le compte de la session, sans numéro vérifié à remplacer : la loi des contacts l'admet (#26844). */
+const receivers = {
+  user: {
+    findUnique: async ({ where }: { where: { id: string } }) => ({
+      id: where.id, displayName: null, email: null, emailVerifiedAt: null, phoneNumber: null, phoneVerifiedAt: null, password: null,
+    }),
+  },
+};
+
 async function buildApp(opts: {
   phoneTransferService?: any;
 } = {}): Promise<FastifyInstance> {
@@ -91,6 +100,8 @@ async function buildApp(opts: {
   app.decorate('authenticate', async (request: any) => {
     request.authContext = { type: 'registered', userId: CALLER, registeredUser: { id: CALLER } };
   });
+
+  app.decorate('prisma', receivers as never);
 
   const context = {
     fastify: app,

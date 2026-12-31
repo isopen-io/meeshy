@@ -4,6 +4,7 @@ import { KERNEL_KEPT_FOLDER } from '@meeshy/shared/types/kernel-kept';
 import type { SharedLocationFix } from '../shared-locations/shared-location-sending';
 
 import type { Bytes } from './bytes';
+import { askAgain, waitFor } from './kernel-ask-again';
 import { createKernelAvailability, type KernelAvailability } from './kernel-availability';
 import { createKernelOpenings, type KernelOpenings } from './kernel-openings';
 import { isRouteAbsent, KernelRefused, refusalOf, type KernelRefusal } from './kernel-refusal';
@@ -26,10 +27,13 @@ import {
   type KernelGrant,
   type KernelItemRow,
   type KernelSetupProposal,
+  type KernelSeparateFolder,
   type KernelStatus,
   type KernelTarget,
 } from './kernel-wire';
 
+/** Un élément qui change de dossier : seule l'enveloppe de sa clé change. */
+export type KernelItemMove = { readonly id: string; readonly wrappedDek: string };
 export type KernelCodeChange = { readonly target: KernelTarget; readonly mode: KernelCategoryMode; readonly registrationRecord: string | null; readonly wrappedKey: string };
 
 /** Les appels de `/me/kernel`, sans décision d'écran. Tout refus lève `KernelRefused`. */
@@ -50,6 +54,10 @@ export type KernelService = {
   codeFinish(change: KernelCodeChange, options: { readonly session: string; readonly origin: string; readonly proof: KernelCodeProof | null; readonly codeKind: KernelCodeKind | null }): Promise<void>;
   /** Pose la clé du dossier des éléments gardés si elle manque ; rend TOUJOURS celle qui est en place. */
   ensureKeptFolder(wrappedKey: string, session: string): Promise<string>;
+  /** Pose la clé d'un dossier à part s'il n'existe pas ; rend celle qui est EN PLACE. `null` : il a déjà son propre code. */
+  ensureSeparateFolder(folder: KernelSeparateFolder, wrappedKey: string, session: string): Promise<string | null>;
+  /** Rend ceux qui sont dans l'autre dossier : déplacés à l'instant, ou par une demande dont la réponse s'est perdue. Au plus cinquante. */
+  moveItems(move: { readonly from: KernelFolder; readonly to: KernelFolder; readonly items: readonly KernelItemMove[] }, session: string): Promise<readonly string[]>;
   createItem(
     item: { readonly clientItemId: string; readonly category: KernelFolder; readonly encryptedManifest: string; readonly wrappedDek: string; readonly cipherSize: number; readonly partCount: number },
     session: string,
@@ -82,14 +90,15 @@ export const isOk = ({ status }: KernelResponse): boolean => status >= 200 && st
 /** Finir ou déclarer faux un essai, révoquer, finir une création : cela part même la page fermée, même le compte changé. */
 const CONCLUDES = { keepalive: true, concludes: true } as const;
 
-export function createKernelService(params: { readonly transport: KernelTransport; readonly availability?: KernelAvailability; readonly openings?: KernelOpenings; /** Le compte au nom de qui ces appels parlent. */ readonly account?: string | null }): KernelService {
+export function createKernelService(params: { readonly transport: KernelTransport; readonly availability?: KernelAvailability; readonly openings?: KernelOpenings; /** Le compte au nom de qui ces appels parlent. */ readonly account?: string | null; readonly wait?: (ms: number) => Promise<void> }): KernelService {
   const { transport } = params;
   const availability = params.availability ?? createKernelAvailability();
   const openings = params.openings ?? createKernelOpenings();
   const account = params.account ?? null;
+  const wait = params.wait ?? waitFor;
 
   const refuse = (response: KernelResponse, request: KernelRequest): never => {
-    throw new KernelRefused(refusalOf(response.status, jsonOf(response.body), { erasing: request.path === meEndpoints.kernelDestroy }));
+    throw new KernelRefused(refusalOf(response.status, jsonOf(response.body), { erasing: request.path === meEndpoints.kernelDestroy, ...(response.retryAfter === undefined ? {} : { retryAfter: response.retryAfter }) }));
   };
 
   const send = async (request: KernelRequest): Promise<KernelResponse> => {
@@ -144,13 +153,16 @@ export function createKernelService(params: { readonly transport: KernelTranspor
       return { loginId: textOf(data.loginId), loginResponse: textOf(data.loginResponse) };
     },
     unlockFinish: (loginId, finishLoginRequest, session, position = null) => {
-      const finish = async (first: boolean): Promise<KernelGrant> => decodeGrant(await post(meEndpoints.kernelUnlockFinish, { loginId, finishLoginRequest, ...withFirst(first), ...withPosition(position) }, session, CONCLUDES));
+      const finish = async (first: boolean): Promise<KernelGrant> => {
+        const proof = { loginId, finishLoginRequest, ...withFirst(first), ...withPosition(position) };
+        return decodeGrant(await askAgain(() => post(meEndpoints.kernelUnlockFinish, proof, session, CONCLUDES), wait));
+      };
       // Un dossier s'ouvre sous une session déjà tenue : seule l'ouverture du coffre en pose une.
       return session === null ? openings.opening(account, finish) : finish(false);
     },
     async unlockAbort(loginId, position = null) {
       try {
-        await post(meEndpoints.kernelUnlockAbort, { loginId, ...withPosition(position) }, undefined, CONCLUDES);
+        await askAgain(() => post(meEndpoints.kernelUnlockAbort, { loginId, ...withPosition(position) }, undefined, CONCLUDES), wait);
         return { kind: 'server', status: 200 };
       } catch (error) {
         return error instanceof KernelRefused ? error.refusal : { kind: 'server', status: 0 };
@@ -167,6 +179,14 @@ export function createKernelService(params: { readonly transport: KernelTranspor
       await post(meEndpoints.kernelCodeFinish, { ...change, origin, ...(proof === null ? {} : { proof }), ...(codeKind === null ? {} : { codeKind }) }, session);
     },
     ensureKeptFolder: async (wrappedKey, session) => textOf(fieldsOf(await post(meEndpoints.kernelFolders, { folder: KERNEL_KEPT_FOLDER, wrappedKey }, session)).wrappedKey),
+    async ensureSeparateFolder(folder, wrappedKey, session) {
+      const held = fieldsOf(await post(meEndpoints.kernelFolders, { folder, wrappedKey }, session));
+      return typeof held.wrappedKey === 'string' && held.wrappedKey !== '' ? held.wrappedKey : null;
+    },
+    async moveItems(move, session) {
+      const { moved, already } = fieldsOf(await post(meEndpoints.kernelItemsMove, move, session));
+      return [moved, already].flatMap((ids) => (Array.isArray(ids) ? ids : [])).filter((id): id is string => typeof id === 'string');
+    },
     async createItem(item, session) {
       const data = fieldsOf(await post(meEndpoints.kernelItems, item, session));
       return { id: textOf(data.id), kept: KEPT_STATES.has(data.state) };

@@ -42,12 +42,14 @@ const compte = (overrides: Record<string, unknown> = {}) => ({
   emailVerifiedAt: null,
   phoneNumber: null,
   emailReleasedAt: null,
+  phoneTransferredAt: null,
   ...overrides,
 });
 
 const monter = (ligne: Record<string, unknown>, maintenant: Date) => {
   const prisma = {
-    user: { findUnique: jest.fn(async () => ligne), update: jest.fn(async () => undefined) },
+    // La ligne rendue ne porte que les colonnes DEMANDÉES, comme en base.
+    user: { findUnique: jest.fn(async ({ select }: { select: Record<string, boolean> }) => Object.fromEntries(Object.entries(ligne).filter(([colonne]) => select[colonne]))), update: jest.fn(async () => undefined) },
     participant: { findFirst: jest.fn(), findUnique: jest.fn(), findMany: jest.fn(async () => []) },
     callParticipant: { findMany: jest.fn(async () => []) },
     userSession: { findFirst: jest.fn(async () => liveSession()) },
@@ -91,7 +93,7 @@ describe('AuthHandler — le délai de grâce de l’adresse (#8238)', () => {
 
     expect(prisma.user.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({
-        select: expect.objectContaining({ createdAt: true, emailVerifiedAt: true, phoneNumber: true, emailReleasedAt: true }),
+        select: expect.objectContaining({ createdAt: true, emailVerifiedAt: true, phoneNumber: true, emailReleasedAt: true, phoneTransferredAt: true }),
       }),
     );
   });
@@ -99,6 +101,7 @@ describe('AuthHandler — le délai de grâce de l’adresse (#8238)', () => {
   it.each([
     ['J27, pendant le délai', compte(), jour(27)],
     ['J400 avec un numéro', compte({ phoneNumber: '+33612345678' }), jour(400)],
+    ['J400, numéro parti vers un autre compte dix jours plus tôt', compte({ phoneTransferredAt: jour(390) }), jour(400)],
     ['J400 adresse prouvée', compte({ emailVerifiedAt: jour(3) }), jour(400)],
   ])('%s : socket authentifié', async (_nom, ligne, maintenant) => {
     process.env.JWT_SECRET = 'secret-8238';

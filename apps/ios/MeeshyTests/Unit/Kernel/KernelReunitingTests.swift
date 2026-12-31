@@ -40,13 +40,17 @@ final class KernelReunitingTests: XCTestCase {
         XCTAssertEqual(model.keptShelf.entries?.map(\.isDeposit), [false])
     }
 
+    /// La passerelle ne prend qu'un code à la fois : les deux téléphones entrent l'un après l'autre, puis lisent le
+    /// dossier en même temps.
     func test_twoPhonesOpeningAtOnce_keepOneRow() async throws {
         let phone = try await phoneWithTheSamePhotoTwice()
+        let first = try await phone.openKernel()
+        let second = try await KernelPhone(phone.gateway).openKernel()
 
-        let one = Task { _ = try await self.opened(phone) }
-        let other = Task { _ = try await self.opened(KernelPhone(phone.gateway)) }
-        try await one.value
-        try await other.value
+        let one = Task { await self.readTheFolder(first) }
+        let other = Task { await self.readTheFolder(second) }
+        await one.value
+        await other.value
 
         XCTAssertEqual(phone.gateway.items.map(\.isDeposit), [false])
     }
@@ -241,10 +245,14 @@ final class KernelReunitingTests: XCTestCase {
 
     private func opened(_ phone: KernelPhone, limit: Int? = nil, isAdding: Bool = false) async throws -> KernelVaultModel {
         let model = try await phone.openKernel()
+        await readTheFolder(model, limit: limit, isAdding: isAdding)
+        return model
+    }
+
+    private func readTheFolder(_ model: KernelVaultModel, limit: Int? = nil, isAdding: Bool = false) async {
         model.reunion = KernelReuniting(meteredLimit: { limit }, isAdding: { isAdding })
         await model.loadEntries(.image)
         await model.reunion?.settle()
-        return model
     }
 }
 

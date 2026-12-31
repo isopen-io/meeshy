@@ -19,10 +19,13 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.cache.CacheResult
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiNotification
+import me.meeshy.sdk.model.NotificationContext
 import me.meeshy.sdk.model.NotificationFilterCategory
 import me.meeshy.sdk.model.NotificationQuickAction
 import me.meeshy.sdk.model.NotificationState
+import me.meeshy.sdk.model.security.InMemorySecureStore
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.notification.NotificationConsumptionEvents
 import me.meeshy.sdk.notification.NotificationRepository
@@ -552,5 +555,39 @@ class NotificationsViewModelTest {
 
         answer.complete(NetworkResult.Failure(me.meeshy.sdk.net.ApiError(message = "x")))
         assertThat(vm.state.value.filteredNotifications.map { it.id }).containsExactly("a", "b", "c").inOrder()
+    }
+
+    private fun about(conversationId: String?) =
+        notification("n").copy(context = NotificationContext(conversationId = conversationId, conversationTitle = "Famille"))
+
+    @Test
+    fun `the row of a chat with a code is silent, the others are not`() = runTest {
+        val locks = InMemoryConversationLockStore().apply { setMasterPin("123456"); setLock("a", "1111") }
+        val vm = NotificationsViewModel(repository(), performer(), events, locks)
+
+        assertThat(vm.silence.value.covers(about("a"))).isTrue()
+        assertThat(vm.silence.value.covers(about("b"))).isFalse()
+        assertThat(vm.silence.value.covers(about(null))).isFalse()
+        assertThat(vm.silence.value.covers(about(""))).isFalse()
+    }
+
+    @Test
+    fun `a code set while the bell is open silences its rows at once`() = runTest {
+        val locks = InMemoryConversationLockStore().apply { setMasterPin("123456") }
+        val vm = NotificationsViewModel(repository(), performer(), events, locks)
+        val open = vm.silence.value
+
+        locks.setLock("a", "1111")
+
+        assertThat(vm.silence.value).isNotSameInstanceAs(open)
+        assertThat(vm.silence.value.covers(about("a"))).isTrue()
+    }
+
+    @Test
+    fun `a code that cannot be read keeps the row silent`() = runTest {
+        val damaged = InMemoryConversationLockStore(vault = InMemorySecureStore(unreadableKeys = setOf("lock_a")))
+        val vm = NotificationsViewModel(repository(), performer(), events, damaged)
+
+        assertThat(vm.silence.value.covers(about("a"))).isTrue()
     }
 }

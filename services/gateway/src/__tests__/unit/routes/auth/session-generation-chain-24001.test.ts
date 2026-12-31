@@ -17,6 +17,7 @@ import type { Socket } from 'socket.io';
 import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 
 jest.mock('@meeshy/shared/utils/validation', () => ({
+  ...(jest.requireActual('@meeshy/shared/utils/validation') as object),
   AuthSchemas: { refreshToken: {}, verifyEmail: {}, resendVerification: {}, sendPhoneCode: {}, verifyPhone: {} },
   SessionSchemas: { validateToken: {} },
   validateSchema: jest.fn((_schema: unknown, data: unknown) => data),

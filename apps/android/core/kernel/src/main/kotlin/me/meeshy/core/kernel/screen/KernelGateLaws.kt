@@ -19,6 +19,8 @@ public enum class KernelCreatedNotice { UNCONFIRMED, LOCKED }
 public sealed interface KernelUnlockWarning {
     public data object Wrong : KernelUnlockWarning
     public data class Problem(val problem: KernelProblem) : KernelUnlockWarning
+    /** Le pavé attend l'heure dite, puis redevient utilisable (#26664). */
+    public data class Wait(val untilEpochMs: Long, val interrupted: Boolean) : KernelUnlockWarning
 }
 
 /** N3 + N4 + N5 — miroir des fonctions statiques de `KernelUnlockView` (iOS). */
@@ -47,6 +49,7 @@ public object KernelUnlockLaw {
     public fun warning(outcome: KernelUnlockOutcome): KernelUnlockWarning? = when (outcome) {
         is KernelUnlockOutcome.Wrong -> KernelUnlockWarning.Wrong
         is KernelUnlockOutcome.Failed -> KernelUnlockWarning.Problem(outcome.problem)
+        is KernelUnlockOutcome.Waiting -> KernelUnlockWarning.Wait(outcome.untilEpochMs, outcome.interrupted)
         KernelUnlockOutcome.Opened, KernelUnlockOutcome.Destroyed, KernelUnlockOutcome.LastTry, is KernelUnlockOutcome.Paused -> null
     }
 
@@ -57,7 +60,19 @@ public object KernelUnlockLaw {
 
     /** N4 — ce qui reste de la pause, compté à la demande. */
     public fun pauseLeftMs(untilEpochMs: Long, now: Long): Long = maxOf(0L, untilEpochMs - now)
+
+    /** L'attente dite au-dessus du pavé, arrondie vers le haut pour ne jamais inviter à revenir trop tôt : des minutes, puis des heures. */
+    public fun wait(leftMs: Long): KernelWait {
+        val unitMs = if (leftMs > HOUR_MS) HOUR_MS else MINUTE_MS
+        return KernelWait(amount = ((leftMs + unitMs - 1) / unitMs).toInt(), inHours = unitMs == HOUR_MS)
+    }
+
+    private const val MINUTE_MS = 60_000L
+    private const val HOUR_MS = 3_600_000L
 }
+
+/** Une attente en une seule unité : « 2 minutes », « 3 heures ». */
+public data class KernelWait(val amount: Int, val inHours: Boolean)
 
 /** Ce que la passerelle a dit de `/me/kernel` : servi, absent (route ou fonction éteinte), ou pas encore su. */
 public enum class KernelServed { SERVED, NOT_SERVED, UNKNOWN }

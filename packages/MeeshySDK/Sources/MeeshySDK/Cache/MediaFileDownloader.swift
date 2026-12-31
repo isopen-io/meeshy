@@ -62,8 +62,11 @@ public final class MediaFileDownloader: NSObject, @unchecked Sendable {
         let sink: ProgressiveMediaDownload
         let progress: ProgressHandler?
         /// Où commence ce transfert dans le fichier : `0`, ou la fin d'une
-        /// tête qu'il reprend (#11288).
-        let offset: Int64
+        /// tête qu'il reprend (#11288). Revient à `0` si le serveur rend une
+        /// autre version du fichier (#26836).
+        var offset: Int64
+        /// La suite est demandée pour une version précise (`If-Range`).
+        let conditional: Bool
         /// Octets au-delà desquels une réponse ENTIÈRE (serveur qui ignore
         /// `Range`) est coupée : une tête ne télécharge jamais tout le fichier.
         let limit: Int64?
@@ -75,11 +78,12 @@ public final class MediaFileDownloader: NSObject, @unchecked Sendable {
         /// déjà en route ne s'écrivent plus.
         var cut = false
 
-        init(continuation: CheckedContinuation<URLResponse, Error>, sink: ProgressiveMediaDownload, progress: ProgressHandler?, offset: Int64, limit: Int64?, cadence: TransferProgressCadence) {
+        init(continuation: CheckedContinuation<URLResponse, Error>, sink: ProgressiveMediaDownload, progress: ProgressHandler?, offset: Int64, conditional: Bool, limit: Int64?, cadence: TransferProgressCadence) {
             self.continuation = continuation
             self.sink = sink
             self.progress = progress
             self.offset = offset
+            self.conditional = conditional
             self.limit = limit
             self.cadence = cadence
         }
@@ -185,7 +189,8 @@ public final class MediaFileDownloader: NSObject, @unchecked Sendable {
     ///
     /// `resumingAt` : le transfert REPREND une tête déjà écrite dans `sink`
     /// (#11288) ; une réponse qui ne commence pas à cet octet lève
-    /// `ProgressiveResumeLaw.RangeNotHonoredError` sans rien écrire.
+    /// `ProgressiveResumeLaw.RangeNotHonoredError` sans rien écrire. Si la requête
+    /// porte `If-Range`, un fichier rendu ENTIER remplace la tête (#26836).
     /// `limit` : une réponse entière est coupée après ce nombre d'octets.
     public func stream(
         _ request: URLRequest,
@@ -205,6 +210,7 @@ public final class MediaFileDownloader: NSObject, @unchecked Sendable {
                     sink: sink,
                     progress: progress,
                     offset: offset,
+                    conditional: request.value(forHTTPHeaderField: "If-Range") != nil,
                     limit: limit,
                     cadence: TransferProgressCadence(minimumInterval: cadenceInterval)
                 )
@@ -356,12 +362,31 @@ extension MediaFileDownloader: URLSessionDataDelegate {
     private func accept(_ stream: ReadableTransfer, response: URLResponse?) -> Bool {
         if ledger.mutateUnchecked({ _ in stream.acceptance != nil }) { return true }
         guard let response else { return true }
-        guard let acceptance = ProgressiveResumeLaw.acceptance(of: response, resumingAt: stream.offset) else {
+        guard let acceptance = ProgressiveResumeLaw.acceptance(
+            of: response,
+            resumingAt: stream.offset,
+            conditional: stream.conditional,
+            continuing: stream.sink.heldVersion
+        ), beginsAgain(stream, if: acceptance.startsOver) else {
             ledger.mutateUnchecked { _ in stream.rejected = response }
             return false
         }
         ledger.mutateUnchecked { _ in stream.acceptance = acceptance }
         stream.sink.respond(expectedBytes: acceptance.totalBytes, mimeType: response.mimeType, resumable: acceptance.resumable)
+        stream.sink.settleRetention(for: response)
+        return true
+    }
+
+    /// `false` : la tête n'a pas pu s'effacer, et rien ne s'écrira derrière elle.
+    private func beginsAgain(_ stream: ReadableTransfer, if startsOver: Bool) -> Bool {
+        guard startsOver else { return true }
+        do {
+            try stream.sink.startOver()
+        } catch {
+            logger.error("progressive media could not start over: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+        ledger.mutateUnchecked { _ in stream.offset = 0 }
         return true
     }
 

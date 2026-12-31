@@ -8,6 +8,7 @@ import { CONVERSATIONS_QUERY_KEY } from './conversations';
 import { createHttpTransport } from './http';
 import { MY_PROFILE_QUERY_KEY, type MyProfile } from './profile';
 import { performImageUpdate, performProfileEdit, type ProfileActionDeps } from './profile-actions';
+import { profileEditQueueFor, type ProfileEditQueue } from './profile-edits';
 import { publicProfileQueryKey, type PublicProfileView } from './public-profile';
 import { served } from './prism';
 import { createSessionStore, type SessionStorage, type SessionUser } from './session';
@@ -143,6 +144,7 @@ const depsOf = (params: {
   readonly queryClient?: QueryClient;
   readonly online?: boolean;
   readonly accounts?: AccountVault;
+  readonly edits?: ProfileEditQueue;
 }): ProfileActionDeps => ({
   source: 'gateway',
   transport: params.transport,
@@ -150,6 +152,7 @@ const depsOf = (params: {
   queryClient: params.queryClient ?? new QueryClient(),
   accounts: params.accounts ?? createAccountVault({ storage: memoryStorage(), now: () => NOW }),
   isOnline: () => params.online ?? true,
+  ...(params.edits === undefined ? {} : { edits: params.edits }),
 });
 
 const sessionUser = (store: ReturnType<typeof signedIn>) => {
@@ -267,20 +270,22 @@ describe('modifier son nom — optimiste, puis confirmé ou défait', () => {
     expect(queryClient.getQueryData(CONVERSATIONS_QUERY_KEY)).toBe(conversations);
   });
 
-  test('HORS LIGNE, l’édition est refusée sans toucher à rien ni appeler personne', async () => {
+  test('HORS LIGNE (#6325), la bio est appliquée aussitôt, mise en file, et personne n’est appelé', async () => {
     const gateway = heldGateway();
     const session = signedIn();
     const queryClient = new QueryClient();
     queryClient.setQueryData(MY_PROFILE_QUERY_KEY, profileOf());
+    const edits = profileEditQueueFor(memoryStorage(), 'u-ada');
 
     const outcome = await performProfileEdit({
       patch: { bio: 'Pionnière' },
-      deps: depsOf({ transport: gateway.transport, session, queryClient, online: false }),
+      deps: depsOf({ transport: gateway.transport, session, queryClient, online: false, edits }),
     });
 
-    expect(outcome).toEqual({ status: 'offline' });
+    expect(outcome).toEqual({ status: 'queued' });
     expect(gateway.seen).toHaveLength(0);
-    expect(queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.bio).toBe('');
+    expect(queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.bio).toBe('Pionnière');
+    expect(edits.pending()).toEqual([{ field: 'bio', value: 'Pionnière', previous: '' }]);
   });
 
   test('un champ invalide est nommé, et rien n’est appliqué', async () => {
@@ -310,6 +315,162 @@ describe('modifier son nom — optimiste, puis confirmé ou défait', () => {
     expect(queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.bio).toBe('Pionnière');
     gateway.release({ status: 200, body: { success: true, data: { user: wireUser({ bio: 'Pionnière' }) } } });
     expect(await outcome).toEqual({ status: 'saved' });
+  });
+});
+
+/**
+ * #6325 — HORS LIGNE, le geste part en file au lieu d’être refusé : appliqué
+ * aussitôt au cache ET à la session, persisté par champ, sans appel réseau.
+ * La file est celle du compte, dédupliquée par champ : une seconde édition
+ * du même champ remplace la première sans changer sa place, et `previous`
+ * reste la valeur CONFIRMÉE — jamais l’optimiste intermédiaire.
+ */
+describe('éditions hors ligne — appliquées, puis mises en file (#6325)', () => {
+  test('une langue principale hors ligne change le Prisme aussitôt et entre en file avec sa valeur confirmée', async () => {
+    const gateway = heldGateway();
+    const session = signedIn();
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(MY_PROFILE_QUERY_KEY, profileOf());
+    const edits = profileEditQueueFor(memoryStorage(), 'u-ada');
+
+    const outcome = await performProfileEdit({
+      patch: { systemLanguage: 'en' },
+      deps: depsOf({ transport: gateway.transport, session, queryClient, online: false, edits }),
+    });
+
+    expect(outcome).toEqual({ status: 'queued' });
+    expect(gateway.seen).toHaveLength(0);
+    expect(readerOf(session)).toEqual(['en', 'de']);
+    expect(queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.systemLanguage).toBe('en');
+    expect(edits.pending()).toEqual([{ field: 'systemLanguage', value: 'en', previous: 'fr' }]);
+  });
+
+  test('retirer la langue régionale hors ligne la retire du Prisme et enfile une valeur vide', async () => {
+    const gateway = heldGateway();
+    const session = signedIn();
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(MY_PROFILE_QUERY_KEY, profileOf());
+    const edits = profileEditQueueFor(memoryStorage(), 'u-ada');
+
+    const outcome = await performProfileEdit({
+      patch: { regionalLanguage: '' },
+      deps: depsOf({ transport: gateway.transport, session, queryClient, online: false, edits }),
+    });
+
+    expect(outcome).toEqual({ status: 'queued' });
+    expect(readerOf(session)).toEqual(['fr']);
+    expect(queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.regionalLanguage).toBeNull();
+    expect(edits.pending()).toEqual([{ field: 'regionalLanguage', value: '', previous: 'de' }]);
+  });
+
+  test('un patch multi-champs hors ligne enfile une entrée par champ, dans l’ordre du patch', async () => {
+    const gateway = heldGateway();
+    const session = signedIn();
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(MY_PROFILE_QUERY_KEY, profileOf());
+    const edits = profileEditQueueFor(memoryStorage(), 'u-ada');
+
+    const outcome = await performProfileEdit({
+      patch: { bio: 'Pionnière', systemLanguage: 'en' },
+      deps: depsOf({ transport: gateway.transport, session, queryClient, online: false, edits }),
+    });
+
+    expect(outcome).toEqual({ status: 'queued' });
+    expect(gateway.seen).toHaveLength(0);
+    expect(edits.pending()).toEqual([
+      { field: 'bio', value: 'Pionnière', previous: '' },
+      { field: 'systemLanguage', value: 'en', previous: 'fr' },
+    ]);
+    expect(queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.bio).toBe('Pionnière');
+    expect(readerOf(session)).toEqual(['en', 'de']);
+  });
+
+  test('une seconde édition du même champ remplace la première sans changer sa place ni sa valeur confirmée', async () => {
+    const gateway = heldGateway();
+    const session = signedIn();
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(MY_PROFILE_QUERY_KEY, profileOf());
+    const edits = profileEditQueueFor(memoryStorage(), 'u-ada');
+    const deps = depsOf({ transport: gateway.transport, session, queryClient, online: false, edits });
+
+    expect(await performProfileEdit({ patch: { bio: 'Première' }, deps })).toEqual({ status: 'queued' });
+    expect(await performProfileEdit({ patch: { systemLanguage: 'en' }, deps })).toEqual({ status: 'queued' });
+    expect(await performProfileEdit({ patch: { bio: 'Deuxième' }, deps })).toEqual({ status: 'queued' });
+
+    expect(edits.size()).toBe(2);
+    expect(edits.pending()).toEqual([
+      { field: 'bio', value: 'Deuxième', previous: '' },
+      { field: 'systemLanguage', value: 'en', previous: 'fr' },
+    ]);
+    expect(queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.bio).toBe('Deuxième');
+    expect(gateway.seen).toHaveLength(0);
+  });
+
+  test('un nom hors ligne met à jour le cache et enfile son ancien nom confirmé', async () => {
+    const gateway = heldGateway();
+    const session = signedIn();
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(MY_PROFILE_QUERY_KEY, profileOf());
+    const edits = profileEditQueueFor(memoryStorage(), 'u-ada');
+
+    const outcome = await performProfileEdit({
+      patch: { firstName: 'Augusta' },
+      deps: depsOf({ transport: gateway.transport, session, queryClient, online: false, edits }),
+    });
+
+    expect(outcome).toEqual({ status: 'queued' });
+    expect(queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.firstName).toBe('Augusta');
+    expect(edits.pending()).toEqual([{ field: 'firstName', value: 'Augusta', previous: 'Ada' }]);
+  });
+
+  test('hors ligne sans cache, la valeur confirmée d’une langue est lue dans la session', async () => {
+    const gateway = heldGateway();
+    const session = signedIn();
+    const edits = profileEditQueueFor(memoryStorage(), 'u-ada');
+
+    const outcome = await performProfileEdit({
+      patch: { systemLanguage: 'en' },
+      deps: depsOf({ transport: gateway.transport, session, online: false, edits }),
+    });
+
+    expect(outcome).toEqual({ status: 'queued' });
+    expect(readerOf(session)).toEqual(['en', 'de']);
+    expect(edits.pending()).toEqual([{ field: 'systemLanguage', value: 'en', previous: 'fr' }]);
+  });
+
+  test('un champ invalide hors ligne est nommé avant tout enfilement', async () => {
+    const gateway = heldGateway();
+    const session = signedIn();
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(MY_PROFILE_QUERY_KEY, profileOf());
+    const edits = profileEditQueueFor(memoryStorage(), 'u-ada');
+
+    const outcome = await performProfileEdit({
+      patch: { bio: 'x'.repeat(501) },
+      deps: depsOf({ transport: gateway.transport, session, queryClient, online: false, edits }),
+    });
+
+    expect(outcome).toEqual({ status: 'invalid', field: 'bio' });
+    expect(gateway.seen).toHaveLength(0);
+    expect(edits.size()).toBe(0);
+    expect(queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.bio).toBe('');
+  });
+
+  test('la file hors ligne est persistée : une file recréée sur le même stockage la retrouve', async () => {
+    const gateway = heldGateway();
+    const session = signedIn();
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(MY_PROFILE_QUERY_KEY, profileOf());
+    const storage = memoryStorage();
+    const edits = profileEditQueueFor(storage, 'u-ada');
+
+    await performProfileEdit({
+      patch: { bio: 'Pionnière' },
+      deps: depsOf({ transport: gateway.transport, session, queryClient, online: false, edits }),
+    });
+
+    expect(profileEditQueueFor(storage, 'u-ada').pending()).toEqual([{ field: 'bio', value: 'Pionnière', previous: '' }]);
+    expect(profileEditQueueFor(storage, 'u-bob').size()).toBe(0);
   });
 });
 

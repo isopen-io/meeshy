@@ -22,6 +22,8 @@ import { ThreadUnwellLine } from './thread-unwell-line';
 import { ThreadCallAvailabilityLine } from './thread-call-availability-line';
 import { ThreadStepsLine } from './thread-steps-line';
 import { UnreadBadge } from './unread-badge';
+import { YieldingBlock, useHostStays } from './yielding-block';
+import { framedSpill } from '@/components/avatar-ring';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
 import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import type { ListConversation } from '@/lib/api/list-preview';
@@ -42,6 +44,7 @@ import { Link } from '@/routes/route-table';
 import { useAuthorMood, useAuthorMoodPostId } from '@/lib/view/use-author-moods';
 import { useIsHere, useIsHereActive, useIsHereFocused } from '@/lib/view/use-conversation-viewing';
 import { useConversationEngagement } from '@/lib/view/use-conversation-engagement';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { headerFlameShown } from '@/lib/view/header-memory';
 import { isWide, subscribeWide } from '@/lib/view/split-query';
 import { useGuestFocus, useSpeaksAsGuest } from '@/lib/view/guest-focus';
@@ -64,6 +67,9 @@ import { useThreadSearchDoor } from '@/lib/view/thread-search-door';
 import { useOptionalRoute } from '@/lib/router';
 import { accentPaletteOf } from '@/lib/accent';
 import { headerTalkieChrome, talkieLevelMeters, threadHeaderTalkiePeer, type TalkieHeaderDelivery, type TalkieHeaderVoice } from '@/lib/talkie/talkie-header-law';
+
+/** Ce que déplier ajoute à côté de l'identité, et qui repart avec elle. */
+const UNFOLDED_NEIGHBOURS = '[data-engagement-pill], [data-active-members]';
 
 const ThreadHeaderTalkie = lazy(() => import('./thread-header-talkie').then((m) => ({ default: m.ThreadHeaderTalkie })));
 const ThreadHeaderBring = lazy(() => import('./thread-header-bring').then((m) => ({ default: m.ThreadHeaderBring })));
@@ -178,7 +184,10 @@ export function ThreadHeader({
   /* LE PAIR A LA CONVERSATION OUVERTE (#8892) — sa pastille passe à la couleur primaire. */
   const peerKey = peer?.userId ?? peer?.user?.id ?? undefined;
   /* SON CONTOUR ÉQUIPÉ (#10713, #10946) — servi avec le participant. */
-  const peerContour = useRingDesign(servedRingOf(peer));
+  const peerRingRef = servedRingOf(peer);
+  const peerContour = useRingDesign(peerRingRef);
+  /* L'écran rogne à son bord haut : les badges posés hors du cadre du pair y gardent leur place (#20532). */
+  const badgeRoom = framedSpill(44, peerRingRef !== null);
   const peerHere = useIsHere(conversation.id, peerKey);
   /* … et pulse tant qu'il y regarde, écoute ou agit (#9061). */
   const peerActive = useIsHereActive(conversation.id, peerKey);
@@ -280,6 +289,7 @@ export function ThreadHeader({
     ? {}
     : { presence: peerPresence, here: peerHere, hereActive: peerActive, hereFocused: peerFocused, ...(peerContour === null ? {} : { ring: peerContour }), ...(peerMood === undefined ? {} : { mood: peerMood, ...(peerMoodPostId === undefined ? {} : { moodPostId: peerMoodPostId }) }), ...(peerListening === undefined ? {} : { listening: peerListening }), ...peerWears };
   const interfaceLanguage = currentInterfaceLanguage();
+  const headerStays = useHostStays();
   const toggleLabel = translate(interfaceLanguage, expanded ? 'thread.header.collapse' : 'thread.header.expand');
   /* LA RECHERCHE DANS LA CONVERSATION — la loupe était un bouton SANS
      gestionnaire depuis septembre : elle ouvre maintenant le panneau
@@ -328,7 +338,7 @@ export function ThreadHeader({
     <header
       className="thread-header glass absolute inset-x-0 top-0 z-30 pt-safe"
     >
-      <div className="thread-column relative flex items-center gap-2 px-4 py-2" {...(talkieSpans ? { 'data-talkie-spans': '' } : {})}>
+      <div className="thread-column relative flex items-center gap-2 px-4 py-2" {...(badgeRoom === 0 ? {} : { style: { paddingTop: `max(8px, calc(${badgeRoom}px - var(--safe-top)))` } })} {...(talkieSpans ? { 'data-talkie-spans': '' } : {})}>
         {talkieSpans ? (
           <Suspense fallback={null}>
             <TalkieHeaderBand
@@ -380,6 +390,8 @@ export function ThreadHeader({
         {preview || focus ? null : (
           <Link
             to="list"
+            replace
+            onClick={wide ? undefined : returnToOrigin}
             data-thread-back=""
             className="flex h-11 min-w-11 shrink-0 items-center gap-1 rounded-chip pe-1"
             style={{ color: 'var(--accent)' }}
@@ -396,7 +408,9 @@ export function ThreadHeader({
 
         {compact ? <span className="flex-1" aria-hidden="true" /> : null}
         {(besideIdentity || expanded) && !compact ? (
-          <div
+          <YieldingBlock
+            stays={headerStays}
+            along={UNFOLDED_NEIGHBOURS}
             className="relative flex min-w-0 flex-1 flex-col gap-0.5"
             {...(returning ? { 'data-thread-header-returning': '' } : {})}
             {...(expanded && !preview ? { 'data-thread-expanded': '' } : {})}
@@ -480,7 +494,7 @@ export function ThreadHeader({
             {/* LA DISTANCE D'UN SANG (#18752) : « à 3,2 km », tant que le serveur la sert. */}
             {group ? null : <ThreadDistanceLine userId={peerKey} name={title} language={currentInterfaceLanguage()} />}
             {expanded && !preview ? <ThreadHeaderTags conversation={conversation} enabled={!sessionIsGuest} /> : null}
-          </div>
+          </YieldingBlock>
         ) : null}
         {expanded && !preview && !compact ? <EngagementPill snapshot={engagement} interactive {...(onDismissFlame === undefined ? {} : { onHideFlame: onDismissFlame })} /> : null}
         {(besideIdentity || !expanded) && !compact ? (
@@ -491,7 +505,7 @@ export function ThreadHeader({
              qui part (`> header`), cette classe n'y ajoute rien de plus.
              En APERÇU (#8821), elle suit l'identité au lieu de la remplacer :
              c'est le titre qui prend la place, pas un espaceur. */
-          <div className={`thread-header-actions flex ${besideIdentity ? 'shrink-0' : 'flex-1'} items-center gap-2`} {...(returning ? { 'data-thread-header-returning': '' } : {})}>
+          <YieldingBlock stays={headerStays} className={`thread-header-actions flex ${besideIdentity ? 'shrink-0' : 'flex-1'} items-center gap-2`} {...(returning ? { 'data-thread-header-returning': '' } : {})}>
             {besideIdentity ? null : bandToggles ? (
               <button
                 type="button"
@@ -558,7 +572,7 @@ export function ThreadHeader({
                 </ChromeActionDisc>
               </button>
             )}
-          </div>
+          </YieldingBlock>
         ) : null}
 
         {/* EN APERÇU AUSSI (#9031, demande porteur 2026-10-01) : la pile des
@@ -644,7 +658,7 @@ export function ThreadHeader({
           )}
         </AvatarMenuTrigger>
         )}
-        <AvatarPeekTarget conversation={conversation} viewerId={viewerId} size={44} language={interfaceLanguage} nameOf={peekerName} />
+        <AvatarPeekTarget conversation={conversation} viewerId={viewerId} size={44} ring={peerContour} language={interfaceLanguage} nameOf={peekerName} />
         {showsFlame && onDismissFlame !== undefined ? (
           <HeaderFlame snapshot={engagement} replay={flameReplay} onDismiss={onDismissFlame} />
         ) : null}

@@ -6,6 +6,9 @@ import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { mountAdminAt } from '@/test-support/admin-router';
 
 import { ROUTES } from './route-table';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/admin/broadcasts');
 
 /**
  * **LES QUATRE ADRESSES DES DIFFUSIONS MÈNENT À LEURS ÉCRANS, ET PERSONNE D'AUTRE

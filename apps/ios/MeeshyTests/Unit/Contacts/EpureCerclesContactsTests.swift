@@ -44,7 +44,7 @@ final class EpureCerclesContactsTests: XCTestCase {
     private func kit() throws -> Catalog { try Self.catalog(Self.kitCatalogPath) }
 
     private func code(_ relativePath: String) throws -> String {
-        AppSourceGuard.stripComments(try String(contentsOf: Self.repoRoot.appendingPathComponent(relativePath), encoding: .utf8))
+        AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(at: Self.repoRoot.appendingPathComponent(relativePath)))
     }
 
     private func served(_ key: String) -> String { Bundle.main.localizedString(forKey: key, value: nil, table: nil) }
@@ -578,17 +578,17 @@ final class EpureCerclesContactsTests: XCTestCase {
     /// qui apparaîtra dans cette liste — le bouton « Partager le lien de parrainage » dit le geste, pas son effet.
     func test_affiliatesEmpty_saysWhoWillAppearHere_atRest_inEveryLanguage() throws {
         XCTAssertEqual(AffiliatesListView.emptyOrientation, served("contacts.affiliates.empty.orientation"))
-        try assertTranslated(try app(), "contacts.affiliates.empty.orientation", french: "Ceux qui s'inscrivent par votre lien de parrainage apparaissent ici.")
+        try assertTranslated(try app(), "contacts.affiliates.empty.orientation", french: "Ceux qui s'inscrivent par ton lien de parrainage apparaissent ici.")
         let source = try code("apps/ios/Meeshy/Features/Contacts/AffiliatesListView.swift")
         XCTAssertTrue(source.contains("subtitle: viewModel.isEmpty ? Self.emptyOrientation : \"\""), "la phrase se lit sous « Aucun filleul », pas sous « Aucun résultat »")
     }
 
-    /// Les deux écrans du parrainage parlent d'une voix : même début de phrase, même vouvoiement que « Parrainage ».
+    /// Les deux écrans du parrainage parlent d'une voix : même début de phrase, même tutoiement que « Parrainage ».
     func test_affiliatesEmpty_addressesTheReaderLikeTheReferralScreen() throws {
         let app = try app()
         let screen = try XCTUnwrap(app["affiliate.orientation"]?["fr"])
         let empty = try XCTUnwrap(app["contacts.affiliates.empty.orientation"]?["fr"])
-        let opening = "Ceux qui s'inscrivent par votre lien de parrainage"
+        let opening = "Ceux qui s'inscrivent par ton lien de parrainage"
         XCTAssertTrue(screen.hasPrefix(opening), screen)
         XCTAssertTrue(empty.hasPrefix(opening), empty)
         XCTAssertTrue(empty.hasSuffix("apparaissent ici."), empty)

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { contrastOf } from './contrast.mjs';
 /* L'HORLOGE ÉPINGLÉE (#6130) — voir `instant.mjs`. Ce module partage le corpus
    du fil, donc la même fenêtre de rouge nocturne que son hôte. */
-import { pageÀInstantFigé } from './instant.mjs';
+import { pageAtFrozenInstant } from './instant.mjs';
 import { checkedReadingModeChoice, chooseReadingMode, closeReadingModeChoices, openReadingModeChoices } from './reading-mode-choice.mjs';
 import { auRepos } from './reach-at-rest.mjs';
 
@@ -55,19 +55,19 @@ async function armHighlightRecorder(page) {
         return bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent';
       });
 
-    const état = { vu: false, observateur: null };
-    window.__miseEnEvidence = état;
+    const watch = { vu: false, observateur: null };
+    window.__miseEnEvidence = watch;
     if (voit() === true) {
-      état.vu = true;
+      watch.vu = true;
       return;
     }
-    état.observateur = new MutationObserver(() => {
+    watch.observateur = new MutationObserver(() => {
       if (voit() === true) {
-        état.vu = true;
-        état.observateur?.disconnect();
+        watch.vu = true;
+        watch.observateur?.disconnect();
       }
     });
-    état.observateur.observe(document.body, {
+    watch.observateur.observe(document.body, {
       attributes: true,
       attributeFilter: ['style', 'class'],
       childList: true,
@@ -122,7 +122,7 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
   {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await setScheme(context, 'dark');
-    const page = await pageÀInstantFigé(context);
+    const page = await pageAtFrozenInstant(context);
     await page.goto(`${BASE}/c/c-rattrapage`, { waitUntil: 'load' });
     await page.waitForSelector('main [data-summary]');
     await page.waitForTimeout(200);
@@ -169,6 +169,23 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
     expect(
       h2Visible && h2 !== '' && !/^[a-z]+(\.[a-zA-Z-]+)+$/.test(h2),
       `le Résumé porte un titre visible, non vide, qui n’est pas une clé (lu : ${JSON.stringify(h2)})`,
+    );
+    /* --- 14.3 bis : LA PREMIÈRE LIGNE SE LIT À L'OUVERTURE (#6358) — l'en-tête flotte au-dessus du défileur,
+       et le Résumé s'ouvre EN HAUT : sans réserve, son titre naissait sous la bande. */
+    const firstLine = await page.evaluate(() => {
+      const title = document.querySelector('[data-summary] header h2');
+      const band = document.querySelector('.thread-header').getBoundingClientRect();
+      const box = title.getBoundingClientRect();
+      return {
+        scrollTop: document.querySelector('main#contenu').scrollTop,
+        bandBottom: band.bottom,
+        top: box.top,
+        readable: title.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)),
+      };
+    });
+    expect(
+      firstLine.readable && firstLine.top >= firstLine.bandBottom,
+      `la première ligne du Résumé est entièrement sous l'en-tête à l'ouverture (${JSON.stringify(firstLine)})`,
     );
     const summaryText = (await page.locator('[data-summary]').first().textContent()) ?? '';
     expect(/messages? ·/.test(summaryText), 'la ligne de comptes « N messages · P personnes » est rendue');
@@ -377,7 +394,7 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
   {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await setScheme(context, 'light');
-    const page = await pageÀInstantFigé(context);
+    const page = await pageAtFrozenInstant(context);
     await page.goto(`${BASE}/c/c-rattrapage`, { waitUntil: 'load' });
     await page.waitForSelector('main [data-summary]');
     await page.waitForTimeout(200);
@@ -409,7 +426,7 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
   {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await setScheme(context, 'dark');
-    const page = await pageÀInstantFigé(context);
+    const page = await pageAtFrozenInstant(context);
     await page.goto(`${BASE}/c/c-rattrapage`, { waitUntil: 'load' });
     await page.waitForSelector('main [data-summary]');
     await context.setOffline(true);

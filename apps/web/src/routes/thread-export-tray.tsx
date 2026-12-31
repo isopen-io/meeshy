@@ -7,6 +7,7 @@ import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
 import type { ImagerFacet, ImagerSection, ImagerSectionOffer } from '@/lib/export/imager-facets';
 import { translateExportCard } from '@/lib/i18n-export-card-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 
 import { FACET_LABEL, SECTION_LABEL } from './thread-export-labels';
 
@@ -18,7 +19,8 @@ import { FACET_LABEL, SECTION_LABEL } from './thread-export-labels';
  *
  * SA HAUTEUR NE CHANGE JAMAIS : passer d'une facette à l'autre ne déplace pas
  * l'aperçu qu'on est en train de régler. Une section à une seule facette rend
- * la place de ses puces à la ligne d'options.
+ * la place de ses puces à la ligne d'options. La ligne d'une autre facette
+ * arrive en fondu (#18324).
  */
 const OPTIONS_HEIGHT = 100;
 const FACETS_HEIGHT = 48;
@@ -55,7 +57,7 @@ function SectionBar({ language, sections, open, onOpen }: { readonly language: I
             tabIndex={current ? 0 : -1}
             data-export-section={section}
             onClick={() => onOpen(section)}
-            className="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-field px-1 py-1 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none"
+            className="flex min-w-0 flex-col items-center justify-center gap-0.5 btn-press rounded-field px-1 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2"
             style={{ minHeight: 52, color: current ? 'var(--color-ios-ink)' : 'var(--color-ios-ink-2)', backgroundColor: current ? 'color-mix(in srgb, var(--color-ios-ink) 9%, transparent)' : undefined }}
           >
             <span aria-hidden="true" className="grid place-items-center">
@@ -94,7 +96,7 @@ export function ImagerTray({
   const name = translateExportCard(language, FACET_LABEL[facet]);
   return (
     <div data-export-tray="" className="flex flex-col">
-      <div role="group" aria-label={name} data-export-open-facet={facet} className="flex items-center overflow-hidden" style={{ height: several ? OPTIONS_HEIGHT : OPTIONS_HEIGHT + FACETS_HEIGHT }}>
+      <div key={facet} role="group" aria-label={name} data-export-open-facet={facet} {...layerMotion(false, { ...INFORM_FADE, height: several ? OPTIONS_HEIGHT : OPTIONS_HEIGHT + FACETS_HEIGHT })} className="flex items-center overflow-hidden">
         {children}
       </div>
       {several ? (

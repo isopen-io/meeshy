@@ -7,10 +7,15 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ShareLinkDetailState
 import me.meeshy.sdk.model.ShareLinkEditDraft
 import me.meeshy.sdk.model.auth.ServerEnvironmentResolver
@@ -37,6 +42,7 @@ class ShareLinkDetailViewModel @Inject constructor(
     private val repository: ShareLinkRepository,
     config: MeeshyConfig,
     savedStateHandle: SavedStateHandle,
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) : ViewModel() {
 
     private val linkId: String = savedStateHandle[LINK_ID_ARG] ?: ""
@@ -54,6 +60,10 @@ class ShareLinkDetailViewModel @Inject constructor(
     private val _state = MutableStateFlow(ShareLinkDetailState())
     val state: StateFlow<ShareLinkDetailState> = _state.asStateFlow()
 
+    /** Ce que la fiche peint : [state], sans nommer un chat rangé dans le Kernel (#26785). */
+    val shown: StateFlow<ShareLinkDetailState> = combine(_state, locks.shelterFlow) { state, _ -> named(state) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, named(_state.value))
+
     init {
         val row = repository.cache.find(linkId)
         if (row != null) {
@@ -62,6 +72,9 @@ class ShareLinkDetailViewModel @Inject constructor(
             load()
         }
     }
+
+    private fun named(state: ShareLinkDetailState): ShareLinkDetailState =
+        state.nameableUnder(locks.shelterFor(listOfNotNull(state.link?.conversation?.id)), webOrigin, now())
 
     fun load() {
         _state.update { it.loading() }

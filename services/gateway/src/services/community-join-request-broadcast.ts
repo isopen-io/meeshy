@@ -19,6 +19,7 @@ import { deferAfterResponse } from '../utils/after-response.js';
 import { broadcastToUser } from '../utils/socket-broadcast';
 import { getBlockRelatedUserIds } from '../utils/blocking.js';
 import { liveJoinRequestWhere } from './community-join-request-lifecycle';
+import { activeMembers, openCommunities } from './community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityJoinRequestBroadcast' });
 
@@ -49,14 +50,14 @@ export async function broadcastCommunityJoinRequested(
   change: CommunityJoinRequestedChange,
 ): Promise<number> {
   const community = await deps.prisma.community.findFirst({
-    where: { id: change.communityId, isActive: true },
+    where: { id: change.communityId, ...openCommunities },
     select: { createdBy: true },
   });
   if (!community) return 0;
   const now = (deps.now ?? (() => new Date()))();
   const [stewards, pendingCount, blocked] = await Promise.all([
     deps.prisma.communityMember.findMany({
-      where: { communityId: change.communityId, isActive: true, role: { in: ['admin', 'moderator'] } },
+      where: { communityId: change.communityId, ...activeMembers, role: { in: ['admin', 'moderator'] } },
       select: { userId: true, role: true },
     }),
     deps.prisma.communityJoinRequest.count({ where: { communityId: change.communityId, ...liveJoinRequestWhere(now) } }),

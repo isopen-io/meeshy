@@ -6,7 +6,7 @@ import MeeshySDK
 final class NotificationListViewModelPaginationTests: XCTestCase {
 
     private func makeSUT(_ service: MockNotificationListService, feed: MockNotificationFeed = MockNotificationFeed()) -> NotificationListViewModel {
-        NotificationListViewModel(service: service, feed: feed)
+        NotificationListViewModel(service: service, feed: feed, locks: DeclaredKernelChats())
     }
 
     func test_loadMore_empruntesLAncreServie_pageApresPage_etSarreteAuStop() async {
@@ -159,6 +159,23 @@ final class NotificationListViewModelPaginationTests: XCTestCase {
         }
 
         XCTAssertEqual(vm.notifications.map(\.isRead), [true, false])
+    }
+
+    /// L'ouverture d'un post a peint sa ligne lue, la passerelle l'a refusée : elle se repeint non lue, et elle seule.
+    func test_notificationReadsGivenBack_repeintNonLuesLesLignesRendues_etSeulementElles() async {
+        let feed = MockNotificationFeed()
+        let vm = makeSUT(MockNotificationListService(), feed: feed)
+        vm.notifications = [
+            NotificationStubs.notification("rendue", isRead: true),
+            NotificationStubs.notification("lue", isRead: true)
+        ]
+
+        feed.givenBackSubject.send(["rendue"])
+        for _ in 0..<300 where vm.notifications.first?.isRead != false {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertEqual(vm.notifications.map(\.isRead), [false, true])
     }
 
     func test_readNotificationsPurged_retireToutesLesLignesLues_memeHorsDuCache() async {

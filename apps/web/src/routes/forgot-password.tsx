@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
 import { AuthBrandFooter, AuthRefusal, AuthSubmitButton } from '@/components/auth-chrome';
 import { AuthColumn } from '@/components/auth-column';
@@ -9,6 +9,8 @@ import { GlyphSvg } from '@/components/glyph';
 import { AUTH_GLYPHS } from '@/components/glyphs-auth';
 import { InfoHintButton, InfoHintText, useInfoHint, type InfoHint } from '@/components/info-hint';
 import { auth } from '@/lib/api/auth';
+import type { PhoneRecovery as PhoneRecoveryType, PhoneRecoveryDeps } from '@/components/phone-recovery';
+import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
 import { translateRecovery } from '@/lib/i18n-account-recovery-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
@@ -22,8 +24,9 @@ import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
  * rendent le MÊME écran « E-mail envoyé » (`resolveForgotPasswordOutcome`,
  * garde de non-révélation), celui de la connexion par e-mail
  * (`EmailSentNotice`, #6643). Le segment Email/Téléphone de
- * `MeeshyForgotPasswordView.swift` n'est toujours PAS rendu : le flux
- * téléphone n'existe pas, et un segment inerte violerait la loi 4.
+ * `MeeshyForgotPasswordView.swift` mène à la voie SMS (#6650,
+ * `components/phone-recovery.tsx`) : elle vient avec ses textes au premier
+ * choix, et l'e-mail reste affiché tant qu'elle n'est pas là.
  *
  * ## Pourquoi il ressemble maintenant à `/login`
  *
@@ -71,7 +74,7 @@ const neverHadAPassword = (language: InterfaceLanguage): InfoHint => ({
  * « envoyé » sans parler à une passerelle, comme `MagicLinkPanel` depuis
  * #6404. Le défaut reste le client réel : aucun écran ne se bouchonne en
  * production. */
-export type ForgotPasswordDeps = { readonly request: typeof auth.forgotPassword };
+export type ForgotPasswordDeps = { readonly request: typeof auth.forgotPassword; readonly phone?: PhoneRecoveryDeps };
 
 const defaultDeps: ForgotPasswordDeps = { request: auth.forgotPassword };
 
@@ -96,6 +99,28 @@ export default function ForgotPasswordScreen({
   const language = currentInterfaceLanguage();
   const neverHadAPasswordHint = neverHadAPassword(language);
 
+  /* LA VOIE TÉLÉPHONE — `null` : l'e-mail. Le dernier choix gagne si l'on revient avant qu'elle soit arrivée. */
+  const [PhoneFlow, setPhoneFlow] = useState<{ readonly Screen: typeof PhoneRecoveryType } | null>(null);
+  const wanted = useRef<'email' | 'phone'>('email');
+  const [unreachable, setUnreachable] = useState(false);
+
+  async function choose(channel: 'email' | 'phone') {
+    wanted.current = channel;
+    setUnreachable(false);
+    setOutcome(null);
+    if (channel === 'email') {
+      setPhoneFlow(null);
+      return;
+    }
+    try {
+      const flow = await import('@/components/phone-recovery');
+      await flow.preparePhoneRecovery(language);
+      if (wanted.current === 'phone') setPhoneFlow({ Screen: flow.PhoneRecovery });
+    } catch {
+      setUnreachable(true);
+    }
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!isEmailValid(email) || submitting || !online) return;
@@ -109,7 +134,7 @@ export default function ForgotPasswordScreen({
   const sent = outcome?.kind === 'sent';
   const fieldError = outcome?.kind === 'invalid-email' ? translate(language, 'magicLink.email.invalid') : undefined;
   const banner =
-    outcome?.kind === 'offline'
+    unreachable || outcome?.kind === 'offline'
       ? translate(language, 'verifyEmail.error.offline')
       : outcome?.kind === 'rate-limited'
         ? translate(language, 'forgotPassword.error.rateLimited')
@@ -126,7 +151,7 @@ export default function ForgotPasswordScreen({
             <EmailSentNotice email={email} focusOnMount headingLevel="h1" />
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="grid w-full gap-6" noValidate>
+          <div className="grid w-full gap-6">
             {/* L'ENVELOPPE POUR TOUTE EN-TÊTE — le pendant de la baguette de
                 `/login` (#6583) : elle dit de quoi il s'agit sans qu'aucun
                 titre n'ait à le répéter. */}
@@ -138,53 +163,72 @@ export default function ForgotPasswordScreen({
               <h1 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
                 {translate(language, 'login.forgotPassword.label')}
               </h1>
-              <p className="text-title" style={{ color: 'var(--color-ios-ink-2)' }}>
-                {translateRecovery(language, 'recovery.forgot.lead')}
-              </p>
-              <InfoHintButton hint={neverHadAPasswordHint} state={neverHadOne} showsLabel />
-              <InfoHintText hint={neverHadAPasswordHint} state={neverHadOne} />
+              {PhoneFlow === null ? (
+                <>
+                  {/* Dite, pas montrée : le choix « Email » et « Recevoir le lien » la disent déjà à l'œil. */}
+                  <p className="sr-only">{translateRecovery(language, 'recovery.forgot.lead')}</p>
+                  <InfoHintButton hint={neverHadAPasswordHint} state={neverHadOne} showsLabel />
+                  <InfoHintText hint={neverHadAPasswordHint} state={neverHadOne} />
+                </>
+              ) : null}
             </div>
 
-            <Field
-              id="forgot-email"
-              glyph={AUTH_GLYPHS.envelope}
-              tint={FORGOT_PASSWORD_TINT}
-              focused={focused}
-              error={fieldError}
-            >
-              {({ id, describedBy }) => (
-                <input
-                  id={id}
-                  aria-describedby={describedBy}
-                  aria-label={translate(language, 'signup.email.label')}
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  autoFocus
-                  value={email}
-                  onInput={(e) => setEmail(e.currentTarget.value)}
-                  onFocus={() => setFocused(true)}
-                  onBlur={() => setFocused(false)}
-                  placeholder={translate(language, 'magicLink.email.placeholder')}
-                  className="w-full bg-transparent py-3 text-input outline-none"
-                  style={{ color: 'var(--color-ios-ink)' }}
-                />
-              )}
-            </Field>
-
-            {banner !== null ? <AuthRefusal>{banner}</AuthRefusal> : null}
-
-            <AuthSubmitButton
-              disabled={!isEmailValid(email) || !online}
-              isSubmitting={submitting}
-              label={translate(language, 'magicLink.submit')}
-              busyLabel={translate(language, 'magicLink.submit.busy')}
-              background={FORGOT_PASSWORD_TINT}
+            <MeeshySegmented
+              tone="theme"
+              label={translate(language, 'login.forgotPassword.label')}
+              value={PhoneFlow === null ? 'email' : 'phone'}
+              onChange={(channel) => void choose(channel)}
+              options={[
+                { id: 'email', title: translate(language, 'profile.email') },
+                { id: 'phone', title: translate(language, 'profile.phone') },
+              ]}
             />
 
-          </form>
+            {PhoneFlow !== null ? (
+              <PhoneFlow.Screen language={language} online={online} deps={deps.phone} />
+            ) : (
+              <form onSubmit={handleSubmit} className="grid w-full gap-6" noValidate>
+                <Field
+                  id="forgot-email"
+                  glyph={AUTH_GLYPHS.envelope}
+                  tint={FORGOT_PASSWORD_TINT}
+                  focused={focused}
+                  error={fieldError}
+                >
+                  {({ id, describedBy }) => (
+                    <input
+                      id={id}
+                      aria-describedby={describedBy}
+                      aria-label={translate(language, 'signup.email.label')}
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      autoFocus
+                      value={email}
+                      onInput={(e) => setEmail(e.currentTarget.value)}
+                      onFocus={() => setFocused(true)}
+                      onBlur={() => setFocused(false)}
+                      placeholder={translate(language, 'magicLink.email.placeholder')}
+                      className="w-full bg-transparent py-3 text-input outline-none"
+                      style={{ color: 'var(--color-ios-ink)' }}
+                    />
+                  )}
+                </Field>
+
+                {banner !== null ? <AuthRefusal>{banner}</AuthRefusal> : null}
+
+                <AuthSubmitButton
+                  disabled={!isEmailValid(email) || !online}
+                  isSubmitting={submitting}
+                  label={translate(language, 'magicLink.submit')}
+                  busyLabel={translate(language, 'magicLink.submit.busy')}
+                  background={FORGOT_PASSWORD_TINT}
+                />
+              </form>
+            )}
+          </div>
         )}
       </div>
       <AuthBrandFooter />

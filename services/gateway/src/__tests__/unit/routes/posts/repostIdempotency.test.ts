@@ -140,7 +140,7 @@ async function buildApp(): Promise<{
   createPostRepostNotification: jest.Mock<any>;
   broadcastStoryCreated: jest.Mock<any>;
 }> {
-  const prisma = {} as any;
+  const prisma = { post: { findFirst: async () => null } } as any;
   const app = Fastify({ logger: false });
   app.decorate('prisma', prisma);
 

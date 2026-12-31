@@ -6,6 +6,7 @@ import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.contentcard.ContentCardProjection
+import me.meeshy.sdk.model.navigation.NavigationHubRule.Decision
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,4 +49,12 @@ class ContentLinkRouteTest {
         assertThat(urlOf("STATUS")).isEqualTo("https://meeshy.me/mood/$id")
     }
 
+    @Test
+    fun `#21339 a content opened from a conversation stacks over it, so back returns to the conversation`() {
+        val overTheFeed = listOf(Routes.CONVERSATIONS, Routes.FEED, "chat/42")
+        PostType.entries.forEach { type ->
+            assertThat(AppNavigator.HUB_RULE.decide(listOf(Routes.CONVERSATIONS, "chat/42"), routeOf(type.name).route)).isEqualTo(Decision.Push)
+            assertThat(AppNavigator.HUB_RULE.decide(overTheFeed, routeOf(type.name).route)).isEqualTo(Decision.Push)
+        }
+    }
 }

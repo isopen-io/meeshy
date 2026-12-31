@@ -185,6 +185,8 @@ interface UserApi {
     suspend fun getPublicProfile(
         @Path("handle") handle: String,
         @Query("expand") expand: String? = "stats,presence",
+        /** Le sous-ensemble du profil à servir ; `null` : le profil entier. Une passerelle qui l'ignore sert tout. */
+        @Query("fields") fields: String? = null,
     ): ApiResponse<PublicProfile>
 
     @GET("users/email/{email}")

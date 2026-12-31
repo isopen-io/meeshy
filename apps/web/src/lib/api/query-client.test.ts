@@ -1,10 +1,19 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
-import { forgetAccountCaches } from './account-caches';
+import { forgetAccountCaches, shelfKeyOf } from './account-caches';
 import { ApiError } from './client';
 import { isMediaAbsent, noteMediaAbsent, resetAbsentMedia } from './media-absent';
 import { apiConfig } from './config';
-import { CACHE_SCHEMA, cacheBuster, cacheBusterFor, createAppQueryClient, persistableQuery, purgeReaderCaches, type StorageLike } from './query-client';
+import {
+  CACHE_SCHEMA,
+  cacheBuster,
+  cacheBusterFor,
+  createAppQueryClient,
+  persistableQuery,
+  purgeReaderCaches,
+  type AppQueryClient,
+  type StorageLike,
+} from './query-client';
 import { shouldRetry } from './query-retry';
 import { reactionStore } from './reaction-store';
 import { createSessionStore } from './session';
@@ -319,6 +328,14 @@ describe('une nouvelle version garde le cache persisté ; seul CACHE_SCHEMA le p
     expect(storage.raw.has('meeshy.query-cache')).toBe(false);
   });
 
+  /* La complétion des lignes réduites a pu y inscrire un nom inventé (#26651) : le réseau ne ressert pas une ligne qui n'a pas changé, il resterait à l'écran. */
+  test('les pages gardées sous le schéma 3, où un nom inventé a pu entrer, ne se relisent pas', () => {
+    const storage = fakeStorage();
+    persistedUnder(storage, cacheBuster({ schema: 3, apiBase: apiConfig.base, userId: 'u-1' }));
+
+    expect(createAppQueryClient({ storage, buster: cacheBusterFor('u-1') }).getQueryData(['conversations'])).toBeUndefined();
+  });
+
   test('le client ne jette plus son cache : rien ne l’y invite, et un rechargement le relit', () => {
     const storage = fakeStorage();
     const client = createAppQueryClient({ storage, buster: cacheBusterFor('u-1') });
@@ -475,5 +492,320 @@ describe('changement d’identité ⇒ le registre des médias absents ne fuit P
     session.getState().establish({ user: { id: 'u-2', username: 'bob' }, token: 'jwt2', sessionToken: 'sess2', expiresIn: 86_400 });
 
     expect(isMediaAbsent(src)).toBe(false);
+  });
+});
+
+/**
+ * PLAFOND MESURÉ ET ÉVICTION LRU DU CACHE PERSISTÉ (#5790) — `persist()`
+ * n'écrit jamais plus que `maxPersistedChars` caractères (l’unité des quotas), les requêtes au
+ * `dataUpdatedAt` le plus ancien sortent de la copie disque d'abord, et un
+ * `QuotaExceededError` déclenche éviction + nouvel essai plutôt que de couper
+ * la persistance en silence. La mémoire du `QueryClient` n'est jamais touchée.
+ * `updatedAt` est injecté à `setQueryData` pour ordonner l'éviction sans
+ * dépendre de l'horloge de la machine.
+ */
+describe('persistence — plafond mesuré et éviction LRU par requête (#5790)', () => {
+  afterEach(() => {
+    reactionStore.setState({ mine: {} });
+  });
+
+  const caracteres = (value: string): number => value.length;
+  const ecrit = (storage: { readonly raw: ReadonlyMap<string, string> }): string => [...storage.raw.values()].join('');
+
+  const semer = (client: AppQueryClient, cle: readonly unknown[], marqueur: string, charge: string, updatedAt: number): void => {
+    client.setQueryData(cle, { marqueur: `${marqueur}-${charge}` }, { updatedAt });
+  };
+
+  test('sous le plafond injecté, tout est écrit (le contraste d’une troncature totale)', () => {
+    const storage = fakeStorage();
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u1', maxPersistedChars: 10_000 });
+    semer(client, ['plafond', 'ancien'], 'ancien', 'o'.repeat(100), 1_000);
+    semer(client, ['plafond', 'moyen'], 'moyen', 'm'.repeat(100), 2_000);
+    semer(client, ['plafond', 'recent'], 'recent', 'r'.repeat(100), 3_000);
+
+    client.persist();
+
+    const written = ecrit(storage);
+    expect(caracteres(written)).toBeLessThanOrEqual(10_000);
+    expect(written).toContain('ancien');
+    expect(written).toContain('moyen');
+    expect(written).toContain('recent');
+  });
+
+  test('au-dessus du plafond, la plus ancienne sort, la plus récente reste, caracteres écrits ≤ plafond', () => {
+    const storage = fakeStorage();
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u1', maxPersistedChars: 1_000 });
+    semer(client, ['plafond', 'ancien'], 'ancien', 'o'.repeat(400), 1_000);
+    semer(client, ['plafond', 'moyen'], 'moyen', 'm'.repeat(400), 2_000);
+    semer(client, ['plafond', 'recent'], 'recent', 'r'.repeat(400), 3_000);
+
+    client.persist();
+
+    const written = ecrit(storage);
+    expect(storage.raw.size).toBe(1);
+    expect(caracteres(written)).toBeLessThanOrEqual(1_000);
+    expect(written).not.toContain('ancien');
+    expect(written).not.toContain('moyen');
+    expect(written).toContain('recent');
+    // La mémoire n'est jamais touchée : seule la copie déshydratée est tronquée.
+    expect(client.getQueryData(['plafond', 'ancien'])).toEqual({ marqueur: `ancien-${'o'.repeat(400)}` });
+    expect(client.getQueryData(['plafond', 'moyen'])).toEqual({ marqueur: `moyen-${'m'.repeat(400)}` });
+    expect(client.getQueryData(['plafond', 'recent'])).toEqual({ marqueur: `recent-${'r'.repeat(400)}` });
+  });
+
+  test('égalité de dataUpdatedAt ⇒ l’ordre d’origine tranche : le premier semé sort le premier', () => {
+    const storage = fakeStorage();
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u1', maxPersistedChars: 1_000 });
+    semer(client, ['plafond', 'premier'], 'premier', 'p'.repeat(400), 2_000);
+    semer(client, ['plafond', 'second'], 'second', 's'.repeat(400), 2_000);
+
+    client.persist();
+
+    const written = ecrit(storage);
+    expect(caracteres(written)).toBeLessThanOrEqual(1_000);
+    expect(written).not.toContain('premier');
+    expect(written).toContain('second');
+    expect(client.getQueryData(['plafond', 'premier'])).toEqual({ marqueur: `premier-${'p'.repeat(400)}` });
+    expect(client.getQueryData(['plafond', 'second'])).toEqual({ marqueur: `second-${'s'.repeat(400)}` });
+  });
+
+  test('au-dessus du plafond, un fil garde sa page PRÉSENTE : son passé se redemande en défilant', () => {
+    const storage = fakeStorage();
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u1', maxPersistedChars: 1_000 });
+    client.setQueryData(['plafond', 'fil'], { pages: ['p'.repeat(300), 'a'.repeat(900)], pageParams: [undefined, 'c-1'] }, { updatedAt: 1_000 });
+
+    client.persist();
+
+    const relu = createAppQueryClient({ storage, buster: '0.0.0-test:u1' });
+    expect(relu.getQueryData(['plafond', 'fil'])).toEqual({ pages: ['p'.repeat(300)], pageParams: [undefined] });
+  });
+
+  test('une donnée inchangée ne se resérialise pas à l’écriture suivante', () => {
+    let reads = 0;
+    const client = createAppQueryClient({ storage: fakeStorage(), buster: '0.0.0-test:u1' });
+    const counted = (label: string) => ({ toJSON: () => { reads += 1; return label; } });
+    client.setQueryData(['plafond', 'stable'], counted('stable'));
+    client.persist();
+    client.setQueryData(['plafond', 'neuve'], counted('neuve'));
+    client.persist();
+    expect(reads).toBe(2);
+  });
+
+  test('une requête seule au-dessus du plafond est écartée, le reste (buster, réactions) s’écrit, mémoire intacte', () => {
+    const storage = fakeStorage();
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u1', maxPersistedChars: 800 });
+    semer(client, ['plafond', 'grosse'], 'grosse', 'x'.repeat(2_000), 1_000);
+    reactionStore.getState().add('m-1', '😂');
+
+    expect(() => client.persist()).not.toThrow();
+
+    const written = ecrit(storage);
+    expect(storage.raw.size).toBe(1);
+    expect(caracteres(written)).toBeLessThanOrEqual(800);
+    expect(written).not.toContain('grosse');
+    expect(written).toContain('0.0.0-test:u1');
+    expect(written).toContain('m-1');
+    expect(client.getQueryData(['plafond', 'grosse'])).toEqual({ marqueur: `grosse-${'x'.repeat(2_000)}` });
+  });
+
+  test('plafond par défaut : une charge de 2 millions de caractères sort, la petite récente reste', () => {
+    const storage = fakeStorage();
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u1' });
+    semer(client, ['plafond', 'grosse'], 'grosse', 'x'.repeat(2_000_000), 1_000);
+    semer(client, ['plafond', 'petite'], 'petite', 'p'.repeat(50), 2_000);
+
+    client.persist();
+
+    const written = ecrit(storage);
+    expect(caracteres(written)).toBeLessThanOrEqual(1_200_000);
+    expect(written).not.toContain('grosse');
+    expect(written).toContain('petite');
+    expect(client.getQueryData(['plafond', 'grosse'])).toEqual({ marqueur: `grosse-${'x'.repeat(2_000_000)}` });
+    expect(client.getQueryData(['plafond', 'petite'])).toEqual({ marqueur: `petite-${'p'.repeat(50)}` });
+  });
+
+  test('plafond par défaut : deux charges de 700 000 caractères ne tiennent pas ensemble, la plus récente tient seule', () => {
+    const storage = fakeStorage();
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u1' });
+    semer(client, ['plafond', 'ancien'], 'ancien', 'o'.repeat(700_000), 1_000);
+    semer(client, ['plafond', 'recent'], 'recent', 'r'.repeat(700_000), 2_000);
+
+    client.persist();
+
+    const written = ecrit(storage);
+    expect(caracteres(written)).toBeLessThanOrEqual(1_200_000);
+    expect(written).not.toContain('ancien');
+    expect(written).toContain('recent');
+    expect(client.getQueryData(['plafond', 'ancien'])).toEqual({ marqueur: `ancien-${'o'.repeat(700_000)}` });
+    expect(client.getQueryData(['plafond', 'recent'])).toEqual({ marqueur: `recent-${'r'.repeat(700_000)}` });
+  });
+
+  test('changement d’identité : le cache rangé dans l’étagère est aussi borné, la plus ancienne sort', () => {
+    const storage = fakeStorage();
+    const session = createSessionStore({ storage: fakeStorage() });
+    session.getState().establish({ user: { id: 'u-1', username: 'ada' }, token: 'jwt', sessionToken: 'sess', expiresIn: 86_400 });
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u-1', session, maxPersistedChars: 1_000 });
+    semer(client, ['plafond', 'ancien'], 'ancien', 'o'.repeat(400), 1_000);
+    semer(client, ['plafond', 'recent'], 'recent', 'r'.repeat(400), 2_000);
+
+    session.getState().establish({ user: { id: 'u-2', username: 'bob' }, token: 'jwt2', sessionToken: 'sess2', expiresIn: 86_400 });
+
+    const written = storage.raw.get(shelfKeyOf('u-1')) ?? '';
+    expect(written).not.toBe('');
+    expect(caracteres(written)).toBeLessThanOrEqual(1_000);
+    expect(written).not.toContain('ancien');
+    expect(written).toContain('recent');
+  });
+
+  test('quota au premier setItem, accepté après éviction : la persistance survit au persist() suivant', () => {
+    const raw = new Map<string, string>();
+    let attempts = 0;
+    const storage: StorageLike = {
+      getItem: (key) => raw.get(key) ?? null,
+      setItem: (key, value) => {
+        attempts += 1;
+        if (attempts === 1) throw new DOMException('plein', 'QuotaExceededError');
+        raw.set(key, value);
+      },
+      removeItem: (key) => {
+        raw.delete(key);
+      },
+    };
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u1' });
+    semer(client, ['plafond', 'ancien'], 'ancien', 'o'.repeat(100), 1_000);
+    semer(client, ['plafond', 'moyen'], 'moyen', 'm'.repeat(100), 2_000);
+    semer(client, ['plafond', 'recent'], 'recent', 'r'.repeat(100), 3_000);
+
+    expect(() => client.persist()).not.toThrow();
+    expect(attempts).toBeGreaterThanOrEqual(2);
+    const written = [...raw.values()].join('');
+    expect(written).not.toContain('ancien');
+    expect(written).toContain('recent');
+    expect(client.getQueryData(['plafond', 'ancien'])).toEqual({ marqueur: `ancien-${'o'.repeat(100)}` });
+
+    const avant = attempts;
+    expect(() => client.persist()).not.toThrow();
+    expect(attempts).toBe(avant + 1);
+    // Le quota est passé : l'éviction était une copie transitoire, pas un
+    // état figé — tout, l'ancienne requête comprise, se réécrit.
+    expect([...raw.values()].join('')).toContain('ancien');
+    expect([...raw.values()].join('')).toContain('recent');
+  });
+
+  test('round-trip après éviction : un nouveau client relit la récente, pas l’évincée', () => {
+    const storage = fakeStorage();
+    const a = createAppQueryClient({ storage, buster: '0.0.0-test:u1', maxPersistedChars: 1_000 });
+    semer(a, ['plafond', 'ancien'], 'ancien', 'o'.repeat(400), 1_000);
+    semer(a, ['plafond', 'recent'], 'recent', 'r'.repeat(400), 2_000);
+    a.persist();
+
+    const b = createAppQueryClient({ storage, buster: '0.0.0-test:u1' });
+    expect(b.getQueryData(['plafond', 'ancien'])).toBeUndefined();
+    expect(b.getQueryData(['plafond', 'recent'])).toEqual({ marqueur: `recent-${'r'.repeat(400)}` });
+  });
+
+  test('quota réel plus petit que le plafond : l’éviction continue jusqu’à ce que l’écriture tienne', () => {
+    const raw = new Map<string, string>();
+    let attempts = 0;
+    const storage: StorageLike = {
+      getItem: (key) => raw.get(key) ?? null,
+      setItem: (key, value) => {
+        attempts += 1;
+        if (caracteres(value) > 1_000) throw new DOMException('plein', 'QuotaExceededError');
+        raw.set(key, value);
+      },
+      removeItem: (key) => {
+        raw.delete(key);
+      },
+    };
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u1' });
+    semer(client, ['plafond', 'ancien'], 'ancien', 'o'.repeat(400), 1_000);
+    semer(client, ['plafond', 'moyen'], 'moyen', 'm'.repeat(400), 2_000);
+    semer(client, ['plafond', 'recent'], 'recent', 'r'.repeat(400), 3_000);
+
+    expect(() => client.persist()).not.toThrow();
+
+    expect(attempts).toBeGreaterThanOrEqual(2);
+    const written = [...raw.values()].join('');
+    expect(caracteres(written)).toBeLessThanOrEqual(1_000);
+    expect(written).not.toContain('ancien');
+    expect(written).not.toContain('moyen');
+    expect(written).toContain('recent');
+    expect(client.getQueryData(['plafond', 'ancien'])).toEqual({ marqueur: `ancien-${'o'.repeat(400)}` });
+  });
+
+  test('le nom Firefox NS_ERROR_DOM_QUOTA_REACHED déclenche aussi éviction puis nouvel essai', () => {
+    const raw = new Map<string, string>();
+    let attempts = 0;
+    const storage: StorageLike = {
+      getItem: (key) => raw.get(key) ?? null,
+      setItem: (key, value) => {
+        attempts += 1;
+        if (attempts === 1) throw Object.assign(new Error('plein'), { name: 'NS_ERROR_DOM_QUOTA_REACHED' });
+        raw.set(key, value);
+      },
+      removeItem: (key) => {
+        raw.delete(key);
+      },
+    };
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u1' });
+    semer(client, ['plafond', 'ancien'], 'ancien', 'o'.repeat(100), 1_000);
+    semer(client, ['plafond', 'recent'], 'recent', 'r'.repeat(100), 2_000);
+
+    expect(() => client.persist()).not.toThrow();
+    expect(attempts).toBeGreaterThanOrEqual(2);
+    const written = [...raw.values()].join('');
+    expect(written).not.toContain('ancien');
+    expect(written).toContain('recent');
+  });
+
+  test('quota permanent, même état vide refusé : boucle bornée (≤ requêtes + 1), aucune exception, mémoire intacte', () => {
+    let attempts = 0;
+    const storage: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        attempts += 1;
+        throw new DOMException('plein', 'QuotaExceededError');
+      },
+      removeItem: () => undefined,
+    };
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u1' });
+    semer(client, ['plafond', 'ancien'], 'ancien', 'o'.repeat(10), 1_000);
+    semer(client, ['plafond', 'moyen'], 'moyen', 'm'.repeat(10), 2_000);
+    semer(client, ['plafond', 'recent'], 'recent', 'r'.repeat(10), 3_000);
+
+    expect(() => client.persist()).not.toThrow();
+    // Jamais avalé sans essai d'éviction : au moins un nouvel essai après le premier refus.
+    expect(attempts).toBeGreaterThanOrEqual(2);
+    expect(attempts).toBeLessThanOrEqual(4);
+    expect(client.getQueryData(['plafond', 'ancien'])).toEqual({ marqueur: `ancien-${'o'.repeat(10)}` });
+    expect(client.getQueryData(['plafond', 'recent'])).toEqual({ marqueur: `recent-${'r'.repeat(10)}` });
+
+    const avant = attempts;
+    expect(() => client.persist()).not.toThrow();
+    expect(attempts - avant).toBeGreaterThanOrEqual(2);
+    expect(attempts - avant).toBeLessThanOrEqual(4);
+  });
+
+  test('erreur non-quota (SecurityError) : un seul essai, aucune exception, mémoire intacte', () => {
+    let attempts = 0;
+    const storage: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        attempts += 1;
+        throw new DOMException('privé', 'SecurityError');
+      },
+      removeItem: () => undefined,
+    };
+    const client = createAppQueryClient({ storage, buster: '0.0.0-test:u1' });
+    semer(client, ['plafond', 'ancien'], 'ancien', 'o'.repeat(10), 1_000);
+    semer(client, ['plafond', 'recent'], 'recent', 'r'.repeat(10), 2_000);
+
+    expect(() => client.persist()).not.toThrow();
+    expect(attempts).toBe(1);
+    expect(client.getQueryData(['plafond', 'ancien'])).toEqual({ marqueur: `ancien-${'o'.repeat(10)}` });
+
+    expect(() => client.persist()).not.toThrow();
+    expect(attempts).toBe(2);
   });
 });

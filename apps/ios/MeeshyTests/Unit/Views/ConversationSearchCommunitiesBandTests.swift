@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import MeeshySDK
 @testable import Meeshy
 
@@ -18,6 +19,28 @@ final class ConversationSearchCommunitiesBandTests: XCTestCase {
     /// se retire d'elle-même, sans le bouton de fermeture.
     func test_band_isRemovedAsSoonAsTheSearchFieldLosesFocus() {
         XCTAssertFalse(ConversationSearchCommunitiesBandLaw.isShown(afterFocusChangeTo: false))
+    }
+
+    // MARK: - #10844 — toucher ailleurs rend le focus
+
+    /// Hors recherche, aucun geste ne s'ajoute à la liste ; pendant la recherche, il s'ajoute sans remplacer ceux des
+    /// rangées (`.all` = le sien ET les leurs).
+    func test_tapAway_livesOnlyWhileSearching_andNeverReplacesTheRowsGestures() {
+        XCTAssertEqual(ConversationSearchTapAway.mask(isSearching: false), .subviews)
+        XCTAssertEqual(ConversationSearchTapAway.mask(isSearching: true), .all)
+    }
+
+    /// La liste et son en-tête rendent le focus ; la barre et sa bande, posées à côté, ne sont pas sous le geste.
+    func test_tapAway_coversTheListAndItsHeader_neverTheSearchBar() throws {
+        let list = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView.swift"))
+        let gesture = ".modifier(ConversationSearchTapAway(isSearching: isSearching) { isSearching = false })"
+        XCTAssertEqual(list.components(separatedBy: gesture).count - 1, 2)
+        let bar = try XCTUnwrap(list.range(of: "ConversationListBottomBar("))
+        let header = try XCTUnwrap(list.range(of: "ConversationListHeaderOverlay("))
+        XCTAssertFalse(list[bar.lowerBound..<header.lowerBound].contains("ConversationSearchTapAway"))
+        let band = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationSearchCommunitiesBand.swift"))
+        XCTAssertTrue(band.contains("content.simultaneousGesture(TapGesture()"), "le geste s'ajoute, il ne prend pas le toucher")
     }
 
     // MARK: - La carte fait la moitié de sa taille d'avant

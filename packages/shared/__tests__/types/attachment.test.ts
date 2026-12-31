@@ -18,6 +18,7 @@ import {
   MAX_POST_MEDIA,
   isPostMediaUploadContext,
 } from '../../types/attachment.js';
+import { CANVAS_SCENES_MAX } from '../../types/canvas-v3.js';
 
 describe('UPLOAD_LIMITS constants', () => {
   // #11266 — décision du porteur du 2026-11-01 (#11249 point 6).
@@ -35,8 +36,12 @@ describe('UPLOAD_LIMITS constants', () => {
 });
 
 describe('MAX_POST_MEDIA', () => {
-  it('is 10 — the mediaIds cap shared by CreatePostSchema/UpdatePostSchema', () => {
-    expect(MAX_POST_MEDIA).toBe(10);
+  it('is the message bound: a publication takes as many media as a message (#26893)', () => {
+    expect(MAX_POST_MEDIA).toBe(MAX_ATTACHMENTS_PER_MESSAGE);
+  });
+
+  it('a canvas holds one scene per media', () => {
+    expect(CANVAS_SCENES_MAX).toBe(MAX_POST_MEDIA);
   });
 });
 

@@ -69,6 +69,7 @@ const preferences: AppPreferences = {
   showSenderName: true,
   groupNotifications: true,
   saveMediaToGallery: false,
+  suggestedRepliesEnabled: true,
 };
 
 const ready: PreferencesView = { kind: 'ready', preferences };

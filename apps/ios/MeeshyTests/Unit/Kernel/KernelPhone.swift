@@ -24,6 +24,12 @@ final class KernelPhone {
         /// Les originaux que chaque toast propose de supprimer de Photos.
         private(set) var originals: [[String]] = []
         func kept(_ toast: FeedbackToast) { kept.append(toast) }
+        /// Où mène « Ouvrir » de chaque toast.
+        private(set) var chips: [KernelHomeChip] = []
+        func kept(_ toast: FeedbackToast, opening chip: KernelHomeChip) {
+            kept.append(toast)
+            chips.append(chip)
+        }
         func kept(_ toast: FeedbackToast, originals: [String]) {
             kept.append(toast)
             self.originals.append(originals)
@@ -50,7 +56,7 @@ final class KernelPhone {
         fileprivate(set) var screensClosed = 0
         /// Les lots pour lesquels le pavé s'est ouvert, dans l'ordre.
         fileprivate(set) var asked: [KernelKeepBatch] = []
-        fileprivate var again: KernelKeepBatch?
+        fileprivate(set) var again: KernelKeepBatch?
     }
 
     let gateway: KernelGatewayDouble
@@ -63,11 +69,13 @@ final class KernelPhone {
     let service: KernelService
     /// Le compte part sans crochet de sortie : session close par le serveur, compte retiré.
     let losses = PassthroughSubject<Void, Never>()
+    /// Le compte de la session, à chaque changement.
+    let accounts = PassthroughSubject<String?, Never>()
     private let revocations: KernelRevocations
     let depositor: KernelDepositor
     let keeper: KernelBackgroundKeep
 
-    init(_ gateway: KernelGatewayDouble, released: @escaping @MainActor (KernelIncoming) -> Void = { _ in }) {
+    init(_ gateway: KernelGatewayDouble, queue: KernelKeepQueue? = nil, released: @escaping @MainActor (KernelIncoming) -> Void = { _ in }) {
         self.gateway = gateway
         revocations = KernelRevocations(losses: losses.eraseToAnyPublisher(), closeScreens: { [around] in around.screensClosed += 1 })
         service = gateway.service()
@@ -76,15 +84,25 @@ final class KernelPhone {
                                     now: { [around] in around.now })
         keeper = KernelBackgroundKeep(
             announcer: said, retry: { [around] in around.again = KernelKeepBatch(items: $0, isRetry: true, owner: around.account) }, center: center,
-            owner: { [around] in around.account }, accounts: Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: nil, revocations: revocations,
+            owner: { [around] in around.account }, accounts: accounts.eraseToAnyPublisher(), sessionEnding: nil, revocations: revocations,
             retryMessage: { [around] in around.again = KernelKeepBatch(items: [], message: $0, isRetry: true, owner: around.account) }, depositor: depositor,
             askCode: { [around] in around.asked.append($0); return true }, backgroundTasks: tasks, isAway: { [around] in around.isAway },
-            released: released, onTheirWay: { [around] in around.onTheirWay() })
+            released: released, onTheirWay: { [around] in around.onTheirWay() }, queue: queue)
     }
 
     var hasRetried: Bool { around.again != nil }
 
     var pin: KernelDepositPin? { around.account.flatMap(pins.pin(for:)) }
+
+    /// « Changer de compte », dans l'ordre de l'app : la session sort, plus aucun compte, puis l'autre.
+    func switchAccount(to account: String?) async {
+        await keeper.endBeforeSignOut()
+        await revocations.leaveAll()
+        around.account = nil
+        accounts.send(nil)
+        around.account = account
+        accounts.send(account)
+    }
 
     // MARK: - Ajouter
 
@@ -140,7 +158,7 @@ final class KernelPhone {
 
     /// Un Kernel ouvert, ses clés d'ajout posées.
     @discardableResult
-    func openKernel(code: String = KernelGatewayDouble.code, opening folder: KernelCategory? = nil, forKeeping: Bool = false,
+    func openKernel(code: String = KernelGatewayDouble.code, opening folder: KernelCategory? = nil, kept: KernelSeparateFolder? = nil, forKeeping: Bool = false,
                     file: StaticString = #filePath, line: UInt = #line) async throws -> KernelVaultModel {
         let model = model()
         await model.refresh()
@@ -148,6 +166,10 @@ final class KernelPhone {
         XCTAssertEqual(vault, .opened, file: file, line: line)
         if let folder {
             let opened = await model.unlock(code: KernelGatewayDouble.ownCode, category: folder)
+            XCTAssertEqual(opened, .opened, file: file, line: line)
+        }
+        if let kept {
+            let opened = await model.unlock(code: KernelGatewayDouble.ownCode, kept: kept)
             XCTAssertEqual(opened, .opened, file: file, line: line)
         }
         await model.deposits.settle()

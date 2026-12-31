@@ -408,6 +408,12 @@ describe('aux très grandes tailles de texte', () => {
     expect(host.querySelector('[data-player-banner]')?.hasAttribute('data-large-text')).toBe(false);
     expect(host.querySelector<HTMLElement>('[data-player-banner-gauge]')?.className).not.toContain('basis-full');
   });
+
+  /** Les boîtes se mesurent au navigateur (`scripts/lib/check-player-banner.mjs`) ; ici, la rangée A LE DROIT de se replier. */
+  test('au texte ordinaire, la rangée peut passer à deux lignes plutôt que de couper une pièce (#18284)', async () => {
+    const host = await mount(<PlayerBanner model={modelOf(gameBlockWithExtrasFixture({ balance: 12, streak: 23, glory: 620 }))} motion={motion().value} />);
+    expect(host.querySelector('[data-player-banner]')?.className).toContain('flex-wrap');
+  });
 });
 
 /**

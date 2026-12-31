@@ -36,6 +36,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const SRC = fileURLToPath(new URL('../src', import.meta.url));
 
@@ -284,7 +285,7 @@ const format = (report) =>
       : `harmonie: ${report.total} violation(s) dans ${report.files.length} fichier(s) — table motif → jeton : docs/product/charte-visuelle-web.md`,
   ].join('\n');
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) {
   const args = process.argv.slice(2);
   const filesAt = args.indexOf('--files');
   const paths =

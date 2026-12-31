@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +66,8 @@ import me.meeshy.sdk.model.composer.ComposerRailStack
 import me.meeshy.sdk.model.composer.ComposerSelectionAction
 import me.meeshy.sdk.model.composer.ComposerSelectionSubject
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.ComposerPlateauInk
 import me.meeshy.ui.theme.MeeshyPalette
@@ -153,10 +156,16 @@ internal fun SceneRail(
 
 /**
  * Un outil posé À PLAT dans le rail d'un objet sélectionné (#14047) : son disque, son mot et ce qu'il fait — poser sa bande,
- * agir aussitôt ou ouvrir sa feuille.
+ * agir aussitôt ou ouvrir sa feuille. [active] : un réglage allumé (Muet d'un son coupé), sa pastille s'allume et TalkBack le
+ * dit sélectionné ; [busy] : son travail court, l'anneau prend la place du glyphe et un second toucher ne fait rien (#26814).
  */
-/** Une entrée à plat du rail ; [active] : un réglage allumé (Muet d'un son coupé), sa pastille s'allume et TalkBack le dit sélectionné. */
-internal class RailTool(val icon: ImageVector, @StringRes val label: Int, val active: Boolean = false, val onClick: () -> Unit)
+internal class RailTool(
+    val icon: ImageVector,
+    @StringRes val label: Int,
+    val active: Boolean = false,
+    val busy: Boolean = false,
+    val onClick: () -> Unit,
+)
 
 /**
  * Les options de l'objet sélectionné, dans la colonne des outils (#13956) : ses outils À PLAT ([tools], ceux d'une image,
@@ -172,7 +181,7 @@ internal fun SceneOptionColumn(bar: SceneSelectionBar, tools: List<RailTool>, on
         verticalArrangement = Arrangement.spacedBy(LocalComposerRailSize.current.gap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        tools.forEach { tool -> SceneOptionButton(tool.icon, stringResource(tool.label), Color.White, active = tool.active, onClick = tool.onClick) }
+        tools.forEach { tool -> SceneOptionButton(tool.icon, stringResource(tool.label), Color.White, tool.active, tool.busy, tool.onClick) }
         bar.actions.forEach { action -> SceneOptionItem(action) { onAction(action) } }
     }
 }
@@ -189,18 +198,31 @@ private fun SceneOptionItem(action: ComposerSelectionAction, onClick: () -> Unit
 
 /** Une option de la colonne : un disque et son mot (sur deux lignes au besoin, jamais tronqué en un), une seule cible de toute sa largeur. */
 @Composable
-internal fun SceneOptionButton(icon: ImageVector, label: String, tint: Color, active: Boolean = false, onClick: () -> Unit) {
+internal fun SceneOptionButton(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    active: Boolean = false,
+    busy: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val working = stringResource(me.meeshy.ui.R.string.kit_progress_ring_busy)
     Column(
         modifier = Modifier
             .width(OPTION_WIDTH)
             .heightIn(min = SCENE_TARGET)
             .clip(RoundedCornerShape(MeeshyRadius.md))
-            .clickable(role = Role.Button, onClick = onClick)
-            .then(if (active) Modifier.semantics { selected = true } else Modifier),
+            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
+            .then(if (active) Modifier.semantics { selected = true } else Modifier)
+            .then(if (busy) Modifier.semantics { stateDescription = working } else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(LocalComposerRailSize.current.optionDiscDp.dp).background(if (active) ComposerPlateauInk.accent else OPTION_VEIL, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            if (busy) {
+                MeeshyProgressRing(progress = null, label = null, diameter = 20.dp, tone = MeeshyGlassTone.Plain)
+            } else {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            }
         }
         Text(
             text = label,

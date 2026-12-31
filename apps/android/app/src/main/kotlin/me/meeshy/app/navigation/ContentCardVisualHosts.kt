@@ -58,8 +58,9 @@ internal object ContentCardSoundState {
 
     fun of(sound: ContentCardVisual.Sound, engine: AudioPlaybackState): AudioPlayerState {
         val served = sound.durationSeconds?.toDouble() ?: 0.0
-        if (engine.attachmentId != sound.attachmentId) return AudioPlayerState(durationSeconds = served)
-        return AudioPlayerState(
+        val atRest = AudioPlayerState(durationSeconds = served, presentation = sound.presentation, title = sound.title)
+        if (engine.attachmentId != sound.attachmentId) return atRest
+        return atRest.copy(
             isPlaying = engine.isPlaying,
             isLoading = engine.isLoading,
             liveFraction = engine.progress,

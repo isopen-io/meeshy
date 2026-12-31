@@ -152,7 +152,7 @@ struct ConversationAppearanceSheet: View {
     private var previewPhoto: ConversationBackgroundPhoto? {
         guard case .photo(let attachmentId, _, _) = appearance.background else { return nil }
         if let attachment = photoCandidates.first(where: { $0.id == attachmentId }) {
-            return ConversationBackgroundPhoto(thumbnailUrl: attachment.thumbnailUrl, fullUrl: attachment.fileUrl, thumbHash: attachment.thumbHash)
+            return ConversationBackgroundPhoto(attachment)
         }
         return ConversationBackgroundPhotoMemory().photo(for: attachmentId)
     }
@@ -267,7 +267,7 @@ struct ConversationAppearanceSheet: View {
                         } action: {
                             viewModel.selectPhoto(
                                 attachmentId: attachment.id,
-                                photo: ConversationBackgroundPhoto(thumbnailUrl: attachment.thumbnailUrl, fullUrl: attachment.fileUrl, thumbHash: attachment.thumbHash)
+                                photo: ConversationBackgroundPhoto(attachment)
                             )
                             syncDrafts()
                         }

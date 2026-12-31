@@ -3,22 +3,28 @@ package me.meeshy.app.stories
 import me.meeshy.sdk.util.resolveMediaUrl
 import me.meeshy.sdk.util.resolveServedImageUrl
 import androidx.compose.runtime.Immutable
+import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.StoryGroup
 import me.meeshy.sdk.model.PostServedRing
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.UserPresence
+import me.meeshy.sdk.model.postServedRing
+import me.meeshy.sdk.model.profileDecorItem
 import me.meeshy.sdk.story.isExpired
 import me.meeshy.sdk.story.isFullyExpired
 
 /** Le dessin de l'anneau : non lu = double épaisseur accentuée, lu = discret, aucun = pas d'anneau. */
 enum class StoryRingEmphasis { Unread, Read, None }
 
-/** Anneau d'une cellule : [equipped] = contour équipé de l'auteur (rendu par l'atome d'avatar). */
+/** Anneau d'une cellule : [equipped] = contour équipé de l'auteur, [decorRing] tel que le lit l'atome d'avatar qui le peint. */
 @Immutable
 data class StoryRingStyle(
     val emphasis: StoryRingEmphasis,
     val widthDp: Float,
     val equipped: PostServedRing?,
 ) {
+    val decorRing: ServedProfileDecorItem? get() = equipped?.profileDecorItem
+
     companion object {
         fun resolve(liveCount: Int, hasUnviewed: Boolean, equipped: PostServedRing?): StoryRingStyle = when {
             liveCount <= 0 -> StoryRingStyle(StoryRingEmphasis.None, 0f, equipped)
@@ -68,6 +74,15 @@ data class StoryTrayPresentation(
     val ownHistory: StoryRing? = null,
 ) {
     val isEmpty: Boolean get() = self == null && others.isEmpty()
+}
+
+/**
+ * MON contour vient de mon compte, comme sur iPhone (#26878) : il suit un changement aussitôt, et une story encore en envoi le
+ * porte déjà. Un compte dont le décor n'est pas lu garde celui que ses stories servent.
+ */
+internal fun List<StoryGroup>.withOwnContour(user: MeeshyUser?): List<StoryGroup> {
+    val decor = user?.profileDecor ?: return this
+    return map { if (it.id == user.id) it.copy(authorRing = decor.avatarRing?.postServedRing) else it }
 }
 
 object StoryTrayBuilder {

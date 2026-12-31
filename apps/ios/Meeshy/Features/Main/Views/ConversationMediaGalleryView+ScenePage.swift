@@ -232,6 +232,7 @@ struct GalleryScenePage: View, Equatable {
             guard let timeline else { return }
             clock.report(elapsed: seconds, duration: timeline, for: id)
         }
+        .modifier(SceneOpeningsMount(item.document, scene: item.sceneIndex, accentColor: accentColor, isOnScreen: isActive))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel)
     }

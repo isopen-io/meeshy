@@ -237,6 +237,8 @@ main() {
     # Confirmation de l'utilisateur
     log_warning "⚠️  ATTENTION: Cette opération va restaurer les données depuis le backup"
     log_warning "⚠️  Les données actuelles seront écrasées"
+    log_warning "⚠️  Avant de continuer : KERNEL_ORPHAN_ERASE_ENABLED=false dans le .env, et la passerelle recréée."
+    log_warning "    Sinon les fichiers du Kernel ajoutés depuis ce backup seraient effacés après sept jours."
     echo ""
     read -p "Voulez-vous continuer? (tapez 'OUI' pour confirmer): " confirmation
     

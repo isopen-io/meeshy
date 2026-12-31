@@ -21,10 +21,17 @@ protocol TranscriptionRetryScheduling {
 struct TranscriptionRetryScheduler: TranscriptionRetryScheduling {
     let messageService: any MessageServiceProviding
     let delay: Duration
+    /// Les langues du lecteur (`?languages=`, #26651) : la relecture attend une transcription, pas toutes ses traductions.
+    let requestedLanguages: @MainActor () -> [String]?
 
-    init(messageService: any MessageServiceProviding = MessageService.shared, delay: Duration = .seconds(5)) {
+    init(
+        messageService: any MessageServiceProviding = MessageService.shared,
+        delay: Duration = .seconds(5),
+        requestedLanguages: @escaping @MainActor () -> [String]? = { ReaderPrism.requestedLanguages() }
+    ) {
         self.messageService = messageService
         self.delay = delay
+        self.requestedLanguages = requestedLanguages
     }
 
     static func idsMissingTranscription(_ apiMessages: [APIMessage]) -> [String] {
@@ -47,13 +54,14 @@ struct TranscriptionRetryScheduler: TranscriptionRetryScheduling {
         Logger.messages.info("[TranscriptionRetry] Scheduling retry for \(messageIds.count) audio message(s) missing transcription")
         let messageService = self.messageService
         let delay = self.delay
+        let requestedLanguages = self.requestedLanguages
         return Task { [weak receiver] in
             guard await cancellableSleep(for: delay) else { return }
             guard let receiver else { return }
             for messageId in messageIds {
                 guard !Task.isCancelled else { return }
                 await TranscriptionRetryScheduler.refetch(
-                    messageId, in: conversationId, using: messageService, into: receiver
+                    messageId, in: conversationId, languages: requestedLanguages(), using: messageService, into: receiver
                 )
             }
         }
@@ -62,6 +70,7 @@ struct TranscriptionRetryScheduler: TranscriptionRetryScheduling {
     private static func refetch(
         _ messageId: String,
         in conversationId: String,
+        languages: [String]?,
         using messageService: any MessageServiceProviding,
         into receiver: any TranscriptionRetryReceiving
     ) async {
@@ -71,7 +80,8 @@ struct TranscriptionRetryScheduler: TranscriptionRetryScheduling {
                 around: messageId,
                 limit: 5,
                 includeReplies: false,
-                includeTranslations: true
+                includeTranslations: true,
+                languages: languages
             )
             receiver.extractAttachmentTranscriptions(from: response.data)
         } catch {

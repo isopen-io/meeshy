@@ -20,7 +20,7 @@ import { StoryRail, type StoryRailProps } from '@/components/story-rail';
 import { apiDeps } from '@/lib/api/deps';
 import { FEED_PAGE_SIZE } from '@/lib/api/feed';
 import type { FeedPost } from '@/lib/api/feed-pages';
-import { refreshFeedAction, useFeed } from '@/lib/api/query';
+import { pullFeedAction, useFeed } from '@/lib/api/query';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { contentPostQueryOptions } from '@/lib/api/content-card';
@@ -35,6 +35,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
 import { usePinnedRail } from '@/lib/view/use-pinned-rail';
+import { wearsRing } from '@/lib/profile-decor/served-ring';
 import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { useOnline } from '@/lib/net/online';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -318,14 +319,14 @@ export default function FeedScreen() {
    * — le même crochet que la liste (`usePinnedRail`), qui publie aussi la
    * hauteur qu'elle ajoute au chrome collant : la bannière, le scrollport et
    * la couche des disques la lisent. Le titre, lui, ne bouge plus (#24573). */
-  const { pinned, observe: observeGrandRail } = usePinnedRail({ root: frame, ringCount: railProps.groups.length });
+  const { pinned, observe: observeGrandRail } = usePinnedRail({ root: frame, ringCount: railProps.groups.length, decorated: wearsRing(railProps.groups.map((group) => group.author)) });
 
   const loading = feed.data === undefined && !feed.isError;
   const paginationState = paginationStateOf(feed);
   const listingSessionId = useListingSessionId();
   const onPullRefresh = useCallback(() => {
     noteListingRefresh(listingSessionId);
-    return refreshFeedAction();
+    return pullFeedAction();
   }, [listingSessionId]);
   const pull = usePullToRefresh({ root: frame, onRefresh: onPullRefresh, threshold: PULL_THRESHOLD });
   /* LE FEED POSITIONNÉ SUR UNE PUBLICATION (#21307) — `?post=<id>`, posé par

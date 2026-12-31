@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { readTranslated } from './lib/automatic-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
-import { pageÀInstantFigé } from './lib/instant.mjs';
+import { pageAtFrozenInstant } from './lib/instant.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
@@ -76,7 +76,7 @@ const setMode = (context, mode) =>
 const browser = await launchChromium();
 
 const openThread = async (context) => {
-  const page = await pageÀInstantFigé(context);
+  const page = await pageAtFrozenInstant(context);
   await page.goto(`${BASE}/c/${CONVERSATION}`, { waitUntil: 'load' });
   await page.waitForSelector('[data-row="lm-2"]');
   await page.waitForTimeout(300);

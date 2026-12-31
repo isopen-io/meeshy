@@ -6,6 +6,8 @@ import { CARD_LINKS, CARD_TYPEFACE_IDS, type MessageCardTemplateId } from '@/lib
 import type { TemplateUsage } from '@/lib/export/message-card-usage';
 import { translateExportCard, type ExportCardCatalogKey } from '@/lib/i18n-export-card-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
+import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 import { CONNECTOR_LABEL, TYPEFACE_LABEL, templateLabel } from './thread-export-labels';
 import { CardThumb, type ThumbSource } from './thread-export-thumb';
@@ -32,11 +34,17 @@ export const vocabularyOf = (language: InterfaceLanguage): TemplateVocabulary =>
   tone: { dark: translateExportCard(language, 'export.card.tone.dark'), light: translateExportCard(language, 'export.card.tone.light') },
 });
 
+function GalleryBack({ onClose }: { readonly onClose: () => void }) {
+  useBackDismiss(onClose, { escape: true });
+  return null;
+}
+
 export function ExportGallery({
   language,
   usage,
   selected,
   thumbs,
+  leaving,
   onPick,
   onClose,
 }: {
@@ -44,6 +52,8 @@ export function ExportGallery({
   readonly usage: TemplateUsage;
   readonly selected: MessageCardTemplateId;
   readonly thumbs: ThumbSource;
+  /** Refermée, elle s'efface : le retour et Échap sont déjà à la feuille. */
+  readonly leaving: boolean;
   readonly onPick: (id: MessageCardTemplateId) => void;
   readonly onClose: () => void;
 }) {
@@ -70,7 +80,8 @@ export function ExportGallery({
   const suggest = (word: string) => setQuery((current) => `${current.trim()} ${word}`.trim());
 
   return (
-    <div data-export-gallery-sheet="" className="glass-prominent absolute inset-0 z-10 flex flex-col" role="region" aria-label={translateExportCard(language, 'export.card.gallery.title')}>
+    <div data-export-gallery-sheet="" {...layerMotion(leaving, INFORM_FADE)} className="glass-prominent absolute inset-0 z-10 flex flex-col" role="region" aria-label={translateExportCard(language, 'export.card.gallery.title')}>
+      {leaving ? null : <GalleryBack onClose={onClose} />}
       <div className="grid shrink-0 gap-2 px-4 pb-2 pt-3">
         <div className="flex items-center gap-2">
           <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full px-4" style={{ minHeight: 44, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }}>
@@ -93,7 +104,7 @@ export function ExportGallery({
             onClick={onClose}
             aria-label={translateExportCard(language, 'export.card.gallery.close')}
             title={translateExportCard(language, 'export.card.gallery.close')}
-            className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ width: 44, height: 44, color: 'var(--color-ios-ink)', backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }}
           >
             <Glyph name="x" size={18} />
@@ -108,7 +119,7 @@ export function ExportGallery({
               data-export-tone={value ?? ''}
               aria-pressed={value === tone}
               onClick={() => setTone(value)}
-              className="flex-1 rounded-full text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="btn-press flex-1 rounded-full text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{
                 minHeight: 36,
                 color: value === tone ? 'var(--color-ios-surface)' : 'var(--color-ios-ink-2)',
@@ -127,7 +138,7 @@ export function ExportGallery({
               type="button"
               data-export-suggestion={word}
               onClick={() => suggest(word)}
-              className="shrink-0 rounded-full px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="btn-press shrink-0 rounded-full px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{ minHeight: 32, color: 'var(--color-ios-ink)', backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }}
             >
               {word}

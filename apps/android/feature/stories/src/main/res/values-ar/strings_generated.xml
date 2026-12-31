@@ -163,7 +163,7 @@
     <string name="composer_selection_selected_text">تم تحديد النص</string>
     <string name="composer_selection_selected_video">تم تحديد الفيديو</string>
     <string name="composer_slide_rail">مشاهد المنشور</string>
-    <string name="composer_slide_rail_capReached">عشرة مشاهد كحد أقصى — احذف واحدًا لإنشاء آخر</string>
+    <string name="composer_slide_rail_capReached">المنشور ممتلئ — احذف مشهدًا لإنشاء آخر</string>
     <string name="composer_slide_rail_delete">حذف المشهد %1$d</string>
     <string name="composer_slide_rail_position">المشهد %1$d من %2$d</string>
     <string name="composer_socle_audience">الجمهور</string>
@@ -449,6 +449,7 @@
     <string name="story_notification_expired_back">العودة إلى الإشعارات</string>
     <string name="story_notification_expired_cta_create">إنشاء قصة</string>
     <string name="story_notification_expired_title">قصة منتهية</string>
+    <string name="story_object_next_style">تغيير النمط</string>
     <string name="story_reader_buffering">جارٍ تحميل القصة</string>
     <string name="story_reader_loading">جارٍ تحميل القصة…</string>
     <string name="story_repost_error_forbidden">لا يمكن إعادة مشاركة هذه القصة</string>
@@ -520,6 +521,7 @@
     <string name="story_sound_library_use">استخدام</string>
     <string name="story_sound_sheet_browse">تصفّح…</string>
     <string name="story_sticker_make">إنشاء ملصق</string>
+    <string name="story_text_became_link">أصبح النص رابطًا</string>
     <string name="story_timeline_transport_zoomReset">إعادة ضبط التكبير</string>
     <string name="story_tool_audio">صوت</string>
     <string name="story_tool_drawing">رسم</string>

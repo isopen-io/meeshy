@@ -1,4 +1,6 @@
+import SwiftUI
 import XCTest
+import MeeshyUI
 @testable import Meeshy
 
 /// #24185 — une surface qui annonce un appel en cours sait si CET appareil y est déjà : la ligne de
@@ -72,9 +74,29 @@ final class ActiveCallIdentityTests: XCTestCase {
         XCTAssertNotEqual(LiveCallSelfCopy.enter, "call.list.enter")
         let line = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationPreviewLine.swift"))
         XCTAssertTrue(line.contains("Text(joinPresence == .inTheCall ? LiveCallSelfCopy.inTheCallShort : LiveCallSelfCopy.enter)"))
-        XCTAssertTrue(line.contains(".background(Capsule().fill(joinPresence == .inTheCall ? MeeshyColors.success : MeeshyColors.brandPrimary))"))
+        XCTAssertTrue(line.contains(".background(Capsule().fill(joinPresence.listChipFill))"))
+        XCTAssertTrue(line.contains(".foregroundStyle(joinPresence.listChipInk)"))
         XCTAssertFalse(line.contains("CallDurationTick"), "#24312 — la ligne ne dit pas la durée : le bandeau d'appel la porte, la ligne ne se redessine pas à la seconde")
         XCTAssertTrue(line.contains("? LiveCallSelfCopy.inTheCall\n"))
+    }
+
+    /// #26823 — « Dedans » s'écrivait en blanc sur le vert (1,92:1). Le vert ne change pas, l'encre si ; les deux sont
+    /// les mêmes en clair et en sombre, la pastille peignant son propre fond.
+    func test_insideChip_isReadableOnItsGreen_inBothThemes() {
+        let inside = ActiveCallIdentity.Presence.inTheCall
+        XCTAssertEqual(inside.listChipFill, MeeshyColors.success, "le vert de la ligne ne change pas")
+        XCTAssertLessThan(CallBannerContrast.contrastRatio(.white, inside.listChipFill), 4.5, "le blanc n'y tient pas")
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            let ink = Color(uiColor: UIColor(inside.listChipInk).resolvedColor(with: traits))
+            let fill = Color(uiColor: UIColor(inside.listChipFill).resolvedColor(with: traits))
+            XCTAssertGreaterThanOrEqual(CallBannerContrast.contrastRatio(ink, fill), 4.5, "\(style)")
+        }
+    }
+
+    func test_joinChip_keepsItsActionableColour() {
+        XCTAssertEqual(ActiveCallIdentity.Presence.notIn.listChipFill, MeeshyColors.brandPrimary)
+        XCTAssertEqual(ActiveCallIdentity.Presence.notIn.listChipInk, .white)
     }
 
     /// #24312 — la pastille « Joindre » / « Dedans » se range à DROITE de la ligne, le texte à gauche.

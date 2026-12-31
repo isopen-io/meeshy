@@ -9,6 +9,7 @@ import { NotificationService } from '../../services/notifications/NotificationSe
 import { notifyReactionAdded, notifyReactionRemoved } from '../../services/notifications/reactionNotify';
 import { ReactionService } from '../../services/ReactionService.js';
 import { getConnectedUser, normalizeConversationId, type SocketUser } from '../utils/socket-helpers';
+import { ACK_CODES, limitedAck, reactionFailureAck, refusedAck } from '../utils/ack-refusal';
 import type { AckOf, AckResponseOf, ReactionUpdateEventData } from '@meeshy/shared/types/socketio-events';
 import { SERVER_EVENTS, RATE_LIMIT_REFUSAL_MESSAGE } from '@meeshy/shared/types/socketio-events';
 import { validateSocketEvent } from '../../middleware/validation.js';
@@ -26,7 +27,6 @@ import { emitServerEvent } from '../serverEmit';
 import { emitConversationActivityUpdate } from '../emitConversationActivityUpdate';
 import { queuedVariantOf, type QueuedPayloadFor } from '../queuedEventContract';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
-import { E2eeSignalChannelRequiredError } from '../../services/e2ee/e2ee-signal-channel';
 
 const logger = enhancedLogger.child({ module: 'ReactionHandler' });
 
@@ -80,7 +80,7 @@ export class ReactionHandler {
     try {
       const schemaValidation = validateSocketEvent(SocketReactionAddSchema, data);
       if (schemaValidation.success === false) {
-        if (callback) callback({ success: false, error: schemaValidation.error });
+        if (callback) callback(refusedAck(schemaValidation.error, ACK_CODES.invalid));
         return;
       }
       const validated = schemaValidation.data;
@@ -88,11 +88,7 @@ export class ReactionHandler {
       const userIdOrToken = this.socketToUser.get(socket.id);
       if (!userIdOrToken) {
         logger.error('reaction:add — unauthenticated socket', { socketId: socket.id });
-        const errorResponse: AckResponseOf<'reaction:add'> = {
-          success: false,
-          error: 'User not authenticated'
-        };
-        if (callback) callback(errorResponse);
+        if (callback) callback(refusedAck('User not authenticated', ACK_CODES.unauthenticated));
         return;
       }
 
@@ -114,7 +110,7 @@ export class ReactionHandler {
         replayAllowance: SOCKET_RATE_LIMITS.REACTION_ADD_REPLAY,
       });
       if (!budget.allowed) {
-        if (callback) callback({ success: false, error: RATE_LIMIT_REFUSAL_MESSAGE });
+        if (callback) callback(limitedAck(RATE_LIMIT_REFUSAL_MESSAGE, budget.resetInMs));
         socket.emit(SERVER_EVENTS.ERROR, {
           message: `Too many reactions. Please wait ${Math.ceil(budget.resetInMs / 1000)} seconds.`
         });
@@ -123,8 +119,7 @@ export class ReactionHandler {
 
       const reactor = await this._resolveReactor(user, userId, isAnonymous, validated.messageId);
       if (!reactor) {
-        const errorResponse: AckResponseOf<'reaction:add'> = { success: false, error: 'Could not resolve participant' };
-        if (callback) callback(errorResponse);
+        if (callback) callback(refusedAck('Could not resolve participant', ACK_CODES.forbidden));
         return;
       }
       const { participantId, conversationId } = reactor;
@@ -138,11 +133,7 @@ export class ReactionHandler {
       });
 
       if (!addResult) {
-        const errorResponse: AckResponseOf<'reaction:add'> = {
-          success: false,
-          error: 'Failed to add reaction'
-        };
-        if (callback) callback(errorResponse);
+        if (callback) callback(refusedAck('Failed to add reaction', ACK_CODES.internal));
         return;
       }
 
@@ -243,12 +234,7 @@ export class ReactionHandler {
         .catch(err => logger.error('reaction:add notification rejected', { error: err, messageId: validated.messageId }));
     } catch (error: unknown) {
       logger.error('reaction:add failed', { error });
-      const errorResponse: AckResponseOf<'reaction:add'> = {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to add reaction',
-        ...(error instanceof E2eeSignalChannelRequiredError ? { code: error.code } : {})
-      };
-      if (callback) callback(errorResponse);
+      if (callback) callback(reactionFailureAck(error, 'Failed to add reaction'));
     }
   }
 
@@ -263,18 +249,14 @@ export class ReactionHandler {
     try {
       const schemaValidation = validateSocketEvent(SocketReactionRemoveSchema, data);
       if (schemaValidation.success === false) {
-        if (callback) callback({ success: false, error: schemaValidation.error });
+        if (callback) callback(refusedAck(schemaValidation.error, ACK_CODES.invalid));
         return;
       }
       const validated = schemaValidation.data;
 
       const userIdOrToken = this.socketToUser.get(socket.id);
       if (!userIdOrToken) {
-        const errorResponse: AckResponseOf<'reaction:remove'> = {
-          success: false,
-          error: 'User not authenticated'
-        };
-        if (callback) callback(errorResponse);
+        if (callback) callback(refusedAck('User not authenticated', ACK_CODES.unauthenticated));
         return;
       }
 
@@ -294,7 +276,7 @@ export class ReactionHandler {
         replayAllowance: SOCKET_RATE_LIMITS.REACTION_REMOVE_REPLAY,
       });
       if (!budget.allowed) {
-        if (callback) callback({ success: false, error: RATE_LIMIT_REFUSAL_MESSAGE });
+        if (callback) callback(limitedAck(RATE_LIMIT_REFUSAL_MESSAGE, budget.resetInMs));
         socket.emit(SERVER_EVENTS.ERROR, {
           message: `Too many reaction changes. Please wait ${Math.ceil(budget.resetInMs / 1000)} seconds.`
         });
@@ -303,8 +285,7 @@ export class ReactionHandler {
 
       const reactor = await this._resolveReactor(user, userId, isAnonymous, validated.messageId);
       if (!reactor) {
-        const errorResponse: AckResponseOf<'reaction:remove'> = { success: false, error: 'Could not resolve participant' };
-        if (callback) callback(errorResponse);
+        if (callback) callback(refusedAck('Could not resolve participant', ACK_CODES.forbidden));
         return;
       }
       const { participantId, conversationId } = reactor;
@@ -375,11 +356,7 @@ export class ReactionHandler {
         .catch(err => logger.error('reaction:remove notification retraction rejected', { error: err, messageId: validated.messageId }));
     } catch (error: unknown) {
       logger.error('reaction:remove failed', { error });
-      const errorResponse: AckResponseOf<'reaction:remove'> = {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to remove reaction'
-      };
-      if (callback) callback(errorResponse);
+      if (callback) callback(reactionFailureAck(error, 'Failed to remove reaction'));
     }
   }
 

@@ -70,6 +70,22 @@ describe('searchEverywhereMessages', () => {
     ]);
   });
 
+  test('#26907 — une page vide qui a une suite la demande d’elle-même', async () => {
+    const paths: string[] = [];
+    const transport = {
+      request: async ({ path }: HttpRequest) => {
+        paths.push(path);
+        return path.includes('cursor=abc')
+          ? { ok: true, status: 200, data: [hit('m1')], pagination: { hasMore: true, nextCursor: 'def' } }
+          : { ok: true, status: 200, data: [], pagination: { hasMore: true, nextCursor: 'abc' } };
+      },
+    } as unknown as HttpTransport;
+    const result = await searchEverywhereMessages({ source: 'gateway', transport, query: 'plage' });
+    expect(paths).toEqual(['/api/v1/messages/search?q=plage&limit=20', '/api/v1/messages/search?q=plage&limit=20&cursor=abc']);
+    expect(result.ok && result.data.hits.map((h) => h.id)).toEqual(['m1']);
+    expect(result.ok && result.data.nextCursor).toBe('def');
+  });
+
   test('une page sans suite annoncée s’arrête', async () => {
     const result = await searchEverywhereMessages({
       source: 'gateway',

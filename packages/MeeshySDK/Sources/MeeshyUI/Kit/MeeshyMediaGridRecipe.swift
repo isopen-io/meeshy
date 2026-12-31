@@ -33,6 +33,9 @@ public nonisolated struct MeeshyMediaTileBadge: Equatable {
         self.systemImage = systemImage
         self.value = value
     }
+
+    /// Une vidéo porte la pastille de durée commune (`MediaDurationPill`), en bas, au début de ligne.
+    var isVideo: Bool { systemImage == "play.fill" }
 }
 
 /// Un élément opaque : un identifiant stable (clé de recyclage), des textes déjà

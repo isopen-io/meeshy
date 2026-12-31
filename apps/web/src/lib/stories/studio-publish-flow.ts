@@ -169,6 +169,7 @@ export function publishStudioPlan(params: {
         ...(publication.mediaAlt !== undefined ? { mediaAlt: publication.mediaAlt } : {}),
         ...(alsoAsReel ? { alsoAsReel: true } : {}),
         ...(params.commentsDisabled === true ? { commentsDisabled: true } : {}),
+        ...(publication.mentions !== undefined ? { mentions: publication.mentions } : {}),
         storyEffects: publication.storyEffects,
         mediaIds: publication.mediaIds,
       };

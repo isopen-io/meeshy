@@ -107,6 +107,8 @@ class ReadAcknowledgementTest {
     fun `un cache non vide a répondu, même périmé ou en revalidation`() {
         assertThat(ReadAcknowledgement.windowAnswered(CacheResult.Stale(window("m1"), ageMillis = 9))).isTrue()
         assertThat(ReadAcknowledgement.windowAnswered(CacheResult.Syncing(window("m1")))).isTrue()
+        assertThat(ReadAcknowledgement.windowAnswered(CacheResult.Failed(window("m1"), RuntimeException("503")))).isTrue()
+        assertThat(ReadAcknowledgement.windowAnswered(CacheResult.Failed(null, RuntimeException("503")))).isFalse()
     }
 
     @Test

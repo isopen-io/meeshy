@@ -13,7 +13,8 @@ class CachePurgeReportTest {
             id(CacheDataKind.IMAGES, CacheDomain.STORIES) to 50L,
             id(CacheDataKind.VIDEOS, CacheDomain.POSTS) to 400L,
             id(CacheDataKind.MESSAGES, CacheDomain.CONVERSATIONS) to 30L,
-            id(CacheDataKind.DOCUMENTS, CacheDomain.POSTS) to 999L,
+            id(CacheDataKind.DOCUMENTS, CacheDomain.CONVERSATIONS) to 70L,
+            id(CacheDataKind.REACTIONS, CacheDomain.POSTS) to 999L,
         ),
         unattributed,
         total,
@@ -29,19 +30,20 @@ class CachePurgeReportTest {
         val r = report()
         assertThat(r.bytesFor(CacheDataKind.IMAGES)).isEqualTo(150L)
         assertThat(r.bytesFor(CacheDomain.POSTS)).isEqualTo(500L)
-        assertThat(r.bytesFor(CacheDataKind.DOCUMENTS)).isEqualTo(0L)
+        assertThat(r.bytesFor(CacheDataKind.DOCUMENTS)).isEqualTo(70L)
+        assertThat(r.bytesFor(CacheDataKind.REACTIONS)).isEqualTo(0L)
     }
 
     @Test
     fun `invariant cases medias plus residu egale total disque`() {
-        assertThat(report(unattributed = 25L, total = 575L).isDiskInvariantHolding).isTrue()
-        assertThat(report(unattributed = 25L, total = 600L).isDiskInvariantHolding).isFalse()
-        assertThat(report().attributedMediaBytes).isEqualTo(550L)
+        assertThat(report(unattributed = 25L, total = 645L).isDiskInvariantHolding).isTrue()
+        assertThat(report(unattributed = 25L, total = 670L).isDiskInvariantHolding).isFalse()
+        assertThat(report().attributedMediaBytes).isEqualTo(620L)
     }
 
     @Test
     fun `les messages ne comptent pas dans les medias`() {
-        assertThat(report().attributedMediaBytes).isEqualTo(550L)
+        assertThat(report().attributedMediaBytes).isEqualTo(620L)
     }
 
     @Test
@@ -49,7 +51,8 @@ class CachePurgeReportTest {
         val ids = report().selectableIds
         assertThat(ids).contains(id(CacheDataKind.IMAGES, CacheDomain.POSTS))
         assertThat(ids).doesNotContain(id(CacheDataKind.IMAGES, CacheDomain.REELS))
-        assertThat(ids).doesNotContain(id(CacheDataKind.DOCUMENTS, CacheDomain.POSTS))
+        assertThat(ids).contains(id(CacheDataKind.DOCUMENTS, CacheDomain.CONVERSATIONS))
+        assertThat(ids).doesNotContain(id(CacheDataKind.REACTIONS, CacheDomain.POSTS))
     }
 
     @Test

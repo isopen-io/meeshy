@@ -18,6 +18,7 @@ import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.valueOrNull
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostComment
+import me.meeshy.sdk.model.ApiPostTranslationEntry
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.Pagination
@@ -26,7 +27,10 @@ import me.meeshy.sdk.model.SocketCommentDeletedData
 import me.meeshy.sdk.model.SocketPostBookmarkedData
 import me.meeshy.sdk.model.SocketPostDeletedData
 import me.meeshy.sdk.model.SocketPostLikedData
+import me.meeshy.sdk.model.SocketPostTranslationUpdatedData
 import me.meeshy.sdk.model.SocketPostUnlikedData
+import me.meeshy.sdk.model.SocketPostUpdatedData
+import me.meeshy.sdk.model.net.PublicationReads
 import me.meeshy.sdk.net.api.PostApi
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
@@ -54,6 +58,8 @@ class PostEngagementBindingTest {
     private val commentDeleted = MutableSharedFlow<SocketCommentDeletedData>(extraBufferCapacity = 8)
     private val deleted = MutableSharedFlow<SocketPostDeletedData>(extraBufferCapacity = 8)
     private val bookmarked = MutableSharedFlow<SocketPostBookmarkedData>(extraBufferCapacity = 8)
+    private val updated = MutableSharedFlow<SocketPostUpdatedData>(extraBufferCapacity = 8)
+    private val translated = MutableSharedFlow<SocketPostTranslationUpdatedData>(extraBufferCapacity = 8)
 
     private val socket = mockk<SocialSocketManager> {
         every { postLiked } returns liked
@@ -62,9 +68,14 @@ class PostEngagementBindingTest {
         every { commentDeleted } returns this@PostEngagementBindingTest.commentDeleted
         every { postDeleted } returns deleted
         every { postBookmarked } returns bookmarked
+        every { postUpdated } returns updated
+        every { postTranslationUpdated } returns translated
+        every { mediaCaptionTranslationUpdated } returns MutableSharedFlow()
+        every { postReactionAdded } returns MutableSharedFlow()
+        every { postReactionRemoved } returns MutableSharedFlow()
     }
     private val api: PostApi = mockk(relaxed = true)
-    private val posts = PostRepository(api, mockk(relaxed = true))
+    private val posts = PostRepository(api, mockk(relaxed = true), reads = PublicationReads({ "span" }, { "me" }, { 0L }))
     private val userPosts = UserPostsCacheRepository(db.profileStatsCacheDao())
     private val session = mockk<SessionRepository> {
         every { currentUser } returns MutableStateFlow(MeeshyUser(id = "me", username = "me"))
@@ -92,7 +103,7 @@ class PostEngagementBindingTest {
     }
 
     private suspend fun waitForSubscribers() = eventually {
-        listOf(liked, unliked, commentAdded, commentDeleted, deleted, bookmarked).all { it.subscriptionCount.value > 0 }
+        listOf(liked, unliked, commentAdded, commentDeleted, deleted, bookmarked, updated, translated).all { it.subscriptionCount.value > 0 }
     }
 
     private suspend fun eventually(condition: suspend () -> Boolean) = withContext(Dispatchers.Default) {
@@ -136,6 +147,20 @@ class PostEngagementBindingTest {
 
         commentDeleted.emit(SocketCommentDeletedData(postId = "p1", commentId = "k1", commentCount = 4))
         eventually { grid("author").single().commentCount == 4 && posts.cachedPost("p1")?.commentCount == 4 }
+    }
+
+    @Test
+    fun `an edit received with no screen open makes the next opening of the detail read it again (#26655)`() = runTest {
+        coEvery { api.getPost("p1") } returns ApiResponse(success = true, data = post)
+        seeded()
+        posts.getPost("p1")
+
+        translated.emit(SocketPostTranslationUpdatedData(postId = "p1", language = "es", translation = ApiPostTranslationEntry(text = "hola")))
+        eventually { posts.lastRead("p1")?.translations?.get("es")?.text == "hola" }
+        assertThat(posts.isFreshlyRead("p1")).isTrue()
+
+        updated.emit(SocketPostUpdatedData(post = post.copy(content = "corrigé")))
+        eventually { !posts.isFreshlyRead("p1") }
     }
 
     @Test

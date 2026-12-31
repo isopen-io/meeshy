@@ -79,12 +79,20 @@ class MessageListCell: UICollectionViewCell {
     /// mesuré au simulateur : le passage calculé (+46 pt) n'était pas rendu.
     /// La mise en page se fait donc sur une vue non transformée, et la pose
     /// est rendue telle quelle ensuite.
+    ///
+    /// La MESURE de la hauteur recale le contenu de la même façon (#10843) :
+    /// filmé au simulateur, le fil se posait, la voisine était re-mesurée et
+    /// reprenait sa place sous la carte de l'élu, jusqu'à l'aplatissement.
     override func layoutSubviews() {
+        withoutFocalPose { super.layoutSubviews() }
+    }
+
+    private func withoutFocalPose<Result>(_ pass: () -> Result) -> Result {
         let pose = contentView.layer.transform
-        guard !CATransform3DIsIdentity(pose) else { return super.layoutSubviews() }
+        guard !CATransform3DIsIdentity(pose) else { return pass() }
         contentView.layer.transform = CATransform3DIdentity
-        super.layoutSubviews()
-        contentView.layer.transform = pose
+        defer { contentView.layer.transform = pose }
+        return pass()
     }
 
     /// **Le cadre de l'élu Focal déborde de la cellule, et ses contrôles avec
@@ -118,7 +126,7 @@ class MessageListCell: UICollectionViewCell {
     override func preferredLayoutAttributesFitting(
         _ layoutAttributes: UICollectionViewLayoutAttributes
     ) -> UICollectionViewLayoutAttributes {
-        let fitted = super.preferredLayoutAttributesFitting(layoutAttributes)
+        let fitted = withoutFocalPose { super.preferredLayoutAttributesFitting(layoutAttributes) }
         let height = MessageListCellSizingLaw.stabilizedHeight(
             fitted: fitted.frame.height,
             current: layoutAttributes.frame.height,

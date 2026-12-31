@@ -49,14 +49,12 @@ import {
   normalizeUsername,
   capitalizeName,
   normalizeDisplayName,
-  normalizePhoneWithCountry,
 } from '../../utils/normalize';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { searchTokensFor } from '../../utils/search-tokens';
-import { isReservedAgentUsername } from '@meeshy/shared/utils/official-agent';
 import { calculateProfileCompletionRate } from '../../utils/profile-completion';
 import { hashPassword } from '../../utils/password-hash';
-import { candidatsDePseudo } from '../../utils/username-candidates';
+import { candidatsDePseudo, pseudoReserve } from '../../utils/username-candidates';
 import type { AfterResponse } from '../../utils/after-response';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { registrationLanguages } from './registration-languages';
@@ -65,6 +63,8 @@ import { passwordSettingsUrl, profileEditUrl } from '../email/account-identity-b
 import { RegistrationRefusal } from './registration-refusal';
 import { EMAIL_DOMAIN_NOT_ALLOWED_MESSAGE, isEmailDomainRefused } from './email-domain-guard';
 import { claimPlaceholderEmail, maskedEmailOwner, retireEarlierClaims } from './email-claim';
+import { withPhoneNumberLock } from './phone-number-lock';
+import { DEFAULT_PHONE_COUNTRY, readDeclaredPhone } from './declared-phone';
 import { hashEmailCode, verificationTtlMinutes } from './email-code';
 import { EMAIL_LINK_PATHS, emailSecretLink } from '../../utils/email-secret-link';
 
@@ -72,9 +72,6 @@ const logger = enhancedLogger.child({ module: 'RegistrationService' });
 
 /** Combien de pseudos de rechange accompagnent un refus `USERNAME_TAKEN`. */
 const SUGGESTIONS_RENDUES = 3;
-
-/** Le pays par défaut quand ni la saisie ni la géolocalisation n'en donnent un. */
-const PAYS_PAR_DEFAUT = 'FR';
 
 
 /**
@@ -105,8 +102,6 @@ export type RegisterData = {
   readonly deviceLocale?: string;
   /** Jeton prouvant la vérification SMS d'un transfert de numéro. */
   readonly phoneTransferToken?: string;
-  /** Posé quand le jeton de transfert a été validé — le conflit de numéro ne se pose plus. */
-  readonly skipPhoneConflictCheck?: boolean;
   /**
    * « Ce n'est pas moi » (#8214) : l'adresse est détenue par un autre compte,
    * et la personne la revendique. Le compte naît INACTIF, sans l'adresse, et ne
@@ -141,7 +136,6 @@ export type RegisterResult = {
     readonly maskedDisplayName: string;
     readonly maskedUsername: string;
     readonly maskedEmail: string;
-    readonly avatar?: string;
     readonly phoneNumber: string;
     readonly phoneCountryCode: string;
   };
@@ -260,22 +254,18 @@ function nomsDeLInscription(data: RegisterData): { firstName: string; lastName: 
  * Un numéro illisible est un REFUS de formulaire (400, champ `phoneNumber`),
  * pas une panne : c'est une saisie à corriger, et le client doit savoir où.
  */
-function telephoneDeLInscription(
-  data: RegisterData,
+export function telephoneDeLInscription(
+  data: Pick<RegisterData, 'phoneNumber' | 'phoneCountryCode'>,
   requestContext?: RequestContext,
 ): { phoneNumber: string | null; phoneCountryCode: string | null } {
   if (!data.phoneNumber || data.phoneNumber.trim() === '') {
     return { phoneNumber: null, phoneCountryCode: null };
   }
 
-  const paysParDefaut = data.phoneCountryCode || requestContext?.geoData?.country || PAYS_PAR_DEFAUT;
-  const resultat = normalizePhoneWithCountry(data.phoneNumber, paysParDefaut);
+  const telephone = readDeclaredPhone({ phoneNumber: data.phoneNumber, phoneCountryCode: data.phoneCountryCode }, requestContext);
+  if (!telephone) throw new RegistrationRefusal('PHONE_INVALID', 'Numéro de téléphone invalide');
 
-  if (!resultat || !resultat.isValid) {
-    throw new RegistrationRefusal('PHONE_INVALID', 'Numéro de téléphone invalide');
-  }
-
-  return { phoneNumber: resultat.phoneNumber, phoneCountryCode: resultat.countryCode };
+  return telephone;
 }
 
 /**
@@ -313,6 +303,58 @@ async function pseudoDeLInscription(
   }
 
   return generateUsername(prisma.user, { displayName, email: data.email });
+}
+
+/**
+ * Le CHOIX rendu quand le numéro est déjà porté, vérifié, par un autre compte
+ * actif — `null` quand il est libre. Le titulaire y est masqué, sans son image :
+ * rien ne se montre de lui avant la preuve par SMS (#26845).
+ */
+async function conflitDeNumero(
+  prisma: PrismaClient,
+  telephone: ReturnType<typeof telephoneDeLInscription>,
+): Promise<RegisterResult | null> {
+  if (!telephone.phoneNumber) return null;
+  const proprietaire = await prisma.user.findFirst({
+    where: {
+      phoneNumber: telephone.phoneNumber,
+      isActive: true,
+      // Seuls les numéros VÉRIFIÉS déclenchent le conflit.
+      phoneVerifiedAt: { not: null },
+    },
+    select: { id: true, displayName: true, username: true, email: true },
+  });
+  if (!proprietaire) return null;
+
+  logger.info('numéro détenu par un autre compte — aucun compte créé');
+  return {
+    phoneOwnershipConflict: true,
+    phoneOwnerInfo: {
+      maskedDisplayName: maskDisplayName(proprietaire.displayName),
+      maskedUsername: maskUsername(proprietaire.username),
+      maskedEmail: maskEmail(proprietaire.email),
+      phoneNumber: telephone.phoneNumber,
+      phoneCountryCode: telephone.phoneCountryCode || DEFAULT_PHONE_COUNTRY,
+    },
+  };
+}
+
+/**
+ * Écrit la ligne sous le verrou de son numéro (#26845) : la relecture des
+ * titulaires et la création ne font qu'un geste, si bien que deux inscriptions
+ * simultanées avec le même numéro n'en créent qu'une avec lui — l'autre reçoit
+ * le conflit. Sans numéro, il n'y a rien à protéger.
+ */
+async function creerAvecSonNumero<T>(
+  prisma: PrismaClient,
+  telephone: ReturnType<typeof telephoneDeLInscription>,
+  creer: () => Promise<T>,
+): Promise<{ readonly cree: T } | { readonly conflit: RegisterResult }> {
+  if (!telephone.phoneNumber) return { cree: await creer() };
+  return withPhoneNumberLock(telephone.phoneNumber, async () => {
+    const conflit = await conflitDeNumero(prisma, telephone);
+    return conflit ? { conflit } : { cree: await creer() };
+  });
 }
 
 /**
@@ -383,7 +425,7 @@ export async function registerAccount(
         { email: { equals: normalizedEmail, mode: 'insensitive' } },
       ],
     },
-    select: { username: true, email: true, displayName: true, avatar: true },
+    select: { username: true, email: true, displayName: true },
   });
   const detenteur =
     existant && existant.email.toLowerCase() === normalizedEmail.toLowerCase() ? existant : null;
@@ -413,7 +455,7 @@ export async function registerAccount(
       })
     : existant;
 
-  if (pseudoPris || isReservedAgentUsername(normalizedUsername)) {
+  if (pseudoPris || pseudoReserve(normalizedUsername)) {
     // Le pseudo GÉNÉRÉ a déjà été vérifié libre ; cette branche ne se
     // rencontre donc que pour un pseudo DEMANDÉ — ou dans la course entre la
     // génération et cette lecture, où un refus reste la bonne réponse.
@@ -422,32 +464,8 @@ export async function registerAccount(
     });
   }
 
-  if (telephone.phoneNumber && !data.skipPhoneConflictCheck) {
-    const proprietaire = await deps.prisma.user.findFirst({
-      where: {
-        phoneNumber: telephone.phoneNumber,
-        isActive: true,
-        // Seuls les numéros VÉRIFIÉS déclenchent le conflit.
-        phoneVerifiedAt: { not: null },
-      },
-      select: { id: true, displayName: true, username: true, email: true, avatar: true },
-    });
-
-    if (proprietaire) {
-      logger.info('numéro détenu par un autre compte — aucun compte créé');
-      return {
-        phoneOwnershipConflict: true,
-        phoneOwnerInfo: {
-          maskedDisplayName: maskDisplayName(proprietaire.displayName),
-          maskedUsername: maskUsername(proprietaire.username),
-          maskedEmail: maskEmail(proprietaire.email),
-          avatar: proprietaire.avatar || undefined,
-          phoneNumber: telephone.phoneNumber,
-          phoneCountryCode: telephone.phoneCountryCode || PAYS_PAR_DEFAUT,
-        },
-      };
-    }
-  }
+  const conflit = await conflitDeNumero(deps.prisma, telephone);
+  if (conflit) return conflit;
 
   /**
    * `null` — jamais un hash — quand l'inscription ne donne pas de mot de passe
@@ -469,7 +487,7 @@ export async function registerAccount(
 
   const languages = registrationLanguages(data);
 
-  const user = await deps.prisma.user.create({
+  const creation = await creerAvecSonNumero(deps.prisma, telephone, () => deps.prisma.user.create({
     data: {
       username: normalizedUsername,
       password: hashedPassword,
@@ -529,7 +547,9 @@ export async function registerAccount(
       lastLoginLocation: requestContext?.geoData?.location || null,
       lastLoginDevice: requestContext?.userAgent || null,
     },
-  });
+  }));
+  if ('conflit' in creation) return creation.conflit;
+  const user = creation.cree;
 
   /**
    * Programme un travail qui ne conditionne pas le résultat — différé si

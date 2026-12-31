@@ -3,12 +3,17 @@ package me.meeshy.sdk.model.security
 /** Volatile [SecureStore] — the test double and preview vault. Thread-safe. */
 class InMemorySecureStore(
     private val failWrites: Boolean = false,
-    private val unreadableKeys: Set<String> = emptySet(),
+    /** Entrées abîmées : illisibles tant qu'on ne les retire pas. */
+    unreadableKeys: Set<String> = emptySet(),
+    /** Un coffre perdu puis recréé vide ([VaultCondition.LOST]) : illisible en entier jusqu'à [acknowledgeRecovery]. */
     allUnreadable: Boolean = false,
+    /** Une entrée abîmée suffit : le coffre se lit clé par clé, mais ne s'énumère plus. */
+    private val unlistable: Boolean = false,
 ) : SecureStore {
 
     private val unreadableAccounts = if (allUnreadable) mutableSetOf<String?>(ALL) else mutableSetOf()
 
+    private val damaged = unreadableKeys.toMutableSet()
     private val raw = LinkedHashMap<String, String>()
     private val lock = Any()
 
@@ -18,7 +23,7 @@ class InMemorySecureStore(
     override fun read(key: String, account: String?): SecureRead = synchronized(lock) {
         val composed = SecureKeyNamespace.compose(account, key)
         when {
-            composed in unreadableKeys -> SecureRead.Unreadable
+            composed in damaged -> SecureRead.Unreadable
             ALL in unreadableAccounts && account !in unreadableAccounts -> SecureRead.Unreadable
             else -> raw[composed]?.let(SecureRead::Present) ?: SecureRead.Absent
         }
@@ -28,6 +33,10 @@ class InMemorySecureStore(
         synchronized(lock) { unreadableAccounts.add(account) }
     }
 
+    override fun condition(account: String?): VaultCondition = synchronized(lock) {
+        if (ALL in unreadableAccounts && account !in unreadableAccounts) VaultCondition.LOST else VaultCondition.READABLE
+    }
+
     override fun put(key: String, value: String, account: String?): Boolean {
         if (failWrites) return false
         synchronized(lock) { raw[SecureKeyNamespace.compose(account, key)] = value }
@@ -35,11 +44,20 @@ class InMemorySecureStore(
     }
 
     override fun remove(key: String, account: String?) {
-        synchronized(lock) { raw.remove(SecureKeyNamespace.compose(account, key)) }
+        val composed = SecureKeyNamespace.compose(account, key)
+        synchronized(lock) {
+            damaged.remove(composed)
+            raw.remove(composed)
+        }
     }
 
     override fun keys(account: String?): Set<String> = synchronized(lock) {
-        raw.keys.mapNotNull { SecureKeyNamespace.bareKey(it, account) }.toSet()
+        if (unlistable) emptySet() else raw.keys.mapNotNull { SecureKeyNamespace.bareKey(it, account) }.toSet()
+    }
+
+    override fun readableKeys(account: String?): Set<String>? = synchronized(lock) {
+        val hidden = ALL in unreadableAccounts && account !in unreadableAccounts
+        if (unlistable || hidden) null else keys(account)
     }
 
     override fun clearAccount(account: String) {
@@ -48,7 +66,10 @@ class InMemorySecureStore(
     }
 
     override fun clearAll() {
-        synchronized(lock) { raw.clear() }
+        synchronized(lock) {
+            damaged.clear()
+            raw.clear()
+        }
     }
 
     private companion object {

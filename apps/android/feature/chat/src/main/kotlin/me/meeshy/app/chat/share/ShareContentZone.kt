@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.share.ShareCardKind
 import me.meeshy.sdk.model.share.ShareContentHeader
@@ -86,6 +87,7 @@ internal fun ShareContentZone(
     actions: ShareContentZoneActions,
     modifier: Modifier = Modifier,
     shortfalls: List<ShareShortfall> = emptyList(),
+    preparing: Map<String, StateFlow<Float?>> = emptyMap(),
 ) {
     Column(modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         ContentHeader(ShareContentSummary.header(subject, plan), accentColor, actions)
@@ -102,6 +104,7 @@ internal fun ShareContentZone(
                         accentColor = accentColor,
                         thumbnailLoader = thumbnailLoader,
                         actions = actions.strip,
+                        preparing = preparing,
                     )
                 }
             }

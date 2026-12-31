@@ -5,7 +5,7 @@
  *   npx tsx scripts/migrations/__tests__/strip-spaces-from-usernames.test.ts
  *
  * Utilise `node:assert` — aucun runner externe : `scripts/` n'est couvert ni par
- * jest ni par vitest. Même harnais que scripts/__tests__/embedded-reactions-to-rows.test.ts.
+ * jest ni par vitest.
  */
 
 import assert from 'node:assert/strict';

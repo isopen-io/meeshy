@@ -47,9 +47,20 @@ internal fun NotificationMedallion(accent: Color, modifier: Modifier = Modifier,
 /** Le médaillon d'un palier : l'icône du badge, du trophée, du niveau ou de la série. */
 @Composable
 internal fun NotificationMilestoneMedallion(milestone: NotificationMilestone, accent: Color, modifier: Modifier = Modifier) {
+    NotificationIconMedallion(milestone.icon(), accent, modifier)
+}
+
+/** Le cadenas d'une ligne protégée, à la place de l'avatar (#26800). */
+@Composable
+internal fun NotificationLockMedallion(accent: Color, modifier: Modifier = Modifier) {
+    NotificationIconMedallion(MeeshyIcons.LockFilled, accent, modifier)
+}
+
+@Composable
+private fun NotificationIconMedallion(icon: ImageVector, accent: Color, modifier: Modifier) {
     NotificationMedallion(accent, modifier) {
         Icon(
-            imageVector = milestone.icon(),
+            imageVector = icon,
             contentDescription = null,
             tint = if (MeeshyTheme.isDark) Color.White else accent,
             modifier = Modifier.size(24.dp),

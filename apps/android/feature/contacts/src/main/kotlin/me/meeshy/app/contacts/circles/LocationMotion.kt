@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -52,6 +53,9 @@ fun motionRes(motion: SharedLocationMotion): Int? = when (motion) {
     SharedLocationMotion.AUTOMOTIVE -> R.string.location_map_motion_automotive
 }
 
+/** L'étiquette de test du glyphe de mouvement. */
+internal const val LocationMotionBadgeTestTag = "location-motion-badge"
+
 /** Le glyphe posé au bord de l'avatar d'une épingle. Le libellé de l'épingle le dit déjà : il est muet. */
 @Composable
 internal fun LocationMotionBadge(motion: SharedLocationMotion, modifier: Modifier = Modifier) {
@@ -59,6 +63,7 @@ internal fun LocationMotionBadge(motion: SharedLocationMotion, modifier: Modifie
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
+            .testTag(LocationMotionBadgeTestTag)
             .size(BADGE_DP.dp)
             .background(MeeshyPalette.Indigo700, CircleShape)
             .border(1.5.dp, Color.White, CircleShape),

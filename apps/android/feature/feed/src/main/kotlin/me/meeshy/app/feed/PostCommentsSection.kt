@@ -76,7 +76,6 @@ import me.meeshy.feature.feed.R
 import me.meeshy.sdk.model.card.PostCommentCardLabels
 import me.meeshy.sdk.model.card.PostCommentCardPost
 import me.meeshy.sdk.model.card.PostCommentCardSubject
-import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.mention.MentionAutocompleteState
 import me.meeshy.sdk.model.MentionCandidate
 import me.meeshy.ui.component.MeeshyAvatar
@@ -89,6 +88,7 @@ import me.meeshy.ui.component.comments.commentSwipeToReply
 import me.meeshy.ui.component.composer.ComposerStickerPick
 import me.meeshy.ui.component.composer.LocalUniversalComposer
 import me.meeshy.ui.component.composer.UniversalComposerSpec
+import me.meeshy.ui.component.composer.ComposerPickedMedia
 import me.meeshy.ui.component.composer.rememberComposerMediaIntake
 import me.meeshy.ui.component.message.MeeshyMentionSuggestions
 import me.meeshy.ui.component.rememberPresence
@@ -240,7 +240,7 @@ fun PostCommentsComposerBar(
             onCancelEdit = viewModel::cancelEdit,
             onDraftChange = viewModel::onDraftChange,
             onMentionSelected = viewModel::onMentionSelected,
-            onAttach = viewModel::attachMedia,
+            onAttach = viewModel::attachPicked,
             onEditPiece = editPiece,
             onRemovePiece = viewModel::removeMedia,
             onSubmit = viewModel::submit,
@@ -569,7 +569,7 @@ private fun CommentComposer(
     onCancelEdit: () -> Unit,
     onDraftChange: (String) -> Unit,
     onMentionSelected: (MentionCandidate) -> Unit,
-    onAttach: (MediaUploadItem) -> Unit,
+    onAttach: (List<ComposerPickedMedia>) -> Unit,
     onEditPiece: (CommentPendingPiece) -> Unit,
     onRemovePiece: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -606,6 +606,7 @@ private fun CommentComposer(
             focusTrigger = focusTrigger,
             onAttachUris = intake.onUris.takeIf { canAttach },
             onAttachFile = intake.onFile.takeIf { canAttach },
+            onAttachVoice = intake.onVoice.takeIf { canAttach },
             languageCode = languageCode,
             onPickLanguage = onPickLanguage,
             languageQuestion = question.prompt,

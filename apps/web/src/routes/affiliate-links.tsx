@@ -19,17 +19,20 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { useUrlSharing } from '@/lib/links/use-url-sharing';
 import { useOnline } from '@/lib/net/online';
+import { ExitPresence } from '@/lib/view/exit-presence';
 import { success, warning } from '@/lib/view/haptics';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
+import { AffiliateCode } from '@/routes/affiliate-code';
 import { AffiliateInviteSheet } from '@/routes/affiliate-invite-sheet';
 import { AFFILIATE_TINT, CopyRowAction, FAMILY_ROW_HEIGHT, FamilyDisc, FamilyEmpty, FamilyRow, FamilySkeleton, FamilyStats, RowMore, SEPARATOR } from '@/routes/link-families-parts';
 import { LinksGlyph, LinksHeader, LinksLoadError, LinkCreated, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
+import { LinksSectionStates } from '@/routes/links-section-states';
 
 /**
  * **SES LIENS DE PARRAINAGE** (#6409) — miroir `AffiliateView.swift` : en-tête
- * avec retour et « + », les agrégats (liens, inscrits, en attente), ses liens
+ * avec retour et « + », le code du compte (#6585), les agrégats (liens, inscrits, en attente), ses liens
  * — chacun copiable, partageable et supprimable, comme sur iOS où un jeton n'a
  * pas d'écran de détail —, puis ses filleuls.
  *
@@ -106,7 +109,7 @@ export function AffiliateTokenRow({
         <span className="flex shrink-0 items-center">
           <CopyRowAction language={language} label={translateLinkFamilies(language, 'linkFamilies.affiliate.copy')} tint={AFFILIATE_TINT} copied={copied} onCopy={onCopy} />
           <RowMore
-            label={translateLinkFamilies(language, 'linkFamilies.more')}
+            label={translate(language, 'action.more')}
             items={[
               { name: 'share', label: translateLinkFamilies(language, 'linkFamilies.affiliate.share'), glyph: <LinksGlyph name="export" size={18} />, tint: AFFILIATE_TINT, onSelect: onShare },
               { name: 'delete', label: translateLinkFamilies(language, 'linkFamilies.affiliate.delete'), glyph: <LinksGlyph name="trash" size={18} />, tint: 'var(--color-error)', onSelect: onDelete },
@@ -140,7 +143,7 @@ export function ReferralList({ language, referrals }: { readonly language: Inter
       </div>
     );
   }
-  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'short' });
   const shown = expanded ? referrals : referrals.slice(0, REFERRALS_SHOWN);
   const more =
     referrals.length > REFERRALS_SHOWN ? (
@@ -156,9 +159,12 @@ export function ReferralList({ language, referrals }: { readonly language: Inter
     ) : undefined;
   return (
     <div className="grid gap-2">
-      <MeeshySectionHeader title={title} count={referrals.length} level={2} trailing={more} />
+      <MeeshySectionHeader title={title} {...(more === undefined ? {} : { count: referrals.length })} level={2} trailing={more} />
       <ul data-referrals className="grid divide-y overflow-hidden rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
-        {shown.map((referral) => (
+        {shown.map((referral) => {
+          const status = translateLinkFamilies(language, REFERRAL_STATUS[referral.status]);
+          const meta = [referral.createdAt === null ? null : date.format(new Date(referral.createdAt)), referral.status === 'expired' ? status : null].filter(Boolean).join(SEPARATOR);
+          return (
           <li
             key={referral.id}
             data-referral={referral.status}
@@ -169,7 +175,9 @@ export function ReferralList({ language, referrals }: { readonly language: Inter
             }}
           >
             <span
-              aria-hidden="true"
+              role="img"
+              aria-label={status}
+              title={status}
               style={{
                 color: referral.status === 'completed' ? AFFILIATE_TINT : 'var(--color-ios-ink-3)',
               }}
@@ -180,17 +188,15 @@ export function ReferralList({ language, referrals }: { readonly language: Inter
               <span className="truncate text-body font-medium" style={{ color: 'var(--color-ios-ink)' }}>
                 {referral.name}
               </span>
-              {referral.createdAt === null ? null : (
+              {meta === '' ? null : (
                 <span className="text-chip" style={{ color: 'var(--color-ios-ink-2)' }}>
-                  {date.format(new Date(referral.createdAt))}
+                  {meta}
                 </span>
               )}
             </span>
-            <span className="shrink-0 text-chip font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
-              {translateLinkFamilies(language, REFERRAL_STATUS[referral.status])}
-            </span>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </div>
   );
@@ -270,6 +276,7 @@ export default function AffiliateLinksScreen() {
       </li>
     ) : (
       <>
+        <ExitPresence scope="affiliate-tokens">
         {tokens.map((token) => {
           const url = affiliateLinkUrl(sharing.origin, token.token);
           return (
@@ -284,6 +291,7 @@ export default function AffiliateLinksScreen() {
             />
           );
         })}
+        </ExitPresence>
         <LensPaginationFooter
           state={paginationState}
           showsAllLoadedHint={showsAllLoadedHint(tokens.length, AFFILIATE_TOKENS_PAGE_SIZE)}
@@ -314,6 +322,21 @@ export default function AffiliateLinksScreen() {
       >
         <div className="mx-auto grid max-w-xl gap-5 pb-24 pt-2">
           {online ? null : <LinksOfflineNotice language={language} />}
+          <AffiliateCode language={language} enabled={enabled} sharing={sharing} />
+          {served === null ? (
+            <LinksSectionStates
+              language={language}
+              name="affiliate-stats"
+              isPending={stats.isPending}
+              isError={stats.isError}
+              hasData={false}
+              errorTitle={translateLinkFamilies(language, 'linkFamilies.measures.error')}
+              retrying={stats.isFetching}
+              onRetry={() => void refetchStats()}
+            >
+              {null}
+            </LinksSectionStates>
+          ) : null}
           {served === null ? null : (
             <FamilyStats
               language={language}
@@ -364,7 +387,7 @@ export default function AffiliateLinksScreen() {
           name="deleteAffiliateToken"
           title={translateLinkFamilies(language, 'linkFamilies.affiliate.delete.title')}
           body={translateLinkFamilies(language, 'linkFamilies.affiliate.delete.body')}
-          cancelLabel={translateLinkFamilies(language, 'linkFamilies.cancel')}
+          cancelLabel={translate(language, 'common.cancel')}
           confirmLabel={translateLinkFamilies(language, 'linkFamilies.delete')}
           tone="destructive"
           onConfirm={() => remove(confirming)}

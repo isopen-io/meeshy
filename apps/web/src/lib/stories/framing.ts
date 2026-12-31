@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+
 import { fitScene } from '@/lib/canvas/fit';
 import { SCENE_ASPECT } from '@/lib/feed/scene-framing';
 
@@ -77,4 +79,24 @@ export function readerCardFraming(params: {
   if (scale <= 0) return identity;
   const offsetY = regionTop + region.height / 2 - viewport.height / 2;
   return { canvas, scale, offsetY, cornerRadius: READER_CARD_CORNER_RADIUS / scale };
+}
+
+/**
+ * LA BOÎTE DU PLATEAU (#6926) — le SITE UNIQUE où un cadrage devient un style :
+ * la scène v3 et le média v1 la posent toutes deux, donc deux stories défilées à
+ * la suite occupent le même rectangle, dans les mêmes couloirs.
+ */
+export function readerCardBoxStyle(framing: ReaderCardFraming): CSSProperties {
+  return {
+    position: 'absolute',
+    left: framing.canvas.x,
+    top: framing.canvas.y,
+    width: framing.canvas.width,
+    height: framing.canvas.height,
+    transform: `translateY(${framing.offsetY}px) scale(${framing.scale})`,
+    transformOrigin: 'center',
+    transition: 'transform 180ms ease, border-radius 180ms ease',
+    borderRadius: framing.cornerRadius,
+    overflow: 'hidden',
+  };
 }

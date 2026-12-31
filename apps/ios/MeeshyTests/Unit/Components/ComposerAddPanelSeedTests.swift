@@ -24,7 +24,7 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertEqual(seed.offeredTabs, [.gallery, .meeshy, .stickers, .poll, .location, .contact, .kernel])
         XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .gallery)
         XCTAssertEqual(seed.destination, .conversation)
-        XCTAssertEqual(seed.selection, .multiple(limit: 10), "loi 4 : 10 en conversation")
+        XCTAssertEqual(seed.selection, .multiple(limit: MAX_POST_MEDIA), "loi 4 : la borne d'un envoi (#26893)")
         XCTAssertTrue(seed.accepts.isSuperset(of: [.publication, .photo, .video, .audio, .document, .poll, .contact, .meeshy, .kernel]))
     }
 
@@ -55,7 +55,7 @@ final class ComposerAddPanelSeedTests: XCTestCase {
 
     func test_seed_conversationEndToEnd_declaringEverything_stillOffersOnlyWhatTheDeviceSeals() {
         let seed = ComposerAddPanelSeed(destination: .conversation, accepts: Set(ComposerAddPanelSeed.Kind.allCases),
-                                        initialTab: .gallery, selection: .multiple(limit: 10), isEndToEnd: true)
+                                        initialTab: .gallery, selection: .multiple(limit: MAX_POST_MEDIA), isEndToEnd: true)
         XCTAssertEqual(seed.offeredTabs, [.gallery, .meeshy, .location])
     }
 

@@ -5,7 +5,9 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { SwipeOutcome } from '@/lib/view/swipe';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubReducedMotion } from '@/test-support/match-media';
 
+import { meeshyMotion } from './kit/meeshy-motion';
 import { MessageSwipe, type MessageSwipeActions } from './message-swipe';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
 
@@ -114,6 +116,37 @@ describe('MessageSwipe — le glissé d’iOS sous le doigt (#7559)', () => {
     await act(async () => texte(host).dispatchEvent(pointer('pointerup', 150, 100)));
     expect(journal).toEqual([]);
     expect(contenu(host).style.transform).toBe('');
+  });
+
+  test('relâchée, l’heure s’éteint pendant que la bulle revient, puis s’en va (#18324)', async () => {
+    const host = await monte({ actions: actionsOf([]) });
+    const indicateur = () => host.querySelector<HTMLElement>('[data-message-swipe-indicator]');
+    await glisser(texte(host), [[100, 100], [130, 100], [150, 100]], { release: false });
+    const largeur = indicateur()?.style.width;
+    expect(indicateur()?.style.opacity).toBe('1');
+    expect(indicateur()?.style.transition).toBe('none');
+
+    await act(async () => texte(host).dispatchEvent(pointer('pointerup', 150, 100)));
+    expect(contenu(host).style.transform).toBe('');
+    expect(indicateur()?.style.opacity).toBe('0');
+    expect(indicateur()?.style.width).toBe(largeur ?? '');
+    expect(indicateur()?.style.transition).toContain('opacity var(--motion-morph-duration)');
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, meeshyMotion.morph.durationMs + 40));
+    });
+    expect(indicateur()).toBeNull();
+  });
+
+  test('sous « Réduire les animations », l’heure s’en va avec la bulle (#18324)', async () => {
+    const rendre = stubReducedMotion(true);
+    try {
+      const host = await monte({ actions: actionsOf([]) });
+      await glisser(texte(host), [[100, 100], [130, 100], [150, 100]]);
+      expect(host.querySelector('[data-message-swipe-indicator]')).toBeNull();
+    } finally {
+      rendre();
+    }
   });
 
   test('une bulle audio/vidéo RÉSISTE : 40 px ne la déplacent pas', async () => {

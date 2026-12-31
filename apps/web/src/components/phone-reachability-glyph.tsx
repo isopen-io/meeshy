@@ -1,4 +1,5 @@
 import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
+import { ringRadius } from './rail-tile';
 
 /**
  * **LE DESSIN D'UN TÉLÉPHONE, BARRÉ QUAND IL EST INJOIGNABLE** (#18737, TEL-01) — le pendant web d'`iphone.slash`
@@ -24,8 +25,8 @@ export function PhoneReachabilityGlyph({ reachable, size = 16, ink = 'currentCol
  * quand les deux sont servis, l'injoignable l'emporte (un téléphone qui ne répond plus en dit plus que sa batterie).
  * Caché tant que le téléphone répond (l'hôte ne le pose que si un état est servi).
  */
-export function AvatarPhoneUnreachableBadge({ size }: { readonly size: number }) {
-  const { phone } = resolveAvatarAdornments({ nominal: size });
+export function AvatarPhoneUnreachableBadge({ size, outerRadius }: { readonly size: number; readonly outerRadius?: number | undefined }) {
+  const { phone } = resolveAvatarAdornments({ nominal: size, ...ringRadius(outerRadius) });
   if (!phone.drawn) return null;
   const glyph = Math.round(phone.glyph);
   return (

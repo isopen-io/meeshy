@@ -53,6 +53,8 @@ export function ActiveMembersStack({
   const focusedPeers = useContext(FocusedPeersContext);
   const moodOf = useContext(AuthorMoodsContext);
   if (members.length === 0) return null;
+  /* UN VISAGE DÉCORÉ N'EST RECOUVERT PAR AUCUN VOISIN (#20532) : ses badges, posés hors du cadre, tomberaient sur lui. */
+  const framed = (index: number): boolean => rings.has(members[index]?.id ?? '');
   const label = translate(currentInterfaceLanguage(), 'thread.header.active_members');
 
   return (
@@ -67,7 +69,7 @@ export function ActiveMembersStack({
             key={member.id}
             data-active-member={member.id}
             className="relative grid place-items-center"
-            style={{ marginInlineStart: index === 0 ? 0 : -OVERLAP, zIndex: members.length - index }}
+            style={{ marginInlineStart: index === 0 || framed(index) || framed(index - 1) ? 0 : -OVERLAP, zIndex: members.length - index }}
           >
             <AvatarMenuTrigger entries={entries} name={member.name} onOpenDetails={onOpenDetails}>
               <RingedAvatar

@@ -147,6 +147,12 @@ object MessageNotificationId {
 object ConversationBannerExtra {
     const val KEY = "meeshy.conversationId"
 
+    /** La conversation dont parle une bannière de TOUT type (réaction, mention, appel manqué) : un code posé l'atteint (#26800). */
+    const val ABOUT_KEY = "meeshy.aboutConversationId"
+
+    /** Posée neutre, sous le scellé d'un code : elle ne nomme rien, et reste. */
+    const val SEALED_KEY = "meeshy.sealed"
+
     fun of(type: String?, conversationId: String?): String? = conversationId
         ?.takeIf { it.isNotBlank() && ConversationIndexedNotifications.replacesBannerOfItsConversation(type) }
 }

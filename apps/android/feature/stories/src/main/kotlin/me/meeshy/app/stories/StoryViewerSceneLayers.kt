@@ -109,6 +109,7 @@ import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryBackgroundValue
 import me.meeshy.sdk.model.StorySlideDuration
 import me.meeshy.sdk.model.report.ReportReason
+import me.meeshy.sdk.model.scene.SceneOpening
 import me.meeshy.sdk.model.scene.StoryTextBackground
 import me.meeshy.ui.sticker.StickerTemplateArtwork
 import me.meeshy.ui.component.EmojiFullPicker
@@ -117,7 +118,12 @@ import me.meeshy.ui.component.media.rememberThumbHashPainter
 import me.meeshy.ui.component.video.ReelVideoSurface
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
+import me.meeshy.ui.story.SceneReading
 import me.meeshy.ui.story.canvas.SceneLookChain
+import me.meeshy.ui.story.canvas.SceneTemplateArtwork
+import me.meeshy.ui.story.canvas.rememberSceneContentFace
+import me.meeshy.ui.story.countsPublication
+import me.meeshy.ui.story.sceneOpening
 import me.meeshy.ui.theme.hexColor
 import me.meeshy.sdk.model.scene.ForegroundMediaFrame
 
@@ -218,15 +224,18 @@ internal fun StoryForegroundLayer(
  * static base when the object authored neither. The Prisme-resolved [text] renders in
  * the authored [colorHex]/[align]; wire `fontSize` is a 1080-referential design unit
  * (× the object's `scale`) mapped onto the real canvas width, and [rotation] tilts the
- * glyphs about their own center — iOS `fontSize × scale` parity.
+ * glyphs about their own center — iOS `fontSize × scale` parity. Under a [reading]
+ * that opens, a mention leads to the profile of the person it names (#26805); any other text stays inert.
  */
 @Composable
 internal fun StoryTextObjectLayer(
     textObject: StoryTextObjectView,
     playheadSeconds: Float,
     modifier: Modifier = Modifier,
+    reading: SceneReading? = null,
 ) {
     val animated = textObject.animated(playheadSeconds)
+    val opening = remember(textObject.text, textObject.referenceUserId) { SceneOpening.of(textObject.text, textObject.referenceUserId) }
     var textSize by remember { mutableStateOf(IntSize.Zero) }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -261,7 +270,8 @@ internal fun StoryTextObjectLayer(
                     scaleX = animated.layered.layerFloat
                     scaleY = animated.layered.layerFloat
                 }
-                .alpha(animated.opacity.toFloat().coerceIn(0f, 1f)),
+                .alpha(animated.opacity.toFloat().coerceIn(0f, 1f))
+                .then(if (opening != null && reading?.opens == true) Modifier.sceneOpening(opening, reading.openings) else Modifier),
         ) {
           FramedTextBox(
             background = animated.background,
@@ -315,9 +325,16 @@ internal fun StoryTextObjectLayer(
  * largeurs et le calque agrandit au-delà, #14298), incliné de sa
  * rotation et fondu selon son enveloppe. Un gabarit connu se dessine ([StickerTemplateArtwork]) ; une image
  * intégrée prime sur l'emoji (iOS `StoryStickerLayer`), qui ne tient la place que tant qu'elle charge.
+ *
+ * Avec une [reading] qui ouvre, un lien s'ouvre et la carte d'une publication mène à elle ; toute lecture compte la carte montrée.
  */
 @Composable
-internal fun StoryStickerLayer(sticker: StoryStickerView, playheadSeconds: Float, modifier: Modifier = Modifier) {
+internal fun StoryStickerLayer(
+    sticker: StoryStickerView,
+    playheadSeconds: Float,
+    modifier: Modifier = Modifier,
+    reading: SceneReading? = null,
+) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val drawn = sticker.drawnSide
         val side = maxWidth * drawn.layout.toFloat()
@@ -334,18 +351,34 @@ internal fun StoryStickerLayer(sticker: StoryStickerView, playheadSeconds: Float
                     rotationZ = sticker.rotation.toFloat()
                     scaleX = drawn.layerFloat
                     scaleY = drawn.layerFloat
+                    // Ici et non par `alpha`, qui rogne : un lien et une carte débordent du carré du sticker.
+                    alpha = sticker.opacity(playheadSeconds).toFloat().coerceIn(0f, 1f)
                 }
-                .testTag(STORY_STICKER_TAG)
-                .alpha(sticker.opacity(playheadSeconds).toFloat().coerceIn(0f, 1f)),
+                .testTag(STORY_STICKER_TAG),
             contentAlignment = Alignment.Center,
         ) {
             if (StickerTemplateArtwork.knows(sticker.templateId)) {
-                StickerTemplateArtwork(sticker.templateId, sticker.slots, body = side * StickerArtMetrics.TEMPLATE_BODY_FRACTION)
+                StoryTemplateSticker(sticker, side, reading)
             } else {
                 StickerGlyphOrImage(sticker, with(density) { (side * StickerArtMetrics.GLYPH_FRACTION).toSp() })
             }
         }
     }
+}
+
+/** Le gabarit d'un sticker et ce qu'il ouvre ; la carte d'une publication se lit une fois, pour le dessin, le toucher et le compte. */
+@Composable
+private fun StoryTemplateSticker(sticker: StoryStickerView, side: Dp, reading: SceneReading?) {
+    val opening = remember(sticker.templateId, sticker.slots) { SceneOpening.of(sticker.templateId, sticker.slots) }
+    val face = (opening as? SceneOpening.Publication)?.let { rememberSceneContentFace(it.ref) }
+    val counted = if (face != null) Modifier.countsPublication(face, reading) else Modifier
+    SceneTemplateArtwork(
+        templateId = sticker.templateId,
+        slots = sticker.slots,
+        side = side,
+        modifier = if (opening != null && reading?.opens == true) counted.sceneOpening(opening, reading.openings, face) else counted,
+        face = face,
+    )
 }
 
 /** L'emoji tient la place tant que l'image intégrée charge, puis s'efface : jamais les deux à la fois. */

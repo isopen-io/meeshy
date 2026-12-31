@@ -35,6 +35,7 @@ import { useReelPreload } from '@/lib/reels/use-reel-preload';
 import { activeIndexOf, composeReelThread, entryReelIds, holdReelThread, neighborIndex, pageModeOf, reelSeedOf, reelVisitorState, shouldLoadMoreReels, withoutHiddenReels } from '@/lib/reels/thread';
 import { useRoute } from '@/lib/router';
 import { chromeYields } from '@/lib/view/chrome-yields';
+import { modalLayersOpen } from '@/lib/view/modal-layers';
 import { sceneYieldOf, writingSceneScale, yieldingScene } from '@/lib/view/scene-yields';
 import { REEL_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { SWIPED_REEL, entryAttribution } from '@/lib/view/content-open';
@@ -379,6 +380,8 @@ export default function ReelsScreen() {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === 'Escape') {
+        /* Une couche ouverte (menu « … », confirmation, feuille) se ferme SEULE (#18333). */
+        if (modalLayersOpen()) return;
         close();
         return;
       }

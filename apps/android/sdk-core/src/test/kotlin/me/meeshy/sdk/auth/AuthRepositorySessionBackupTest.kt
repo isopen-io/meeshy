@@ -9,6 +9,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.AuthSession
 import me.meeshy.sdk.model.MeeshyUser
@@ -91,10 +93,11 @@ class AuthRepositorySessionBackupTest {
         accounts: SavedAccountsStore = InMemorySavedAccountsStore(),
         shelf: AccountShelf = NoAccountShelf,
         fence: AccountFence? = null,
+        locks: ConversationLockStore = InMemoryConversationLockStore(),
         configure: AuthApi.() -> Unit = {},
     ): Scenario {
         val api = mockk<AuthApi>(relaxed = true).apply(configure)
-        val consent = KeepSignedInConsent(accounts)
+        val consent = KeepSignedInConsent(accounts) { locks }
         val store = BackedUpTokenStore(inner, backup, consent = consent)
         val session = SessionRepository(api, store)
         val repository = AuthRepository(
@@ -326,6 +329,31 @@ class AuthRepositorySessionBackupTest {
 
         assertThat(s.store.userId).isEqualTo("u1")
         assertThat(s.backup.held).isNull()
+    }
+
+    @Test
+    fun `tant que l'appareil porte un code de chat la connexion ne se sauvegarde pas, et un code pose efface la sauvegarde`() = runTest {
+        val locks = InMemoryConversationLockStore()
+        val s = scenario(backup = FakeBackup(), locks = locks) {
+            coEvery { login(any()) } returns ApiResponse(
+                success = true,
+                data = me.meeshy.sdk.model.auth.LoginResponse(user = user, token = "jwt-1", sessionToken = "sess-1"),
+            )
+        }
+        s.repository.loginOutcome("atabeth", "secret", rememberDevice = true)
+        assertThat(s.backup.held).isNotNull()
+
+        locks.setMasterPin("123456")
+        s.store.reviewBackup()
+        assertThat(s.backup.held).isNull()
+        assertThat(s.store.isAuthenticated).isTrue()
+
+        s.store.jwt = "jwt-2"
+        assertThat(s.backup.held).isNull()
+
+        locks.removeMasterPin()
+        s.store.reviewBackup()
+        assertThat(s.backup.held).isEqualTo(BackedUpSession(userId = "u1", jwt = "jwt-2", sessionToken = "sess-1"))
     }
 
     @Test

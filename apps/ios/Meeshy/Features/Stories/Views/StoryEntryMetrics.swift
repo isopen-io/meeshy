@@ -31,19 +31,30 @@ enum StoryEntryMetrics {
     static let paddingVertical: CGFloat = MeeshySpacing.sm
     static let height: CGFloat = 120
 
-    /// La place que l'entrée « Moi » réserve pour que son cadre se montre ENTIER à sa taille normalisée
-    /// (#19988) : le débordement latéral tient dans l'espacement entre entrées (sans toucher l'anneau du
+    /// La place qu'une entrée décorée réserve pour que son cadre (#19988) et les badges posés hors de lui (#20532) se
+    /// montrent ENTIERS : le débordement latéral tient dans l'espacement entre entrées (sans toucher l'anneau du
     /// voisin), le débordement vertical écarte le libellé et grandit la bande — rien ne le rogne.
-    struct DecorReserve: Equatable {
+    nonisolated struct DecorReserve: Equatable {
         let room: CGFloat
         let top: CGFloat
         let bottom: CGFloat
         let side: CGFloat
         static let none = DecorReserve(room: 0, top: 0, bottom: 0, side: 0)
+
+        /// Les marges d'UNE entrée du rail : le haut et le bas sont ceux du rail entier, pour que les visages et les
+        /// noms restent alignés ; les côtés ne s'écartent que sous un cadre.
+        func insets(isDecorated: Bool) -> EdgeInsets {
+            EdgeInsets(top: top, leading: isDecorated ? side : 0, bottom: bottom, trailing: isDecorated ? side : 0)
+        }
+    }
+
+    /// La réserve du rail : celle d'un cadre dès qu'UNE de ses entrées en porte un, rien sinon.
+    static func railReserve(_ rings: [ServedProfileDecorItem?]) -> DecorReserve {
+        decorReserve(rings.lazy.compactMap { ProfileDecorResolver.ring($0) }.first)
     }
 
     static func decorReserve(_ design: AvatarRingDesign?) -> DecorReserve {
-        let room = AvatarRingGeometry.spill(design, avatarSize: avatar)
+        let room = AvatarBadgeLayout.decoratedSpill(design, footprint: avatar)
         guard room > 0 else { return .none }
         let halo = (ring - avatar) / 2
         let lateral = (labelWidth - avatar) / 2 + itemSpacing + (labelWidth - ring) / 2

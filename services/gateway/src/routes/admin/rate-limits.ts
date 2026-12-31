@@ -2,11 +2,13 @@ import { isIP } from 'node:net';
 /**
  * LA REMISE À ZÉRO DES LIMITES DE DÉBIT (#24173), montée sous `/api/v1/admin/rate-limits`.
  *
- * - `POST /users/:userId/reset` — les limites d'UN compte : toutes les clés qui portent son
- *   id, son e-mail, son téléphone ou son nom d'utilisateur ; celles d'une adresse IP
+ * - `POST /users/:userId/reset` — les limites d'UN compte de rang inférieur, ou du sien :
+ *   les clés qui portent son id, son e-mail ou son téléphone VÉRIFIÉS (#26876 : un contact
+ *   à vérifier ne désigne pas encore son titulaire) ; celles d'une adresse IP
  *   seulement si `ip` est donnée (une clé d'adresse ne porte aucun identifiant de compte).
- * - `POST /reset` — toutes les limites de l'application, après une confirmation qui nomme le
- *   geste (`confirm: 'all'`).
+ *   Ce qui touche à l'identité de l'acteur reste toujours.
+ * - `POST /reset` — les limites de l'application, sauf les essais de mot de passe et de code,
+ *   après une confirmation qui nomme le geste (`confirm: 'all'`).
  *
  * Rang d'administration (BIGBOSS, ADMIN), par les gardes PARTAGÉES — `canAccessAdmin` puis
  * `requireAdminRank()` — que le manifeste des routes lit pour classer la route. La trace
@@ -18,7 +20,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { RATE_LIMIT_RESET_ALL_CONFIRMATION, type RateLimitResetReport } from '@meeshy/shared/types/admin-rate-limits';
 import { errorResponseSchema, validationErrorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { UserRoleEnum } from '@meeshy/shared/types';
 import { requireAdminRank, requirePermission } from '../../middleware/authorize';
+import { permissionsService } from '../../services/admin/permissions.service';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import { getCacheStore } from '../../services/CacheStore';
 import { resetRateLimits, type RateLimitKeyStore, type RateLimitResetScope } from '../../services/admin/rate-limit-reset';
@@ -72,6 +76,30 @@ type AuditLogPort = {
 
 const auditLogOf = (request: FastifyRequest): AuditLogPort =>
   (request.server as unknown as { prisma: { adminAuditLog: AuditLogPort } }).prisma.adminAuditLog;
+
+type Account = {
+  readonly id: string;
+  readonly email: string | null;
+  readonly emailVerifiedAt: Date | null;
+  readonly phoneNumber: string | null;
+  readonly phoneVerifiedAt: Date | null;
+  readonly role: string;
+};
+type AccountPort = {
+  readonly findUnique: (args: unknown) => Promise<Account | null>;
+  readonly findFirst: (args: unknown) => Promise<{ readonly id: string } | null>;
+};
+const ACCOUNT_SELECT = { id: true, email: true, emailVerifiedAt: true, phoneNumber: true, phoneVerifiedAt: true, role: true } as const;
+
+/** Les contacts qui désignent CE compte : vérifiés, ou encore à vérifier mais portés par aucun autre compte actif. */
+async function ownContacts(users: AccountPort, { id, email, emailVerifiedAt, phoneNumber, phoneVerifiedAt }: Account) {
+  const alone = async (contact: { readonly email: string } | { readonly phoneNumber: string }) =>
+    (await users.findFirst({ where: { ...contact, isActive: true, id: { not: id } }, select: { id: true } })) === null;
+  return {
+    email: email && (emailVerifiedAt || (await alone({ email }))) ? email : null,
+    phoneNumber: phoneNumber && (phoneVerifiedAt || (await alone({ phoneNumber }))) ? phoneNumber : null,
+  };
+}
 
 function actorIdOf(request: FastifyRequest): string | null {
   return (request as UnifiedAuthRequest).authContext?.registeredUser?.id ?? null;
@@ -143,7 +171,7 @@ export function buildAdminRateLimitRoutes(deps: AdminRateLimitDeps) {
         onRequest: adminGate,
         schema: {
           description:
-            "Remet à zéro les limites de débit d'UN compte : les clés qui portent son id, son e-mail, son téléphone ou son nom d'utilisateur, et celles de `ip` si elle est donnée. Rang d'administration (BIGBOSS, ADMIN) ; journalisé avant l'effacement. #24173.",
+            "Remet à zéro les limites de débit d'UN compte : les clés qui portent son id, son e-mail ou son téléphone (à vérifier : seulement si aucun autre compte actif ne les porte), et celles de `ip` si elle est donnée. Rang d'administration (BIGBOSS, ADMIN), au-dessus de celui du compte visé ; journalisé avant l'effacement. #24173.",
           tags: ['admin'],
           summary: "Reset a user's rate limits (admin)",
           security: [{ bearerAuth: [] }],
@@ -167,17 +195,24 @@ export function buildAdminRateLimitRoutes(deps: AdminRateLimitDeps) {
         const store = deps.store();
         if (!store) return storeUnavailable(reply);
 
-        const prisma = (request.server as unknown as {
-          prisma: { user: { findUnique: (args: unknown) => Promise<{ id: string; email: string | null; phoneNumber: string | null; username: string | null } | null> } };
-        }).prisma;
-        const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, phoneNumber: true, username: true } });
+        const actorId = actorIdOf(request);
+        const users = (request.server as unknown as { prisma: { user: AccountPort } }).prisma.user;
+        const [user, actor] = await Promise.all([userId, actorId].map((id) => (id ? users.findUnique({ where: { id }, select: ACCOUNT_SELECT }) : null)));
+        if (!actor) return sendError(reply, 401, 'Authentification requise');
         if (!user) return sendError(reply, 404, 'Utilisateur introuvable', { code: 'USER_NOT_FOUND' });
+        if (user.id !== actor.id && !permissionsService.canManageUser(actor.role as UserRoleEnum, user.role as UserRoleEnum)) {
+          return sendError(reply, 403, 'Hiérarchie insuffisante');
+        }
 
         return performReset({
           store,
           request,
           reply,
-          scope: { kind: 'user', subject: { userId: user.id, email: user.email, phoneNumber: user.phoneNumber, username: user.username, ip: body.data.ip ?? null } },
+          scope: {
+            kind: 'user',
+            subject: { userId: user.id, ...(await ownContacts(users, user)), ip: body.data.ip ?? null },
+            actor: { userId: actor.id, email: actor.email, phoneNumber: actor.phoneNumber, ip: request.ip },
+          },
           audit: {
             userId: user.id,
             entity: 'User',
@@ -194,7 +229,7 @@ export function buildAdminRateLimitRoutes(deps: AdminRateLimitDeps) {
         onRequest: adminGate,
         schema: {
           description:
-            "Remet à zéro TOUTES les limites de débit de l'application (`ratelimit:` et `@fastify/rate-limit`), après une confirmation qui nomme le geste (`confirm: 'all'`). Rang d'administration (BIGBOSS, ADMIN) ; journalisé avant l'effacement. #24173.",
+            "Remet à zéro les limites de débit de l'application (`ratelimit:` et `@fastify/rate-limit`), sauf les essais de mot de passe et de code, après une confirmation qui nomme le geste (`confirm: 'all'`). Rang d'administration (BIGBOSS, ADMIN) ; journalisé avant l'effacement. #24173.",
           tags: ['admin'],
           summary: 'Reset every rate limit (admin)',
           security: [{ bearerAuth: [] }],

@@ -1,13 +1,14 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
-import { ContentRemovalSheet, type ContentModerationGesture } from '@/components/content-removal-sheet';
+import type { ContentModerationGesture } from '@/components/content-removal-sheet';
 import { apiDeps } from '@/lib/api/deps';
 import type { PostActionOutcome } from '@/lib/api/publication-actions';
 import { deletePostAction } from '@/lib/api/query-stories';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { moderatesPlatformContent } from '@/lib/view/content-removal';
-import { useServedGlobalRole } from '@/lib/view/use-admin-access';
+import { retryableChunk } from '@/lib/view/retryable-chunk';
+import { useServedGlobalRole } from '@/lib/view/use-served-global-role';
 
 /**
  * **« RETIRER » UNE STORY D'UN AUTRE** (#11150) — l'entrée du menu « … » du
@@ -27,6 +28,9 @@ const makeStoryPrivate: MakeStoryPrivate = ({ authorId, postId, reason }) =>
     )
     .then((result) => result.ok && result.data.updated + result.data.unchanged > 0)
     .catch(() => false);
+
+/* La feuille du motif ne sert qu'à la modération : elle vient quand l'entrée est offerte, jamais avant le média (#25632). */
+const removalSheet = retryableChunk(() => import('@/components/content-removal-sheet').then((module) => ({ default: module.ContentRemovalSheet })));
 
 type Target = { readonly postId: string; readonly gesture: ContentModerationGesture };
 
@@ -78,13 +82,22 @@ export function useStoryRemoval(params: {
   );
 
   const offered = storyId !== undefined && !isMine && moderatesPlatformContent(role);
+  useEffect(() => {
+    if (offered) void removalSheet.load().catch(() => undefined);
+  }, [offered]);
+  /* Ouverte une fois LÀ : la story ne se fige pas derrière une feuille qui ne viendra pas. */
+  const open = (next: Target): void =>
+    void removalSheet.load().then(
+      () => setTarget(next),
+      () => announce(translate(currentInterfaceLanguage(), next.gesture === 'remove' ? 'moderation.remove.failed' : 'moderation.makePrivate.failed')),
+    );
   return {
-    onRemove: offered ? () => setTarget({ postId: storyId, gesture: 'remove' }) : undefined,
-    onMakePrivate: offered && authorId !== undefined ? () => setTarget({ postId: storyId, gesture: 'make-private' }) : undefined,
+    onRemove: offered ? () => open({ postId: storyId, gesture: 'remove' }) : undefined,
+    onMakePrivate: offered && authorId !== undefined ? () => open({ postId: storyId, gesture: 'make-private' }) : undefined,
     open: target !== null,
     sheet:
       target === null ? null : (
-        <ContentRemovalSheet gesture={target.gesture} busy={busy} onConfirm={confirm} onCancel={() => (busy ? undefined : setTarget(null))} />
+        <removalSheet.View gesture={target.gesture} busy={busy} onConfirm={confirm} onCancel={() => (busy ? undefined : setTarget(null))} />
       ),
   };
 }

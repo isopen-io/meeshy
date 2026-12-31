@@ -15,6 +15,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
 }));
 
+import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 import { closeLinksOfOrphanedSalons } from '../../../../services/conversations/orphanedSalonLinks';
 
 const NOW = new Date('2026-11-14T02:00:00.000Z');
@@ -30,7 +31,7 @@ const SALON_DESACTIVEE = '507f1f77bcf86cd7994390f6';
 const ORPHELIN_SANS_LIEN = '507f1f77bcf86cd799439017';
 const SORTI_AVANT_LA_REGLE = '507f1f77bcf86cd799439018';
 
-type Communaute = { readonly id: string; readonly isPrivate: boolean; readonly isActive: boolean };
+type Communaute = { readonly id: string; readonly isPrivate: boolean; readonly deletedAt: Date | null };
 type Salon = { readonly id: string; readonly communityId: string | null; readonly isActive: boolean };
 type Ligne = { readonly conversationId: string; readonly role: string; readonly isActive: boolean; readonly userId: string | null; readonly leftAt: Date | null };
 type Lien = { id: string; conversationId: string; isActive: boolean; createdAt: Date; guestRevocationPendingAt: Date | null };
@@ -53,8 +54,7 @@ function prismaDouble(monde: Monde, options: { readonly closeFails?: boolean } =
     community: {
       findMany: jest.fn<any>(async (args: any) => monde.communautes
         .filter((c) => inFilter(args.where.id, c.id))
-        .filter((c) => args.where.OR.some((clause: Partial<Communaute>) =>
-          Object.entries(clause).every(([k, v]) => c[k as keyof Communaute] === v)))
+        .filter((c) => args.where.OR.some((clause: MongoDocument) => matchesMongoWhere(c, clause)))
         .map((c) => ({ id: c.id }))),
     },
     conversation: {
@@ -95,9 +95,9 @@ const lien = (id: string, conversationId: string, createdAt: Date = AVANT_SORTIE
 function monde(): Monde {
   return {
     communautes: [
-      { id: PRIVEE, isPrivate: true, isActive: true },
-      { id: PUBLIQUE, isPrivate: false, isActive: true },
-      { id: DESACTIVEE, isPrivate: false, isActive: false },
+      { id: PRIVEE, isPrivate: true, deletedAt: null },
+      { id: PUBLIQUE, isPrivate: false, deletedAt: null },
+      { id: DESACTIVEE, isPrivate: false, deletedAt: new Date('2026-11-01T00:00:00Z') },
     ],
     salons: [
       { id: ORPHELIN, communityId: PRIVEE, isActive: true },

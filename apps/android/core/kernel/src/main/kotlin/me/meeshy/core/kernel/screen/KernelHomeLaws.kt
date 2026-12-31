@@ -4,6 +4,7 @@ import java.util.Locale
 import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelKeptSummary
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.core.kernel.vault.KernelPhase
 
 /**
@@ -12,6 +13,9 @@ import me.meeshy.core.kernel.vault.KernelPhase
  */
 public enum class KernelHomeChip(public val folder: KernelCategory?) {
     RECENTS(null),
+
+    /** Les chats protégés rangés ici, sur cet appareil (#26785). */
+    CHATS(null),
     CONVERSATIONS(null),
     PUBLICATIONS(null),
     COMMUNITIES(null),
@@ -30,11 +34,24 @@ public enum class KernelHomeChip(public val folder: KernelCategory?) {
     /** Le dossier gardé (#26081) : des messages, ou des cartes relues en direct ; jamais des fichiers. */
     public val showsKept: Boolean get() = this == CONVERSATIONS || this == PUBLICATIONS || this == COMMUNITIES
 
+    /** Le genre gardé que cette puce montre, quand il a son propre code (#26896). */
+    public val separate: KernelSeparateFolder? get() = when (this) {
+        CONVERSATIONS -> KernelSeparateFolder.MESSAGES
+        PUBLICATIONS -> KernelSeparateFolder.PUBLICATIONS
+        COMMUNITIES -> KernelSeparateFolder.COMMUNITIES
+        RECENTS, CHATS, IMAGES, VIDEOS, DOCUMENTS, MUSIC, SETTINGS -> null
+    }
+
     public companion object {
         public val scrolling: List<KernelHomeChip> = listOf(RECENTS, CONVERSATIONS, PUBLICATIONS, COMMUNITIES, IMAGES, VIDEOS, DOCUMENTS, MUSIC)
 
-        /** Une passerelle sans dossier gardé n'a pas ses puces. */
-        public fun scrolling(servesKept: Boolean): List<KernelHomeChip> = scrolling.filter { servesKept || !it.showsKept }
+        /** Une passerelle sans dossier gardé n'a pas ses puces ; « Chats » n'existe pas quand on choisit une pièce à envoyer. */
+        public fun scrolling(servesKept: Boolean, showsChats: Boolean = false): List<KernelHomeChip> =
+            buildList {
+                add(RECENTS)
+                if (showsChats) add(CHATS)
+                addAll(scrolling.drop(1).filter { servesKept || !it.showsKept })
+            }
 
         /** La puce où une ligne du dossier gardé se range : un message, ou ce qui ne se lit pas, va aux conversations. */
         public fun holding(summary: KernelKeptSummary): KernelHomeChip = when ((summary as? KernelKeptSummary.Link)?.link?.target) {

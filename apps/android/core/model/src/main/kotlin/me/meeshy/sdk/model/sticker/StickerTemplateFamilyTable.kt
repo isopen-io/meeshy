@@ -87,6 +87,10 @@ internal object StickerTemplateFamilyTable {
     private val link: List<StickerTemplate> = listOf(
         tpl("link.card", StickerTemplateFamily.LINK, SlotKind.LINK, "🔗", 1.0, null),
         tpl("link.pill", StickerTemplateFamily.LINK, SlotKind.LINK, "🔗", 1.0, null),
+        tpl("link.button", StickerTemplateFamily.LINK, SlotKind.LINK, "🔗", 1.0, null),
+        tpl("link.outline", StickerTemplateFamily.LINK, SlotKind.LINK, "🔗", 1.0, null),
+        tpl("link.dark", StickerTemplateFamily.LINK, SlotKind.LINK, "🔗", 1.0, null),
+        tpl("link.note", StickerTemplateFamily.LINK, SlotKind.LINK, "🔗", 1.0, null),
     )
 
     private val time: List<StickerTemplate> = listOf(

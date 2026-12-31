@@ -46,12 +46,14 @@ enum InactivityAlertLiveState {
 struct AvatarInactivityOverlay: ViewModifier {
     let userId: String?
     let avatarSize: CGFloat
+    /// Ce que le contour de l'avatar peint : le badge se pose au-delà (#20532).
+    var outerRadius: CGFloat? = nil
 
     func body(content: Content) -> some View {
         content.overlay {
             if let userId, !userId.isEmpty {
                 InactivityLiveGlyph(userId: userId, avatarSize: avatarSize)
-                    .avatarBadge(in: .topTrailing, of: AvatarBadgeLayout(footprint: avatarSize))
+                    .avatarBadge(in: .topTrailing, of: AvatarBadgeLayout(footprint: avatarSize, outerRadius: outerRadius))
                     .allowsHitTesting(false)
             }
         }

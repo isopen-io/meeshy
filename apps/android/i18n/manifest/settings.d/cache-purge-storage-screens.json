@@ -84,12 +84,6 @@
         },
         {
           "catalog": "ui",
-          "iosKey": "settings.cache.limitation.noStore",
-          "androidName": "purge_limitation_no_store",
-          "status": "adopted"
-        },
-        {
-          "catalog": "ui",
           "iosKey": "settings.cache.limitation.notApplicable",
           "androidName": "purge_limitation_not_applicable",
           "status": "adopted"

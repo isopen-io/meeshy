@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import MeeshyUI
 
@@ -46,6 +47,23 @@ final class SharedAVPlayerManagerReleaseTests: XCTestCase {
             XCTAssertEqual(m.activeURL, "")
             XCTAssertNil(m.player)
             XCTAssertFalse(m.isPlaying)
+        }
+    }
+
+    /// #26894 — un média tenu en mémoire : il remplace la piste en cours, ne sort pas de l'écran, et se rend par sa clé.
+    func test_loadHeld_takesTheEngine_withoutExternalPlayback_andReleasesByKey() async {
+        await MainActor.run {
+            let m = SharedAVPlayerManager.shared
+            m.stop()
+            m.load(held: AVPlayerItem(asset: AVMutableComposition()), key: "memory://a")
+
+            XCTAssertEqual(m.activeURL, "memory://a")
+            XCTAssertNil(m.attachmentId)
+            XCTAssertEqual(m.player?.allowsExternalPlayback, false)
+
+            m.release(urlString: "memory://a")
+            XCTAssertEqual(m.activeURL, "")
+            XCTAssertNil(m.player)
         }
     }
 }

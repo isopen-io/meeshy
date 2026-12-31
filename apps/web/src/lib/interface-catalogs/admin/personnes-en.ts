@@ -127,6 +127,7 @@ const f = {
   'admin.people.pref.message.autoTranslateIncoming': 'Translate incoming messages automatically',
   'admin.people.pref.message.autoTranslateLanguages': 'Languages translated automatically',
   'admin.people.pref.message.maxCharacterLimit': 'Maximum message length',
+  'admin.people.pref.message.suggestedRepliesEnabled': 'Suggested replies',
   'admin.people.pref.notification.pushEnabled': 'Push notifications',
   'admin.people.pref.notification.emailEnabled': 'E-mail notifications',
   'admin.people.pref.notification.soundEnabled': 'Sounds',

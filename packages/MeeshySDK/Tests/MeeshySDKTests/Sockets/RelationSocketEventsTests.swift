@@ -16,8 +16,8 @@ private final class RelationRegistrar: SocketEventRegistering {
 
 /// Les quatre événements du lien (#13933, #13938) : `relation:level-raised`,
 /// `relation:ritual-started|progress|completed`, tous serveur -> client sur la
-/// room `user:<id>`. Aucun événement de baisse n'existe (RG-07) : le client n'en
-/// écoute donc aucun.
+/// room `user:<id>`. Une baisse ne s'annonce jamais à l'autre (RG-07) ; mes propres
+/// gestes, faits sur un autre de mes appareils, arrivent à ma seule room (#19366).
 final class RelationSocketEventsTests: XCTestCase {
 
     private func installed() -> RelationRegistrar {
@@ -84,6 +84,56 @@ final class RelationSocketEventsTests: XCTestCase {
         _ = await firstValue(of: RelationEvents.levelRaised, where: { $0.userId == user && $0.level == .close }) {
             registrar.deliver("relation:level-raised", ["userId": user, "level": "CLOSE", "at": "2026-11-01T10:00:00.000Z"])
         }
+    }
+
+    // MARK: - Mes gestes, faits sur un autre de mes appareils (#19366)
+
+    func test_theOwnGesturesWireNamesAreTheServerOnes() {
+        XCTAssertEqual(SocketEvent.relationLevelLowered.rawValue, "relation:level-lowered")
+        XCTAssertEqual(SocketEvent.userBlockedByMe.rawValue, "user:blocked-by-me")
+        XCTAssertEqual(SocketEvent.userUnblockedByMe.rawValue, "user:unblocked-by-me")
+    }
+
+    func test_levelLoweredIsDeliveredWithTheTwoServedLevels() async {
+        let registrar = installed()
+        let user = "lowered-\(UUID().uuidString)"
+        let expected = RelationLevelLoweredEvent(userId: user, grantedByMe: .close, effectiveLevel: .friend)
+        _ = await firstValue(of: RelationEvents.ownGestures, where: { $0 == .lowered(expected) }) {
+            registrar.deliver("relation:level-lowered", [
+                "userId": user, "grantedByMe": "CLOSE", "effectiveLevel": "FRIEND", "at": "2026-12-28T10:00:00.000Z",
+            ])
+        }
+    }
+
+    func test_blockedAndUnblockedByMeAreDelivered() async {
+        let registrar = installed()
+        let user = "blocked-\(UUID().uuidString)"
+        _ = await firstValue(of: RelationEvents.ownGestures, where: { $0 == .blocked(userId: user) }) {
+            registrar.deliver("user:blocked-by-me", ["userId": user, "at": "2026-12-28T10:00:00.000Z"])
+        }
+        _ = await firstValue(of: RelationEvents.ownGestures, where: { $0 == .unblocked(userId: user) }) {
+            registrar.deliver("user:unblocked-by-me", ["userId": user, "at": "2026-12-28T10:00:00.000Z"])
+        }
+    }
+
+    func test_loweredByTheEvent_copiesTheServedLevels_andOnlyOnce() {
+        let link = RelationLink(userId: "u1", effectiveLevel: .close, grantedByMe: .blood, accessLevel: .close)
+        let event = RelationLevelLoweredEvent(userId: "u1", grantedByMe: .friend, effectiveLevel: .friend)
+
+        let lowered = link.lowered(by: event)
+
+        XCTAssertEqual(lowered.effectiveLevel, .friend)
+        XCTAssertEqual(lowered.grantedByMe, .friend)
+        XCTAssertEqual(lowered.accessLevel, .friend)
+        XCTAssertEqual(lowered.lowered(by: event), lowered)
+    }
+
+    func test_loweredByTheEvent_keepsTheTeamToolLevel() {
+        let link = RelationLink(userId: "u1", effectiveLevel: .friend, grantedByMe: .friend, accessLevel: .blood)
+
+        let lowered = link.lowered(by: RelationLevelLoweredEvent(userId: "u1", grantedByMe: .acquaintance, effectiveLevel: .acquaintance))
+
+        XCTAssertEqual(lowered.accessLevel, .blood)
     }
 
     func test_ritualStartedIsDeliveredWithItsHoldWindow() async {

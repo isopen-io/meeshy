@@ -1,13 +1,16 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
 
 import { INITIAL_MESSAGE_CARD_FORMAT, MESSAGE_CARD_FORMAT_KEY } from '@/lib/export/message-card-format';
 import { ALL_TEMPLATE_IDS, CARD_TYPEFACE_IDS } from '@/lib/export/message-card-templates';
 import { MESSAGE_CARD_USAGE_KEY } from '@/lib/export/message-card-usage';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadExportCardCatalog } from '@/lib/i18n-export-card-catalog';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { facetsOf, imagerSheetBench, memoryStorage, messageSubject as subject, openedFacet, sectionsOf, storedFormat } from '@/test-support/imager-sheet-harness';
+import { stubReducedMotion } from '@/test-support/match-media';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const mounter = createActMounter();
@@ -100,7 +103,7 @@ describe('l’atelier « Imagine » — un seul réglage à la fois (#25965)', (
       expect([part, openedFacet(host)]).toEqual([part, facet]);
       expect(host.querySelector(`[data-export-part="${part}"]`)?.getAttribute('aria-pressed')).toBe('true');
     }
-    expect(host.querySelector('[data-export-hint]')).toBeNull();
+    expect(host.querySelector('[data-layer-motion]:not([data-leaving]) > [data-export-hint]')).toBeNull();
   });
 
   test('l’en-tête n’est une zone que s’il est peint', async () => {
@@ -161,8 +164,25 @@ describe('la barre : au hasard, et le menu « ⋯ »', () => {
     expect(found.length).toBe(CARD_TYPEFACE_IDS.length);
     expect(found.every((id) => id?.startsWith('peche.') === true && id.endsWith('.fleche'))).toBe(true);
     await tap(host, '[data-export-gallery-template="peche.plume.fleche"]');
-    expect(host.querySelector('[data-export-gallery-sheet]')).toBeNull();
+    expect(host.querySelector('[data-export-gallery-sheet]:not([data-leaving])')).toBeNull();
     expect(harness.painted.at(-1)?.template).toBe('peche.plume.fleche');
+  });
+
+  test('le retour et Échap referment la galerie seule : la feuille et ses réglages restent', async () => {
+    const { host, harness } = await mountSheet();
+    const opened = () => host.querySelector('[data-export-gallery-sheet]:not([data-leaving])') !== null;
+    const leave = [
+      () => window.dispatchEvent(new PopStateEvent('popstate')),
+      () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })),
+    ];
+    for (const gesture of leave) {
+      await tap(host, '[data-export-gallery]');
+      expect(opened()).toBe(true);
+      act(() => void gesture());
+      await mounter.settle();
+      expect(opened()).toBe(false);
+      expect(harness.closed.count).toBe(0);
+    }
   });
 
   test('une recherche qui ne nomme rien le dit', async () => {
@@ -240,5 +260,66 @@ describe('enregistrer et partager', () => {
     expect(harness.announced).toEqual(['Image prête']);
     expect(JSON.parse(storage.entries.get(MESSAGE_CARD_USAGE_KEY) ?? '{}')).toEqual({ 'aurore.rond.orbite': 1 });
     expect(harness.closed.count).toBe(1);
+  });
+});
+
+describe('l’atelier change de vue en mouvement (#18324)', () => {
+  const layerDone = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 40));
+    });
+  const gallery = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-export-gallery-sheet]');
+
+  test('la galerie entre en fondu ; refermée, elle s’efface, inerte, puis s’en va', async () => {
+    const { host } = await mountSheet();
+    await tap(host, '[data-export-gallery]');
+    expect(gallery(host)?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(gallery(host)?.hasAttribute('data-leaving')).toBe(false);
+    await tap(host, '[data-export-gallery-close]');
+    expect(gallery(host)?.hasAttribute('data-leaving')).toBe(true);
+    expect(gallery(host)?.hasAttribute('inert')).toBe(true);
+    await layerDone();
+    expect(gallery(host)).toBeNull();
+  });
+
+  test('pendant que la galerie s’efface, le retour est à la feuille', async () => {
+    const { host, harness } = await mountSheet();
+    await tap(host, '[data-export-gallery]');
+    act(() => void window.dispatchEvent(new PopStateEvent('popstate')));
+    expect(gallery(host)?.hasAttribute('data-leaving')).toBe(true);
+    act(() => void window.dispatchEvent(new PopStateEvent('popstate')));
+    expect(harness.closed.count).toBe(1);
+  });
+
+  test('les réglages d’une autre facette arrivent en fondu, à hauteur constante', async () => {
+    const { host } = await mountSheet();
+    const before = host.querySelector<HTMLElement>('[data-export-open-facet]');
+    await openFacet(host, 'typeface');
+    const after = host.querySelector<HTMLElement>('[data-export-open-facet]');
+    expect(after).not.toBe(before);
+    expect(after?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(after?.style.height).toBe(before?.style.height ?? '');
+  });
+
+  test('le mot posé sur l’aperçu s’efface au premier toucher, sans rien intercepter', async () => {
+    const { host } = await mountSheet();
+    await tap(host, '[data-export-part="background"]');
+    const layer = host.querySelector('[data-export-hint]')?.closest('[data-layer-motion]');
+    expect(layer?.hasAttribute('data-leaving')).toBe(true);
+    expect(layer?.hasAttribute('inert')).toBe(true);
+    await layerDone();
+    expect(host.querySelector('[data-export-hint]')).toBeNull();
+  });
+
+  test('sous « Réduire les animations », la galerie part tout de suite', async () => {
+    const rendre = stubReducedMotion(true);
+    try {
+      const { host } = await mountSheet();
+      await tap(host, '[data-export-gallery]');
+      await tap(host, '[data-export-gallery-close]');
+      expect(gallery(host)).toBeNull();
+    } finally {
+      rendre();
+    }
   });
 });

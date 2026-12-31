@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
 import type { DeviceTranslationConsent } from './consent';
+import { useMountedState } from '@/lib/view/use-mounted-state';
 
 /**
  * Le consentement se lit par `import()` : le fil (`use-device-translation.ts`) et
@@ -34,7 +35,7 @@ export type DeviceTranslationSetting = {
  * entendu au fil suivant, sans recharger la page.
  */
 export function useDeviceTranslationSetting(load: () => Promise<DeviceTranslationConsent> = loadConsent): DeviceTranslationSetting {
-  const [granted, setGranted] = useState<boolean | null>(null);
+  const [granted, setGranted] = useMountedState<boolean | null>(null);
 
   useEffect(() => {
     let cancelled = false;

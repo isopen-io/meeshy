@@ -23,6 +23,12 @@
  * levées. Les locuteurs y deviennent `Me`, `A`, `B`… : aucun nom choisi par son porteur
  * n'entre dans le prompt. La fenêtre part du plus récent et remonte jusqu'à dix messages
  * reçus ou seize entrées ; chaque entrée est plafonnée à soixante mots.
+ *
+ * LES EXEMPLES DE TON (D11, #26783) viennent du SEUL fil reçu ici : mes messages texte,
+ * admis, de un à douze mots, sans doublon, du plus récent au plus ancien, cinq au plus, et
+ * aucun s'il y en a moins de deux. Un contenu qui meurt (vue unique, flamme, flou, échéance)
+ * ne sert jamais d'ancre ; un message chiffré déchiffré ici en sert, et la suggestion meurt
+ * avec lui comme avec la fenêtre.
  */
 import type {
   SuggestedReplyContext,
@@ -88,6 +94,37 @@ export const renderSuggestedReplyEntryText = (item: SuggestedReplyThreadItem): s
   return text.length > 0 ? `${marker} "${text}"` : marker;
 };
 
+const styleExampleText = (
+  item: SuggestedReplyThreadItem,
+  witness: SuggestedReplyWitness,
+  now: number,
+): string | null => {
+  if (item.role !== 'me' || (item.kind ?? 'text') !== 'text') return null;
+  if ((item.nature ?? 'ordinary') !== 'ordinary' || item.blurred === true) return null;
+  if (item.expiresAt !== null && item.expiresAt !== undefined) return null;
+  if (!isSuggestedReplyItemAdmitted(item, witness, now)) return null;
+  const words = (item.text ?? '').split(/\s+/).filter((word) => word.length > 0);
+  if (words.length === 0 || words.length > SUGGESTED_REPLY_LIMITS.styleWords) return null;
+  return words.join(' ');
+};
+
+type StyleExample = { readonly item: SuggestedReplyThreadItem; readonly text: string };
+
+const styleExamplesOf = (
+  items: readonly SuggestedReplyThreadItem[],
+  witness: SuggestedReplyWitness,
+  now: number,
+): readonly StyleExample[] => {
+  const picked: StyleExample[] = [];
+  for (let index = items.length - 1; index >= 0 && picked.length < SUGGESTED_REPLY_LIMITS.styleExamples; index -= 1) {
+    const item = items[index];
+    const text = item ? styleExampleText(item, witness, now) : null;
+    if (!item || text === null || picked.some((example) => example.text === text)) continue;
+    picked.push({ item, text });
+  }
+  return picked.length >= SUGGESTED_REPLY_LIMITS.styleExamplesMin ? picked : [];
+};
+
 const label = (index: number): string => (index < 26 ? String.fromCharCode(65 + index) : `S${index + 1}`);
 
 export const buildSuggestedReplyContext = ({
@@ -121,14 +158,20 @@ export const buildSuggestedReplyContext = ({
     return { speaker, text, language: item.language ?? null };
   });
 
-  const protectedItems = window.map(({ item }) => item).filter(isSuggestedReplyItemProtected);
+  const examples = styleExamplesOf(items, witness, now);
+  const windowProtected = window.map(({ item }) => item).filter(isSuggestedReplyItemProtected).map((item) => item.id);
+  const examplesProtected = examples
+    .map(({ item }) => item)
+    .filter((item) => isSuggestedReplyItemProtected(item) && !windowProtected.includes(item.id))
+    .map((item) => item.id);
   const deadlines = window
     .map(({ item }) => item.expiresAt)
     .filter((value): value is number => typeof value === 'number');
 
   return {
     entries,
-    protectedIds: protectedItems.map((item) => item.id),
+    styleExamples: examples.map(({ text }) => text),
+    protectedIds: [...windowProtected, ...examplesProtected],
     expiresAt: deadlines.length > 0 ? Math.min(...deadlines) : null,
   };
 };

@@ -53,12 +53,14 @@ enum FallLiveState {
 struct AvatarFallOverlay: ViewModifier {
     let userId: String?
     let avatarSize: CGFloat
+    /// Ce que le contour de l'avatar peint : le badge se pose au-delà (#20532).
+    var outerRadius: CGFloat? = nil
 
     func body(content: Content) -> some View {
         content.overlay {
             if let userId, !userId.isEmpty {
                 FallLiveGlyph(userId: userId, avatarSize: avatarSize)
-                    .avatarBadge(in: .bottomTrailing, of: AvatarBadgeLayout(footprint: avatarSize))
+                    .avatarBadge(in: .bottomTrailing, of: AvatarBadgeLayout(footprint: avatarSize, outerRadius: outerRadius))
                     .allowsHitTesting(false)
             }
         }

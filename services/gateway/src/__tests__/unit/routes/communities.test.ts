@@ -46,6 +46,7 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
 
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
+import { activeMembers } from '../../../services/community-activity-reads';
 import { communityRoutes } from '../../../routes/communities';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -424,7 +425,7 @@ describe('DELETE /communities/:id/members/:memberId', () => {
     expect(res.json().success).toBe(true);
     expect((app as any).prisma.communityMember.deleteMany).not.toHaveBeenCalled();
     expect((app as any).prisma.communityMember.updateMany).toHaveBeenCalledWith({
-      where: { communityId: COMM_ID, userId: MEMBER_ID, isActive: true },
+      where: { communityId: COMM_ID, userId: MEMBER_ID, ...activeMembers },
       data: { isActive: false, leftAt: expect.any(Date) },
     });
   });

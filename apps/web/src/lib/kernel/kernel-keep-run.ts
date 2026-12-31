@@ -2,7 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 
 import type { KernelAddingEnd } from './kernel-adding';
 import type { KernelIncoming } from './kernel-incoming';
-import type { KernelLinkTarget } from './kernel-kept';
+import type { KernelAddFolder, KernelLinkTarget } from './kernel-kept';
 import type { KernelKeptPreview } from './kernel-kept-preview';
 import { isFinalProblem, type KernelKeepLoss, type KernelProblem } from './kernel-laws';
 import { holding, isMessage, lossOf } from './kernel-leftover';
@@ -14,7 +14,7 @@ export type KernelKeepItem = {
   readonly id: string;
   readonly name: string;
   /** Le dossier que son type annonce ; le média lu a le dernier mot. */
-  readonly category: KernelFolder;
+  readonly category: KernelAddFolder;
   /** Une publication ou une communauté : c'est son lien qui se garde (#26059). */
   readonly link?: KernelLinkTarget;
   /** Un message entier (#26055) : ce que la feuille en dit avant d'avoir lu ses fichiers. */
@@ -44,6 +44,8 @@ export type KernelKeepEnd = {
   readonly kept: readonly KernelFolder[];
   readonly already?: number;
   readonly isMessage?: boolean;
+  /** Gardé sans sa feuille, qui le disait avant le code : la fin est seule à dire que le message n'est pas gardé (#26551). */
+  readonly pieceOnly?: true;
   readonly rest: readonly KernelKeepItem[];
   /** Un message qui ne se gardera pas : rien ne le reprend d'ici. */
   readonly loss?: KernelKeepLoss;
@@ -84,6 +86,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], is
   const remaining = (): readonly KernelKeepItem[] => claim.items.filter((item) => !done.has(item.id) && !isDropped(item));
   const { vault, adding, refreshOpen, exit } = session.keep();
   const life = new AbortController();
+  const lot = Symbol('lot');
   let fetching = new AbortController();
   let loss: KernelKeepLoss | null = null;
   /** Le média qui passe : lu, puis rangé. */
@@ -205,8 +208,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], is
     }
     const messages = [item, ...others].filter(isMessage);
     if (messages.length > 0 && hasOpened && !isOpen() && !isBeingConfirmed()) {
-      const wasFound = incoming !== null && adding.endOf(incoming) === 'already';
-      lose(messages, wasFound ? 'unconfirmed' : lossOf(messages.map((one) => (one === current && incoming !== null ? holding(one, incoming) : one))));
+      lose(messages, lossOf(messages.map((one) => (one === current && incoming !== null ? holding(one, incoming) : one))));
       return step();
     }
     if (isAlone && !isOpen()) return end('locked');
@@ -223,7 +225,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], is
       if (!isAllowed || !isOpen()) return;
       if (!isReadable(incoming)) return isAlone ? end('needs-code') : undefined;
       handed = true;
-      return adding.add([incoming], owner);
+      return adding.add([incoming], owner, lot);
     }
     const waiting = adding.store.getState().find((entry) => entry.incoming === incoming);
     if (waiting?.state.kind === 'failed') return store.setState({ problem: waiting.state.problem });

@@ -12,7 +12,6 @@ import me.meeshy.sdk.chat.ConversationDraftStore
 import me.meeshy.sdk.feedback.FeedbackToastCenter
 import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.friend.FriendshipCache
-import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.model.session.LogoutPurgePolicy
 import me.meeshy.sdk.model.session.PurgeCause
 import me.meeshy.sdk.notification.NotificationRepository
@@ -26,13 +25,16 @@ import timber.log.Timber
  * on-device stores are namespaced by userId, so a second account signing in on the
  * same device would otherwise inherit the previous account's cached conversations,
  * messages, stories, categories, unsent chat drafts, an in-progress story composer
- * draft, conversation-lock PINs (same reasoning as iOS's own
- * `ConversationLockManager.resetForLogout`) — and, in-memory, the previous
- * account's friendship graph ([FriendshipCache]), blocklist ([BlockCache]) and
+ * draft — and, in-memory, the previous account's friendship graph ([FriendshipCache]), blocklist ([BlockCache]) and
  * notifications ([NotificationRepository]): all three are process-wide
  * `@Singleton`s, so without an explicit clear here a second account signing in
  * on the SAME process would see the first account's pending friend requests,
  * blocked users and unread notifications until it happened to revalidate them.
+ *
+ * Les codes des chats, eux, ne partent avec AUCUNE session, pas même la dernière que l'appareil garde (#20761, #26829) : se
+ * reconnecter, téléphone en main, ne doit pas ouvrir les chats protégés. Leur coffre
+ * ([me.meeshy.sdk.lock.ConversationLockStore]) n'est donc pas d'ici. Ce qu'un code avait déjà ouvert, en mémoire, se
+ * referme à chaque sortie ([me.meeshy.sdk.lock.ConversationUnlockSessionStore], un [PerAccountCache]).
  *
  * [wipe] is called by [me.meeshy.sdk.auth.AuthRepository.logout] before the caller
  * treats the session as ended, so a subsequent login never races a still-running
@@ -68,7 +70,6 @@ public class DefaultSessionTeardown(
     private val database: MeeshyDatabase,
     private val categorySnapshotStore: CategorySnapshotStore,
     private val conversationDraftStore: ConversationDraftStore,
-    private val conversationLockStore: ConversationLockStore,
     private val storyComposerDraftStore: StoryComposerDraftStore,
     private val friendshipCache: FriendshipCache,
     private val notificationRepository: NotificationRepository,
@@ -147,7 +148,6 @@ public class DefaultSessionTeardown(
         TranslationLayer.of(database).clear()
         categorySnapshotStore.clearAll()
         conversationDraftStore.clearAll()
-        conversationLockStore.resetForLogout()
         storyComposerDraftStore.clear()
         friendshipCache.clear()
         notificationRepository.clear()

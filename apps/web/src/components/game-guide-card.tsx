@@ -4,7 +4,7 @@ import { GameBird } from '@/components/game';
 import { guideActionTarget } from '@/lib/game-guide/action-target';
 import { guideBirds, type GuideCard } from '@/lib/game-guide/card';
 import { formatCount, gameText } from '@/lib/view/game-copy';
-import { layerMotion, useLayerLeave } from '@/lib/view/layer-presence';
+import { layerMotion, useLayerLeave, useLayerPresence } from '@/lib/view/layer-presence';
 
 import { MeeshyButton } from './kit/meeshy-button';
 import { PRESS } from './game-press';
@@ -52,6 +52,7 @@ export function GameGuideCard({ card, onAction, onDismiss, onSkipAll, onPhoto }:
   const offersPhoto = card.photo && onPhoto !== undefined && guideActionTarget(card.action).kind !== 'photo';
 
   const exit = useLayerLeave();
+  const unfolded = useLayerPresence(reopened ? true : null);
 
   return (
     <div data-game-guide-layer="" {...layerMotion(exit.leaving)}>
@@ -86,8 +87,8 @@ export function GameGuideCard({ card, onAction, onDismiss, onSkipAll, onPhoto }:
             ) : null}
           </div>
 
-          {expanded ? (
-            <div className="flex flex-col gap-2" {...(reopened ? { 'data-game-mission-arrival': '' } : {})}>
+          {expanded || unfolded.leaving ? (
+            <div className="flex flex-col gap-2" {...(reopened ? { 'data-game-mission-arrival': '' } : unfolded.leaving ? layerMotion(true) : {})}>
               <p className="text-body" style={{ color: GAME_INK }}>
                 {card.copy.means}
               </p>

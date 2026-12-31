@@ -3,9 +3,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 
 import { EMOJI_USAGE_KEY, recordEmojiUsage } from '@/lib/emoji-usage';
 import { QUICK_REACTIONS } from '@/lib/view/message-actions';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { SIDE_PADDING } from '@/lib/view/message-menu-metrics';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubReducedMotion } from '@/test-support/match-media';
 
 import { MessageReactionQuickBar, ReactionAddCapsule } from './reaction-quick-bar';
 
@@ -36,11 +38,14 @@ beforeEach(() => {
 
 afterEach(() => {
   mounter.unmountAll();
+  /* La copie qui joue la sortie (#18324) vit sur `<body>` : le témoin suivant ne la mesure pas. */
+  document.querySelectorAll(LEAVING).forEach((copy) => copy.remove());
   window.localStorage.removeItem(EMOJI_USAGE_KEY);
 });
 
 const CAPSULE = 'button[data-reaction-add]';
 const BAR = '[data-reaction-quick-bar]';
+const LEAVING = '.layer-leaving-copy';
 
 const monte = async () => {
   const journal: string[] = [];
@@ -307,4 +312,46 @@ describe('la barre rapide du double toucher d’un message (#10599)', () => {
     });
     expect(document.activeElement).toBe(all[1] ?? null);
   });
+});
+
+describe('la sortie de la barre rapide (#18324)', () => {
+  const portes = [
+    ['la capsule', ouvre],
+    ['le double toucher', ouvreSurMessage],
+  ] as const;
+  const ferme = () =>
+    act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+
+  for (const [porte, ouvrir] of portes) {
+    test(`${porte} : refermée, la barre s’efface en fondu, muette, inerte et dans son verre, puis s’en va`, async () => {
+      const { bar } = await ouvrir();
+      const { top, left, width } = bar.style;
+      await ferme();
+      const copy = document.querySelector<HTMLElement>(LEAVING);
+      expect(copy?.classList.contains('reaction-quick-bar')).toBe(true);
+      expect([copy?.style.top, copy?.style.left, copy?.style.width]).toEqual([top, left, width]);
+      expect(copy?.getAttribute('data-glass-tint')).toBe('card');
+      expect(copy?.hasAttribute('inert')).toBe(true);
+      expect(copy?.getAttribute('aria-hidden')).toBe('true');
+      expect(copy?.matches('[role]') || copy?.querySelector('[role]') !== null).toBe(false);
+
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 40));
+      });
+      expect(document.querySelector(LEAVING)).toBeNull();
+    });
+
+    test(`${porte} : sous « Réduire les animations », elle s’en va tout de suite`, async () => {
+      const rendre = stubReducedMotion(true);
+      try {
+        await ouvrir();
+        await ferme();
+        expect(document.querySelector(`${BAR}, ${LEAVING}`)).toBeNull();
+      } finally {
+        rendre();
+      }
+    });
+  }
 });

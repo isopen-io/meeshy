@@ -2,25 +2,19 @@ import Foundation
 import MeeshySDK
 
 /// CE QUE MONTRE LA PAGE PARRAINAGE (planche `Parrainage`, #19507), composé une fois depuis ce que l'appareil sait :
-/// les jetons (cache d'abord), les statistiques servies et les invitations envoyées.
+/// le code du compte, les jetons (cache d'abord), les statistiques servies et les invitations envoyées.
 ///
 /// **Rien n'est inventé** : un bloc dont la passerelle ne sert pas la donnée (entonnoir, inscrits ce mois,
 /// invitations — #19207 ; récompenses, palier — #19508) est ABSENT, jamais rempli d'un zéro. Une passerelle plus
 /// ancienne laisse donc une page utile : le code, les filleuls et les liens.
 nonisolated struct ReferralPage: Equatable, Sendable {
 
-    /// « Ton code » : le premier jeton utilisable (la règle du lien partagé, `ReferralLinkRule`).
+    /// « Ton code » : celui DU COMPTE, jamais celui d'une campagne (#26882). « Copier » pose `code` ; le QR et
+    /// « Partager » portent `url`, l'inscription où il est déjà posé.
     nonisolated struct Hero: Equatable, Sendable {
         let code: String
         let link: String
         let url: URL?
-
-        /// L'adresse telle qu'on la lit sur le billet, sans le schéma.
-        var displayLink: String {
-            ["https://", "http://"].reduce(link) { shown, scheme in
-                shown.hasPrefix(scheme) ? String(shown.dropFirst(scheme.count)) : shown
-            }
-        }
     }
 
     nonisolated enum FigureKind: Equatable, Sendable {
@@ -93,11 +87,11 @@ nonisolated struct ReferralPage: Equatable, Sendable {
     /// Combien de filleuls la page montre avant « Tout voir ».
     static let shownReferrals = 5
 
-    static func compose(tokens: [AffiliateToken], stats: AffiliateStats?, cachedReferrals: [AffiliateReferral],
-                        invitations: [SentEmailInvitation], now: Date) -> ReferralPage {
+    static func compose(code: String?, webOrigin: String, tokens: [AffiliateToken], stats: AffiliateStats?,
+                        cachedReferrals: [AffiliateReferral], invitations: [SentEmailInvitation]) -> ReferralPage {
         let served = stats?.referrals ?? cachedReferrals
         return ReferralPage(
-            hero: hero(tokens, now: now),
+            hero: code.map { hero(code: $0, webOrigin: webOrigin) },
             figures: figures(tokens: tokens, stats: stats, referralCount: served.count),
             funnel: funnel(stats),
             reward: reward(stats?.rewards),
@@ -107,10 +101,9 @@ nonisolated struct ReferralPage: Equatable, Sendable {
         )
     }
 
-    static func hero(_ tokens: [AffiliateToken], now: Date) -> Hero? {
-        guard let token = tokens.first(where: { ReferralLinkRule.isUsable($0, now: now) }),
-              let link = token.affiliateLink else { return nil }
-        return Hero(code: token.token, link: link, url: URL(string: link))
+    static func hero(code: String, webOrigin: String) -> Hero {
+        let link = ReferralCode.signupLink(code: code, webOrigin: webOrigin)
+        return Hero(code: code, link: link, url: URL(string: link))
     }
 
     /// Les filleuls (servis, sinon ceux qu'on connaît), les visites (servies, sinon la somme des clics des jetons),
@@ -123,8 +116,9 @@ nonisolated struct ReferralPage: Equatable, Sendable {
         return [referrals] + [visits, thisMonth].compactMap { $0 }
     }
 
+    /// Sans aucune visite, l'entonnoir ne paraît pas : les chiffres au-dessus disent déjà zéro (#26889).
     static func funnel(_ stats: AffiliateStats?) -> Funnel? {
-        guard let visits = stats?.visits, let registrations = stats?.registrations else { return nil }
+        guard let visits = stats?.visits, visits > 0, let registrations = stats?.registrations else { return nil }
         return Funnel(visits: visits, registrations: registrations, active: stats?.active)
     }
 

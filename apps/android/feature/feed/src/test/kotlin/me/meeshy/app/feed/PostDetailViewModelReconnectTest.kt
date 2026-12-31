@@ -24,6 +24,7 @@ import me.meeshy.sdk.model.SocketPostTranslationUpdatedData
 import me.meeshy.sdk.model.SocketPostUpdatedData
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.runsWithoutReplay
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.privacy.InMemoryPrivacyPreferencesStore
 import me.meeshy.sdk.session.SessionRepository
@@ -97,6 +98,22 @@ class PostDetailViewModelReconnectTest {
         assertThat(vm.state.value.post?.content).isEqualTo("avant")
         assertThat(vm.state.value.loadFailure).isNull()
         assertThat(vm.state.value.errorMessage).isNull()
+    }
+
+    @Test
+    fun `a resync under the post on screen is not replayed, the read of an empty screen is`() = runTest {
+        val replayable = mutableListOf<Boolean>()
+        coEvery { repository.getPost("p1") } throws java.io.IOException("offline")
+        opened()
+        coEvery { repository.getPost("p1") } coAnswers {
+            replayable += !runsWithoutReplay
+            NetworkResult.Success(ApiPost(id = "p1", content = "apres"))
+        }
+
+        reconnected.tryEmit(Unit)
+        reconnected.tryEmit(Unit)
+
+        assertThat(replayable).containsExactly(true, false).inOrder()
     }
 
     @Test

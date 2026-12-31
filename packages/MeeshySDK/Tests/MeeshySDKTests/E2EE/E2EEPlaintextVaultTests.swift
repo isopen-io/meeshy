@@ -12,8 +12,8 @@ final class E2EEPlaintextVaultTests: XCTestCase {
     private let alice = String(repeating: "a1", count: 12)
     private let bob = String(repeating: "b2", count: 12)
 
-    private func vault(enrolledFor userId: String?) throws -> E2EEGRDBRecordVault {
-        let vault = try E2EEGRDBRecordVault(writer: try DatabaseQueue(), sealingKey: SymmetricKey(size: .bits256))
+    private func vault(enrolledFor userId: String?, writer: DatabaseQueue? = nil) throws -> E2EEGRDBRecordVault {
+        let vault = try E2EEGRDBRecordVault(writer: try writer ?? DatabaseQueue(), sealingKey: SymmetricKey(size: .bits256))
         if let userId {
             try vault.write { try E2EELocalEnrollmentRecord.save(E2EELocalDevice(userId: userId, deviceId: 1, registrationId: 7), in: $0) }
         }
@@ -29,6 +29,19 @@ final class E2EEPlaintextVaultTests: XCTestCase {
         try E2EEPlaintextVault(vault: records, owner: alice).save(entry("bonjour", by: alice), for: "m1")
 
         XCTAssertEqual(try E2EEPlaintextVault(vault: records, owner: alice).entries(for: ["m1"]), ["m1": entry("bonjour", by: alice)])
+    }
+
+    /// Une ligne altérée ne masque que son message : les autres se lisent.
+    func test_entries_anUnreadableLine_hidesOnlyItsOwnMessage() throws {
+        let database = try DatabaseQueue()
+        let records = try vault(enrolledFor: alice, writer: database)
+        let store = E2EEPlaintextVault(vault: records, owner: alice)
+        try store.save(entry("lisible", by: alice), for: "m1")
+        try records.write { try $0.save(Data("{}".utf8), as: .plaintext, "m2") }
+        try store.save(entry("déplacé", by: alice), for: "m3")
+        try database.write { db in try db.execute(sql: "UPDATE record SET sealed = x'00' WHERE key = 'm3'") }
+
+        XCTAssertEqual(try store.entries(for: ["m1", "m2", "m3"]), ["m1": entry("lisible", by: alice)])
     }
 
     func test_entries_forAnotherAccount_areNeverServed() throws {

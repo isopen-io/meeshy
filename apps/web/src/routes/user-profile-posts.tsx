@@ -12,6 +12,8 @@ import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { filterPosts, showsEmptyState, toggledFilter, type ProfilePostsFilter, type ProfilePostsFilterTap } from '@/lib/profile/posts-filter';
+import { advancePosts, POSTS_BATCH } from '@/lib/profile/posts-window';
+import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import type { usePostGesture } from '@/lib/view/use-post-gesture';
 import { useContentChoices, useDisplayLanguages } from '@/lib/view/use-display-languages';
@@ -25,6 +27,9 @@ export type ProfilePostGestures = Pick<ReturnType<typeof usePostGesture>, 'onGes
  * des deux profils, le sien et celui d'autrui. Extrait de `user-profile.tsx`
  * quand `/me` a reçu le même onglet : deux listings auraient été deux lois du
  * filtre, du « charger plus » et de son focus.
+ *
+ * **PAR SIX** (#20539, `posts-window.ts`) : six cartes d'abord, puis la suite à mesure que la colonne DÉFILE — la page
+ * suivante part avant le bas. « Charger plus » reste sous la liste, pour le clavier, la voix, et une page échouée.
  *
  * La liste ne part que pour un `User.id` connu (`authorId` non vide) : jamais
  * sur un identifiant fabriqué depuis l'adresse (`PostFeedService.ts:869`).
@@ -57,17 +62,22 @@ export function ProfilePostsPanel({
     appQueryClient,
   );
 
+  const [shown, setShown] = useState(POSTS_BATCH);
+  const matched = useMemo(() => filterPosts(flattenAuthorPosts(posts.data), filter), [posts.data, filter]);
   const models = useMemo(
     () =>
-      filterPosts(flattenAuthorPosts(posts.data), filter).map((post) =>
+      matched.slice(0, shown).map((post) =>
         resolveFeedCardModel(post, { preferredLanguages: displayLanguages, chosen, now: new Date() }),
       ),
     // `minute` réévalue `new Date()` — même motif que `feed.tsx` et `hashtag.tsx`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [posts.data, filter, displayLanguages, chosen, minute],
+    [matched, shown, displayLanguages, chosen, minute],
   );
 
-  const onFilter = useCallback((tap: ProfilePostsFilterTap) => setFilter((current) => toggledFilter(current, tap)), []);
+  const onFilter = useCallback((tap: ProfilePostsFilterTap) => {
+    setFilter((current) => toggledFilter(current, tap));
+    setShown(POSTS_BATCH);
+  }, []);
 
   /**
    * **« CHARGER PLUS » REND LE FOCUS À LA PREMIÈRE CARTE NEUVE ET L'ANNONCE**
@@ -86,10 +96,35 @@ export function ProfilePostsPanel({
   );
 
   const { fetchNextPage: fetchMorePosts } = posts;
+  const held = matched.length;
+  const isHiding = held > shown;
+  const { hasNextPage, isFetchingNextPage } = posts;
+  const advance = useCallback(() => {
+    const next = advancePosts({ shown, held, hasNextPage, canFetch: online && !isFetchingNextPage });
+    if (next.fetches) void fetchMorePosts();
+    setShown(next.shown);
+  }, [shown, held, hasNextPage, online, isFetchingNextPage, fetchMorePosts]);
   const onMore = useCallback(() => {
     pendingMore.current = cardsNow().length;
-    void fetchMorePosts();
-  }, [cardsNow, fetchMorePosts]);
+    advance();
+  }, [advance, cardsNow]);
+
+  /* LE DÉFILEMENT, PAS L'OUVERTURE : la suite ne s'arme qu'au premier défilement de la colonne. */
+  const scroller = useRef<Element | null>(null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const column = postsRef.current?.closest('#contenu') ?? null;
+    scroller.current = column;
+    const arm = (): void => setScrolled(true);
+    column?.addEventListener('scroll', arm, { once: true, passive: true });
+    return () => column?.removeEventListener('scroll', arm);
+  }, []);
+  const { observe } = useLoadMoreSentinel({
+    root: scroller,
+    rootMargin: '0px 0px 100% 0px',
+    enabled: scrolled && (isHiding || (hasNextPage && online && !isFetchingNextPage && !posts.isFetchNextPageError)),
+    onReach: advance,
+  });
 
   useEffect(() => {
     const before = pendingMore.current;
@@ -113,7 +148,8 @@ export function ProfilePostsPanel({
     /* `minmax(0, 1fr)` : la largeur d'une carte de réel naît de sa hauteur ; en piste `auto` elle élargissait la colonne (320×568, #18879). */
     <div data-profile-posts ref={postsRef} className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <ProfileStatsBand language={language} stats={stats} filter={filter} onFilter={onFilter} />
-      {posts.isError ? (
+      {/* UNE SUITE EN ÉCHEC NE COÛTE RIEN DE CE QUI EST LU (#20539) : l'erreur ne prend la place que d'une liste vide. */}
+      {posts.isError && posts.data === undefined ? (
         <ProfilePostsError language={language} retrying={posts.isFetching} onRetry={() => void posts.refetch()} />
       ) : posts.isPending ? (
         <span
@@ -124,7 +160,7 @@ export function ProfilePostsPanel({
         />
       ) : /* UNE ABSENCE NE S'AFFIRME QUE QUAND PLUS RIEN N'EST À LIRE (revue
             #7083) — miroir de `ProfileUserPostsList.swift:497-510`. */
-      showsEmptyState({ visible: models.length, filter, hasNextPage: posts.hasNextPage }) ? (
+      showsEmptyState({ visible: held, filter, hasNextPage: posts.hasNextPage }) ? (
         <ProfilePostsEmpty language={language} filter={filter} own={own} onClear={() => setFilter('all')} />
       ) : models.length === 0 ? null : (
         models.map((model, index) => (
@@ -145,7 +181,12 @@ export function ProfilePostsPanel({
       )}
       {/* LA SUITE SE CHARGE SOUS UN FILTRE AUSSI (revue #7083) — iOS ne
           s'arrête pas non plus (`ProfileUserPostsList.swift:246-252`). */}
-      {posts.hasNextPage ? <ProfilePostsMore language={language} loading={posts.isFetchingNextPage} online={online} onMore={onMore} /> : null}
+      {isHiding || hasNextPage ? (
+        <>
+          <span key={models.length} ref={observe} data-profile-posts-reach="" aria-hidden="true" className="block h-px" />
+          <ProfilePostsMore language={language} loading={!isHiding && isFetchingNextPage} online={online || isHiding} onMore={onMore} />
+        </>
+      ) : null}
     </div>
   );
 }

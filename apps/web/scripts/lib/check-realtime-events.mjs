@@ -608,7 +608,7 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
    * forme EXACTE du défaut, une charge socket muette sur sa protection — doit
    * le faire tomber. Mesuré en l'écrivant.
    */
-  const bulleVue = (id, urlServie) =>
+  const bubbleView = (id, servedUrl) =>
     page.evaluate(
       ([messageId, url]) => {
         const bulle = document.querySelector(`[data-message="${messageId}"]`);
@@ -617,7 +617,7 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
         return {
           img: img !== null,
           src: img?.getAttribute('src') ?? null,
-          substitut: bulle.querySelector('[data-protected-attachment="hidden"]') !== null,
+          surrogate: bulle.querySelector('[data-protected-attachment="hidden"]') !== null,
           /* L'URL est cherchée dans le HTML ENTIER de la bulle, jamais sur le
              seul `src` d'un `<img>` : un `background-image`, un `<source>`,
              un `data-` quelconque la ferait fuir tout autant. Les octets dans
@@ -626,7 +626,7 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
           urlEnClair: url !== null && bulle.outerHTML.includes(url),
         };
       },
-      [id, urlServie ?? null],
+      [id, servedUrl ?? null],
     );
 
   /**
@@ -657,41 +657,41 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
    * d'autre.
    */
   await chrono.factBefore(chrono.now() + MONOTONE_FACT_BUDGET_MS, attachedOn(page, '[data-message="live-ordinaire"]'));
-  const vuOrdinaire = await bulleVue('live-ordinaire', null);
+  const ordinaryView = await bubbleView('live-ordinaire', null);
   expect(
-    vuOrdinaire?.img === true,
-    `${label} CONTRÔLE, T+30,3 s : le média SANS déclaration, arrivé PAR SOCKET, rend bien son <img> — sans quoi les témoins suivants ne pourraient pas tomber (obtenu ${JSON.stringify(vuOrdinaire)})`,
+    ordinaryView?.img === true,
+    `${label} CONTRÔLE, T+30,3 s : le média SANS déclaration, arrivé PAR SOCKET, rend bien son <img> — sans quoi les témoins suivants ne pourraient pas tomber (obtenu ${JSON.stringify(ordinaryView)})`,
   );
   expect(
-    vuOrdinaire?.substitut === false,
-    `${label} CONTRÔLE, T+30,3 s : la pièce ordinaire ne porte AUCUN substitut (obtenu ${JSON.stringify(vuOrdinaire)})`,
+    ordinaryView?.surrogate === false,
+    `${label} CONTRÔLE, T+30,3 s : la pièce ordinaire ne porte AUCUN substitut (obtenu ${JSON.stringify(ordinaryView)})`,
   );
 
-  const urlServie = vuOrdinaire?.src ?? null;
+  const servedUrl = ordinaryView?.src ?? null;
   expect(
-    typeof urlServie === 'string' && urlServie.length > 0,
-    `${label} CONTRÔLE : l'URL du média est LUE sur la bulle ordinaire, jamais recopiée dans ce gate (obtenue ${urlServie})`,
+    typeof servedUrl === 'string' && servedUrl.length > 0,
+    `${label} CONTRÔLE : l'URL du média est LUE sur la bulle ordinaire, jamais recopiée dans ce gate (obtenue ${servedUrl})`,
   );
 
   /** LE MÊME MÉDIA, LA MÊME ARRIVÉE — la seule déclaration en plus. Borne
    *  RELATIVE pour la même raison qu'au-dessus. */
   await chrono.factBefore(chrono.now() + MONOTONE_FACT_BUDGET_MS, attachedOn(page, '[data-message="live-protege"]'));
-  const vuProtege = await bulleVue('live-protege', urlServie);
+  const protectedView = await bubbleView('live-protege', servedUrl);
   expect(
-    vuProtege !== null,
+    protectedView !== null,
     `${label} T+31,3 s : le message protégé reçu par socket porte bien sa bulle (sinon ce témoin ne mesure RIEN)`,
   );
   expect(
-    vuProtege?.img === false,
-    `${label} T+31,3 s : la pièce déclarée \`isViewOnce\` arrivée PAR SOCKET ne rend AUCUN <img> (obtenu ${JSON.stringify(vuProtege)})`,
+    protectedView?.img === false,
+    `${label} T+31,3 s : la pièce déclarée \`isViewOnce\` arrivée PAR SOCKET ne rend AUCUN <img> (obtenu ${JSON.stringify(protectedView)})`,
   );
   expect(
-    vuProtege?.urlEnClair === false,
-    `${label} T+31,3 s : l'URL du média protégé n'est NULLE PART dans la bulle (obtenu ${JSON.stringify(vuProtege)})`,
+    protectedView?.urlEnClair === false,
+    `${label} T+31,3 s : l'URL du média protégé n'est NULLE PART dans la bulle (obtenu ${JSON.stringify(protectedView)})`,
   );
   expect(
-    vuProtege?.substitut === true,
-    `${label} T+31,3 s : la pièce protégée porte son substitut \`data-protected-attachment="hidden"\` (obtenu ${JSON.stringify(vuProtege)})`,
+    protectedView?.surrogate === true,
+    `${label} T+31,3 s : la pièce protégée porte son substitut \`data-protected-attachment="hidden"\` (obtenu ${JSON.stringify(protectedView)})`,
   );
 
   await context.close();

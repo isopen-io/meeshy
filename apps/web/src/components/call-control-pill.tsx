@@ -69,7 +69,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 export const loadDeck = () => import('./call-deck-motion');
 const Deck = lazy(() => loadDeck().then((module) => ({ default: module.Deck })));
 
-const CallDevicesSheet = lazy(() => import('./call-devices-sheet').then((module) => ({ default: module.CallDevicesSheet })));
+const CallDevicesSheet = lazy(() => import('./call-screen-relay').then((relay) => relay.loadDevicesSheet()).then((module) => ({ default: module.CallDevicesSheet })));
 
 type ChosenSink = { readonly present: boolean; readonly label: string | null };
 

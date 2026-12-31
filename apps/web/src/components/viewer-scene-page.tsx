@@ -259,6 +259,7 @@ export function ViewerScenePage({
             preferredLanguages={preferredLanguages}
             onEnded={() => setPlayback(scenePlaybackEnded)}
             onClock={onClock}
+            reach={isActive ? 'open' : 'none'}
           />
         </Suspense>
       </div>

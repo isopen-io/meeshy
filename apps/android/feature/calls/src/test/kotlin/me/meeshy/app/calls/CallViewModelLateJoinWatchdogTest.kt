@@ -418,10 +418,52 @@ class CallViewModelLateJoinWatchdogTest {
         assertThat(reconciler.pending.map { it.callId }).containsExactly("out-1")
 
         every { signalManager.isSocketConnected } returns true
-        reconciler.onSocketConnected()
+        every { signalManager.emitEndAcked(any(), any(), any()) } answers { thirdArg<(Boolean) -> Unit>().invoke(true) }
+        reconciler.onSocketAuthenticated()
 
         verify(exactly = 1) { signalManager.emitEndAcked("out-1", null, any()) }
         assertThat(reconciler.pending).isEmpty()
+    }
+
+    /** Raccroché sans réseau, puis « Rejoindre » avant que la socket revienne. */
+    private fun joinedAgainWithAnEndStillOwed(reconciler: CallEndReconciler): CallViewModel {
+        val vm = vm(endReconciler = reconciler)
+        vm.start(incoming)
+        vm.accept()
+        acks.removeFirst().complete(joined)
+        every { signalManager.isSocketConnected } returns false
+        vm.hangUp()
+        assertThat(reconciler.pending.map { it.callId }).containsExactly("in-1")
+        vm.dismiss()
+        vm.start(incoming)
+        vm.accept()
+        every { signalManager.isSocketConnected } returns true
+        reconciler.onSocketAuthenticated()
+        return vm
+    }
+
+    @Test
+    fun `a call hung up without network then joined again is not ended once the socket returns, its next hang-up is`() {
+        val vm = joinedAgainWithAnEndStillOwed(CallEndReconciler(signalManager))
+
+        acks.removeFirst().complete(joined)
+
+        verify(exactly = 0) { signalManager.emitEndAcked(any(), any(), any()) }
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+
+        vm.hangUp()
+
+        verify(exactly = 1) { signalManager.emitEndAcked("in-1", null, any()) }
+    }
+
+    @Test
+    fun `a call hung up without network whose new join fails is still ended on the wire, once`() {
+        joinedAgainWithAnEndStillOwed(CallEndReconciler(signalManager))
+
+        acks.removeFirst().complete(CallJoinResult.Failure("offline"))
+
+        verify(exactly = 1) { signalManager.emitEndAcked("in-1", null, any()) }
+        verify(exactly = 1) { signalManager.emitEndAcked(any(), any(), any()) }
     }
 
     @Test

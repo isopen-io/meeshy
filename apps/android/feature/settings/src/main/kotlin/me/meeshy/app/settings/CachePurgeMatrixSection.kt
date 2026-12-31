@@ -218,7 +218,6 @@ internal fun CacheDomain.labelRes(): Int = when (this) {
 
 /** La légende d'une case grisée, telle que la formule iOS. */
 internal fun CachePurgeLimitation.explanationRes(): Int = when (this) {
-    CachePurgeLimitation.NO_DEDICATED_STORE -> R.string.purge_limitation_no_store
     CachePurgeLimitation.EMBEDDED_IN_PAYLOAD -> R.string.purge_limitation_embedded
     CachePurgeLimitation.INDIVISIBLE_FROM_POSTS -> R.string.purge_limitation_indivisible
     CachePurgeLimitation.NOT_APPLICABLE -> R.string.purge_limitation_not_applicable

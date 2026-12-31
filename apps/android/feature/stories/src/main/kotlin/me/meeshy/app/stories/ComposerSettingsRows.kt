@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
@@ -47,6 +46,8 @@ import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryBackgroundPalette
 import me.meeshy.sdk.model.StoryBackgroundValue
 import me.meeshy.sdk.model.StoryFilter
+import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.ui.component.avatar.circleBadgeIcon
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.hexColor
 
@@ -56,11 +57,18 @@ internal fun StoryVisibility.icon(): ImageVector = when (this) {
     StoryVisibility.FRIENDS -> Icons.Filled.People
     StoryVisibility.COMMUNITY -> Icons.Filled.Groups
     StoryVisibility.ACQUAINTANCES -> MeeshyIcons.Hand
-    StoryVisibility.CLOSE -> MeeshyIcons.FlameFilled
-    StoryVisibility.BLOOD -> Icons.Filled.Opacity
+    StoryVisibility.CLOSE -> RelationLevel.CLOSE.circleBadgeIcon()
+    StoryVisibility.BLOOD -> RelationLevel.BLOOD.circleBadgeIcon()
     StoryVisibility.ONLY -> Icons.Filled.PersonAdd
     StoryVisibility.EXCEPT -> Icons.Filled.PersonRemove
     StoryVisibility.PRIVATE -> Icons.Filled.Lock
+}
+
+/** Le cercle dont l'audience porte la couleur : la goutte et la flamme sont peintes comme sur l'avatar (#20532). */
+internal fun StoryVisibility.paintedCircle(): RelationLevel? = when (this) {
+    StoryVisibility.CLOSE -> RelationLevel.CLOSE
+    StoryVisibility.BLOOD -> RelationLevel.BLOOD
+    else -> null
 }
 
 internal fun StoryVisibility.labelRes(): Int = when (this) {

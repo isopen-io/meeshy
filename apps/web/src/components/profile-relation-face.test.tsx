@@ -9,7 +9,7 @@ import { circleLadderOf, nextCirclesOf, relationActionsOf } from '@/lib/profile/
 import { rowOffered } from '@/routes/user-profile-relation-rows';
 import { kitMount } from '@/test-support/kit-mount';
 
-import { CircleLadderCard, ProfileNextCircles } from './profile-relation-face';
+import { CircleSheetRow, ProfileNextCircles } from './profile-relation-face';
 
 const { mount, act } = kitMount();
 
@@ -82,24 +82,17 @@ describe('« Pour aller plus loin » dit le prochain pas, et range le suivant de
   });
 });
 
-describe('Notre cercle', () => {
-  test('posée sous la ligne de cercle d’un ami, la carte ne redit ni son titre ni le niveau commun', () => {
-    const ladder = circleLadderOf(viewOf('FRIEND', 'CLOSE'));
-    if (ladder === null) throw new Error('ladder absent');
-    const root = mount(<CircleLadderCard language="fr" ladder={ladder} name="Léo" compact />);
-    expect(root.querySelector('h2')).toBeNull();
-    expect(text(root)).not.toContain('Cercle commun');
-    expect(text(root.querySelector('[data-relation-granted="target"]'))).toContain('Proche');
-    expect(root.querySelector('[data-relation-circle]')?.getAttribute('aria-label')).toBe('Notre cercle');
-  });
-
-  test('dit le niveau commun, ce que chacun accorde, et qui doit accorder pour monter', () => {
+describe('Notre cercle, la rangée qui ouvre la feuille (#19339)', () => {
+  test('elle dit qui doit accorder pour monter, sans redire le niveau commun, et ouvre au toucher', () => {
     const ladder = circleLadderOf(viewOf('FRIEND', 'ACQUAINTANCE'));
     if (ladder === null) throw new Error('ladder absent');
-    const root = mount(<CircleLadderCard language="fr" ladder={ladder} name="Léo" />);
-    expect(text(root.querySelector('[data-relation-granted="viewer"]'))).toContain('Ami');
-    expect(text(root.querySelector('[data-relation-granted="target"]'))).toContain('Connaissance');
-    expect(text(root.querySelector('[data-relation-missing]'))).toContain('Léo doit t’accorder');
+    const opened: string[] = [];
+    const root = mount(<CircleSheetRow language="fr" ladder={ladder} name="Léo" onOpen={() => opened.push('ouverte')} />);
+    expect(text(root)).toContain('Notre cercle');
+    expect(text(root)).not.toContain('Cercle commun');
+    expect(text(root.querySelector('[data-relation-missing="FRIEND"]'))).toContain('Léo doit t’accorder');
+    act(() => root.querySelector<HTMLButtonElement>('[data-relation-circle-open]')?.click());
+    expect(opened).toEqual(['ouverte']);
   });
 });
 

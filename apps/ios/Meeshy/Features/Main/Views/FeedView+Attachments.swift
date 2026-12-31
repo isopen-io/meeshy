@@ -19,6 +19,8 @@ extension FeedView {
                 pendingAttachments.append(prepared.attachment)
             case .failure(.preparationFailed(let message)):
                 FeedbackToastManager.shared.showError(message)
+            case .failure(.withdrawn):
+                break
             }
         }
     }

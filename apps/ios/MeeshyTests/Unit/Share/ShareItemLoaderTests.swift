@@ -31,15 +31,8 @@ final class ShareItemLoaderTests: XCTestCase {
         return provider
     }
 
-    private func load(
-        _ providers: [NSItemProvider],
-        into root: URL,
-        budget: ShareByteBudget = ShareByteBudget(limit: .max)
-    ) async -> ShareGathered {
-        await ShareItemLoader.start(providers, shareId: "share-1", prepareMediaRoot: { shareId in
-            try? FileManager.default.createDirectory(at: root.appendingPathComponent(shareId), withIntermediateDirectories: true)
-            return root
-        }, budget: budget).gather()
+    private func load(_ providers: [NSItemProvider], into root: URL) async -> ShareGathered {
+        await ShareIntakeHarness.run(ShareTestProviders(values: providers), into: root).gathered
     }
 
     func test_gather_googlePhotosPhotoAndVideo_copiesBothMediaAndSendsNoPath() async throws {
@@ -75,14 +68,15 @@ final class ShareItemLoaderTests: XCTestCase {
             googlePhotosProvider(file: try makeFile(named: "IMG_\(index).jpg", bytes: 4096, in: source), typeIdentifier: UTType.jpeg.identifier)
         }
 
-        let gathered = await load(providers, into: root, budget: ShareByteBudget(limit: 10 * 1024))
+        let (gathered, screen) = await ShareIntakeHarness.run(
+            ShareTestProviders(values: providers), into: root, budget: ShareByteBudget(limit: 10 * 1024))
 
         XCTAssertEqual(gathered.media.count, 2)
         XCTAssertEqual(gathered.failures.count, 1)
         XCTAssertTrue(gathered.failures.allSatisfy(\.isOverBudget))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("share-1").path).count, 2)
-        let incoming = ShareExtensionIncoming.make(text: nil, media: gathered.media, mediaRoot: root, failures: gathered.failures)
-        XCTAssertEqual(incoming.shortfalls, [.overBudget(uncopied: 1)])
+        XCTAssertEqual(screen.shortfalls, [.overBudget(uncopied: 1)])
+        XCTAssertEqual(screen.media.count, 2, "la tuile de la pièce laissée s'en va")
     }
 
     // MARK: - Député abusé (revue de sécurité #11134)
@@ -98,14 +92,13 @@ final class ShareItemLoaderTests: XCTestCase {
         let provider = NSItemProvider()
         provider.registerObject(secret as NSURL, visibility: .all)
 
-        let gathered = await load([provider], into: root)
+        let (gathered, screen) = await ShareIntakeHarness.run(ShareTestProviders(values: [provider]), into: root)
 
         XCTAssertNil(gathered.content, "aucun chemin ne part en texte")
         XCTAssertEqual(gathered.media, [])
         XCTAssertEqual(gathered.failure, .refusedSource)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
-        let incoming = ShareExtensionIncoming.make(text: gathered.content, media: gathered.media, mediaRoot: root, failures: gathered.failures)
-        XCTAssertEqual(incoming.shortfalls, [.refusedSource], "l'écran dit pourquoi rien ne part (#11430)")
+        XCTAssertEqual(screen.shortfalls, [.refusedSource], "l'écran dit pourquoi rien ne part (#11430)")
     }
 
     // MARK: - Le lien avant sa vignette (#11430)
@@ -319,10 +312,7 @@ final class ShareOriginalNameTests: XCTestCase {
             return nil
         }
 
-        let gathered = await ShareItemLoader.start([provider], shareId: "share-1", prepareMediaRoot: { shareId in
-            try? FileManager.default.createDirectory(at: root.appendingPathComponent(shareId), withIntermediateDirectories: true)
-            return root
-        }).gather()
+        let gathered = await ShareIntakeHarness.run(ShareTestProviders(values: [provider]), into: root).gathered
 
         XCTAssertEqual(gathered.media.map(\.originalName), ["IMG_0111.jpg"])
         XCTAssertEqual(gathered.media.map(\.relPath), ["share-1/0.jpg"])

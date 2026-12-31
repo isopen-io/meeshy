@@ -8,10 +8,11 @@ import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { success } from '@/lib/view/haptics';
+import { leaveToOrigin } from '@/lib/view/header-back';
 import { AFFILIATE_TINT } from '@/routes/link-families-parts';
 import { Field, FormError, SubmitButton } from '@/routes/link-family-form';
 import { LinksGlyph, LinksHeader, LinksOfflineNotice } from '@/routes/links-parts';
-import { href, navigate } from '@/routes/route-table';
+import { href } from '@/routes/route-table';
 import { FormIntro, FormSection, RuleToggle } from '@/routes/share-link-form';
 
 /**
@@ -48,7 +49,7 @@ export default function AffiliateLinkNewScreen() {
     const outcome = await performCreateAffiliateToken({ draft, deps: { ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine }, now: new Date() });
     if (outcome.status === 'created') {
       success();
-      navigate(href('affiliateLinks'), true);
+      leaveToOrigin(href('affiliateLinks'));
       return;
     }
     setSubmitting(false);
@@ -68,7 +69,7 @@ export default function AffiliateLinkNewScreen() {
               id="affiliate-name"
               required
               maxLength={AFFILIATE_NAME_MAX}
-              label={translateLinkFamilies(language, 'linkFamilies.affiliate.create.name')}
+              label={translateLinkFamilies(language, 'links.create.name')}
               placeholder={translateLinkFamilies(language, 'linkFamilies.affiliate.create.name.placeholder')}
               value={draft.name}
               error={invalid === 'name' ? translateLinkFamilies(language, 'linkFamilies.affiliate.create.name.invalid') : null}
@@ -91,7 +92,7 @@ export default function AffiliateLinkNewScreen() {
                 id="affiliate-max-uses"
                 inputMode="numeric"
                 maxLength={6}
-                label={translateLinkFamilies(language, 'linkFamilies.affiliate.create.maxUses')}
+                label={translateLinkFamilies(language, 'links.create.limit.count')}
                 placeholder="100"
                 value={draft.maxUses}
                 error={invalid === 'maxUses' ? translateLinkFamilies(language, 'linkFamilies.affiliate.create.maxUses.invalid') : null}
@@ -101,7 +102,7 @@ export default function AffiliateLinkNewScreen() {
           </FormSection>
           <FormError text={feedback === null ? null : translateLinkFamilies(language, feedback)} />
           <SubmitButton
-            label={translateLinkFamilies(language, submitting ? 'linkFamilies.create.inprogress' : 'linkFamilies.affiliate.create.button')}
+            label={translateLinkFamilies(language, submitting ? 'linkFamilies.create.inprogress' : 'links.create.button')}
             submitting={submitting}
             disabled={submitting || !online || draft.name.trim() === ''}
           />

@@ -63,7 +63,9 @@ export type MessageRattrapable = {
 
 export async function backfillCitedAttachments(
   prisma: PrismaClient,
-  mappedMessages: readonly MessageRattrapable[]
+  mappedMessages: readonly MessageRattrapable[],
+  /** Les langues demandées par le lecteur, comme pour les pièces de la fenêtre ; `undefined` : toutes. */
+  languages: readonly string[] | undefined
 ): Promise<void> {
   const attendues = new Map<string, MessageRattrapable[]>();
   for (const m of mappedMessages) {
@@ -94,7 +96,7 @@ export async function backfillCitedAttachments(
       // le module PROMET de ne pas remplacer ailleurs, pas une immuabilité runtime.
       (m.replyTo as { attachments?: readonly unknown[] }).attachments = [
         ...servies,
-        ...servedQuotedAttachments(m.replyTo, [piece]),
+        ...servedQuotedAttachments(m.replyTo, [piece], languages),
       ];
     }
   }

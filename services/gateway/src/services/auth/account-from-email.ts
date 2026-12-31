@@ -56,6 +56,7 @@ import { claimAttempt, releaseAttempt } from '../../utils/attempt-slots';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { isRegistrationRefusal } from './registration-refusal';
 import { isEmailDomainRefused } from './email-domain-guard';
+import { isContactRecoveryHeld } from './contact-replacement';
 import type { RegisterData, RegisterResult } from './registration.service';
 import {
   LOGIN_CODE_TTL_MINUTES,
@@ -288,7 +289,11 @@ export async function startAccountFromEmail(
   }
 
   if (account) {
-    await sendCodeToAccount(deps, account, ttlMinutes, linkDeviceHash);
+    // #26844 — une adresse remplacée sans mot de passe attend 48 h : même
+    // réponse, rien ne part, et la paire en cours n'est pas remplacée.
+    if (!(await isContactRecoveryHeld(deps.prisma, { userId: account.id, channel: 'email' }))) {
+      await sendCodeToAccount(deps, account, ttlMinutes, linkDeviceHash);
+    }
     return { kind: 'verification-required', accountCreated: false, email };
   }
 

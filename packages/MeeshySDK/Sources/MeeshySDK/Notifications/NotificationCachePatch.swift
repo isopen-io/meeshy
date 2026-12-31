@@ -7,7 +7,7 @@ import Foundation
 /// notifications, ouvrir une story consomme LES SIENNES. Le type de
 /// notification n'est jamais un discriminant d'entité (`story_new_comment` est
 /// émis pour n'importe quel contenu commenté) — c'est le contexte qui décide.
-public enum NotificationReadScope: Sendable, Equatable {
+public enum NotificationReadScope: Sendable, Hashable {
     case notification(id: String)
     case conversation(id: String)
     case post(id: String)
@@ -51,9 +51,24 @@ public enum NotificationCachePatch {
     /// lues des lignes que d'autres gestes — ou un autre appareil — avaient
     /// légitimement lues.
     public static func markingUnread(_ items: [APINotification], id: String) -> [APINotification] {
+        markingUnread(items, ids: [id])
+    }
+
+    /// La même chose pour les lignes qu'UN geste a lues ensemble, à l'ouverture
+    /// d'un contenu (#26645).
+    public static func markingUnread(_ items: [APINotification], ids: Set<String>) -> [APINotification] {
         items.map { item in
-            guard item.id == id, item.isRead else { return item }
+            guard item.isRead, ids.contains(item.id) else { return item }
             return item.withReadState(false)
+        }
+    }
+
+    /// Passe lues les lignes nommées, et elles seules : ce qui est arrivé depuis
+    /// que le geste les a relevées reste à dire.
+    static func markingRead(_ items: [APINotification], ids: Set<String>) -> [APINotification] {
+        items.map { item in
+            guard !item.isRead, ids.contains(item.id) else { return item }
+            return item.withReadState(true)
         }
     }
 
@@ -89,6 +104,20 @@ public enum NotificationCachePatch {
     /// Retire une ligne (suppression utilisateur ou événement `notification:deleted`).
     public static func removing(_ items: [APINotification], id: String) -> [APINotification] {
         items.filter { $0.id != id }
+    }
+
+    /// Les lignes qu'un marquage de `scope` ferait basculer.
+    static func unreadIds(_ items: [APINotification], scope: NotificationReadScope) -> [String] {
+        items.filter { !$0.isRead && matches($0, scope) }.map(\.id)
+    }
+
+    /// Les lignes non lues que la passerelle compte encore à `now` : elle écarte une notification périmée de sa liste et de
+    /// son compteur (`visibleNotificationsWhere`), sans l'annoncer.
+    static func countedUnread(_ items: [APINotification], at now: Date) -> Int {
+        items.filter { item in
+            guard !item.isRead else { return false }
+            return item.state.expiresAt.flatMap(WireDate.date(from:)).map { $0 > now } ?? true
+        }.count
     }
 
     private static func matches(_ item: APINotification, _ scope: NotificationReadScope) -> Bool {

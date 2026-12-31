@@ -20,6 +20,8 @@
 import { awaitCondition } from './await-fact.mjs';
 
 const DOOR = '[data-thread-avatar-door="details"], [data-thread-title-details]';
+/** « Fond et couleur » vit dans l'onglet « Options » de la fiche (#17909). */
+const OPTIONS_TAB = 'dialog[open] [data-details-tab="options"]';
 const ENTRY = 'dialog[open] [data-conversation-appearance-entry]';
 export const READING_MODE_GROUP = '[data-appearance-reading-mode] [role="radiogroup"]';
 
@@ -37,8 +39,8 @@ export const checkedReadingModeChoice = (page) =>
   page.locator(`${READING_MODE_GROUP} [role="radio"][aria-checked="true"]`).getAttribute('data-reading-mode-choice');
 
 /**
- * Ouvre les détails du fil, puis « Fond et couleur » : rend le `radiogroup`
- * « Affichage des messages », ou `null` si un des deux pas n'a pas abouti —
+ * Ouvre les détails du fil, l'onglet « Options », puis « Fond et couleur » : rend le `radiogroup`
+ * « Affichage des messages », ou `null` si un des pas n'a pas abouti —
  * l'appelant le dit dans son propre libellé, au lieu d'un délai dépassé muet.
  */
 export async function openReadingModeChoices(page, { until = wallClock(page) } = {}) {
@@ -46,6 +48,8 @@ export async function openReadingModeChoices(page, { until = wallClock(page) } =
      sortie du Résumé qui pré-adresse une citation met le composeur au focus. On le quitte, comme le pouce. */
   await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
   await page.locator(DOOR).first().click();
+  if (!(await until(() => document.querySelector('dialog[open] [data-details-tab="options"]') !== null))) return null;
+  await page.locator(OPTIONS_TAB).first().click();
   if (!(await until(() => document.querySelector('dialog[open] [data-conversation-appearance-entry]') !== null))) return null;
   await page.locator(ENTRY).first().click();
   /* Le radiogroup est RENDU avant que sa feuille soit OUVERTE : `Sheet` pose son entrée d'historique dans un effet de

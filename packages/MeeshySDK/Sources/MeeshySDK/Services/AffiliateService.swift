@@ -5,6 +5,8 @@ import Foundation
 public protocol AffiliateServiceProviding: Sendable {
     func listTokens(offset: Int, limit: Int) async throws -> [AffiliateToken]
     func fetchStats() async throws -> AffiliateStats
+    /// Le code de parrainage DU COMPTE (`ref_…`), un seul par compte : il ne change jamais.
+    func fetchReferralCode() async throws -> String
 }
 
 /// Mes invitations envoyées par e-mail et leur relance (#19207). Une passerelle qui ne connaît pas ces routes
@@ -46,6 +48,16 @@ public final class AffiliateService: AffiliateServiceProviding, SentInvitationsP
     public func fetchStats() async throws -> AffiliateStats {
         let response: APIResponse<AffiliateStats> = try await api.request(AffiliateEndpoint.stats)
         return response.data
+    }
+
+    public func fetchReferralCode() async throws -> String {
+        let response: APIResponse<ReferralCodeReply> = try await api.request(UsersEndpoint.meReferralCode)
+        guard let code = ReferralCode.normalized(response.data.referralCode) else { throw APIError.noData }
+        return code
+    }
+
+    private struct ReferralCodeReply: Decodable, Sendable {
+        let referralCode: String
     }
 
     public func listSentInvitations(offset: Int = 0, limit: Int = 20) async throws -> [SentEmailInvitation] {

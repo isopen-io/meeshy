@@ -26,7 +26,7 @@ import me.meeshy.sdk.outbox.OutOfThreadAdmission
 import me.meeshy.sdk.outbox.OutOfThreadSendGate
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.session.SessionRepository
-import me.meeshy.sdk.user.UserRepository
+import me.meeshy.sdk.user.PublicIdentityReading
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -63,17 +63,16 @@ class MoodSpotlightViewModelTest {
         network: NetworkResult<ApiPost> = NetworkResult.Success(post()),
         me: String = "me",
         statusId: String = "mood-1",
+        authors: PublicIdentityReading = PublicIdentityReading { null },
     ): Rig {
         val posts = mockk<PostRepository>(relaxed = true)
         every { posts.cachedPost(any()) } returns null
         coEvery { posts.getPost(any()) } returns network
-        val users = mockk<UserRepository>(relaxed = true)
-        coEvery { users.getProfile(any()) } returns NetworkResult.Failure(ApiError("offline"))
         val session = mockk<SessionRepository>(relaxed = true)
         every { session.currentUser } returns MutableStateFlow(MeeshyUser(id = me, username = me))
         every { session.currentUserId } returns me
         val vm = MoodSpotlightViewModel(
-            posts, users, mockk<ConversationRepository>(relaxed = true), mockk<MessageRepository>(relaxed = true), session,
+            posts, authors, mockk<ConversationRepository>(relaxed = true), mockk<MessageRepository>(relaxed = true), session,
             mockk<WorkManager>(relaxed = true), OutOfThreadSendGate { OutOfThreadAdmission.SEND }, { now },
             SavedStateHandle(mapOf(MoodSpotlightViewModel.STATUS_ID_ARG to statusId)),
             statusCache = MoodStatusCache { cached },
@@ -108,6 +107,15 @@ class MoodSpotlightViewModelTest {
 
         assertThat(r.vm.state.value.content).isEqualTo(MoodSpotlightContent.Unavailable)
         assertThat(r.vm.state.value.canReply).isFalse()
+    }
+
+    @Test
+    fun `l auteur de l humeur se lit une fois par son identite seule`() = runTest {
+        val asked = mutableListOf<String>()
+        val r = rig(cached = entry(), authors = PublicIdentityReading { id -> asked += id; MeeshyUser(id = id, username = "lea", banner = "https://b") })
+
+        assertThat(r.vm.state.value.author?.banner).isEqualTo("https://b")
+        assertThat(asked).containsExactly("lea")
     }
 
     @Test

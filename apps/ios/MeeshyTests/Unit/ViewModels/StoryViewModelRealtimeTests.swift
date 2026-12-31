@@ -276,6 +276,7 @@ final class StoryViewModelRealtimeTests: StoryViewModelTestCase {
             makeStoryGroup(userId: "u2", stories: [makeStoryItem(id: "s2", updatedAt: t2)]),
         ]
         mockStoryService.listResult = .success(Self.makeDeltaResponse())
+        sut.trayReads.fullSettled()
         sut.subscribeToSocketEvents()
 
         mockSocket.didReconnect.send(())
@@ -307,6 +308,7 @@ final class StoryViewModelRealtimeTests: StoryViewModelTestCase {
         let deleted = makeStoryItem(id: "s2", updatedAt: Date())
         sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [kept, deleted])]
         mockStoryService.listResult = .success(Self.makeDeltaResponse(deletedStoryIds: ["s2"]))
+        sut.trayReads.fullSettled()
         sut.subscribeToSocketEvents()
 
         mockSocket.didReconnect.send(())
@@ -322,6 +324,7 @@ final class StoryViewModelRealtimeTests: StoryViewModelTestCase {
     func test_revalidateTray_severalScreens_askOneDeltaPerFreshnessWindow() async throws {
         sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "s1", updatedAt: Date())])]
         mockStoryService.listResult = .success(Self.makeDeltaResponse())
+        sut.trayReads.fullSettled()
 
         sut.revalidateTray()
         sut.revalidateTray()
@@ -354,6 +357,7 @@ final class StoryViewModelRealtimeTests: StoryViewModelTestCase {
     func test_didReconnect_rightAfterADelta_stillCatchesUp() async throws {
         sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "s1", updatedAt: Date())])]
         mockStoryService.listResult = .success(Self.makeDeltaResponse())
+        sut.trayReads.fullSettled()
         sut.subscribeToSocketEvents()
         mockStoryService.whileListInFlight = { [weak self] in
             self?.mockStoryService.whileListInFlight = nil
@@ -366,6 +370,36 @@ final class StoryViewModelRealtimeTests: StoryViewModelTestCase {
         try await waitForCondition { self.mockStoryService.listCallCount == 2 && !self.sut.trayReads.isReadingDelta }
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(mockStoryService.listCallCount, 2, "le rattrapage suit le delta en cours, une seule fois")
+    }
+
+    /// Un réseau qui bagotte : le premier retour lit tout de suite, les autres partagent une lecture en fin de fenêtre.
+    func test_catchUp_fiveReconnectionsInTenSeconds_readTwice() async throws {
+        var instant = Date(timeIntervalSince1970: 1_800_000_000)
+        var asked: [TimeInterval] = []
+        var windowEnds = false
+        let reads = StoryTrayReads(now: { instant }, wait: { remaining in
+            asked.append(remaining)
+            while !windowEnds { await Task.yield() }
+            return true
+        })
+        var readCount = 0
+
+        for _ in 0..<5 {
+            reads.catchUp { readCount += 1 }
+            try await waitForCondition { !reads.isReadingDelta }
+            instant.addTimeInterval(2)
+        }
+        XCTAssertEqual(readCount, 1, "la première reconnexion lit sans attendre")
+
+        windowEnds = true
+        try await waitForCondition { readCount == 2 }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(readCount, 2)
+        XCTAssertEqual(asked, [StoryTrayReads.catchUpFloor - 2])
+
+        instant.addTimeInterval(StoryTrayReads.catchUpFloor)
+        reads.catchUp { readCount += 1 }
+        try await waitForCondition { readCount == 3 }
     }
 
     /// Deux lectures complètes demandées ensemble n'en font qu'une, et chacune attend son résultat.
@@ -381,6 +415,317 @@ final class StoryViewModelRealtimeTests: StoryViewModelTestCase {
         XCTAssertEqual(mockStoryService.listCallCount, 1)
         XCTAssertEqual(sut.storyGroups.count, 1)
         XCTAssertFalse(sut.isLoading)
+    }
+
+    // MARK: - Par différence au geste comme au retour, en entier une fois par fenêtre (#26655)
+
+    func test_loadStories_forced_withinTheFullReadWindow_readsADelta() async {
+        mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("s1", author: "u1")))
+        await sut.loadStories(forceNetwork: true)
+        XCTAssertNil(mockStoryService.lastListUpdatedSince, "au lancement, rien n'a encore été relu : lecture entière")
+        let cursor = StoryViewModel.deltaSince(for: sut.storyGroups)
+        XCTAssertNotNil(cursor)
+
+        mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("s2", author: "u2")))
+        await sut.loadStories(forceNetwork: true)
+
+        XCTAssertEqual(mockStoryService.listCallCount, 2)
+        XCTAssertEqual(mockStoryService.lastListUpdatedSince, cursor, "le geste ne demande que ce qui a changé")
+        XCTAssertEqual(trayIds(), ["s1", "s2"], "la story neuve rejoint celles déjà lues")
+    }
+
+    func test_loadStories_forced_pastTheWindow_readsTheFullTray() async {
+        sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "s1", updatedAt: Date())])]
+        sut.trayReads.fullSettled(at: Date(timeIntervalSinceNow: -StoryTrayReads.fullReadInterval))
+        mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("s1", author: "u1")))
+
+        await sut.loadStories(forceNetwork: true)
+        XCTAssertNil(mockStoryService.lastListUpdatedSince)
+
+        await sut.loadStories(forceNetwork: true)
+        XCTAssertNotNil(mockStoryService.lastListUpdatedSince, "la lecture entière vaut pour toute la fenêtre")
+        XCTAssertEqual(mockStoryService.listCallCount, 2)
+    }
+
+    /// Une audience resserrée, un blocage, une amitié finie : le delta n'en dit rien.
+    func test_didReconnect_pastTheWindow_aStoryTheReaderLost_leavesTheTrayAndTheCache() async throws {
+        sut.storyGroups = [
+            makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "kept", updatedAt: Date())]),
+            makeStoryGroup(userId: "u2", stories: [makeStoryItem(id: "lost", updatedAt: Date())]),
+        ]
+        sut.trayReads.fullSettled(at: Date(timeIntervalSinceNow: -StoryTrayReads.fullReadInterval))
+        mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("kept", author: "u1")))
+        sut.subscribeToSocketEvents()
+
+        mockSocket.didReconnect.send(())
+        try await waitForCondition { self.mockStoryService.listCallCount == 1 && !self.sut.trayReads.isReadingDelta }
+
+        XCTAssertNil(mockStoryService.lastListUpdatedSince)
+        XCTAssertEqual(trayIds(), ["kept"])
+        let cached = await cachedTrayIds()
+        XCTAssertEqual(cached, ["kept"])
+    }
+
+    /// Le repli d'un delta en panne est LA lecture entière : le geste posé pendant qu'elle vole l'attend.
+    func test_loadStories_duringADeltaFallback_sharesOneFullRead() async throws {
+        sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "s1", updatedAt: Date())])]
+        sut.trayReads.fullSettled()
+        mockStoryService.listResults = [.failure(URLError(.badServerResponse))]
+        mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("s2", author: "u2")))
+        mockStoryService.whileListInFlight = { [weak self] in
+            guard self?.mockStoryService.listCallCount == 2 else { return }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+
+        sut.revalidateTray()
+        try await waitForCondition(pollingInterval: 0.02) { self.mockStoryService.listCallCount == 2 }
+        await sut.loadStories(forceNetwork: true)
+
+        XCTAssertEqual(mockStoryService.listCallCount, 2, "un delta en panne, une lecture entière, rien de plus")
+        XCTAssertEqual(trayIds(), ["s2"], "le geste rend la main sur le tray relu")
+    }
+
+    func test_loadStories_forcedTwiceAtOnce_withinTheWindow_shareOneDelta() async {
+        sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "s1", updatedAt: Date())])]
+        sut.trayReads.fullSettled()
+        mockStoryService.listResult = .success(Self.servedTray())
+        mockStoryService.whileListInFlight = { try? await Task.sleep(nanoseconds: 100_000_000) }
+
+        let tray: StoryViewModel = sut
+        async let one: Void = tray.loadStories(forceNetwork: true)
+        async let two: Void = tray.loadStories(forceNetwork: true)
+        _ = await (one, two)
+
+        XCTAssertEqual(mockStoryService.listCallCount, 1)
+        XCTAssertEqual(trayIds(), ["s1"])
+    }
+
+    /// Le cache est resté périmé et un delta vient d'aboutir : la purge n'attend pas une fenêtre de plus.
+    func test_revalidateTray_pastTheWindow_readsInFull_evenAfterARecentDelta() async throws {
+        sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "lost", updatedAt: Date())])]
+        sut.trayReads.fullSettled(at: Date(timeIntervalSinceNow: -StoryTrayReads.fullReadInterval))
+        sut.trayReads.deltaSettled()
+        mockStoryService.listResult = .success(Self.servedTray())
+
+        sut.revalidateTray()
+        try await waitForCondition { self.mockStoryService.listCallCount == 1 && !self.sut.trayReads.isReadingDelta }
+
+        XCTAssertNil(mockStoryService.lastListUpdatedSince)
+        XCTAssertEqual(trayIds(), [])
+    }
+
+    /// Une vue ne date pas la story : le compte de vues de la mienne ne revient que par la lecture entière.
+    func test_loadStories_forced_withMyStoryOnline_rereadsItsViewsAfterAMinute() async {
+        let previous = AuthManager.shared.currentUser
+        defer { AuthManager.shared.currentUser = previous }
+        AuthManager.shared.currentUser = MeeshyUser(id: "me-id", username: "me", displayName: "Moi")
+        sut.storyGroups = [makeStoryGroup(userId: "me-id", stories: [makeStoryItem(id: "mine", updatedAt: Date())])]
+        sut.trayReads.fullSettled(at: Date(timeIntervalSinceNow: -30))
+        mockStoryService.listResult = .success(Self.servedTray())
+        await sut.loadStories(forceNetwork: true)
+        XCTAssertNotNil(mockStoryService.lastListUpdatedSince)
+
+        sut.trayReads.fullSettled(at: Date(timeIntervalSinceNow: -StoryTrayReads.ownCountsInterval))
+        mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("mine", author: "me-id", views: 9)))
+        await sut.loadStories(forceNetwork: true)
+
+        XCTAssertNil(mockStoryService.lastListUpdatedSince)
+        XCTAssertEqual(sut.storyGroups.first?.stories.first?.viewCount, 9)
+    }
+
+    /// Une story ouverte par lien vit hors du tray servi : la remplacer fermerait le lecteur au retour dans l'app.
+    func test_didReconnect_whileTheReaderIsOpen_keepsTheStoryItShows() async throws {
+        sut.storyGroups = [makeStoryGroup(userId: "u-link", stories: [makeStoryItem(id: "linked", updatedAt: Date())])]
+        sut.trayReads.isReaderOpen = true
+        mockStoryService.listResult = .success(Self.servedTray())
+        sut.subscribeToSocketEvents()
+
+        mockSocket.didReconnect.send(())
+        try await waitForCondition { self.mockStoryService.listCallCount == 1 && !self.sut.trayReads.isReadingDelta }
+        XCTAssertNotNil(mockStoryService.lastListUpdatedSince)
+        XCTAssertEqual(trayIds(), ["linked"])
+
+        sut.trayReads.isReaderOpen = false
+        await sut.loadStories(forceNetwork: true)
+        XCTAssertNil(mockStoryService.lastListUpdatedSince, "le lecteur refermé, la lecture entière due a lieu")
+    }
+
+    /// Le plateau servi ne porte ni ce qui attend de partir, ni mes stories de plus de sept jours (leur archive).
+    func test_loadStories_fullRead_keepsMyArchiveAndWhatWaitsToBeSent() async {
+        let previous = AuthManager.shared.currentUser
+        defer { AuthManager.shared.currentUser = previous }
+        AuthManager.shared.currentUser = MeeshyUser(id: "me-id", username: "me", displayName: "Moi")
+        let day: TimeInterval = 24 * 60 * 60
+        let waiting = "\(StoryViewModel.pendingStoryIdPrefix)\(UUID().uuidString)#0"
+        sut.storyGroups = [makeStoryGroup(userId: "me-id", stories: [
+            makeStoryItem(id: "archived", createdAt: Date(timeIntervalSinceNow: -10 * day)),
+            makeStoryItem(id: "deleted-elsewhere", createdAt: Date(timeIntervalSinceNow: -3 * day)),
+            makeStoryItem(id: waiting),
+        ])]
+        sut.myStoriesArchiveDrained = true
+        mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("live", author: "me-id")))
+
+        await sut.loadStories(forceNetwork: true)
+
+        XCTAssertNil(mockStoryService.lastListUpdatedSince)
+        XCTAssertEqual(sut.storyGroups.first?.stories.map(\.id), ["archived", "live", waiting])
+    }
+
+    /// Une passerelle qui ne dit rien des disparitions : la lecture entière les rattrape à la fenêtre suivante.
+    func test_loadStories_gatewaySilentAboutRemovals_theNextFullReadRemovesThem() async {
+        sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [
+            makeStoryItem(id: "kept", updatedAt: Date()), makeStoryItem(id: "gone", updatedAt: Date()),
+        ])]
+        sut.trayReads.fullSettled()
+        mockStoryService.listResult = .success(Self.makeDeltaResponse(postsJSON: ""))
+        await sut.loadStories(forceNetwork: true)
+        XCTAssertEqual(trayIds(), ["gone", "kept"])
+
+        sut.trayReads.fullSettled(at: Date(timeIntervalSinceNow: -StoryTrayReads.fullReadInterval))
+        mockStoryService.listResult = .success(Self.makeDeltaResponse(postsJSON: Self.servedStory("kept", author: "u1")))
+        await sut.loadStories(forceNetwork: true)
+        XCTAssertEqual(trayIds(), ["kept"])
+    }
+
+    func test_loadStories_forced_aDeltaAfterAFailure_forgetsTheFailure() async {
+        sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "s1", updatedAt: Date())])]
+        sut.trayReads.fullSettled()
+        mockStoryService.listResult = .failure(URLError(.notConnectedToInternet))
+        await sut.loadStories(forceNetwork: true)
+        XCTAssertNotNil(sut.loadFailure)
+
+        mockStoryService.listResult = .success(Self.servedTray())
+        await sut.loadStories(forceNetwork: true)
+
+        XCTAssertNotNil(mockStoryService.lastListUpdatedSince)
+        XCTAssertNil(sut.loadFailure)
+    }
+
+    /// Un tray qui tient des stories se relit sans se dire « en chargement » : l'écran suivant n'attend pas le réseau.
+    func test_revalidateTray_fullReadOverAHeldTray_isSilent() async throws {
+        sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "s1", updatedAt: Date())])]
+        mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("s1", author: "u1")))
+        var announcedLoading: Bool?
+        mockStoryService.whileListInFlight = { [weak self] in announcedLoading = self?.sut.isLoading }
+
+        sut.revalidateTray()
+        try await waitForCondition { self.mockStoryService.listCallCount == 1 && !self.sut.trayReads.isReadingDelta }
+
+        XCTAssertNil(mockStoryService.lastListUpdatedSince)
+        XCTAssertEqual(announcedLoading, false)
+    }
+
+    /// L'app revient par un lien vers une story : la lecture entière du retour est déjà partie quand le lecteur s'ouvre.
+    func test_didReconnect_pastTheWindow_theReaderOpensMeanwhile_keepsTheStoryItShows() async throws {
+        sut.storyGroups = [
+            makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "kept", updatedAt: Date())]),
+            makeStoryGroup(userId: "u2", stories: [makeStoryItem(id: "lost", updatedAt: Date())]),
+        ]
+        mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("kept", author: "u1", views: 4)))
+        mockStoryService.whileListInFlight = { [weak self] in
+            guard let self else { return }
+            self.mockStoryService.whileListInFlight = nil
+            self.sut.trayReads.isReaderOpen = true
+            self.sut.storyGroups.append(self.makeStoryGroup(userId: "u-link", stories: [self.makeStoryItem(id: "linked")]))
+        }
+        sut.subscribeToSocketEvents()
+
+        mockSocket.didReconnect.send(())
+        try await waitForCondition { self.mockStoryService.listCallCount == 1 && !self.sut.trayReads.isReadingDelta }
+
+        XCTAssertNil(mockStoryService.lastListUpdatedSince)
+        XCTAssertEqual(trayIds(), ["kept", "linked", "lost"], "rien ne sort sous le lecteur")
+        XCTAssertEqual(sut.storyGroups.first { $0.id == "u1" }?.stories.first?.viewCount, 4, "ce qui est servi se lit quand même")
+
+        sut.trayReads.isReaderOpen = false
+        await sut.loadStories(forceNetwork: true)
+        XCTAssertNil(mockStoryService.lastListUpdatedSince, "la lecture entière reste due")
+        XCTAssertEqual(trayIds(), ["kept"])
+    }
+
+    /// Le cache du tray n'a qu'une clé : une lecture partie sous un compte n'y entre pas une fois ce compte quitté.
+    func test_loadStories_theAccountChangesMeanwhile_neverReachesTheNextTrayCache() async throws {
+        let previous = AuthManager.shared.currentUser
+        defer { AuthManager.shared.currentUser = previous }
+        for since in [nil, Date(timeIntervalSinceNow: -60)] {
+            await CacheCoordinator.shared.stories.invalidate(for: StoryViewModel.storiesCacheKey)
+            AuthManager.shared.currentUser = MeeshyUser(id: "left-id", username: "left", displayName: "Parti")
+            mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("private", author: "u1")))
+            mockStoryService.whileListInFlight = {
+                AuthManager.shared.currentUser = MeeshyUser(id: "next-id", username: "next", displayName: "Suivant")
+            }
+
+            await sut.fetchStoriesFromNetwork(deltaSince: since)
+            try await Task.sleep(nanoseconds: 100_000_000)
+
+            let cached = await cachedTrayIds()
+            XCTAssertEqual(cached, [])
+            XCTAssertEqual(trayIds(), [])
+        }
+    }
+
+    // Le geste de la liste des conversations relit la liste ET le bandeau : c'est le tirer le plus courant.
+
+    func test_pullingTheConversationList_withinTheWindow_readsOneDelta_andKeepsTheTrayInCache() async {
+        await CacheCoordinator.shared.stories.invalidate(for: StoryViewModel.storiesCacheKey)
+        mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("s1", author: "u1")))
+        await sut.loadStories(forceNetwork: true)
+        mockStoryService.listResult = .success(Self.servedTray())
+        let conversations = makeConversationList()
+
+        let tray: StoryViewModel = sut
+        async let listRefresh: Void = conversations.pullToRefresh()
+        async let trayRefresh: Void = tray.loadStories(forceNetwork: true)
+        _ = await (listRefresh, trayRefresh)
+        await conversations.storyPrefetchTask?.value
+
+        XCTAssertFalse(conversations.loadFailed)
+        XCTAssertEqual(mockStoryService.listCallCount, 2, "le lancement en entier, puis le geste par différence")
+        XCTAssertNotNil(mockStoryService.lastListUpdatedSince)
+        let cached = await cachedTrayIds()
+        XCTAssertEqual(cached, ["s1"], "vidé, le cache repartirait en entier au prochain écran")
+    }
+
+    private func makeConversationList() -> ConversationListViewModel {
+        ConversationListViewModel(
+            conversationService: MockConversationService(),
+            preferenceService: MockPreferenceService(),
+            messageSocket: MockMessageSocket(),
+            messageService: MockMessageService(),
+            authManager: MockAuthManager(),
+            storyService: mockStoryService,
+            syncEngine: MockConversationSyncEngine(),
+            messageNotificationPublisher: PassthroughSubject<MessageActivitySignal, Never>().eraseToAnyPublisher(),
+            draftStore: DraftStore(userDefaults: defaults),
+            store: ConversationListViewModelTests.makeTestStore(),
+            categoryStore: UserCategoryStore(service: ConvListTestCategoryWriter())
+        )
+    }
+
+    private func trayIds() -> [String] {
+        sut.storyGroups.flatMap(\.stories).map(\.id).sorted()
+    }
+
+    private func cachedTrayIds() async -> [String] {
+        switch await CacheCoordinator.shared.stories.load(for: StoryViewModel.storiesCacheKey) {
+        case .fresh(let groups, _), .stale(let groups, _): return groups.flatMap(\.stories).map(\.id).sorted()
+        case .expired, .empty: return []
+        }
+    }
+
+    /// `GET /posts/feed/stories` tel que la passerelle le sert, `meta` des disparitions comprise.
+    private static func servedTray(_ storiesJSON: String = "") -> PaginatedAPIResponse<[APIPost]> {
+        JSONStub.decode("""
+        {"success":true,"data":[\(storiesJSON)],"pagination":{"limit":50,"hasMore":false,"nextCursor":null},
+         "error":null,"meta":{"deletedStoryIds":[],"deletedStoryIdsTruncated":false}}
+        """)
+    }
+
+    private static func servedStory(_ id: String, author: String, views: Int = 0) -> String {
+        """
+        {"id":"\(id)","type":"STORY","content":"\(id)","createdAt":"\(iso(-3_600))","updatedAt":"\(iso(-1_800))",
+         "expiresAt":"\(iso(72_000))","viewCount":\(views),"author":{"id":"\(author)","username":"\(author)"}}
+        """
     }
 
     // MARK: - Realtime story reactions (it.23 — story:reacted/unreacted wiring)

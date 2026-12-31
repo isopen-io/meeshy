@@ -141,12 +141,13 @@ export const POST_ID = '507f1f77bcf86cd799439022';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-export function makePreValidationAuth(authenticated: boolean) {
+/** `withoutUsername` : un compte authentifié qui n'a pas de pseudo (#20443). */
+export function makePreValidationAuth(authenticated: boolean, { withoutUsername = false }: { withoutUsername?: boolean } = {}) {
   return async (req: FastifyRequest) => {
     if (authenticated) {
       (req as any).authContext = {
         isAuthenticated: true,
-        registeredUser: { id: USER_ID, role: 'USER', username: 'alice' },
+        registeredUser: { id: USER_ID, role: 'USER', ...(withoutUsername ? {} : { username: 'alice' }) },
       };
     } else {
       (req as any).authContext = null;
@@ -186,9 +187,10 @@ export async function buildApp(opts: {
   authenticated?: boolean;
   withNotifications?: boolean;
   withSocialEvents?: boolean;
+  withoutUsername?: boolean;
   prisma?: any;
 } = {}): Promise<FastifyInstance> {
-  const { authenticated = true, withNotifications = false, withSocialEvents = false, prisma: prismaOverride } = opts;
+  const { authenticated = true, withNotifications = false, withSocialEvents = false, withoutUsername = false, prisma: prismaOverride } = opts;
 
   const prisma = prismaOverride ?? {
     anonymousPostOpen: {
@@ -269,7 +271,7 @@ export async function buildApp(opts: {
     });
   }
 
-  const requiredAuth = makePreValidationAuth(authenticated);
+  const requiredAuth = makePreValidationAuth(authenticated, { withoutUsername });
   registerInteractionRoutes(app, prisma as any, requiredAuth);
   await app.ready();
   return app;

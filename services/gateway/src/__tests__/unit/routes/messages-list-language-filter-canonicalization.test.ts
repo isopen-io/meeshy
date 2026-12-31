@@ -153,7 +153,7 @@ const messageRow = {
   _count: { reactions: 0, replies: 0 },
 };
 
-function buildApp(): FastifyInstance {
+function buildApp(row: Record<string, unknown> = messageRow): FastifyInstance {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   (app as any).socketIOHandler = { getManager: () => null };
   (app as any).notificationService = null;
@@ -180,7 +180,7 @@ function buildApp(): FastifyInstance {
     userMessageDeletion: { findMany: jest.fn().mockResolvedValue([]) },
     message: {
       count: jest.fn().mockResolvedValue(1),
-      findMany: jest.fn().mockResolvedValue([messageRow]),
+      findMany: jest.fn().mockResolvedValue([row]),
       findFirst: jest.fn().mockResolvedValue(null),
     },
     conversationReadCursor: { findMany: jest.fn().mockResolvedValue([]) },
@@ -204,8 +204,8 @@ function buildApp(): FastifyInstance {
   return app;
 }
 
-async function fetchMessage(query: string): Promise<any> {
-  const app = buildApp();
+async function fetchMessage(query: string, row: Record<string, unknown> = messageRow): Promise<any> {
+  const app = buildApp(row);
   await app.ready();
   try {
     const res = await app.inject({ method: 'GET', url: `/conversations/${CONV_ID}/messages${query}` });
@@ -249,5 +249,63 @@ describe('#5108 — le filtre `?languages=` canonicalise ses codes avant de filt
   it("`?languages=pt-BR` sert aussi la piste audio du Prisme sur la pièce jointe (jumeau `cleanAttachmentsForApi`)", async () => {
     const message = await fetchMessage('?languages=pt-BR');
     expect(Object.keys(message.attachments[0].translations)).toEqual(['pt']);
+  });
+});
+
+describe('C17 #26684 — les langues disponibles voyagent à côté des textes filtrés', () => {
+  beforeEach(() => {
+    mockResolveConversationId.mockResolvedValue(CONV_ID);
+    mockVerdict.mockResolvedValue({ genre: 'ok' });
+  });
+
+  const translated = {
+    ...messageRow,
+    translations: {
+      ...messageRow.translations,
+      en: { text: 'Good morning', translationModel: 'premium', createdAt: CREATED_AT },
+      de: { text: '', translationModel: 'premium', createdAt: CREATED_AT },
+      it: { text: 'c2NlbGzDqQ==', isEncrypted: true, translationModel: 'premium', createdAt: CREATED_AT },
+    },
+    attachments: [{
+      ...messageRow.attachments[0],
+      transcription: { type: 'audio', text: 'Bom dia', language: 'pt' },
+      translations: {
+        ...messageRow.attachments[0].translations,
+        en: { type: 'audio', transcription: 'Good morning', createdAt: CREATED_AT, url: '/en.mp3' },
+        de: { type: 'audio', transcription: 'Guten Morgen', createdAt: CREATED_AT, deletedAt: CREATED_AT, url: '/de.mp3' },
+      },
+    }],
+  };
+
+  it('un seul texte servi, toutes les langues utilisables nommées : triées, sans l’origine, ni vide, ni chiffrée, ni retirée', async () => {
+    const message = await fetchMessage('?languages=es', translated);
+
+    expect(targetLanguages(message)).toEqual(['es']);
+    expect(message.availableLanguages).toEqual(['en', 'es']);
+    expect(Object.keys(message.attachments[0].translations)).toEqual(['es']);
+    expect(message.attachments[0].availableLanguages).toEqual(['en', 'es']);
+  });
+
+  it('aucune traduction en base : une liste VIDE, jamais un champ absent (l’absence dit « ancienne passerelle »)', async () => {
+    const message = await fetchMessage('?languages=es', { ...messageRow, translations: null });
+
+    expect(message.availableLanguages).toEqual([]);
+  });
+
+  it('sans le filtre, rien ne change : ni le message ni la pièce ne portent le champ', async () => {
+    const message = await fetchMessage('', translated);
+
+    expect(message).not.toHaveProperty('availableLanguages');
+    expect(message.attachments[0]).not.toHaveProperty('availableLanguages');
+  });
+
+  it('une pièce à vue unique ne dit pas plus ses langues que ses pistes', async () => {
+    const message = await fetchMessage('?languages=es', {
+      ...translated,
+      attachments: [{ ...translated.attachments[0], isViewOnce: true }],
+    });
+
+    expect(message.attachments[0].translations).toBeNull();
+    expect(message.attachments[0]).not.toHaveProperty('availableLanguages');
   });
 });

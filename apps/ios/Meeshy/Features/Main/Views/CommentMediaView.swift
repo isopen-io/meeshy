@@ -83,7 +83,7 @@ private struct CommentAttachmentTile: View {
 
     var body: some View {
         ComposerAttachmentTile(
-            thumbnail: thumbnail,
+            thumbnail: shownThumbnail,
             art: art,
             tint: attachment.thumbnailColor,
             typeGlyph: attachment.type.glyph,
@@ -95,6 +95,7 @@ private struct CommentAttachmentTile: View {
             onRemove: onRemove
         )
         .offeringKernel(keepInKernel)
+        .saying(isPreparing ? preparation.stage.spokenLabel : nil)
         .contextMenu {
             KernelKeepMenuButton(action: keepInKernel)
             Button(role: .destructive, action: onRemove) {
@@ -104,23 +105,29 @@ private struct CommentAttachmentTile: View {
                 )
             }
         } preview: {
-            if attachment.type == .image || attachment.type == .video {
-                AttachmentQuickLookPreview(
-                    kind: attachment.type == .video ? .video : .image,
-                    fileURL: fileURL,
-                    thumbnail: thumbnail
-                )
-            }
+            PendingAttachmentPreview(kind: AttachmentQuickLookPreview.Kind(attachment.type), fileURL: fileURL, thumbnail: thumbnail ?? attachment.preview,
+                                     facts: AttachmentCardFacts(attachment), accentColor: attachment.thumbnailColor)
         }
         .task(id: fileURL) {
             thumbnail = await CommentAttachmentThumbnail.load(type: attachment.type, url: fileURL)
         }
     }
 
-    /// Le dessin d'une pièce sans vignette : la lecture en cours d'un fichier
+    private var isPreparing: Bool { CommentAttachmentIntake.isLoading(attachment) }
+    private var preparation: ComposerPiecePreparation { attachment.preparation ?? ComposerPiecePreparation() }
+
+    /// La vignette lue dans le fichier, et le temps de la lire celle de la source : la tuile ne se vide pas.
+    private var shownThumbnail: UIImage? {
+        isPreparing ? nil : thumbnail ?? attachment.preview
+    }
+
+    /// Le dessin d'une pièce sans vignette : la préparation en cours d'un fichier
     /// qui n'est pas encore là, l'onde d'un son.
     private var art: AnyView? {
-        if fileURL == nil { return AnyView(ComposerAttachmentLoadingArt(tint: attachment.thumbnailColor)) }
+        if isPreparing {
+            return AnyView(ComposerAttachmentLoadingArt(tint: attachment.thumbnailColor, preview: attachment.preview,
+                                                        preparation: preparation))
+        }
         if attachment.type == .voice { return AnyView(ComposerAudioTileArt(tint: attachment.thumbnailColor)) }
         return nil
     }
@@ -234,27 +241,31 @@ struct CommentMediaView: View {
 
     /// La largeur maximale d'une image de commentaire — nommée parce qu'elle
     /// sert DEUX fois : au cadrage, et comme plafond de décodage d'un GIF.
-    private static let imageMaxWidth: CGFloat = 260
+    nonisolated private static let imageMaxWidth: CGFloat = 260
+
+    /// Un commentaire est plus étroit qu'une carte : la variante au-dessous de celle du fil lui suffit.
+    nonisolated static func imageSource(
+        for media: FeedMedia, isOnDevice: (String) -> Bool = BubbleImageSourceLaw.isOnDevice
+    ) -> FeedImageSource {
+        FeedImageSource.of(media, targetWidthPx: FeedImageSource.widthPx(points: imageMaxWidth), isOnDevice: isOnDevice)
+    }
 
     private var imageView: some View {
         let aspectRatio: CGFloat? = {
             guard let w = media.width, let h = media.height, w > 0, h > 0 else { return nil }
             return CGFloat(w) / CGFloat(h)
         }()
-        // **Un GIF de commentaire JOUE** (#4925) : l'enveloppe tente les octets
-        // et ne monte le chemin animé que s'ils animent. Une photo — le cas
-        // nominal — garde le chemin progressif, son thumbHash et son coût.
+        // **Un GIF de commentaire JOUE** (#4925) : l'enveloppe lit les octets de
+        // l'original quand le type déclaré peut s'animer, ou quand rien ne le
+        // dit. Une photo — le cas nominal — ne demande que l'image à la largeur
+        // du commentaire (#26656).
         return AnimatedCachedImage(
             urlString: media.url,
+            animates: AttachmentAnimationRule.mayAnimate(mimeType: media.mimeType),
             pointSize: Self.imageMaxWidth,
             contentMode: .scaleAspectFill
         ) {
-            ProgressiveCachedImage(
-                thumbHash: media.thumbHash,
-                thumbnailUrl: media.thumbnailUrl,
-                fullUrl: media.url,
-                autoLoad: true
-            ) {
+            ProgressiveCachedImage(thumbHash: media.thumbHash, source: Self.imageSource(for: media), autoLoad: true) {
                 Color(hex: media.thumbnailColor).shimmer()
             }
         }
@@ -318,7 +329,7 @@ struct CommentMediaView: View {
             ) { external, onPlay in
                 AudioPlayerView(
                     attachment: attachment,
-                    context: .feedPost,
+                    context: .feedPost, progressOnly: media.audioKind == .talkie, animatesWaveWithLevel: media.audioKind == .talkie,
                     accentColor: accentColor,
                     transcription: media.transcription,
                     translatedAudios: media.translatedAudios,
@@ -339,10 +350,10 @@ struct CommentMediaView: View {
         .modifier(SocialVoiceTranslated(voice: voice, place: .post(postId: gallery?.voiceTranscriptionPostId ?? commentId, commentId: commentId), tint: Color(hex: accentColor)))
     }
 
-    /// « Transcrire » sur une voix pas encore transcrite (#24200). Le post est
+    /// « Transcrire » sur une voix pas encore transcrite (#24200), jamais sur une note talkie (#21810). Le post est
     /// lu au TAP dans la galerie de l'hôte, jamais pendant le rendu.
     private var transcribeVoice: (() -> Void)? {
-        guard CommentVoiceTranscribeOffer.isOffered(
+        guard media.audioKind != .talkie, CommentVoiceTranscribeOffer.isOffered(
             transcription: media.transcription, hostDeclaresThread: gallery != nil
         ), let gallery else { return nil }
         let commentId = commentId

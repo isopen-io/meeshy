@@ -186,6 +186,7 @@ class GamePagesRepository(
                 is CacheResult.Stale -> parse(result.value.toString())?.let { CacheResult.Stale(it, result.ageMillis) } ?: CacheResult.Empty
                 is CacheResult.Syncing -> CacheResult.Syncing(result.value?.let { parse(it.toString()) })
                 CacheResult.Empty -> CacheResult.Empty
+                is CacheResult.Failed -> CacheResult.Failed(result.value?.let { parse(it.toString()) }, result.error)
             }
         }.flowOn(Dispatchers.Default)
 

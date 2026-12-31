@@ -105,6 +105,13 @@ public actor UserCategoryStore {
     private nonisolated let subjects = UserCategorySubjects()
     private let service: UserCategoryWriting
 
+    /// Ce qu'une lecture en vol ne sait pas : sa réponse REMPLACE la liste, et a pu être calculée avant ces annonces.
+    private var readsInFlight = 0
+    private var heardDuringReads: [CategoryRemoteEvent] = []
+    private var session = 0
+    /// La dernière annonce : une liste demandée avant elle, par une autre lecture, a pu être calculée sans elle.
+    private var lastHeardAt: Date?
+
     // MARK: - Init
 
     public static let shared = UserCategoryStore()
@@ -129,9 +136,26 @@ public actor UserCategoryStore {
 
     // MARK: - Hydration
 
+    /// Relit la liste. Une annonce arrivée pendant la lecture est rejouée sur la réponse, que rien ne relira tant que le
+    /// socket écoute (#26646) ; une réponse demandée par un compte fermé depuis est jetée.
     public func hydrate() async throws {
-        let fresh = try await service.listCategories()
+        try await hydrate(since: .distantPast) { nil }
+    }
+
+    /// `joined` : la liste qu'une lecture partie après `instant` a rapportée avec elle (#26646) ; `nil`, la route.
+    func hydrate(since instant: Date, joined: @Sendable @concurrent () async -> [ConversationCategory]?) async throws {
+        let openedIn = session
+        let alreadyHeard = heardDuringReads.count
+        readsInFlight += 1
+        defer {
+            readsInFlight -= 1
+            if readsInFlight == 0 { heardDuringReads = [] }
+        }
+        let shared = lastHeardAt.map { $0 >= instant } ?? false ? nil : await joined()
+        let fresh = if let shared { shared } else { try await service.listCategories() }
+        guard session == openedIn else { return }
         categoriesById = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        heardDuringReads.dropFirst(alreadyHeard).forEach { integrate($0) }
         publish()
     }
 
@@ -146,6 +170,9 @@ public actor UserCategoryStore {
     /// stores-10 — purge au logout (résidu cross-compte : la RAM du compte A
     /// restait visible sous B, y compris via le snapshot widget).
     public func reset() {
+        session += 1
+        heardDuringReads = []
+        lastHeardAt = nil
         categoriesById.removeAll()
         publish()
     }
@@ -228,6 +255,13 @@ public actor UserCategoryStore {
     // MARK: - Remote event application
 
     public func applyRemote(_ event: CategoryRemoteEvent) {
+        if readsInFlight > 0 { heardDuringReads.append(event) }
+        lastHeardAt = Date()
+        integrate(event)
+        publish()
+    }
+
+    private func integrate(_ event: CategoryRemoteEvent) {
         switch event {
         case .created(let cat), .updated(let cat):
             categoriesById[cat.id] = cat
@@ -242,7 +276,6 @@ public actor UserCategoryStore {
                 )
             }
         }
-        publish()
     }
 
     // MARK: - Private helpers

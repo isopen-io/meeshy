@@ -11,6 +11,8 @@ import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { MeeshyToggleRow } from '@/components/kit/meeshy-toggle-row';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoHintButton, InfoHintText, useInfoHint } from '@/components/info-hint';
+import { YieldingBlock, useHostStays } from '@/components/yielding-block';
+import { unwrap } from '@/lib/api/client';
 import { createDirectConversation, createGroupConversation, relistConversations } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { flattenFriendRequests, friendRequestsQueryOptions, type PersonSummary } from '@/lib/api/friend-requests';
@@ -35,6 +37,9 @@ import { useOnline } from '@/lib/net/online';
 import { useServedGlobalRole } from '@/lib/view/use-admin-access';
 import { creationRefusalText } from '@/lib/view/end-to-end-peer-without-device';
 import { coldStateOf, type ColdState } from '@/lib/view/cold-state';
+import { useFlip } from '@/lib/use-flip';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
+import { REORDER_FLIP_DURATION_MS, REORDER_FLIP_EASING } from '@/lib/view/list-reorder-flip';
 import { useExhaustPages } from '@/lib/view/use-exhaust-pages';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -107,6 +112,8 @@ export default function ConversationNewScreen() {
   const [mode, setMode] = useState<Mode>('direct');
   const [query, setQuery] = useState('');
   const searchField = useRef<HTMLInputElement | null>(null);
+  const list = useRef<HTMLDivElement | null>(null);
+  const stays = useHostStays();
   const groupFormId = useId();
   const clearQuery = () => {
     setQuery('');
@@ -145,11 +152,7 @@ export default function ConversationNewScreen() {
 
   const results = useQuery({
     queryKey: ['users', 'search', trimmed],
-    queryFn: async () => {
-      const result = await searchUsers(apiDeps, trimmed);
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async () => unwrap(await searchUsers(apiDeps, trimmed)),
     enabled: searching,
   });
 
@@ -192,7 +195,7 @@ export default function ConversationNewScreen() {
       }
       setCreationFailure(null);
       relistConversations(queryClient);
-      navigate(href('thread', { conversation: outcome.conversationId }));
+      navigate(href('thread', { conversation: outcome.conversationId }), true);
     },
     onError: () => {
       setCreationFailure(CREATION_FAILED);
@@ -212,7 +215,7 @@ export default function ConversationNewScreen() {
         setGroupField(null);
         setGroupMessage(null);
         relistConversations(queryClient);
-        navigate(href('thread', { conversation: outcome.conversationId }));
+        navigate(href('thread', { conversation: outcome.conversationId }), true);
         return;
       }
       if (outcome.kind === 'invalid') {
@@ -280,6 +283,7 @@ export default function ConversationNewScreen() {
 
   /** Basculer l'interrupteur n'efface RIEN : le rallumer retrouve ce qui était
    * choisi. Seul le refus affiché disparaît — il parlait de l'autre geste. */
+  useFlip(list, { key: `${mode} ${creationFailure !== null}`, duration: REORDER_FLIP_DURATION_MS, easing: REORDER_FLIP_EASING });
   const switchMode = (next: Mode) => {
     setMode(next);
     setCreationFailure(null);
@@ -345,7 +349,7 @@ export default function ConversationNewScreen() {
       />
 
       {mode === 'group' ? (
-        <div className="shrink-0 pb-2">
+        <YieldingBlock stays={stays} className="shrink-0 pb-2">
           <GroupComposer
             formId={groupFormId}
             draft={draft}
@@ -359,16 +363,18 @@ export default function ConversationNewScreen() {
             onRemove={unpick}
             onSubmit={submitGroup}
           />
-        </div>
+        </YieldingBlock>
       ) : null}
 
       {creationFailure === null ? null : (
-        <p role="alert" className="shrink-0 px-4 pb-2 text-caption" style={{ color: 'var(--color-error)' }}>
-          {creationFailure}
-        </p>
+        <YieldingBlock stays={stays} data-new-failure="" className="shrink-0 px-4 pb-2 text-caption">
+          <p role="alert" {...layerMotion(false, { ...INFORM_FADE, color: 'var(--color-error)' })}>
+            {creationFailure}
+          </p>
+        </YieldingBlock>
       )}
 
-      <div className="flex-1 overflow-y-auto pb-safe">
+      <div ref={list} data-new-list className="flex-1 overflow-y-auto pb-safe">
         <CreationEncryptionPicker offer={encryptionOffer} selected={encryptionMode} onSelect={setPickedEncryption} />
 
         <FriendsSection

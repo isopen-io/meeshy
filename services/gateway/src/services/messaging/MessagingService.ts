@@ -56,6 +56,7 @@ import { announceConversationLanguageChange } from '../message-translation/conve
 import { withOrphanedSenderRepair } from './withOrphanedSenderRepair';
 import { ownReplayWhere, isClientMessageIdTakenError } from './clientMessageIdOwnership';
 import { announceSenderBacklogRead, type ReadBroadcastDepsProvider } from './senderBacklogRead';
+import { writingReceipt } from '../../socketio/owedReceipts';
 import { startedGroupAnnouncer, type StartedGroupAnnouncer } from '../conversations/announceStartedGroup';
 import { isE2eePlaintextRefusal } from './e2eePlaintextAdmission';
 import { isServerAtRestCiphertextRefusal, isServerAtRestUnavailable } from './serverAtRest';
@@ -733,8 +734,8 @@ export class MessagingService {
     // G-8 (#7347) — l'arriéré que la réponse marque lu se DIT à la
     // conversation, message par message (`announceSenderBacklogRead`).
     const frozenSince = new Date();
-    void this.readStatusService
-      .markMessagesAsRead(senderParticipantId, conversationId, message.id)
+    void writingReceipt({ conversationId, participantId: senderParticipantId }, frozenSince, () =>
+      this.readStatusService.markMessagesAsRead(senderParticipantId, conversationId, message.id))
       .then((frozenCount) =>
         announceSenderBacklogRead({
           depsProvider: this.readBroadcastDeps,

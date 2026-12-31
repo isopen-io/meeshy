@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 
 import { feedbackIssuesFor, FEEDBACK_GOOD_RATING, type CallFeedbackIssue, type CallFeedbackPrompt, type CallFeedbackRating } from '@/lib/calls/call-feedback';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion } from '@/lib/view/dialog-exit';
 import { impact } from '@/lib/view/haptics';
 
 import '@/styles/call-button-press.css';
@@ -31,11 +32,13 @@ export function CallFeedbackCard({
   language,
   onRate,
   onSkip,
+  leaving = false,
 }: {
   readonly prompt: CallFeedbackPrompt;
   readonly language: InterfaceLanguage;
   readonly onRate: (rating: CallFeedbackRating, issues: readonly CallFeedbackIssue[]) => void;
   readonly onSkip: () => void;
+  readonly leaving?: boolean;
 }) {
   const [rating, setRating] = useState<CallFeedbackRating | null>(null);
   const [issues, setIssues] = useState<readonly CallFeedbackIssue[]>([]);
@@ -58,11 +61,11 @@ export function CallFeedbackCard({
     setIssues((current) => (current.includes(issue) ? current.filter((item) => item !== issue) : [...current, issue]));
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 z-[150] flex justify-center px-4" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 88px)' }}>
+    <div className="pointer-events-none fixed inset-x-0 z-[150] flex justify-center px-4" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 88px + var(--send-tray-space, 0px))' }}>
       <section
         aria-labelledby="call-feedback-title"
         className="pointer-events-auto flex w-full max-w-sm flex-col gap-3 rounded-card p-4 shadow-lg"
-        style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)', boxShadow: 'var(--shadow-lg)' }}
+        {...layerMotion(leaving, { '--layer-shift': '0 24px', '--layer-scale': '1', backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)', boxShadow: 'var(--shadow-lg)' } as CSSProperties)}
         data-call-feedback={prompt.callId}
       >
         <div className="flex items-start gap-2">
@@ -73,7 +76,7 @@ export function CallFeedbackCard({
             type="button"
             aria-label={translate(language, 'callFeedback.skip')}
             onClick={onSkip}
-            className="-m-2 grid size-11 shrink-0 place-items-center rounded-full"
+            className="call-button-press -m-2 grid size-11 shrink-0 place-items-center rounded-full"
             style={{ color: 'var(--color-ios-ink-3)' }}
           >
             <GlyphSvg glyph={CALL_FEEDBACK_GLYPHS.x} size={18} />

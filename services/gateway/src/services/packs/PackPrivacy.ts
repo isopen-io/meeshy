@@ -60,6 +60,8 @@ export interface PackFileStore {
   list(relativeDirectory: string): Promise<readonly string[]>;
   /** Vrai si le fichier existait et a été supprimé, faux s'il était déjà absent. */
   remove(relativePath: string): Promise<boolean>;
+  /** Vrai si le répertoire existait et a été supprimé, faux s'il était déjà absent. */
+  removeDirectory(relativeDirectory: string): Promise<boolean>;
 }
 
 export type PackPurgeOptions = { readonly files?: PackFileStore };
@@ -108,6 +110,15 @@ export function diskPackFileStore(basePath: string): PackFileStore {
     remove: async (relativePath) => {
       try {
         await fs.unlink(resolve(relativePath));
+        return true;
+      } catch (error) {
+        if (isMissing(error)) return false;
+        throw error;
+      }
+    },
+    removeDirectory: async (relativeDirectory) => {
+      try {
+        await fs.rm(resolve(relativeDirectory), { recursive: true });
         return true;
       } catch (error) {
         if (isMissing(error)) return false;
@@ -334,6 +345,7 @@ export async function purgePackData(prisma: PackPrivacyDb, userId: string, optio
   const files = options.files ?? defaultPackFileStore();
   const plan = await planPackPurge(prisma, userId, files);
   const removed = await Promise.all(plan.files.map((file) => files.remove(file)));
+  if (ACCOUNT_ID_SHAPE.test(userId)) await files.removeDirectory(`stickers/${userId}`);
   const packIds = [...plan.unpublishedPackIds];
 
   if (packIds.length > 0) await prisma.stickerPackItem.deleteMany({ where: { packId: { in: packIds } } });

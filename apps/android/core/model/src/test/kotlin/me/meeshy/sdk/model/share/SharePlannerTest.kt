@@ -3,6 +3,7 @@ package me.meeshy.sdk.model.share
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import me.meeshy.sdk.model.ContentExitLaw
+import me.meeshy.sdk.model.MAX_POST_MEDIA
 import me.meeshy.sdk.model.MessageEffectFlags
 import org.junit.Test
 
@@ -47,9 +48,9 @@ class SharePlannerTest {
                 setOf(ShareAction.SEND, ShareAction.CAPTION, ShareAction.PUBLISH_POST, ShareAction.PUBLISH_STORY,
                     ShareAction.STUDIO, ShareAction.SAVE, ShareAction.IMAGER, ShareAction.COPY_TEXT, ShareAction.SHARE_OUT), "message 1 photo"),
             Triple(ShareEntry.Messages(listOf(message())), setOf(ShareAction.SEND, ShareAction.CAPTION, ShareAction.IMAGER,
-                ShareAction.COPY_TEXT), "text message"),
+                ShareAction.COPY_TEXT, ShareAction.SHARE_OUT), "text message"),
             Triple(ShareEntry.Messages(listOf(message("a"), message("b"))), setOf(ShareAction.SEND, ShareAction.CAPTION,
-                ShareAction.REORDER, ShareAction.IMAGER, ShareAction.COPY_TEXT), "messages"),
+                ShareAction.REORDER, ShareAction.IMAGER, ShareAction.COPY_TEXT, ShareAction.SHARE_OUT), "messages"),
             Triple(ShareEntry.Card(ShareCardKind.POST, "u"), setOf(ShareAction.SEND, ShareAction.CAPTION, ShareAction.PUBLISH_POST,
                 ShareAction.PUBLISH_STORY, ShareAction.SAVE, ShareAction.COPY_LINK, ShareAction.SHARE_OUT), "post"),
             Triple(ShareEntry.Card(ShareCardKind.STORY, "u"), setOf(ShareAction.SEND, ShareAction.CAPTION, ShareAction.PUBLISH_POST,
@@ -70,8 +71,8 @@ class SharePlannerTest {
     }
 
     @Test
-    fun `more than ten media withhold every publication`() {
-        val plan = SharePlanner.plan(ShareEntry.Media((1..11).map { image("i$it") }))
+    fun `more media than a publication takes withhold every publication`() {
+        val plan = SharePlanner.plan(ShareEntry.Media((1..MAX_POST_MEDIA + 1).map { image("i$it") }))
         assertThat(plan.actions).containsNoneOf(ShareAction.PUBLISH_POST, ShareAction.PUBLISH_STORY, ShareAction.STUDIO)
         assertThat(plan.withheld.map { it.reason }).contains(ShareWithheldReason.TOO_MANY_FOR_PUBLICATION)
     }

@@ -28,6 +28,26 @@ public nonisolated enum SwipeRowRules {
         reduceMotion ? 1 : 0.4 + 0.6 * progress
     }
 
+    // MARK: Résistance (#26778)
+
+    /// Ce que la ligne cède au plus, passé ses boutons, si loin que tire le doigt.
+    public static let stretchLimit: CGFloat = 48
+    /// La part du doigt suivie au premier point passé les boutons ; elle ne fait que baisser ensuite.
+    public static let stretchStiffness: CGFloat = 0.3
+
+    /// La place de la ligne quand le doigt est à `position` (> 0 : début, < 0 : fin) : elle le suit
+    /// jusqu'au dernier bouton, puis freine de plus en plus sans jamais atteindre `stretchLimit`.
+    /// Un côté sans action freine dès le premier point.
+    public static func resistedOffset(
+        position: CGFloat, leadingZone: CGFloat, trailingZone: CGFloat
+    ) -> CGFloat {
+        let zone = position > 0 ? leadingZone : trailingZone
+        let excess = abs(position) - zone
+        guard excess > 0 else { return position }
+        let stretch = stretchLimit * (1 - 1 / (excess * stretchStiffness / stretchLimit + 1))
+        return position > 0 ? zone + stretch : -(zone + stretch)
+    }
+
     // MARK: Balayage complet (#26085)
 
     public static let fullSwipeMargin: CGFloat = 56

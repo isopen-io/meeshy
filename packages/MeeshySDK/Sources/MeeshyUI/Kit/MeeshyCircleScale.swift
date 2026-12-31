@@ -172,7 +172,7 @@ public struct MeeshyCircleScale<Center: View, Marker: View>: View {
                       recipe: MeeshyCircleScaleRecipe) -> some View {
         let isLit = recipe.litLevel == index
         let ink: Color = MeeshyCircleScaleRecipe.usesDarkInk(intensity: intensity)
-            ? MeeshyColors.indigo950 : MeeshyColors.textPrimary(isDark: colorScheme == .dark)
+            ? MeeshyCircleScaleInk.onFull(accent) : MeeshyColors.textPrimary(isDark: colorScheme == .dark)
         return ZStack {
             Circle().fill(accent.opacity(intensity))
             Circle().stroke(accent, lineWidth: recipe.ringStroke)
@@ -199,7 +199,7 @@ public struct MeeshyCircleScale<Center: View, Marker: View>: View {
             let level = levels[lit]
             let intensity = MeeshyCircleScaleRecipe.intensity(level: lit, of: levels.count)
             let ink: Color = MeeshyCircleScaleRecipe.usesDarkInk(intensity: intensity)
-                ? MeeshyColors.indigo950 : MeeshyColors.textPrimary(isDark: colorScheme == .dark)
+                ? MeeshyCircleScaleInk.onFull(accent) : MeeshyColors.textPrimary(isDark: colorScheme == .dark)
             let capsule = HStack(spacing: MeeshySpacing.xs) {
                 Image(meeshySymbol: level.systemImage).meeshyScaledFont(MeeshyIconSize.sm, weight: .semibold)
                 Text(verbatim: level.title).meeshyScaledFont(MeeshyFont.subheadSize, weight: .semibold).lineLimit(1)
@@ -343,7 +343,7 @@ extension MeeshyCircleScale {
                 Circle().stroke(accent.opacity(MeeshyOpacity.medium),
                                 lineWidth: CGFloat(MeeshyCircleScaleRecipe.ladderHaloWidth))
                     .padding(-CGFloat(MeeshyCircleScaleRecipe.ladderHaloWidth))
-                Image(meeshySymbol: level.systemImage).foregroundStyle(MeeshyColors.indigo950)
+                Image(meeshySymbol: level.systemImage).foregroundStyle(MeeshyCircleScaleInk.onFull(accent))
             case .reached:
                 Circle().fill(.quaternary)
                 Image(meeshySymbol: level.systemImage).foregroundStyle(.secondary)
@@ -355,6 +355,15 @@ extension MeeshyCircleScale {
         .meeshyScaledFont(MeeshyIconSize.xs, weight: .semibold)
         .frame(width: diameter, height: diameter)
         .accessibilityHidden(true)
+    }
+}
+
+/// L'encre d'un niveau plein : indigo950, ou la surface la plus sombre quand il n'y tient pas 4,5:1 (le rouge du Sang,
+/// #20532).
+enum MeeshyCircleScaleInk {
+    static func onFull(_ accent: Color) -> Color {
+        let contrast = MeeshyKitRGB.contrast(MeeshyKitRGB(color: MeeshyColors.indigo950), MeeshyKitRGB(color: accent))
+        return contrast >= 4.5 ? MeeshyColors.indigo950 : MeeshyColors.surfaceDarkBase
     }
 }
 

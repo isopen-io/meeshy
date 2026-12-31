@@ -82,7 +82,7 @@ final class FocalRowMetricsTests: XCTestCase {
             .deletingLastPathComponent()   // .../MeeshyTests
             .deletingLastPathComponent()   // .../apps/ios
             .appendingPathComponent("Meeshy/Features/Focal/Row/\(fileName)")
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.slimmedText(at: url)
     }
 
     private static let rowFiles = [

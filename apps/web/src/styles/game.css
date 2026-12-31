@@ -226,7 +226,7 @@
   }
 
   [data-game-shockwave='css'] {
-    animation: gameShockwave 0.9s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+    animation: gameShockwave var(--game-shockwave-duration) var(--game-ease-out) both;
   }
 }
 
@@ -318,6 +318,10 @@
   --game-press-in: 90ms;
   --game-spring-duration: 460ms;
   --game-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --game-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --game-crest-duration: 520ms;
+  --game-gauge-duration: 600ms;
+  --game-shockwave-duration: 900ms;
   --game-pop-from: 0.6;
   --game-enter-shift: 14px;
   --game-enter-stagger: 40ms;
@@ -382,12 +386,12 @@
   [data-game-crest] {
     transform-box: fill-box;
     transform-origin: 50% 100%;
-    animation: gameCrestIn 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: gameCrestIn var(--game-crest-duration) var(--game-ease-out) both;
   }
 
   /* Une jauge se remplit depuis sa valeur précédente. */
   [data-game-gauge-fill] {
-    transition: transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform var(--game-gauge-duration) var(--game-ease-out);
   }
 }
 

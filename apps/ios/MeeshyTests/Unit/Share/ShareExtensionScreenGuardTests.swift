@@ -49,11 +49,22 @@ final class ShareExtensionScreenGuardTests: XCTestCase {
         }
     }
 
+    /// L'écran s'ouvre AVANT la première copie (#26812) : cent photos à lire ne
+    /// laissent plus une feuille blanche.
+    func test_theScreenIsMounted_beforeAnythingLoads() throws {
+        let controller = ShareSourceCommentStripping.strippingComments(try read("MeeshyShareExtension/ShareViewController.swift"))
+        let mounted = try XCTUnwrap(controller.range(of: "installInterface(opening: intake.opening)"))
+        let started = try XCTUnwrap(controller.range(of: "intake.start("))
+        XCTAssertLessThan(mounted.lowerBound, started.lowerBound)
+        let opening = controller[..<started.lowerBound]
+        XCTAssertFalse(opening.contains("await "), "Rien ne s'attend avant l'écran.")
+    }
+
     func test_projectYml_compilesTheScreen_butNotTheAppServices() throws {
         let paths = try extensionSourcePaths()
         for portable in [
             "ShareSheetView.swift", "ShareSheetView+Actions.swift", "ShareSheetViewModel.swift", "ShareContentZone.swift",
-            "ShareIncomingStrip.swift", "ShareRecipient.swift", "ShareRecipientRow.swift", "ShareSendBar.swift",
+            "ShareIncomingStrip.swift", "ShareIncomingLoads.swift", "ShareRecipient.swift", "ShareRecipientRow.swift", "ShareSendBar.swift",
             "ShareSheetCopy.swift", "ShareDurationRow.swift", "ShareSourcing.swift", "ShareStringsBundle.swift",
             "ShareSubject.swift", "ShareDirectorySnapshot.swift", "ShareRelayHandoff.swift", "EndToEndShareMemory.swift",
         ] {

@@ -37,6 +37,15 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
+/** L'écran attend un module chargé au geste : on laisse passer ses tours de boucle. */
+async function settleUntil(done: () => boolean) {
+  for (let turn = 0; turn < 200 && !done(); turn += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+  }
+}
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -122,6 +131,16 @@ describe('/forgot-password prend la forme de /login', () => {
     expect(text(el)).toContain('Recevez un lien par e-mail.');
     expect(el.querySelector('#forgot-email')).not.toBeNull();
     expect(el.querySelector('button[type="submit"]')?.textContent).toBe('Recevoir le lien');
+  });
+
+  test('au repos, la phrase se dit sans se répéter à l’œil : le choix « Email » et le bouton la montrent déjà', () => {
+    const el = mount();
+    const lead = [...el.querySelectorAll('p')].find((p) => p.textContent === 'Recevez un lien par e-mail.');
+    expect(lead?.classList.contains('sr-only')).toBe(true);
+  });
+
+  test('le choix Email / Téléphone se lit sur le fond clair de la page, pas dans les tons d’un média', () => {
+    expect(mount().querySelector('.kit-seg')?.getAttribute('data-tone')).toBe('theme');
   });
 
   test('champ vide ou adresse incomplète : le bouton est désactivé et rien ne part (#10885)', async () => {
@@ -335,5 +354,42 @@ describe('/forgot-password : le bandeau d’échec parle la langue d’interface
     const el = mount(rejectedRequest(500, 'boom', 'INTERNAL').deps);
     await sendFrom(el);
     expect(alertText(el)).toContain('INTERNAL');
+  });
+});
+
+/**
+ * LE CHOIX DU CANAL (#6650) — la voie téléphone existe désormais à côté de
+ * l’e-mail, et l’e-mail ne change pas : le détail du parcours téléphone vit
+ * dans `forgot-password-phone.test.tsx`, ici le seul choix.
+ */
+describe('le choix e-mail / téléphone (#6650)', () => {
+  test('un contrôle « Téléphone » est offert, et l’e-mail reste la porte par défaut', () => {
+    const el = mount();
+    expect(el.querySelector('#forgot-email')).not.toBeNull();
+    const toggle = [...el.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === 'Téléphone');
+    expect(toggle).toBeDefined();
+  });
+
+  test('choisir le téléphone masque le champ e-mail ; revenir à l’e-mail le rend', async () => {
+    const el = mount();
+    const toggle = [...el.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === 'Téléphone')!;
+    act(() => {
+      toggle.click();
+    });
+    await settleUntil(() => el.querySelector('#forgot-email') === null);
+    expect(el.querySelector('#forgot-email')).toBeNull();
+    expect(el.querySelector('input[type="tel"]')).not.toBeNull();
+    const back = [...el.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === 'Email')!;
+    act(() => {
+      back.click();
+    });
+    expect(el.querySelector('#forgot-email')).not.toBeNull();
+  });
+
+  test('l’e-mail ne change pas : envoi accepté ⇒ écran « envoyé »', async () => {
+    const { deps } = acceptedRequest();
+    const el = mount(deps);
+    await sendFrom(el);
+    expect(text(el)).toContain('E-mail envoyé');
   });
 });

@@ -29,23 +29,25 @@ import {
 } from '@meeshy/shared/utils/kernel-attempt-policy';
 import {
   KERNEL_CATEGORIES,
-  KERNEL_KEPT_FOLDER,
+  KERNEL_KEPT_FOLDERS,
   isKernelCategory,
   isKernelFolder,
+  isKernelSeparateFolder,
   type KernelCategory,
   type KernelFolder,
+  type KernelKeptFolder,
+  type KernelSeparateFolder,
 } from '@meeshy/shared/types/kernel-kept';
 import type { KernelStateReason } from '@meeshy/shared/types/socketio-events/kernel';
 import {
   ensureKeptFolderKey,
+  folderStates,
   isSealedKey,
-  keptFolderKeys,
   kernelItemPage,
   kernelItemServed,
-  readKeptFolderKey,
+  readFolderKey,
   readableStates,
-  type KernelFolderKey,
-  type KernelKeptFolder,
+  type KernelServedFolderKey,
 } from './kernel-kept-store';
 import {
   KERNEL_DESTROY_TOKEN_TTL_MS,
@@ -81,10 +83,11 @@ import {
   requireFolderReady,
   type SessionItemInput,
 } from './kernel-deposit-store';
-import { openedFolderKey } from './kernel-folder-access';
+import { openedFolderKey, recodableFolderKey } from './kernel-folder-access';
+import { moveKeptItems, readItemMove, type KernelItemMoveReply } from './kernel-item-move';
 import { requireCodeTrial, startCodeTrial, type KernelCodeProof, type KernelCodeTrial } from './kernel-code-trial';
 import { readCodeKind, readSetupKeys, servedCodeKind, type KernelCodeInput, type KernelCodeKind, type KernelSetupInput } from './kernel-setup-input';
-import { KernelServiceError, refusalOrRetry, type KernelError } from './kernel-errors';
+import { KernelServiceError, orAskAgain, refusalOrRetry, type KernelError } from './kernel-errors';
 import { attemptLost, attemptRead, releaseAttempt } from './kernel-attempt-release';
 import { attemptRecordHash, hashKernelToken, newKernelToken } from './kernel-tokens';
 import { kernelLine, kernelTurns } from './kernel-turns';
@@ -96,7 +99,7 @@ import type { KernelItem } from '@meeshy/shared/prisma/client';
 export { KERNEL_CATEGORIES, isKernelCategory, isKernelFolder, type KernelCategory, type KernelFolder };
 export { KERNEL_PENDING_ATTEMPT_MS, KERNEL_VAULT_QUOTA, KernelServiceError, hashKernelToken, kernelPartKeys };
 export type { KernelError, KernelPrisma };
-export type KernelTarget = 'VAULT' | KernelCategory;
+export type KernelTarget = 'VAULT' | KernelCategory | KernelSeparateFolder;
 
 const OBJECT_ID = /^[a-f0-9]{24}$/;
 const KERNEL_ORIGIN_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
@@ -107,7 +110,7 @@ export function kernelOrigin(value: unknown): string | undefined {
 }
 
 export function isKernelTarget(value: unknown): value is KernelTarget {
-  return value === 'VAULT' || isKernelCategory(value);
+  return value === 'VAULT' || isKernelCategory(value) || isKernelSeparateFolder(value);
 }
 
 /** Taille maximale d'une part de blob. */
@@ -185,7 +188,7 @@ export type KernelNotices = Pick<KernelSideEffects, 'sendAlert' | 'sendInterrupt
  * apprend qu'on pourrait garder un message avant d'avoir un Kernel, et rien sur l'état d'un dossier, que `folders` seul dit.
  * Absent chez une passerelle plus ancienne.
  */
-const SUPPORTED_FOLDERS: readonly KernelKeptFolder[] = [KERNEL_KEPT_FOLDER];
+const SUPPORTED_FOLDERS: readonly KernelKeptFolder[] = KERNEL_KEPT_FOLDERS;
 
 export type KernelStatus = KernelVaultStatus & { readonly supportedFolders: readonly KernelKeptFolder[] };
 
@@ -212,7 +215,7 @@ type KernelVaultStatus =
       readonly destroyAt: number;
       readonly categories: ReadonlyArray<{ category: KernelCategory; mode: 'INHERITED' | 'OWN_CODE'; itemCount: number }>;
       /** Les dossiers hors des quatre catégories (#26055), dans un champ À PART : un client livré refuse toute valeur neuve de `categories`. */
-      readonly folders: ReadonlyArray<{ folder: KernelKeptFolder; ready: boolean; itemCount: number }>;
+      readonly folders: ReturnType<typeof folderStates>;
       /** L'ajout sans code (#25158) ; absent d'un coffre pas encore prêt, et d'une passerelle plus ancienne. */
       readonly deposit?: KernelDepositStatus;
     };
@@ -240,7 +243,7 @@ export interface KernelUnlockSuccess extends KernelSessionGrant {
   /** Clés de catégorie servies : les héritées à l'ouverture du coffre, celle de la catégorie à son ouverture. */
   readonly categories: ReadonlyArray<{ category: KernelCategory; mode: 'INHERITED' | 'OWN_CODE'; wrappedKey: string | null }>;
   /** Les clés de dossier, à l'ouverture du coffre seulement. */
-  readonly folders: readonly KernelFolderKey[];
+  readonly folders: readonly KernelServedFolderKey[];
 }
 
 export interface KernelUnlockFailure {
@@ -322,7 +325,7 @@ export class KernelVaultService {
           itemCount: itemCountOf(category),
         };
       }),
-      folders: [{ folder: KERNEL_KEPT_FOLDER, ready: keptFolderKeys(keys, fresh.epoch).length > 0, itemCount: itemCountOf(KERNEL_KEPT_FOLDER) }],
+      folders: folderStates(keys, fresh.epoch, itemCountOf),
       ...(ready ? { deposit: await depositStatus(this.prisma, fresh, keys, this.depositsEnabled()) } : {}),
     };
   }
@@ -418,19 +421,7 @@ export class KernelVaultService {
   ): Promise<{ loginId: string; loginResponse: string; expiresAt: string }> {
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     if (!hasOpaqueShape('startLoginRequest', startLoginRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'startLoginRequest' });
-    const vault = await this.activeVault(userId);
-    if (target !== 'VAULT') {
-      // Une catégorie à code propre ne s'ouvre que dans un coffre déjà ouvert : sa clé exige MK.
-      await this.requireSession(userId, sessionToken);
-      if (!(await this.recordInForce(vault, target))) throw new KernelServiceError('CATEGORY_NOT_OWN_CODE');
-    }
-
-    await this.settleExpiredAttempt(vault.id, userId);
-    const live = await this.prisma.kernelVault.findUnique({ where: { userId } });
-    if (!live || live.state !== 'ACTIVE') throw new KernelServiceError('VAULT_DESTROYED');
-
-    const now = this.now();
-    const known = await this.ledgerFor(vault.id);
+    const { vault, now, known } = await orAskAgain(this.readBeforeReserving(userId, target, sessionToken));
     if (interruptionRetryAt(known, now)) throw this.busy(known, now);
     const loginId = newKernelToken();
     const expiresAt = new Date(now.getTime() + KERNEL_PENDING_ATTEMPT_MS);
@@ -450,7 +441,7 @@ export class KernelVaultService {
       },
       data: { pendingLoginId: loginId, pendingExpiresAt: expiresAt, pendingTarget: target, pendingServerState: null },
     })).catch(lost);
-    if (count !== 1) throw this.busy(await this.ledgerFor(vault.id), now);
+    if (count !== 1) throw this.busy(await orAskAgain(this.ledgerFor(vault.id)), now);
 
     // Lu APRÈS la réservation (#26097) : un changement de code retire l'essai en place, donc ce qui se prouvera ici est
     // toujours le code en vigueur, ou l'essai n'est plus là pour l'entendre.
@@ -474,6 +465,24 @@ export class KernelVaultService {
     })).catch(lost);
     if (kept !== 1) throw new KernelServiceError('NO_ATTEMPT', { reason: 'expired' });
     return { loginId, loginResponse: started.loginResponse, expiresAt: expiresAt.toISOString() };
+  }
+
+  /** Tout ce qu'une ouverture lit avant de prendre sa place ; un essai échu s'y constate. */
+  private async readBeforeReserving(userId: string, target: KernelTarget, sessionToken: string | null) {
+    const vault = await this.activeVault(userId);
+    if (target !== 'VAULT') {
+      // Une catégorie à code propre ne s'ouvre que dans un coffre déjà ouvert : sa clé exige MK.
+      await this.requireSession(userId, sessionToken);
+      if (!(await this.recordInForce(vault, target))) throw new KernelServiceError('CATEGORY_NOT_OWN_CODE');
+    }
+
+    await this.settleExpiredAttempt(vault.id, userId);
+    const live = await this.prisma.kernelVault.findUnique({ where: { userId } });
+    if (!live || live.state !== 'ACTIVE') throw new KernelServiceError('VAULT_DESTROYED');
+
+    const now = this.now();
+    const known = await this.ledgerFor(vault.id);
+    return { vault, now, known };
   }
 
   /** L'enregistrement que le code de cette porte doit prouver, tel qu'il est MAINTENANT ; `null` si elle n'en a plus. */
@@ -733,7 +742,8 @@ export class KernelVaultService {
   async startCodeChange(userId: string, sessionToken: string | null, target: KernelTarget, registrationRequest: string): Promise<{ registrationResponse: string }> {
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     if (!hasOpaqueShape('registrationRequest', registrationRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'registrationRequest' });
-    const session = target === 'VAULT' ? await this.requireSession(userId, sessionToken) : await this.requireCategoryAccess(userId, sessionToken, target);
+    const session = await this.requireSession(userId, sessionToken);
+    if (target !== 'VAULT') await recodableFolderKey(this.prisma, session, target);
     const registrationResponse = await this.registrationResponse(kernelCredentialId(session.vaultId, session.epoch, target), registrationRequest);
     return { registrationResponse };
   }
@@ -755,7 +765,8 @@ export class KernelVaultService {
   private async readCodeChange(userId: string, sessionToken: string | null, input: KernelCodeInput) {
     if (!isKernelTarget(input.target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     if (!isSealedKey(input.wrappedKey)) throw new KernelServiceError('INVALID_INPUT', { reason: 'wrappedKey' });
-    const session = input.target === 'VAULT' ? await this.requireSession(userId, sessionToken) : await this.requireCategoryAccess(userId, sessionToken, input.target);
+    const session = await this.requireSession(userId, sessionToken);
+    if (input.target !== 'VAULT') await recodableFolderKey(this.prisma, session, input.target);
     const credentialId = kernelCredentialId(session.vaultId, session.epoch, input.target);
     if (input.target !== 'VAULT' && input.mode !== 'OWN_CODE') return { session, proposal: { credentialId, registrationRecord: '', sealed: [input.wrappedKey] } };
     await this.requireReadableRecord(input.registrationRecord);
@@ -896,11 +907,17 @@ export class KernelVaultService {
   // ── Éléments ───────────────────────────────────────────────────────────────
 
   /** Pose la clé d'un dossier sur un coffre qui ne l'a pas encore ; rend toujours la clé en place. */
-  async createFolder(userId: string, sessionToken: string | null, input: { folder: string; wrappedKey: string }): Promise<KernelFolderKey> {
-    const key = readKeptFolderKey([input]);
+  async createFolder(userId: string, sessionToken: string | null, input: { folder: string; wrappedKey: string }): Promise<KernelServedFolderKey> {
+    const key = readFolderKey(input);
     if (!key) throw new KernelServiceError('INVALID_INPUT', { reason: 'folder' });
     const session = await this.requireSession(userId, sessionToken);
     return ensureKeptFolderKey(this.prisma, session, key);
+  }
+
+  /** Range des éléments gardés dans un autre dossier d'éléments gardés (#26896), les deux ouverts dans cette session. */
+  async moveItems(userId: string, sessionToken: string | null, input: Readonly<Record<string, unknown>>): Promise<KernelItemMoveReply> {
+    const move = readItemMove(input);
+    return moveKeptItems(this.prisma, await this.requireSession(userId, sessionToken), move);
   }
 
   async createItem(userId: string, sessionToken: string | null, input: SessionItemInput): Promise<KernelItem> {

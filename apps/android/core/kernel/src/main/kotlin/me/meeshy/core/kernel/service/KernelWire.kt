@@ -55,7 +55,17 @@ public data class KernelStatus(
 ) {
     /** [folder] reste un texte brut : un dossier d'une version plus récente ne rend pas l'état illisible. */
     @Serializable
-    public data class Folder(val folder: String, val ready: Boolean, val itemCount: Int)
+    public data class Folder(
+        val folder: String,
+        val ready: Boolean,
+        val itemCount: Int,
+        /** Un texte brut, comme le nom : [OWN_CODE], ou autre chose. */
+        val mode: String? = null,
+    ) {
+        public companion object {
+            public const val OWN_CODE: String = "OWN_CODE"
+        }
+    }
 
     @Serializable
     public enum class State {
@@ -186,6 +196,11 @@ public sealed class KernelServiceError : Exception() {
     /** [interrupted] : une pause après des ouvertures interrompues, jusqu'à [until] ; sinon, une autre ouverture est en cours. */
     public data class AttemptInProgress(val interrupted: Boolean, val until: String? = null) : KernelServiceError()
     public data class WrongCode(val failure: KernelUnlockFailure) : KernelServiceError()
+    /**
+     * La base du serveur manque pendant la vérification d'un code (#26665) : rien ne dit si le code est juste. [retryAfterMs] : quand
+     * refaire la même demande ; `null` : l'essai est parti avec la panne, il faut en ouvrir un autre.
+     */
+    public data class ServerSilent(val retryAfterMs: Long?) : KernelServiceError()
     public data object SessionRequired : KernelServiceError()
     public data object InvalidPassword : KernelServiceError()
     /** Le compte n'a pas encore de mot de passe : il faut en créer un avant d'effacer (#26091). */

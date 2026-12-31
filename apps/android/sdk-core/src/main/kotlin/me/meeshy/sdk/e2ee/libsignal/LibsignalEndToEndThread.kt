@@ -26,6 +26,7 @@ import me.meeshy.sdk.conversation.MessageEntityFactory
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageSender
+import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.net.MeeshyApi
@@ -69,7 +70,8 @@ internal class LibsignalEndToEndThread @Inject constructor(
         sender: MeeshyUser,
         replyToId: String?,
         effects: MessageEffects,
-    ): String = queue(conversationId, peerUserId, text, language, sender, replyToId, effects, sealedOnly = false)
+        origin: ContentOrigin?,
+    ): String = queue(conversationId, peerUserId, text, language, sender, replyToId, effects, sealedOnly = false, origin = origin)
 
     override suspend fun sendSealedOnly(
         conversationId: String,
@@ -106,10 +108,11 @@ internal class LibsignalEndToEndThread @Inject constructor(
         replyToId: String?,
         effects: MessageEffects,
         sealedOnly: Boolean,
+        origin: ContentOrigin? = null,
     ): String {
         val cid = OutboxIds.cid()
         val now = clock.nowMillis()
-        val content = E2eeContent.compose(text, language, replyToId, conversationId, cid, now)
+        val content = E2eeContent.compose(text, language, replyToId, conversationId, cid, now, origin = origin)
         check(runtime.remember(sender.id, content, listOf(cid))) { "end-to-end plaintext could not be kept on this device" }
         database.withTransaction {
             messageDao.upsertAll(listOf(sealedBubble(conversationId, cid, language, sender, replyToId, now, LocalSendState.SENDING)))
@@ -189,6 +192,7 @@ internal class LibsignalEndToEndThread @Inject constructor(
             is CacheResult.Stale -> result.copy(value = projected(userId, conversationId, result.value))
             is CacheResult.Syncing -> result.copy(value = result.value?.let { projected(userId, conversationId, it) })
             CacheResult.Empty -> result
+            is CacheResult.Failed -> result.copy(value = result.value?.let { projected(userId, conversationId, it) })
         }
     }
 

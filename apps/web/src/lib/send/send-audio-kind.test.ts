@@ -1,3 +1,4 @@
+import { heldAccount } from '@/test-support/account-hold';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -52,7 +53,7 @@ describe('un audio choisi ou collé se déclare « fichier » (#21179)', () => {
         },
       },
     } as unknown as SendDeps;
-    await uploadPending({ deps, pending: [{ file: file('cours.mp3', 'audio/mpeg'), origin: 'imported', audioKind: 'file' }], clientMessageId: 'c1' });
+    await uploadPending({ owner: heldAccount(), deps, pending: [{ file: file('cours.mp3', 'audio/mpeg'), origin: 'imported', audioKind: 'file' }], clientMessageId: 'c1' });
     expect(seen).toEqual(['file']);
   });
 });

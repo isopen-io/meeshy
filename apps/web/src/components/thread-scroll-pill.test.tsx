@@ -2,13 +2,17 @@ import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { TypingEntry } from '@/lib/api/typing-store';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
+import { pillMorphKeyframes } from '@/lib/view/scroll-pill-morph';
 import type { UnreadAttachmentPreview, UnreadCall, UnreadVoice } from '@/lib/view/unread-below';
+import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubReducedMotion } from '@/test-support/match-media';
 
 import { ScrollToBottomButton } from './thread-chrome';
 
@@ -97,6 +101,86 @@ describe('la pastille de retour en bas compose comme iOS', () => {
     expect(css).toMatch(/@keyframes thread-scroll-to-bottom-in\s*\{[^}]*translateY\(12px\)/);
   });
 
+});
+
+describe('la pastille sort et change de forme en mouvement (#18324)', () => {
+  const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const mounter = createActMounter();
+  type PillProps = Partial<Parameters<typeof ScrollToBottomButton>[0]>;
+  const element = (props: PillProps) => <ScrollToBottomButton visible unreadCount={0} onClick={() => {}} {...props} />;
+  const pastille = (host: HTMLElement) => host.querySelector<HTMLElement>('.thread-scroll-to-bottom');
+  const css = () => readFileSync(new URL('../styles/thread-scene.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+  beforeAll(() => {
+    globals.IS_REACT_ACT_ENVIRONMENT = true;
+  });
+  afterEach(() => mounter.unmountAll());
+  afterAll(() => {
+    delete globals.IS_REACT_ACT_ENVIRONMENT;
+  });
+
+  test('arrivée en bas, elle redescend avec son dernier contenu, inerte, puis s’en va', async () => {
+    const host = await mounter.mount(element({ unreadCount: 3, previewText: 'Salut' }));
+    await mounter.rerender(host, element({ visible: false }));
+    const leaving = pastille(host);
+    expect(leaving?.textContent).toContain('Salut');
+    expect(leaving?.hasAttribute('data-leaving')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 40));
+    });
+    expect(pastille(host)).toBeNull();
+  });
+
+  test('le vocal qu’elle fait écouter sort avec elle, par la même forme', async () => {
+    const voice: UnreadVoice = { id: 'att-voice', src: 'https://cdn.meeshy.me/voice.m4a', durationSeconds: 12 };
+    const host = await mounter.mount(element({ unreadCount: 1, attachment: VOICE, voice }));
+    await mounter.rerender(host, element({ visible: false }));
+    expect(pastille(host)?.hasAttribute('data-leaving')).toBe(true);
+    expect(pastille(host)?.hasAttribute('inert')).toBe(true);
+  });
+
+  test('sous « Réduire les animations », elle s’en va tout de suite', async () => {
+    const rendre = stubReducedMotion(true);
+    try {
+      const host = await mounter.mount(element({}));
+      await mounter.rerender(host, element({ visible: false }));
+      expect(pastille(host)).toBeNull();
+    } finally {
+      rendre();
+    }
+  });
+
+  test('un message arrive : le cercle s’ouvre en capsule depuis son coin, au lieu de s’élargir d’un coup', async () => {
+    const played: Keyframe[][] = [];
+    const taille = (host: HTMLElement, width: number, height: number) => {
+      const glass = pastille(host);
+      if (glass === null) throw new Error('aucune pastille');
+      Object.defineProperties(glass, { offsetWidth: { value: width, configurable: true }, offsetHeight: { value: height, configurable: true } });
+      glass.animate = ((frames: Keyframe[]) => (played.push(frames), { cancel: () => {} })) as unknown as typeof glass.animate;
+    };
+    const host = await mounter.mount(element({}));
+    taille(host, 44, 44);
+    await mounter.rerender(host, element({}));
+    expect(played).toEqual([]);
+    taille(host, 176, 44);
+    await mounter.rerender(host, element({ unreadCount: 2, previewText: 'Salut' }));
+    expect(played).toEqual([[{ transform: 'translate(66px, 0px) scale(0.25, 1)' }, { transform: 'none' }]]);
+  });
+
+  test('la loi : le coin de fin tient, en miroir de droite à gauche ; rien sans écart ni sous mouvement réduit', () => {
+    const cercle = { width: 44, height: 44 };
+    const capsule = { width: 144, height: 64 };
+    expect(pillMorphKeyframes(capsule, cercle, { rtl: true, reduced: false })?.[0]?.transform).toBe(`translate(50px, -10px) scale(${144 / 44}, ${64 / 44})`);
+    expect(pillMorphKeyframes(cercle, cercle, { rtl: false, reduced: false })).toBeNull();
+    expect(pillMorphKeyframes(null, cercle, { rtl: false, reduced: false })).toBeNull();
+    expect(pillMorphKeyframes(cercle, capsule, { rtl: false, reduced: true })).toBeNull();
+  });
+
+  test('sa feuille joue la sortie par déplacement et opacité seuls', () => {
+    expect(css()).toMatch(/\.thread-scroll-to-bottom\[data-leaving\]\s*\{[^}]*animation:\s*thread-scroll-to-bottom-out var\(--layer-exit-ms\)/);
+    expect(css()).toMatch(/@keyframes thread-scroll-to-bottom-out\s*\{[^}]*opacity:\s*0;[^}]*translateY\(12px\)/);
+  });
 });
 
 describe('la pastille fait écouter le vocal non lu et montre l’appel, comme iOS (#21803)', () => {

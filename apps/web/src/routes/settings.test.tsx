@@ -18,6 +18,7 @@ import {
   DeleteAccountButton,
   InterfaceFeaturesSection,
   LogoutButton,
+  MessagesSection,
   NotificationsSection,
   PrivacySection,
   ProfileCard,
@@ -93,6 +94,7 @@ const preferencesOf = (overrides: Partial<AppPreferences> = {}): AppPreferences 
   showSenderName: true,
   groupNotifications: true,
   saveMediaToGallery: false,
+  suggestedRepliesEnabled: true,
   ...overrides,
 });
 
@@ -463,6 +465,65 @@ describe('la traduction sur l’appareil (#9898)', () => {
       expect(toggle?.getAttribute('aria-label') ?? '').not.toBe('');
       expect(host.textContent).toContain('110');
     }
+  });
+});
+
+describe('les réponses suggérées (#22911, D4 #22886)', () => {
+  const described = (host: HTMLElement, toggle: Element | null): string =>
+    (toggle?.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => host.querySelector(`[id="${id}"]`)?.textContent ?? '')
+      .join(' ');
+  const messages = (language: 'fr' | 'en' | 'es' | 'pt' | 'de' | 'it' | 'ar', enabled = true, disabled = false) =>
+    dom(<MessagesSection language={language} suggestedReplies={{ enabled, disabled, onToggle: noop }} />);
+
+  test('sans réglage fourni (préférences pas encore lues), le bloc Messages ne laisse aucune trace', () => {
+    expect(dom(<MessagesSection language="fr" />).innerHTML).toBe('');
+  });
+
+  test('la bascule s’annonce « Réponses suggérées » avec son état, seule dans le bloc « Messages » comme sur iOS', () => {
+    const on = messages('fr');
+    const toggle = switchNamed(on, 'Réponses suggérées');
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    expect(toggle?.getAttribute('data-setting')).toBe('suggestedRepliesEnabled');
+    expect(toggle?.hasAttribute('disabled')).toBe(false);
+    const section = toggle?.closest('section');
+    expect(section?.getAttribute('aria-labelledby')).toBe('settings-messages');
+    expect(section?.querySelector('#settings-messages')?.textContent).toBe('MESSAGES');
+    expect(section?.querySelectorAll('[role="switch"]').length).toBe(1);
+
+    expect(switchNamed(messages('fr', false), 'Réponses suggérées')?.getAttribute('aria-checked')).toBe('false');
+  });
+
+  test('son (i) dit en une ligne que les suggestions naissent et meurent sur l’appareil, et la bascule le lit', () => {
+    const host = messages('fr');
+    expect(host.querySelector('button[aria-label="Que font les réponses suggérées ?"]')).not.toBeNull();
+    const note = described(host, switchNamed(host, 'Réponses suggérées'));
+    expect(note).toContain('cet appareil');
+    expect(note).toContain('rien n’en sort');
+  });
+
+  test('hors ligne, la bascule existe mais n’est pas actionnable : le réglage se synchronise par le compte', () => {
+    expect(switchNamed(messages('fr', true, true), 'Réponses suggérées')?.hasAttribute('disabled')).toBe(true);
+  });
+
+  test('« Fonctions de l’interface » ne la porte plus : un réglage a UNE place', () => {
+    expect(dom(<InterfaceFeaturesSection language="fr" />).querySelector('[data-setting="suggestedRepliesEnabled"]')).toBeNull();
+  });
+
+  test('chaque langue d’interface nomme le bloc et la bascule, et l’explique, depuis son catalogue chargé à la demande', async () => {
+    const seen = new Set<string>();
+    for (const language of ['en', 'es', 'pt', 'de', 'it', 'ar'] as const) {
+      await Promise.all([loadInterfaceCatalog(language), loadDeviceTranslationCatalog(language)]);
+      const host = messages(language);
+      const toggle = host.querySelector('[data-setting="suggestedRepliesEnabled"]');
+      const name = toggle?.getAttribute('aria-label') ?? '';
+      expect({ language, name: name === '' || name === 'Réponses suggérées' }).toEqual({ language, name: false });
+      expect({ language, explained: described(host, toggle).trim().length > 10 }).toEqual({ language, explained: true });
+      expect({ language, titled: (host.querySelector('#settings-messages')?.textContent ?? '').length > 0 }).toEqual({ language, titled: true });
+      seen.add(name);
+    }
+    expect(seen.size).toBe(6);
   });
 });
 

@@ -28,6 +28,16 @@
   pointer-events: none;
 }
 
+/* LA COPIE D'UNE COUCHE DÉJÀ FERMÉE (#18324), posée par `leaveAsCopy` (`lib/view/layer-copy.ts`) : inerte, elle fond
+   sans rejouer l'entrée de ce qu'elle porte. Jamais posée sous « Réduire les animations ». */
+.layer-leaving-copy.layer-leaving-copy {
+  pointer-events: none;
+}
+
+.layer-leaving-copy.layer-leaving-copy * {
+  animation-name: none;
+}
+
 /* LE REBOND : une couche ou une fenêtre centrée GRANDIT en dépassant sa taille puis se pose,
    et SORT en prenant un léger élan avant de se rétracter. L'entrée lit le ressort `morph` du kit
    (`--motion-morph`, `kit-motion.css`), avec sa forme cubique en repli quand la table n'est pas chargée ;
@@ -51,6 +61,10 @@
     animation-timing-function: var(--layer-pop-out);
   }
 
+  .layer-leaving-copy.layer-leaving-copy {
+    animation: layer-copy-out var(--dialog-fade-ms) ease-out forwards;
+  }
+
   dialog[data-sheet-presentation][open],
   dialog[data-confirm-dialog][open],
   dialog[data-dialog-fade][open] {
@@ -59,7 +73,8 @@
 
   dialog[data-sheet-presentation][open]::backdrop,
   dialog[data-confirm-dialog][open]::backdrop,
-  dialog[data-dialog-fade][open]::backdrop {
+  dialog[data-dialog-fade][open]::backdrop,
+  dialog[data-global-search][open]::backdrop {
     animation: dialog-fade-in var(--dialog-fade-ms) linear both;
   }
 
@@ -81,7 +96,8 @@
   [data-dialog-ghost='centered']::backdrop,
   [data-dialog-ghost='wide']::backdrop,
   [data-dialog-ghost='bottom']::backdrop,
-  [data-dialog-ghost='confirm']::backdrop {
+  [data-dialog-ghost='confirm']::backdrop,
+  [data-dialog-ghost='layer']::backdrop {
     animation: dialog-fade-out var(--dialog-fade-ms) linear forwards;
   }
 
@@ -185,6 +201,12 @@
   from {
     opacity: 1;
   }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes layer-copy-out {
   to {
     opacity: 0;
   }

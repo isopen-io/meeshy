@@ -101,6 +101,7 @@ public fun StickerSheet(
         actions = actions,
         accent = accent,
         input = rememberStickerInstantInput(capabilities.construction),
+        sceneInput = rememberStickerSceneInput(),
     )
 
     Column(
@@ -126,6 +127,7 @@ internal class StickerFlatView(
     val actions: StickerCellActions,
     val accent: Color,
     val input: StickerInstantInput,
+    val sceneInput: StickerSceneInput,
 ) {
     val offered: List<StickerFlatChip> = StickerFlatChip.offered(
         favorites = favorites.isNotEmpty(),
@@ -135,6 +137,7 @@ internal class StickerFlatView(
             (if (capabilities.construction?.library != null) setOf(StickerKind.NORMAL) else emptySet()),
         smileys = smileys,
         gif = capabilities.gif != null,
+        scene = capabilities.scene != null,
     )
 }
 
@@ -159,6 +162,7 @@ private fun StickerFlatHost(view: StickerFlatView, search: ComposerPanelPageSear
     val current = StickerFlatChip.resolved(chosen, view.offered)
     val shop = view.capabilities.shop.takeIf { shopOpen }
     val openShop: (() -> Unit)? = view.capabilities.shop?.let { { shopOpen = true } }
+    val onScene = current in SCENE_CHIPS && shop == null
     val onGif = current == StickerFlatChip.GIF && shop == null && search?.isEverywhere() != true
     val prompt = if (onGif) StickerGifShelf.SEARCH_PROMPT else stringResource(R.string.sticker_flat_search_prompt)
     BackHandler(enabled = shop != null) { shopOpen = false }
@@ -176,12 +180,13 @@ private fun StickerFlatHost(view: StickerFlatView, search: ComposerPanelPageSear
             }
         }
         if (shop != null) StickerShopHeader { shopOpen = false }
-        if (search == null && shop == null) {
+        if (search == null && shop == null && !onScene) {
             StickerSearchField(query, { query = it }, Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs), prompt)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 onGif && current != null -> StickerFlatPage(view, current, openShop, search?.text?.invoke() ?: query)
+                onScene && current != null -> StickerFlatPage(view, current, openShop)
                 search != null && search.text().isNotBlank() -> StickerPanelSearchPage(view, current, shop, search, openShop)
                 shop != null -> shop()
                 query.isNotBlank() -> StickerFlatSearchPage(view, query, openShop)

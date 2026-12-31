@@ -53,6 +53,19 @@ class KernelGateLawsTest {
         assertThat(KernelUnlockLaw.failure(KernelUnlockOutcome.Opened)).isNull()
     }
 
+    /** #26664 — l'iPhone arrondit pareil : l'attente annoncée n'est jamais trop courte. */
+    @Test
+    fun `une ouverture déjà en cours dit son attente, arrondie vers le haut`() {
+        assertThat(KernelUnlockLaw.warning(KernelUnlockOutcome.Waiting(untilEpochMs = 9, interrupted = true)))
+            .isEqualTo(KernelUnlockWarning.Wait(untilEpochMs = 9, interrupted = true))
+
+        assertThat(KernelUnlockLaw.wait(1)).isEqualTo(KernelWait(1, inHours = false))
+        assertThat(KernelUnlockLaw.wait(60_000)).isEqualTo(KernelWait(1, inHours = false))
+        assertThat(KernelUnlockLaw.wait(60_001)).isEqualTo(KernelWait(2, inHours = false))
+        assertThat(KernelUnlockLaw.wait(3_600_000)).isEqualTo(KernelWait(60, inHours = false))
+        assertThat(KernelUnlockLaw.wait(3_600_001)).isEqualTo(KernelWait(2, inHours = true))
+    }
+
     @Test
     fun `seul le Kernel parcouru précharge ses Récents, jamais un dossier`() {
         assertThat(KernelUnlockLaw.warmsRecents(category = null)).isTrue()

@@ -49,6 +49,29 @@ final class BlockedViewModelTests: XCTestCase {
         """)
     }
 
+    // MARK: - Mes gestes, faits sur un autre de mes appareils (#19366)
+
+    func test_ownUnblock_removesThePersonFromTheOpenList_withoutReading() async {
+        let (sut, mock) = makeSUT()
+        mock.listBlockedUsersResult = .success([Self.makeBlockedUser(id: "b1"), Self.makeBlockedUser(id: "b2")])
+        await sut.loadBlocked()
+
+        await sut.receive(.unblocked(userId: "b1"))
+
+        XCTAssertEqual(sut.blockedUsers.map(\.id), ["b2"])
+        XCTAssertEqual(mock.listBlockedUsersCallCount, 1)
+    }
+
+    func test_ownBlock_alreadyInTheOpenList_readsNothing() async {
+        let (sut, mock) = makeSUT()
+        mock.listBlockedUsersResult = .success([Self.makeBlockedUser(id: "b1")])
+        await sut.loadBlocked()
+
+        await sut.receive(.blocked(userId: "b1"))
+
+        XCTAssertEqual(mock.listBlockedUsersCallCount, 1)
+    }
+
     // MARK: - loadBlocked
 
     func test_loadBlocked_success_populatesList() async {

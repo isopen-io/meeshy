@@ -13,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import javax.inject.Singleton
 
-/** Binds the durable store behind [PreferencesRepository] and the category fold state. */
+/** Binds the durable store behind the preference categories and their fold state. */
 @Module
 @InstallIn(SingletonComponent::class)
 public object PreferencesModule {

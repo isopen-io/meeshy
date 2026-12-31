@@ -49,11 +49,13 @@ class CachePurgeServiceTest {
         val thumbnails: MediaDiskStore,
         val videos: MediaDiskStore,
         val audio: MediaDiskStore,
+        val documents: MediaDiskStore,
     ) : CacheMediaDisks {
         override fun stores(kind: CacheMediaKind): List<MediaDiskStore> = when (kind) {
             CacheMediaKind.IMAGES -> listOf(images, thumbnails)
             CacheMediaKind.VIDEOS -> listOf(videos)
             CacheMediaKind.AUDIO -> listOf(audio)
+            CacheMediaKind.DOCUMENTS -> listOf(documents)
         }
     }
 
@@ -75,16 +77,17 @@ class CachePurgeServiceTest {
         val thumbnails: FakeDisk = FakeDisk(mapOf("img-conv" to 5L)),
         val videos: FakeDisk = FakeDisk(mapOf("vid-story" to 1_000L, "vid-orphan" to 300L)),
         val audio: FakeDisk = FakeDisk(emptyMap()),
+        val documents: FakeDisk = FakeDisk(mapOf("doc-conv" to 60L, "doc-orphan" to 9L)),
         val messages: FakePayload = FakePayload(50L),
         val stories: FakePayload = FakePayload(20L),
         val index: Map<CacheDomain, CacheMediaIndex> = mapOf(
-            CacheDomain.CONVERSATIONS to CacheMediaIndex(images = setOf("img-conv", "img-shared")),
+            CacheDomain.CONVERSATIONS to CacheMediaIndex(images = setOf("img-conv", "img-shared"), documents = setOf("doc-conv")),
             CacheDomain.STORIES to CacheMediaIndex(images = setOf("img-story", "img-shared"), videos = setOf("vid-story")),
         ),
         dispatcher: CoroutineDispatcher,
     ) {
         val service = CachePurgeService(
-            disks = FakeDisks(images, thumbnails, videos, audio),
+            disks = FakeDisks(images, thumbnails, videos, audio, documents),
             payloads = FakePayloads(messages, stories),
             attribution = CacheAttributionSource { index },
             ledger = null,
@@ -103,6 +106,7 @@ class CachePurgeServiceTest {
             .isEqualTo(CachePurgeAvailability.Purgeable(100L + 10L + 5L))
         assertThat(report.cell(CacheDataKind.IMAGES, CacheDomain.STORIES)!!.availability.bytes).isEqualTo(50L)
         assertThat(report.cell(CacheDataKind.VIDEOS, CacheDomain.STORIES)!!.availability.bytes).isEqualTo(1_000L)
+        assertThat(report.cell(CacheDataKind.DOCUMENTS, CacheDomain.CONVERSATIONS)!!.availability.bytes).isEqualTo(60L)
         assertThat(report.cell(CacheDataKind.MESSAGES, CacheDomain.CONVERSATIONS)!!.availability.bytes).isEqualTo(50L)
         assertThat(report.cell(CacheDataKind.PAYLOADS, CacheDomain.STORIES)!!.availability.bytes).isEqualTo(20L)
         assertThat(report.cell(CacheDataKind.IMAGES, CacheDomain.POSTS)!!.availability.bytes).isEqualTo(0L)
@@ -112,8 +116,8 @@ class CachePurgeServiceTest {
     fun `les fichiers que personne ne cite sont les medias orphelins et le total disque est mesure a part`() = runTest {
         val report = Fixture(dispatcher = StandardTestDispatcher(testScheduler)).service.report()
 
-        assertThat(report.unattributedBytes).isEqualTo(7L + 300L)
-        assertThat(report.totalDiskBytes).isEqualTo(100L + 40L + 7L + 10L + 5L + 1_000L + 300L)
+        assertThat(report.unattributedBytes).isEqualTo(7L + 300L + 9L)
+        assertThat(report.totalDiskBytes).isEqualTo(100L + 40L + 7L + 10L + 5L + 1_000L + 300L + 60L + 9L)
     }
 
     @Test
@@ -124,6 +128,17 @@ class CachePurgeServiceTest {
 
         assertThat(result.freedBytes).isEqualTo(1_000L)
         assertThat(fixture.videos.files.keys).containsExactly("vid-orphan")
+        assertThat(fixture.images.files).hasSize(4)
+    }
+
+    @Test
+    fun `les documents d une conversation se vident sans toucher les autres fichiers`() = runTest {
+        val fixture = Fixture(dispatcher = StandardTestDispatcher(testScheduler))
+
+        val result = fixture.service.purge(setOf(id(CacheDataKind.DOCUMENTS, CacheDomain.CONVERSATIONS)))
+
+        assertThat(result.freedBytes).isEqualTo(60L)
+        assertThat(fixture.documents.files.keys).containsExactly("doc-orphan")
         assertThat(fixture.images.files).hasSize(4)
     }
 
@@ -144,7 +159,7 @@ class CachePurgeServiceTest {
     @Test
     fun `une case non purgeable est refusee sans bloquer les autres`() = runTest {
         val fixture = Fixture(dispatcher = StandardTestDispatcher(testScheduler))
-        val refused = id(CacheDataKind.DOCUMENTS, CacheDomain.POSTS)
+        val refused = id(CacheDataKind.REACTIONS, CacheDomain.POSTS)
 
         val result = fixture.service.purge(setOf(refused, id(CacheDataKind.MESSAGES, CacheDomain.CONVERSATIONS)))
 
@@ -159,9 +174,10 @@ class CachePurgeServiceTest {
 
         val freed = fixture.service.purgeUnattributed()
 
-        assertThat(freed).isEqualTo(7L + 300L)
+        assertThat(freed).isEqualTo(7L + 300L + 9L)
         assertThat(fixture.images.files.keys).containsExactly("img-conv", "img-story", "img-shared")
         assertThat(fixture.videos.files.keys).containsExactly("vid-story")
+        assertThat(fixture.documents.files.keys).containsExactly("doc-conv")
     }
 
     @Test
@@ -170,8 +186,9 @@ class CachePurgeServiceTest {
 
         val result = fixture.service.purge(setOf(id(CacheDataKind.VIDEOS, CacheDomain.STORIES)), includeUnattributed = true)
 
-        assertThat(result.freedBytes).isEqualTo(1_000L + 7L + 300L)
+        assertThat(result.freedBytes).isEqualTo(1_000L + 7L + 300L + 9L)
         assertThat(fixture.videos.files).isEmpty()
+        assertThat(fixture.documents.files.keys).containsExactly("doc-conv")
     }
 
     @Test

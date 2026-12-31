@@ -5,6 +5,7 @@ import { servedMessageSender } from '@meeshy/shared/utils/participant-helpers';
 import { resolveWireSenderId } from './messageEditedPayload';
 import { stickerFromMetadata } from '../services/stickers/messageSticker';
 import { servedQuotedMessage } from '../services/messaging/servedQuotedMessage';
+import { locationKindFromMetadata } from '../services/location/messageLiveLocation';
 import { attachmentReplyToFromMetadata } from '../services/messaging/attachmentReplySnapshot';
 import { accountIdentityVersion, authorProfileDecor, type AuthorAccount } from '../services/appearance/authorProfileDecor';
 
@@ -132,6 +133,7 @@ export function buildMessageNewPayload(
   // que le contrat honnête de `SocketIOMessage` (cycle 101) fait constater au
   // compilateur.
   const raw = message as unknown as Record<string, unknown>;
+  const locationKind = locationKindFromMetadata(message.metadata);
 
   return {
     id: message.id,
@@ -218,6 +220,8 @@ export function buildMessageNewPayload(
     // transport. iOS rend la décoration animée depuis ce champ ; sans lui le
     // destinataire ne voit que le PNG de repli jusqu'au rechargement REST.
     sticker: stickerFromMetadata(message.metadata) ?? undefined,
+    // #26614 — lieu fixe ou partage en direct ; la clé manque quand le message ne porte pas de lieu.
+    ...(locationKind === null ? {} : { locationKind }),
     isEncrypted: message.isEncrypted,
     encryptionMode: message.encryptionMode,
     encryptedContent: message.encryptedContent,

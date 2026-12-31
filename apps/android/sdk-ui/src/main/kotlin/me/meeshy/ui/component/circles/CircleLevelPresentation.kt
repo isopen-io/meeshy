@@ -30,6 +30,7 @@ import me.meeshy.sdk.model.relation.CircleLevelIcons
 import me.meeshy.sdk.model.relation.CircleProgressSummary
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.RelationsConfig
+import me.meeshy.ui.component.avatar.circleBadgeStyle
 import me.meeshy.ui.theme.MeeshyPalette
 
 /** Le nom de repli d'un niveau, quand la table servie n'est pas là ; un niveau n'est jamais affiché par sa clé. */
@@ -43,13 +44,14 @@ public fun RelationLevel.titleRes(): Int = when (this) {
     RelationLevel.PUBLIC -> R.string.circles_level_public
 }
 
-/** Une couleur par niveau, tirée de la palette (aucune teinte codée en dur) — iso `CircleLevelColor` (iOS). */
-public fun RelationLevel.tint(): Color = when (this) {
-    RelationLevel.BLOOD -> MeeshyPalette.Error
-    RelationLevel.CLOSE -> MeeshyPalette.Warning
+/**
+ * Une couleur par niveau, tirée de la palette (aucune teinte codée en dur) — iso `CircleLevelColor` (iOS). Sang et Proche
+ * portent la leur, celle de leur glyphe ([circleBadgeStyle], #20532).
+ */
+public fun RelationLevel.tint(): Color = circleBadgeStyle(this)?.tint ?: when (this) {
     RelationLevel.FRIEND -> MeeshyPalette.Success
     RelationLevel.ACQUAINTANCE -> MeeshyPalette.Info
-    RelationLevel.COMMUNITY, RelationLevel.PUBLIC -> MeeshyPalette.Neutral500
+    else -> MeeshyPalette.Neutral500
 }
 
 /** Le libellé servi dans la langue de l'interface, sinon celui du catalogue local. */

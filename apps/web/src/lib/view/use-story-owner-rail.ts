@@ -4,7 +4,6 @@ import type { StoryActionRailHandlers } from '@/components/story-action-rail';
 import type { GallerySaver } from '@/lib/gallery/gallery-saver';
 import { storyDownloadableMedia } from '@/lib/api/story-export';
 import type { StoryBrandingContext } from '@/lib/export/scene/scene-export-branding-author';
-import { openPublicationImage } from '@/lib/export/publication-image-store';
 import { gestureAudioContext, storyExportSubject, storyMediaExportSubject, type SceneExportSubject } from '@/lib/export/scene/scene-export-subject';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -281,7 +280,7 @@ export function useStoryOwnerRail(params: {
     if (composedSubject === null) return { handlers: { views, save } };
     /* La baguette du rail (#16333) et l'entrée « Imager » du menu « … » : UN geste, l'atelier de carte (#16393). */
     const imager = () =>
-      void import('@/lib/export/publication-image').then(({ storyImageRequestOf }) => {
+      void Promise.all([import('@/lib/export/publication-image'), import('@/lib/export/publication-image-store')]).then(([{ storyImageRequestOf }, { openPublicationImage }]) => {
         const request = storyImageRequestOf(story, preferredLanguages ?? [language]);
         if (request !== null) openPublicationImage(request);
       });

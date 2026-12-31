@@ -1,7 +1,7 @@
 /**
  * #7416 — la salle d'une publication se réévalue quand l'accès change.
  *
- * `post:join` juge l'audience à l'ENTRÉE (`resolveConsumptionTarget`). Sans
+ * `post:join` juge l'audience à l'ENTRÉE (`resolveRoomTarget`). Sans
  * ce module, un lecteur admis restait dans `post:<id>` après que la
  * publication est passée en `PRIVATE` ou en `ONLY` sans lui, ou que son lien
  * avec l'auteur s'est rompu : commentaires, aimés et `post:updated` lui
@@ -16,11 +16,19 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 
-import { resolveConsumptionTarget, type PostAclPrisma } from '../services/posts/postVisibility.js';
+import { resolveRoomTarget, type PostAclPrisma } from '../services/posts/postVisibility.js';
+import { NOT_DELETED } from '../services/posts/softDelete.js';
+import { enhancedLogger } from '../utils/logger-enhanced.js';
+
+const logger = enhancedLogger.child({ module: 'PostRoomAccess' });
 
 type RoomSocket = { readonly rooms: ReadonlySet<string>; leave(room: string): unknown };
 
-export type PostRoomIo = { in(room: string): { fetchSockets(): Promise<readonly RoomSocket[]> } };
+export type PostRoomIo = {
+  in(room: string | string[]): { fetchSockets(): Promise<readonly RoomSocket[]> };
+  /** Les salles occupées sur CE nœud : chaque nœud balaie les siennes. */
+  readonly sockets?: { readonly adapter: { readonly rooms: ReadonlyMap<string, unknown> } };
+};
 
 export type PostRoomAccessDeps = {
   readonly io: PostRoomIo | null | undefined;
@@ -43,6 +51,8 @@ function editTouchesPostAccess(update: {
   return [update.visibility, update.visibilityUserIds, update.content, update.storyEffects, update.mentions].some((field) => field !== undefined);
 }
 
+const reportUnjudged = (error: unknown): void => logger.warn('post rooms not re-evaluated', { error });
+
 const USER_ROOM_PREFIX = ROOMS.user('');
 const POST_ROOM_PREFIX = ROOMS.post('');
 
@@ -55,7 +65,7 @@ const postIdsOf = (socket: RoomSocket): string[] =>
   [...socket.rooms].filter((room) => room.startsWith(POST_ROOM_PREFIX)).map((room) => room.slice(POST_ROOM_PREFIX.length));
 
 const mayStay = async (prisma: PostAclPrisma, postId: string, readerId: string | null): Promise<boolean> =>
-  readerId !== null && (await resolveConsumptionTarget(prisma, postId, readerId)) !== null;
+  readerId !== null && (await resolveRoomTarget(prisma, postId, readerId)) !== null;
 
 const guarded = async (deps: PostRoomAccessDeps, run: (io: PostRoomIo) => Promise<void>): Promise<void> => {
   if (!deps.io) return;
@@ -69,7 +79,7 @@ const guarded = async (deps: PostRoomAccessDeps, run: (io: PostRoomIo) => Promis
 /**
  * Les salles que l'audience de `postId` gouverne : la sienne, et celles des
  * republications SIMPLES qui l'ont pour racine (#9584), où son lecteur est
- * entré en même temps — `resolveConsumptionTarget(R)` rejuge la racine. Seules
+ * entré en même temps — `resolveRoomTarget(R)` rejuge la racine. Seules
  * les salles qu'un socket de la salle de l'original a rejointes sont lues.
  */
 async function roomsGovernedBy(deps: PostRoomAccessDeps, postId: string, sockets: readonly RoomSocket[]): Promise<string[]> {
@@ -118,6 +128,71 @@ export function evictReadersFromPostRoomsTheyLost(deps: PostRoomAccessDeps, read
   });
 }
 
+/** Une requête à l'adaptateur porte au plus ce nombre de salles. */
+const ROOMS_PER_FETCH = 500;
+
+async function socketsInAnyOf(io: PostRoomIo, rooms: readonly string[]): Promise<readonly RoomSocket[]> {
+  const chunks = Array.from({ length: Math.ceil(rooms.length / ROOMS_PER_FETCH) }, (_, i) => rooms.slice(i * ROOMS_PER_FETCH, (i + 1) * ROOMS_PER_FETCH));
+  return (await Promise.all(chunks.map((chunk) => io.in(chunk).fetchSockets()))).flat();
+}
+
+/**
+ * #20576 — une appartenance à `conversationId` vient de finir. Un tête-à-tête ouvrait
+ * les publications Amis et Sauf dans les DEUX sens (`includeDirectContacts`) : chacun
+ * des deux se rejuge, pas seulement celui qui part. Un groupe n'ouvre rien.
+ * La lecture ne filtre pas sur la participation vivante : la personne PARTIE est la
+ * première à faire sortir (`DELIBERATELY_WIDE`).
+ */
+export function evictFormerDirectContacts(deps: PostRoomAccessDeps, conversationId: string): Promise<void> {
+  return guarded(deps, async () => {
+    const pair = await deps.prisma.participant.findMany({
+      where: { conversationId, conversation: { type: 'direct' } },
+      select: { userId: true },
+    });
+    await evictReadersFromPostRoomsTheyLost(deps, pair.flatMap(({ userId }) => (userId ? [userId] : [])));
+  });
+}
+
+/**
+ * #20576 — `userId` n'est plus membre d'une communauté : il perd les publications
+ * Communauté des autres, et les autres perdent les SIENNES.
+ */
+export function evictFormerCommunityMember(deps: PostRoomAccessDeps, userId: string): Promise<void> {
+  return guarded(deps, async (io) => {
+    await evictReadersFromPostRoomsTheyLost(deps, [userId]);
+    const posts = await deps.prisma.post.findMany({ where: { authorId: userId, visibility: 'COMMUNITY', deletedAt: NOT_DELETED }, select: { id: true } });
+    const theirs = new Set(posts.map((post) => post.id));
+    const occupied = new Set((await socketsInAnyOf(io, [...theirs].map((id) => ROOMS.post(id)))).flatMap(postIdsOf).filter((id) => theirs.has(id)));
+    for (const postId of occupied) await evictPostRoomReadersWithoutAccess(deps, postId);
+  });
+}
+
+/** #20576 — une communauté entière disparaît : seuls ses membres qui sont DANS une salle de publication se rejugent. */
+export function evictFormerCommunity(deps: PostRoomAccessDeps, memberIds: readonly string[]): Promise<void> {
+  return guarded(deps, async (io) => {
+    const sockets = await socketsInAnyOf(io, memberIds.map((id) => ROOMS.user(id)));
+    const reading = sockets.filter((socket) => postIdsOf(socket).length > 0).flatMap((socket) => readerOf(socket) ?? []);
+    await evictReadersFromPostRoomsTheyLost(deps, reading);
+  });
+}
+
+/**
+ * #20576 — l'échéance n'a pas d'événement : ni celle d'une publication éphémère, ni les
+ * 24 h qu'une référence garde après elle. Le balayage rejuge les salles OCCUPÉES de ce
+ * nœud dont la publication a expiré ; un nommé encore dans sa fenêtre y reste.
+ */
+export function evictReadersOfExpiredPosts(deps: PostRoomAccessDeps, now: Date): Promise<void> {
+  return guarded(deps, async (io) => {
+    const occupied = [...(io.sockets?.adapter.rooms.keys() ?? [])]
+      .filter((room) => room.startsWith(POST_ROOM_PREFIX))
+      .map((room) => room.slice(POST_ROOM_PREFIX.length))
+      .filter((id) => isValidObjectId(id));
+    if (occupied.length === 0) return;
+    const expired = await deps.prisma.post.findMany({ where: { id: { in: occupied }, expiresAt: { not: null, lte: now } }, select: { id: true } });
+    for (const { id } of expired) await evictPostRoomReadersWithoutAccess(deps, id);
+  });
+}
+
 let accessProvider: (() => Omit<PostRoomAccessDeps, 'report'> | undefined) | undefined;
 
 /**
@@ -128,6 +203,15 @@ let accessProvider: (() => Omit<PostRoomAccessDeps, 'report'> | undefined) | und
  */
 export function setPostRoomAccessProvider(provider: (() => Omit<PostRoomAccessDeps, 'report'> | undefined) | undefined): void {
   accessProvider = provider;
+}
+
+/**
+ * Une réévaluation par l'accesseur du processus, DÉTACHÉE : le geste qui a fermé
+ * l'accès est écrit, rien de ce qui suit ne le retarde ni ne le fait échouer.
+ */
+export function rejudgePostRoomsInProcess(run: (deps: PostRoomAccessDeps) => Promise<void>): void {
+  const access = accessProvider?.();
+  if (access) run({ ...access, report: reportUnjudged }).catch(reportUnjudged);
 }
 
 /** `evictReadersFromPostRoomsTheyLost` par l'accesseur du processus. */

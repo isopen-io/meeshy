@@ -105,6 +105,8 @@ struct AudioPostComposerView: View {
     @State var selectedLocale: Locale = AudioPostComposerView.initialLocale()
     @State var showLanguagePicker = false
     @State private var showAudioImporter = false
+    /// Du choix d'un fichier à sa copie : l'anneau tient la place du dossier (#26812).
+    @State private var isImportingAudio = false
     /// L'intervalle CONSERVÉ de la piste (#4657). Il vaut la piste entière tant
     /// que l'auteur n'a pas touché une poignée — la sélection par défaut est
     /// « tout », jamais un rognage qu'on n'a pas demandé.
@@ -226,7 +228,7 @@ struct AudioPostComposerView: View {
                 .fileImporter(isPresented: $showAudioImporter,
                               allowedContentTypes: [.audio]) { result in
                     if case .success(let url) = result {
-                        importAudioFile(from: url)
+                        Task { await importAudioFile(from: url) }
                     }
                 }
                 // **La barre d'action RÉSERVE sa place, sur le DÉFILEMENT**
@@ -412,14 +414,23 @@ struct AudioPostComposerView: View {
     private var soundLibrary: some View {
         SoundLibraryBrowser(onPick: { sound in adopterSonEmprunte(sound) }) {
             Button { showAudioImporter = true } label: {
-                Label(String(localized: "composer.files.browse", defaultValue: "Parcourir…", bundle: .main),
-                      systemImage: "folder")
+                Label {
+                    Text(String(localized: "composer.files.browse", defaultValue: "Parcourir…", bundle: .main))
+                } icon: {
+                    if isImportingAudio {
+                        MeeshyProgressRing(progress: nil, label: nil, diameter: MeeshyIconSize.xl)
+                    } else {
+                        Image(systemName: "folder")
+                    }
+                }
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(theme.textSecondary)
+            .disabled(isImportingAudio)
+            .accessibilityValue(isImportingAudio ? AttachmentPreparationStage.loading.spokenLabel : "")
         }
     }
 
@@ -582,15 +593,21 @@ struct AudioPostComposerView: View {
     }
 
     /// Import depuis Fichiers : copie locale (l'URL security-scoped du picker
-    /// ne survit pas à la feuille), MIME dérivé de l'extension.
-    private func importAudioFile(from pickedURL: URL) {
+    /// ne survit pas à la feuille), MIME dérivé de l'extension. La copie se fait
+    /// hors du fil principal, et n'écrase pas une prise commencée entre-temps.
+    private func importAudioFile(from pickedURL: URL) async {
+        isImportingAudio = true
+        defer { isImportingAudio = false }
         let accessing = pickedURL.startAccessingSecurityScopedResource()
         defer { if accessing { pickedURL.stopAccessingSecurityScopedResource() } }
         let localURL = Self.importedCopyURL(of: pickedURL)
-        do {
+        try? FileManager.default.removeItem(at: localURL)
+        let copied = await ComposerPhotoLibraryStaging.copy(pickedURL, to: localURL)
+        guard phase == .idle else {
             try? FileManager.default.removeItem(at: localURL)
-            try FileManager.default.copyItem(at: pickedURL, to: localURL)
-        } catch {
+            return
+        }
+        guard copied else {
             transcriptionError = String(localized: "composer.audio.import.error", defaultValue: "Import du fichier audio impossible")
             phase = .preview
             return
@@ -723,8 +740,19 @@ struct AudioPostComposerView: View {
                 return
             }
             let dureeRognee = intervalle.upperBound - intervalle.lowerBound
-            onPublish(decoupee, "audio/mp4", Int(dureeRognee * 1000), payload)
+            onPublish(Self.keepingChosenName(decoupee, of: url), "audio/mp4", Int(dureeRognee * 1000), payload)
         }
+    }
+
+    /// Un fichier importé puis ROGNÉ reste le fichier choisi : la découpe reprend son nom (#21810). Sans lui, la
+    /// publication le prendrait pour une prise du micro. Une prise garde le nom de sa découpe.
+    static func keepingChosenName(_ trimmed: URL, of source: URL) -> URL {
+        guard let chosen = ImportedCopyName.chosenName(in: source.lastPathComponent) else { return trimmed }
+        let stem = (chosen as NSString).deletingPathExtension
+        let named = trimmed.deletingLastPathComponent()
+            .appendingPathComponent(ImportedCopyName.copyName(of: "\(stem).\(trimmed.pathExtension)", through: .composerSound))
+        guard (try? FileManager.default.moveItem(at: trimmed, to: named)) != nil else { return trimmed }
+        return named
     }
 
     func buildPayload(_ t: OnDeviceTranscription) -> MobileTranscriptionPayload {

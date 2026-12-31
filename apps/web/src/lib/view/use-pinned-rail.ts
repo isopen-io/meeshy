@@ -29,9 +29,12 @@ import { usePinnedBandInset } from '@/lib/view/use-pinned-band-inset';
 export function usePinnedRail({
   root,
   ringCount,
+  decorated = false,
 }: {
   readonly root: RefObject<Element | null>;
   readonly ringCount: number;
+  /** Un cadre se montre dans la bande : elle est plus haute, et le chrome collant descend d'autant (#20532). */
+  readonly decorated?: boolean;
 }): OutOfView {
   const { pinned: railOutOfView, observe } = useOutOfView({
     root,
@@ -39,6 +42,6 @@ export function usePinnedRail({
     releaseRatio: PINNED_RAIL_RELEASE_RATIO,
   });
   const pinned = pinnedBandReveals({ railOutOfView, ringCount });
-  usePinnedBandInset(pinned);
+  usePinnedBandInset(pinned, decorated);
   return { pinned, observe };
 }

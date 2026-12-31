@@ -44,19 +44,19 @@ type World = { readonly down?: boolean; readonly blocked?: readonly string[] };
 
 function world(options: World = {}) {
   const communities: MongoDocument[] = [
-    { id: COMMUNITY_X, createdBy: CREATEUR_X, isActive: true },
-    { id: COMMUNITY_Y, createdBy: AUTEUR, isActive: true },
-    { id: COMMUNITY_MORTE, createdBy: AUTEUR, isActive: false },
+    { id: COMMUNITY_X, createdBy: CREATEUR_X },
+    { id: COMMUNITY_Y, createdBy: AUTEUR },
+    { id: COMMUNITY_MORTE, createdBy: AUTEUR, deletedAt: new Date('2026-11-01T00:00:00Z') },
   ];
   const members: MongoDocument[] = [
-    { communityId: COMMUNITY_X, userId: AUTEUR, isActive: true },
-    { communityId: COMMUNITY_X, userId: MEMBRE_X, isActive: true },
-    { communityId: COMMUNITY_X, userId: BLOQUE_X, isActive: true },
-    { communityId: COMMUNITY_X, userId: PARTI_X, isActive: false },
-    { communityId: COMMUNITY_Y, userId: AUTEUR, isActive: true },
-    { communityId: COMMUNITY_Y, userId: MEMBRE_Y, isActive: true },
-    { communityId: COMMUNITY_MORTE, userId: AUTEUR, isActive: true },
-    { communityId: COMMUNITY_MORTE, userId: MEMBRE_Y, isActive: true },
+    { communityId: COMMUNITY_X, userId: AUTEUR },
+    { communityId: COMMUNITY_X, userId: MEMBRE_X },
+    { communityId: COMMUNITY_X, userId: BLOQUE_X },
+    { communityId: COMMUNITY_X, userId: PARTI_X, leftAt: new Date('2026-11-01T00:00:00Z') },
+    { communityId: COMMUNITY_Y, userId: AUTEUR },
+    { communityId: COMMUNITY_Y, userId: MEMBRE_Y },
+    { communityId: COMMUNITY_MORTE, userId: AUTEUR },
+    { communityId: COMMUNITY_MORTE, userId: MEMBRE_Y },
   ];
   const posts: MongoDocument[] = [
     { id: POST_X, authorId: AUTEUR, visibility: 'COMMUNITY', visibilityUserIds: [], communityId: COMMUNITY_X, storyEffects: { textObjects: [{ id: 't1', text: 'Hello' }] } },

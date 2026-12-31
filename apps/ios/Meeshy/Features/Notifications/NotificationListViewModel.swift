@@ -21,6 +21,7 @@ final class NotificationListViewModel: ObservableObject, NotificationListModelin
     private let refreshTask = TaskSlot()
     private let service: NotificationServiceProviding
     private let feed: NotificationFeedProviding
+    private let locks: any ConversationLockProbing
     private let log = MeeshyLog.logger(.ui)
 
     nonisolated deinit {
@@ -33,12 +34,26 @@ final class NotificationListViewModel: ObservableObject, NotificationListModelin
 
     init(
         service: NotificationServiceProviding = NotificationService.shared,
-        feed: NotificationFeedProviding = LiveNotificationFeed()
+        feed: NotificationFeedProviding = LiveNotificationFeed(),
+        locks: any ConversationLockProbing,
+        notificationCenter: NotificationCenter = .default
     ) {
         self.service = service
         self.feed = feed
+        self.locks = locks
         subscribeToCounterAndArrivals()
         subscribeToReadAndDeleteEvents()
+        notificationCenter.conversationNamesDidChange
+            .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+    }
+
+    /// #26800 — la cloche se lit sans code. La ligne d'une conversation à code, rangée ou non dans le Kernel, garde sa
+    /// place, son heure et son geste, qui demande le code. Le reste, texte du message compris, ne paraît pas.
+    func protectedTitle(for notification: APINotification) -> String? {
+        guard let conversationId = notification.context?.conversationId,
+              locks.mayBeLocked(conversationId) else { return nil }
+        return ProtectedConversationName.neutral
     }
 
     private func subscribeToCounterAndArrivals() {
@@ -90,6 +105,16 @@ final class NotificationListViewModel: ObservableObject, NotificationListModelin
             .receive(on: DispatchQueue.main)
             .sink { [weak self] notificationId in
                 self?.handleReadRollback(notificationId)
+            }
+            .store(in: &cancellables)
+
+        // L'ouverture d'un contenu avait peint ses lignes lues ; la passerelle a
+        // refusé, elles se repeignent non lues, sans phrase d'échec (#26645).
+        feed.notificationReadsGivenBack
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] ids in
+                guard let self else { return }
+                self.notifications = NotificationCachePatch.markingUnread(self.notifications, ids: Set(ids))
             }
             .store(in: &cancellables)
 

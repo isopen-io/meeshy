@@ -481,8 +481,8 @@ extension OfflineQueue {
             Self.removePendingCommentFiles(relativePaths)
             throw EnqueueMediaError.mediaCopyFailed(underlying: error)
         }
-        let payload = comment.withMedia(localMediaPaths: relativePaths,
-                                        localMediaMimeTypes: sourceMediaMimeTypes,
+        let payload = comment.withMedia(localMediaPaths: relativePaths, localMediaMimeTypes: sourceMediaMimeTypes,
+                                        localMediaOriginalNames: ImportedCopyName.chosenNames(of: sourceMediaURLs),
                                         uploadedMedia: acquired.isEmpty ? nil : acquired)
         await commentTransactionHook?()
         do {
@@ -529,8 +529,8 @@ extension OfflineQueue {
                 acquired.append(media)
                 acquired.sort { $0.sourceIndex < $1.sourceIndex }
                 let encoded = try Self.commentEncoder().encode(payload.withMedia(
-                    localMediaPaths: payload.localMediaPaths,
-                    localMediaMimeTypes: payload.localMediaMimeTypes,
+                    localMediaPaths: payload.localMediaPaths, localMediaMimeTypes: payload.localMediaMimeTypes,
+                    localMediaOriginalNames: payload.localMediaOriginalNames,
                     uploadedMedia: acquired))
                 try db.execute(sql: "UPDATE outbox SET payload = ?, updatedAt = ? WHERE id = ?",
                                arguments: [encoded, Date(), outboxId])
@@ -762,6 +762,7 @@ extension CreateCommentPayload {
     public func withMedia(
         localMediaPaths: [String]?,
         localMediaMimeTypes: [String]?,
+        localMediaOriginalNames: [String?]? = nil,
         uploadedMedia: [UploadedCommentMedia]?
     ) -> CreateCommentPayload {
         CreateCommentPayload(
@@ -776,6 +777,7 @@ extension CreateCommentPayload {
             quotedPostMediaId: quotedPostMediaId,
             localMediaPaths: localMediaPaths,
             localMediaMimeTypes: localMediaMimeTypes,
+            localMediaOriginalNames: localMediaOriginalNames,
             uploadedMedia: uploadedMedia,
             mobileTranscription: mobileTranscription,
             sticker: sticker

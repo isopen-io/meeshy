@@ -35,7 +35,8 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.status.toStatusEntry
 import me.meeshy.sdk.translation.ComposeLanguageDraft
 import me.meeshy.sdk.translation.ComposeLanguagePrompt
-import me.meeshy.sdk.user.UserRepository
+import me.meeshy.sdk.user.PublicIdentityReader
+import me.meeshy.sdk.user.PublicIdentityReading
 import javax.inject.Inject
 
 enum class MoodReplyState { IDLE, SENDING, SENT, FAILED }
@@ -68,7 +69,7 @@ data class MoodSpotlightUiState(
 @HiltViewModel
 class MoodSpotlightViewModel internal constructor(
     private val postRepository: PostRepository,
-    private val userRepository: UserRepository,
+    private val authors: PublicIdentityReading,
     private val conversationRepository: ConversationRepository,
     private val messageRepository: MessageRepository,
     private val sessionRepository: SessionRepository,
@@ -86,7 +87,7 @@ class MoodSpotlightViewModel internal constructor(
     @Inject
     constructor(
         postRepository: PostRepository,
-        userRepository: UserRepository,
+        authors: PublicIdentityReader,
         conversationRepository: ConversationRepository,
         messageRepository: MessageRepository,
         sessionRepository: SessionRepository,
@@ -99,7 +100,7 @@ class MoodSpotlightViewModel internal constructor(
         toasts: FeedbackToastCenter,
         languageIdentifier: LanguageIdentifying,
     ) : this(
-        postRepository, userRepository, conversationRepository, messageRepository,
+        postRepository, authors, conversationRepository, messageRepository,
         sessionRepository, workManager, outOfThread, System::currentTimeMillis, savedStateHandle,
         mentionSearch, mentionContacts, statusCache, toasts, languageIdentifier,
     )
@@ -182,9 +183,7 @@ class MoodSpotlightViewModel internal constructor(
             postRepository.viewPost(entry.id)
         }
         if (_state.value.author?.id != entry.userId) {
-            (userRepository.getProfile(entry.userId) as? NetworkResult.Success)?.let { profile ->
-                _state.update { it.copy(author = profile.data) }
-            }
+            authors.identity(entry.userId)?.let { author -> _state.update { it.copy(author = author) } }
         }
     }
 

@@ -118,7 +118,6 @@
     <string name="common_cancel">Cancel</string>
     <string name="common_delete">Delete</string>
     <string name="common_done">Done</string>
-    <string name="common_edit">Edit</string>
     <string name="crash_kind_cpu">CPU</string>
     <string name="crash_kind_crash">Crash</string>
     <string name="crash_kind_disk">Disk</string>
@@ -239,7 +238,6 @@
     <string name="purge_kind_videos">Videos</string>
     <string name="purge_limitation_embedded">Included in the content that carries them.</string>
     <string name="purge_limitation_indivisible">Same storage as Posts: clear the Posts row.</string>
-    <string name="purge_limitation_no_store">Documents are not kept in the cache — there is nothing to free up.</string>
     <string name="purge_limitation_not_applicable">Not applicable to this domain.</string>
     <string name="purge_select_all">Select all</string>
     <string name="purge_unattributed_title">Unattributed</string>
@@ -254,6 +252,19 @@
     <string name="security_lock_title_confirm_new">Confirm new PIN</string>
     <string name="security_lock_title_unlock_all">Unlock all</string>
     <string name="security_lock_unlock_all">Unlock all</string>
+    <string name="security_protections_cancel">Cancel</string>
+    <string name="security_protections_change_pin">Change the code</string>
+    <string name="security_protections_chats">Protected chats</string>
+    <string name="security_protections_enter_pin">Enter your master PIN</string>
+    <plurals name="security_protections_locks">
+        <item quantity="one">%1$d lock</item>
+        <item quantity="other">%1$d locks</item>
+    </plurals>
+    <string name="security_protections_manage">Manage</string>
+    <string name="security_protections_master_pin">Master PIN</string>
+    <string name="security_protections_pin_still_needed">Some conversations are still locked. Unlock them first.</string>
+    <string name="security_protections_title">Codes and protection</string>
+    <string name="security_protections_unlock_all_message">These chats lose their code and return to the list.</string>
     <string name="sessions_activity_last">Last active %1$s</string>
     <string name="sessions_activity_now">Active now</string>
     <string name="sessions_cancel">Cancel</string>

@@ -41,7 +41,7 @@ const dryExits = (): readonly string[] =>
  * sortent avec ce lot : 7. La fiche de contact joue la sienne depuis #18320, l'invitation à valider le
  * compte depuis #18322.
  */
-const PLAFOND = 3;
+const PLAFOND = 2;
 
 const read = (path: string): string => stripComments(readFileSync(join(SRC, path), 'utf8'));
 

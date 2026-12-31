@@ -1,4 +1,5 @@
 import XCTest
+@testable import Meeshy
 @testable import MeeshySDK
 
 /// **Plusieurs comptes sur l'appareil (#8286).**
@@ -130,6 +131,67 @@ final class AuthAccountSwitchingTests: XCTestCase {
         let bobAgain = await auth.switchAccount(to: Self.bob.id)
         XCTAssertFalse(bobAgain, "revenir à un compte non gardé exige le mot de passe")
         XCTAssertEqual(auth.currentUser?.id, Self.alice.id, "un refus laisse le compte actuel en place")
+    }
+
+    // MARK: - Les codes des conversations (#20761)
+
+    private static let chat = "0000000000000000000000d1"
+
+    /// Le gestionnaire tel que l'app le branche : seuls le coffre et le centre de notifications sont des doubles.
+    private func makeLocks(_ center: NotificationCenter) -> ConversationLockManager {
+        let suite = "switch-locks-\(UUID().uuidString)"
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let locks = ConversationLockManager(
+            vault: InMemoryConversationLockVault(), defaults: UserDefaults(suiteName: suite)!, biometrics: StubBiometricUnlocker(),
+            iterations: 1_000, isProtectedDataAvailable: { true }, hasKernel: { true }, notificationCenter: center
+        )
+        locks.setLock(conversationId: Self.chat, pin: "1234")
+        return locks
+    }
+
+    private func suspendAndWaitForTheExit(_ center: NotificationCenter) async {
+        let exit = XCTNSNotificationExpectation(name: .conversationLockSessionDidExit, object: nil, notificationCenter: center)
+        await auth.suspendActiveSession()
+        await fulfillment(of: [exit], timeout: 5)
+    }
+
+    func test_switchAccount_andBack_keepsTheCodes_andWhatTheKernelHolds() async {
+        await signIn(Self.alice, token: "tA")
+        let center = NotificationCenter(), locks = makeLocks(center)
+        XCTAssertTrue(locks.moveToKernel(Self.chat))
+
+        await suspendAndWaitForTheExit(center)
+        let reread = XCTNSNotificationExpectation(name: .conversationContentLocksDidChange, object: nil, notificationCenter: center)
+        await signIn(Self.bob, token: "tB")
+        await fulfillment(of: [reread], timeout: 5)
+        locks.releaseKernelConversations()
+        XCTAssertTrue(locks.isLocked(Self.chat))
+        XCTAssertFalse(locks.isInKernel(Self.chat), "le Kernel de Bob n'ouvrirait pas le chat d'Alice")
+        _ = await auth.switchAccount(to: Self.alice.id)
+
+        XCTAssertTrue(locks.isLocked(Self.chat))
+        XCTAssertTrue(locks.isInKernel(Self.chat))
+    }
+
+    /// #26829 — ni retirer le dernier compte gardé, ni fermer la dernière session : à la reconnexion, le chat redemande
+    /// son code, et le Kernel d'Alice le range toujours.
+    func test_noSignOut_wipesTheCodes_notEvenTheLastOne() async {
+        await signIn(Self.alice, token: "tA")
+        let center = NotificationCenter(), locks = makeLocks(center)
+        XCTAssertTrue(locks.moveToKernel(Self.chat))
+        await suspendAndWaitForTheExit(center)
+        auth.removeSavedAccount(userId: Self.alice.id)
+        await signIn(Self.bob, token: "tB")
+
+        let bobLeft = XCTNSNotificationExpectation(name: .conversationLockSessionDidExit, object: nil, notificationCenter: center)
+        await auth.logout()
+        await fulfillment(of: [bobLeft], timeout: 5)
+        await signIn(Self.alice, token: "tA2")
+
+        XCTAssertTrue(locks.isLocked(Self.chat))
+        XCTAssertTrue(locks.isInKernel(Self.chat))
+        XCTAssertFalse(locks.admitsOpening(Self.chat))
+        XCTAssertTrue(locks.verifyLock(conversationId: Self.chat, pin: "1234"))
     }
 
     // MARK: - Production et staging mêlés (#21244)

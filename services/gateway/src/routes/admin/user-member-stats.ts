@@ -57,6 +57,7 @@ import {
   REPORTED_MESSAGES_PARTICIPANT_SCAN_CAP,
   REPORTED_MESSAGES_MESSAGE_SCAN_CAP
 } from './user-reports';
+import { activeMembers } from '../../services/community-activity-reads';
 
 export const MEMBER_STAT_KEYS = [
   'messagesSent',
@@ -201,7 +202,7 @@ export function registerUserMemberStatsRoutes(fastify: FastifyInstance): void {
         canReadFiledReports ? prisma.report.count({ where: { reporterId: userId } }) : Promise.resolve(null),
         countReportsOnMessagesOf(fastify, userId),
         prisma.userSession.count({ where: { userId, isValid: true, expiresAt: { gt: new Date() } } }),
-        prisma.communityMember.count({ where: { userId, isActive: true } })
+        prisma.communityMember.count({ where: { userId, ...activeMembers } })
       ]);
 
       const stats: MemberStats = {

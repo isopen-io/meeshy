@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.lock
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 /**
@@ -19,9 +20,15 @@ class LockPinReducerTest {
         private val masterPin: String? = null,
         private val locks: Map<String, String> = emptyMap(),
     ) : LockPinOracle {
-        override fun verifyMasterPin(pin: String): Boolean = masterPin != null && masterPin == pin
-        override fun verifyLock(conversationId: String, pin: String): Boolean =
-            locks[conversationId] == pin
+        override suspend fun attemptMasterPin(pin: String): PinAttemptOutcome = judged(masterPin != null && masterPin == pin)
+        override suspend fun attemptLock(conversationId: String, pin: String): PinAttemptOutcome = judged(locks[conversationId] == pin)
+        private fun judged(right: Boolean) = if (right) PinAttemptOutcome.Granted else PinAttemptOutcome.Rejected()
+    }
+
+    /** Ce que fait la feuille : le chiffre s'affiche, puis le code complet se juge. */
+    private fun LockPinReducer.onDigit(state: LockPinState, digit: Int): LockPinResult {
+        val typed = typed(state, digit)
+        return if (typed == state) LockPinResult(state, emptyList()) else runBlocking { settle(typed) }
     }
 
     private fun reducer(
@@ -274,6 +281,29 @@ class LockPinReducerTest {
         assertThat(done.effects).isEmpty()
     }
 
+    // MARK: - Ranger dans le Kernel : le code du chat d'abord (#26897)
+
+    @Test
+    fun the_kernel_asks_the_four_digits_of_the_chat_under_its_own_words() {
+        val asked = LockPinState(LockPinMode.MOVE_TO_KERNEL, "c1")
+        assertThat(asked.pinLength).isEqualTo(4)
+        assertThat(asked.copy).isEqualTo(LockPinCopy.MOVE_TO_KERNEL)
+    }
+
+    @Test
+    fun the_correct_code_moves_the_chat_and_leaves_its_lock_in_place() {
+        val done = reducer(locks = mapOf("c1" to "4321")).type(LockPinState(LockPinMode.MOVE_TO_KERNEL, "c1"), "4321")
+        assertThat(done.effects).containsExactly(LockPinEffect.MoveToKernel("c1"), LockPinEffect.Completed).inOrder()
+    }
+
+    @Test
+    fun a_wrong_code_moves_nothing_and_keeps_the_sheet_open() {
+        val wrong = reducer(locks = mapOf("c1" to "4321")).type(LockPinState(LockPinMode.MOVE_TO_KERNEL, "c1"), "0000")
+        assertThat(wrong.state.pin).isEmpty()
+        assertThat(wrong.state.error).isEqualTo(LockPinError.CODE_INCORRECT)
+        assertThat(wrong.effects).isEmpty()
+    }
+
     // MARK: - Unlock-all (Settings master-PIN → drop every lock) flow
 
     @Test
@@ -305,6 +335,34 @@ class LockPinReducerTest {
         assertThat(wrong.state.confirmPin).isEmpty()
         assertThat(wrong.state.error).isEqualTo(LockPinError.MASTER_PIN_INCORRECT)
         assertThat(wrong.effects).isEmpty()
+    }
+
+    // MARK: - « Codes et protections » (#26785)
+
+    @Test
+    fun the_master_pin_opens_the_protections_without_touching_the_vault() {
+        val gate = LockPinState(LockPinMode.OPEN_PROTECTIONS, conversationId = null)
+        assertThat(gate.pinLength).isEqualTo(MASTER_PIN_LENGTH)
+        assertThat(gate.copy).isEqualTo(LockPinCopy.OPEN_PROTECTIONS)
+
+        assertThat(reducer(masterPin = "123456").type(gate, "123456").effects).containsExactly(LockPinEffect.Completed)
+    }
+
+    @Test
+    fun a_wrong_master_pin_opens_no_protection() {
+        val wrong = reducer(masterPin = "123456").type(LockPinState(LockPinMode.OPEN_PROTECTIONS, null), "000000")
+
+        assertThat(wrong.effects).isEmpty()
+        assertThat(wrong.state.pin).isEmpty()
+        assertThat(wrong.state.error).isEqualTo(LockPinError.MASTER_PIN_INCORRECT)
+    }
+
+    @Test
+    fun once_the_protections_are_open_a_new_master_pin_is_chosen_without_the_old_one() {
+        val chosen = reducer(masterPin = "123456")
+            .type(LockPinState(LockPinMode.CHANGE_MASTER_PIN, null, step = 1), "654321654321")
+
+        assertThat(chosen.effects).containsExactly(LockPinEffect.CommitMasterPin("654321"), LockPinEffect.Completed).inOrder()
     }
 
     // MARK: - Change master PIN (Settings: verify current → enter new → confirm new) flow
@@ -400,5 +458,50 @@ class LockPinReducerTest {
         assertThat(wrong.state.pin).isEmpty()
         assertThat(wrong.state.error).isEqualTo(LockPinError.MASTER_PIN_INCORRECT)
         assertThat(wrong.effects).isEmpty()
+    }
+
+    // MARK: - Waiting
+
+    /** Un magasin qui répond toujours la même chose. */
+    private fun answering(outcome: PinAttemptOutcome) = LockPinReducer(
+        object : LockPinOracle {
+            override suspend fun attemptMasterPin(pin: String) = outcome
+            override suspend fun attemptLock(conversationId: String, pin: String) = outcome
+        },
+    )
+
+    @Test
+    fun after_too_many_failures_every_sheet_says_how_long_to_wait_instead_of_incorrect() {
+        val refusals = listOf(PinAttemptOutcome.Rejected(30_000), PinAttemptOutcome.Throttled(29_001))
+        val sheets = LockPinMode.entries.filter { it != LockPinMode.SETUP_MASTER_PIN }.map { LockPinState(it, "c1") }
+
+        refusals.forEach { refusal ->
+            sheets.forEach { sheet ->
+                val refused = answering(refusal).type(sheet, "1".repeat(sheet.pinLength))
+
+                assertThat(refused.state.retryInSeconds).isEqualTo(30)
+                assertThat(refused.state.error).isNull()
+                assertThat(refused.state.currentPin).isEmpty()
+                assertThat(refused.effects).isEmpty()
+            }
+        }
+    }
+
+    @Test
+    fun the_wait_is_no_longer_said_once_a_new_code_is_typed() {
+        val waiting = LockPinState(LockPinMode.OPEN_CONVERSATION, "c1", retryInSeconds = 30)
+
+        assertThat(reducer().onDigit(waiting, 1).state.retryInSeconds).isNull()
+    }
+
+    @Test
+    fun a_code_the_vault_refused_to_keep_is_said_and_chosen_again() {
+        fun refused(mode: LockPinMode) = LockPinState(mode, "c1", step = 2, pin = "1", confirmPin = "1").notSaved()
+
+        assertThat(refused(LockPinMode.SETUP_MASTER_PIN)).isEqualTo(
+            LockPinState(LockPinMode.SETUP_MASTER_PIN, "c1", step = 0, error = LockPinError.CODE_NOT_SAVED),
+        )
+        assertThat(refused(LockPinMode.LOCK_CONVERSATION).step).isEqualTo(1)
+        assertThat(refused(LockPinMode.CHANGE_MASTER_PIN).step).isEqualTo(1)
     }
 }

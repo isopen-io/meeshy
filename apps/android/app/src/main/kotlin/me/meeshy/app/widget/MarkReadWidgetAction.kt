@@ -26,17 +26,20 @@ internal class RepositoryWidgetReadPort(private val repository: ConversationRepo
  * La coche « Marquer comme lu » du widget (miroir iOS `MarkConversationReadIntent`) : instantané,
  * application locale (la ligne est lue, le compteur baisse), lecture mise en file dans l'outbox
  * `READ_RECEIPT` — rejouée au retour du réseau, jamais une seconde file —, et retour arrière si
- * la mise en file échoue. Une ligne déjà lue, un second tap ou une session fermée sont inertes.
+ * la mise en file échoue. Une ligne déjà lue, un second tap ou une session fermée sont inertes. Un chat protégé depuis que
+ * la ligne a été dessinée ne se touche pas sans son code (#26785) : la repeinte qui suit le retire.
  */
 internal class MarkReadWidgetAction(
     private val port: WidgetReadPort,
     private val isSignedIn: () -> Boolean,
+    private val isProtected: (conversationId: String) -> Boolean,
 ) {
-    enum class Outcome { MARKED, ALREADY_READ, UNKNOWN, SIGNED_OUT, FAILED }
+    enum class Outcome { MARKED, ALREADY_READ, UNKNOWN, SIGNED_OUT, PROTECTED, FAILED }
 
     suspend fun run(conversationId: String): Outcome {
         if (!isSignedIn()) return Outcome.SIGNED_OUT
         if (!WidgetDeepLink.isSafeId(conversationId)) return Outcome.UNKNOWN
+        if (isProtected(conversationId)) return Outcome.PROTECTED
         val before = port.snapshot(conversationId) ?: return Outcome.UNKNOWN
         if (before.unreadCount == 0) return Outcome.ALREADY_READ
         return try {

@@ -119,16 +119,21 @@ const mockUser = {
 function makeAuthService(overrides: Record<string, any> = {}) {
   return {
     register: jest.fn<any>().mockResolvedValue({ user: mockUser }),
+    getUserById: jest.fn<any>().mockResolvedValue(mockUser),
     generateToken: jest.fn<any>().mockReturnValue('jwt-token'),
     getUserPermissions: jest.fn<any>().mockReturnValue([]),
     ...overrides,
   } as any;
 }
 
+/** La preuve prise par l'inscription : le seul numéro que le compte pourra recevoir (#26845). */
+const NUMBER_PROOF = { transferId: 'xfer-1', tokenHash: 'hash', fromUserId: 'ancien', phoneNumber: '+33612345678', phoneCountryCode: 'FR' };
+
 function makePhoneTransferService(overrides: Record<string, any> = {}) {
   return {
-    getTransferDataByToken: jest.fn<any>().mockResolvedValue({ valid: false }),
+    claimRegistrationProof: jest.fn<any>().mockResolvedValue(null),
     executeRegistrationTransfer: jest.fn<any>().mockResolvedValue({ success: true }),
+    releaseRegistrationProof: jest.fn<any>().mockResolvedValue(undefined),
     ...overrides,
   } as any;
 }
@@ -181,7 +186,7 @@ async function buildApp(opts: {
 describe('POST /register — invalid phone transfer token (line 82)', () => {
   it('returns 400 with INVALID_TRANSFER_TOKEN code', async () => {
     const phoneTransferService = makePhoneTransferService({
-      getTransferDataByToken: jest.fn<any>().mockResolvedValue({ valid: false }),
+      claimRegistrationProof: jest.fn<any>().mockResolvedValue(null),
     });
     const { app } = await buildApp({ phoneTransferService });
     const res = await app.inject({
@@ -240,7 +245,7 @@ describe('POST /register — une erreur non typée est une PANNE', () => {
 describe('POST /register — valid transfer token but executeRegistrationTransfer fails', () => {
   it('returns 200 (logs error but still creates user)', async () => {
     const phoneTransferService = makePhoneTransferService({
-      getTransferDataByToken: jest.fn<any>().mockResolvedValue({ valid: true }),
+      claimRegistrationProof: jest.fn<any>().mockResolvedValue(NUMBER_PROOF),
       executeRegistrationTransfer: jest.fn<any>().mockResolvedValue({ success: false, error: 'Transfer DB error' }),
     });
     const { app } = await buildApp({ phoneTransferService });
@@ -253,6 +258,7 @@ describe('POST /register — valid transfer token but executeRegistrationTransfe
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().success).toBe(true);
+    expect(res.json().data.phoneTransferFailed).toBe(true);
     await app.close();
   });
 });

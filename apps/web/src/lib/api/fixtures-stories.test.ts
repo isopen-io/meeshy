@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { STORY_FEED, STORY_TRAY } from './fixtures-stories';
+import { STATUS_MOODS, STORY_FEED, STORY_TRAY } from './fixtures-stories';
 import { feedMediaKindOf } from '@/lib/feed/layout';
 
 /**
@@ -51,6 +51,26 @@ describe('STORY_FEED — le corpus exerce ce que le lecteur sait rendre', () => 
  * inatteignable sur fixtures. Deux projections d'une même publication qui
  * divergent, c'est une passerelle que la fixture ne mime plus.
  */
+/**
+ * **LE CORPUS DES HUMEURS EXERCE LE STATUT SEUL (#6182)** — sans un auteur de
+ * `STATUS_MOODS` absent du plateau, la pastille sans story n’est jouée par
+ * aucune capture ni aucun gate sur fixtures.
+ */
+describe('STATUS_MOODS — un statut seul exerce la pastille sans story', () => {
+  test('un auteur absent de STORY_TRAY porte une humeur active et un createdAt lisible', () => {
+    const auteursDuPlateau = new Set(STORY_TRAY.flatMap((story) => (story.author === undefined ? [] : [story.author.id])));
+    const statutSeul = STATUS_MOODS.find((mood) => {
+      const authorId = mood.authorId ?? mood.author?.id;
+      return authorId !== undefined && !auteursDuPlateau.has(authorId) && mood.moodEmoji !== undefined && mood.moodEmoji !== '' && mood.moodEmoji !== null;
+    });
+
+    expect(statutSeul).toBeDefined();
+    const createdAt = statutSeul?.createdAt;
+    expect(createdAt).toBeDefined();
+    expect(Number.isNaN(new Date(createdAt as string | Date).getTime())).toBe(false);
+  });
+});
+
 describe('st-mienne — le rail et le lecteur voient la MÊME story', () => {
   test('même id de média, même type, et une source lisible côté lecteur', () => {
     const tray = STORY_TRAY.find((story) => story.id === 'st-mienne');

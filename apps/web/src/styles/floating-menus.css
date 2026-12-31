@@ -159,6 +159,12 @@
  * « Réduire les animations », elle se démonte tout de suite.
  */
 @media (prefers-reduced-motion: no-preference) {
+  /* L'ACCORDÉON DU GLISSER (#18202) : chaque barreau rejoint le disque un peu après le précédent. Seulement
+     PENDANT le geste : au lâcher, l'échelle se pose avec son bouton. */
+  [data-dragging] > .floating-rung {
+    transition: transform calc(var(--floating-rung-drag-duration) + var(--rung) * var(--floating-rung-drag-step)) ease-out;
+  }
+
   .floating-rung[data-leaving] {
     animation: floating-rung-out var(--motion-reduced-duration) var(--motion-reduced) forwards;
     animation-delay: calc((var(--rung-count) - 1 - var(--rung)) * var(--floating-rung-stagger));

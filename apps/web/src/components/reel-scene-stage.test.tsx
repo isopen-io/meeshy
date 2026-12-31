@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { patchPrototypes, type RendrePrototype } from '@/test-support/prototype-patch';
+import { scriptedGateway } from '@/test-support/scripted-transport';
 import type { SceneCarrier } from '@/lib/canvas/carrier';
 import { parseCanvasDocument } from '@/lib/canvas/document';
 import type { FeedCardScene } from '@/lib/feed/card-model';
@@ -343,15 +344,19 @@ describe('ReelSceneStage — un réel composé se rejoue comme sa scène (T6, #6
   test('(g)+(h) la progression s’écrit sur la ref sans re-rendu ; le tour de boucle REMONTE la piste', async () => {
     const originalRaf = window.requestAnimationFrame;
     const originalCaf = window.cancelAnimationFrame;
-    const queue: Array<(t: number) => void> = [];
+    // Une trame rejoue TOUS les rappels en attente, et une trame annulée ne se
+    // rejoue pas : la piste de fond a la sienne tant que la scène ne mène pas (#6923).
+    const queue = new Map<number, (t: number) => void>();
+    let nextFrame = 1;
     window.requestAnimationFrame = ((cb: FrameRequestCallback) => {
-      queue.push(cb as (t: number) => void);
-      return queue.length;
+      queue.set(nextFrame, cb as (t: number) => void);
+      return nextFrame++;
     }) as typeof window.requestAnimationFrame;
-    window.cancelAnimationFrame = (() => {}) as typeof window.cancelAnimationFrame;
+    window.cancelAnimationFrame = ((id: number) => queue.delete(id)) as typeof window.cancelAnimationFrame;
     const flushTo = (ms: number) => {
-      const cb = queue.shift();
-      if (cb !== undefined) act(() => cb(ms));
+      const pending = [...queue.values()];
+      queue.clear();
+      act(() => pending.forEach((cb) => cb(ms)));
     };
     try {
       let renders = 0;
@@ -418,5 +423,38 @@ describe('ReelSceneStage — un réel composé se rejoue comme sa scène (T6, #6
       root.unmount();
     });
     expect(pauseCalls).toBeGreaterThan(before);
+  });
+});
+
+describe('ReelSceneStage — le son de BIBLIOTHÈQUE déclaré au document', () => {
+  const library = (): FeedCardScene => {
+    const muet = sceneWithSound({ withSound: false });
+    return { ...muet, document: { ...muet.document, sound: { source: { t: 'library', soundId: 'lib-1' }, volume: 0.4 } } };
+  };
+  const track = (el: HTMLElement) => el.querySelector<HTMLAudioElement>('[data-scene-sound-track]');
+
+  test('il est lu par `GET /sounds/:id` puis joué, comme dans une story', async () => {
+    const gateway = scriptedGateway({
+      'GET /api/v1/sounds/lib-1': { ok: true, status: 200, data: { id: 'lib-1', title: 'Pluie', fileUrl: 'https://cdn.example.org/pluie.m4a' } },
+    });
+    const el = await mount(<ReelSceneStage {...propsOf({ scene: library(), soundDeps: gateway.deps })} />);
+    expect(track(el)?.getAttribute('src')).toBe('https://cdn.example.org/pluie.m4a');
+    expect(track(el)?.volume).toBeGreaterThan(0);
+    expect(track(el)?.muted).toBe(false);
+    expect(gateway.calls().map((call) => `${call.method} ${call.path}`)).toEqual(['GET /api/v1/sounds/lib-1']);
+  });
+
+  test('un son retiré (410) se tait, et l’écran l’apprend pour retirer son bouton', async () => {
+    const gateway = scriptedGateway({ 'GET /api/v1/sounds/lib-1': { ok: false, status: 410, error: 'Sound was removed from the library' } });
+    const heard: string[] = [];
+    const el = await mount(<ReelSceneStage {...propsOf({ scene: library(), soundDeps: gateway.deps, onSoundUnavailable: (reason) => void heard.push(reason) })} />);
+    expect(track(el) === null).toBe(true);
+    expect(heard).toEqual(['muted']);
+  });
+
+  test('hors de vue, rien ne se demande', async () => {
+    const gateway = scriptedGateway({});
+    await mount(<ReelSceneStage {...propsOf({ scene: library(), mode: 'far', soundDeps: gateway.deps })} />);
+    expect(gateway.calls()).toHaveLength(0);
   });
 });

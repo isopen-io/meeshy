@@ -99,8 +99,8 @@ describe('GET /conversations/:id — openCommunity (#24603)', () => {
     expect((await served({ ...OPEN, isPrivate: true })).data.openCommunity).toBe(false);
   });
 
-  it('une communauté désactivée ou supprimée : false (les deux colonnes de la paire d’activité)', async () => {
-    expect((await served({ ...OPEN, isActive: false })).data.openCommunity).toBe(false);
+  it('une communauté désactivée ou supprimée : false (la date décide, quoi que dise l’autre colonne)', async () => {
+    expect((await served({ ...OPEN, isActive: false, deletedAt: new Date('2026-12-01T00:00:00Z') })).data.openCommunity).toBe(false);
     expect((await served({ ...OPEN, deletedAt: new Date('2026-12-01T00:00:00Z') })).data.openCommunity).toBe(false);
   });
 
@@ -117,7 +117,7 @@ describe('GET /conversations/:id — openCommunity (#24603)', () => {
   it('la lecture projette les seules colonnes que la portée lit', async () => {
     const { findFirst } = await served(OPEN);
     const args = findFirst.mock.calls[0]?.[0] as { select: Record<string, unknown> };
-    expect(args.select.community).toEqual({ select: { isPrivate: true, isActive: true, deletedAt: true } });
+    expect(args.select.community).toEqual({ select: { isPrivate: true, deletedAt: true } });
   });
 
   it('`?fields=id` ne lit pas la communauté et ne sert pas le champ', async () => {

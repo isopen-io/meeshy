@@ -45,7 +45,7 @@ import { applyMessageReactionUpdate, isMessageReactionUpdate } from './realtime-
    périmer. */
 import { FEED_QUERY_KEY } from './feed';
 import { STATUS_MOODS_QUERY_KEY, STORY_TRAY_QUERY_KEY } from './stories';
-import { FRIENDS_QUERY_PREFIX } from './friends-keys';
+import { FRIENDS_CATCH_UP_ROOTS, FRIENDS_QUERY_PREFIX } from './friends-keys';
 import { ACTIVE_CALL_QUERY_KEY, CONVERSATION_ACTIVE_CALLS_ROOT } from './call-keys';
 import { CALL_HISTORY_QUERY_PREFIX, MY_PREFERENCES_QUERY_KEYS, MY_PROFILE_QUERY_KEY } from './me-keys';
 import { GROUP_CHALLENGE_QUERY_ROOT } from './game-group-challenge';
@@ -68,6 +68,7 @@ import { createNotificationLiveHandlers } from './notifications-live';
 import { resyncAfterSeqGap } from './notifications-realtime';
 import { createSyncSeqTracker } from './sync-seq';
 import { bindLiveCoverage, type LiveReturn } from './live-coverage';
+import { withLiveReceipts } from './live-receipts-binding';
 import {
   applyConversationUnreadUpdated,
   applyConversationUpdated,
@@ -144,16 +145,16 @@ import { TYPING_SAFETY_TIMEOUT_MS, type TypingStoreApi } from './typing-store';
  *   coupure du seul socket ni un démarrage à froid n'en produit un (le
  *   navigateur n'a jamais cessé d'être « en ligne », et la fenêtre est déjà au
  *   premier plan) ;
- * - **les DEMANDES D'AMITIÉ** (#6321) parce qu'une demande reçue dans
- *   l'intervalle n'a atteint aucun socket, et que la pastille du barreau
- *   « Découvrir » la compterait trop tard ;
+ * - **les DEMANDES D'AMITIÉ, les CERCLES et les BLOQUÉS** (#6321, #26647, #19366)
+ *   parce qu'une demande ou un blocage de l'intervalle n'a atteint aucun socket ;
+ *   jamais les suggestions, qu'aucun événement ne nourrit (`FRIENDS_CATCH_UP_ROOTS`) ;
  * - **les MESSAGES FAVORIS** (#7378) parce qu'un `message:starred` posé depuis
  *   un AUTRE appareil dans l'intervalle n'a atteint aucun socket, et que
  *   l'étoile du fil mentirait jusqu'à la prochaine relecture ;
- * - **le PROFIL du lecteur** (#18914) parce qu'aucun événement n'atteint ses
- *   propres sockets quand il change de langue, de nom ou de photo ailleurs :
- *   la session suit `GET /me` (`served-profile-session.ts`), et cette relecture
- *   est ce qui la ramène sans attendre ses trente minutes de fraîcheur.
+ * - **le PROFIL du lecteur** (#18914) parce qu'un `profile:updated` émis dans
+ *   l'intervalle n'a atteint aucun socket : la session suit `GET /me`, sans
+ *   attendre ses trente minutes de fraîcheur. La première connexion s'en passe
+ *   quand la page vient de le lire, comme pour la progression (`justReadHere`).
  *
  * - **le FIL SOCIAL et le RAIL DES STORIES** (#18641) parce que les dix `post:*`
  *   et les six `story:*` de cette connexion n'atteignent un socket qu'une fois
@@ -240,7 +241,7 @@ type CatchUpFamily = {
 const CATCH_UP_FAMILIES: readonly CatchUpFamily[] = [
   { queryKey: NOTIFICATION_LISTS_KEY, exact: false },
   { queryKey: NOTIFICATION_COUNTS_QUERY_KEY, exact: false },
-  { queryKey: FRIENDS_QUERY_PREFIX, exact: false },
+  ...FRIENDS_CATCH_UP_ROOTS.map((queryKey) => ({ queryKey, exact: false })),
   { queryKey: STARRED_MESSAGES_QUERY_ROOT, exact: false },
   { queryKey: MY_PROFILE_QUERY_KEY, exact: false },
   { queryKey: FEED_QUERY_KEY, exact: true },
@@ -1044,6 +1045,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   const onParticipantRightsUpdated = participantRightsUpdatedListener(deps.queryClient);
   /* Les publications, les stories et leurs commentaires (#18914) — `realtime-social.ts`. */
   const unbindSocial = bindSocialRealtime({ socket, queryClient: deps.queryClient, viewerId: deps.viewerId });
+  const coverage = withLiveReceipts(bindLiveCoverage({ socket, queryClient: deps.queryClient, families: CATCH_UP_FAMILIES, now, scheduleTimeout, clearTimeoutFn }), { socket, queryClient: deps.queryClient, viewerId: deps.viewerId });
   socket.on<unknown>(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_NEW, onMessageNew);
   socket.on<unknown>(SERVER_EVENTS.TYPING_START, onTypingStart);
@@ -1114,7 +1116,6 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
     if (!socket.connected && !guestAccessEnded) socket.connect();
   };
   windowTarget?.addEventListener('online', onOnline);
-  const coverage = bindLiveCoverage({ socket, queryClient: deps.queryClient, families: CATCH_UP_FAMILIES, now, scheduleTimeout, clearTimeoutFn });
 
   socket.connect();
 

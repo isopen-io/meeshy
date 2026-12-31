@@ -44,6 +44,7 @@ import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.publication.PublicationNotice
+import me.meeshy.sdk.net.runsWithoutReplay
 import me.meeshy.sdk.publication.PublicationOutbox
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
@@ -92,6 +93,7 @@ class FeedViewModelTest {
         MutableSharedFlow<SocketMediaCaptionTranslationUpdatedData>(extraBufferCapacity = 64)
     private val postUpdated = MutableSharedFlow<SocketPostUpdatedData>(extraBufferCapacity = 64)
     private val postReposted = MutableSharedFlow<SocketPostRepostedData>(extraBufferCapacity = 64)
+    private val reconnected = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
     private val config = MeeshyConfig()
 
     private fun post(id: String) = ApiPost(id = id, content = "Post $id")
@@ -111,10 +113,25 @@ class FeedViewModelTest {
         every { socialSocket.mediaCaptionTranslationUpdated } returns mediaCaptionTranslationUpdated
         every { socialSocket.postReactionAdded } returns MutableSharedFlow()
         every { socialSocket.postReactionRemoved } returns MutableSharedFlow()
-        every { socialSocket.reconnected } returns kotlinx.coroutines.flow.emptyFlow()
+        every { socialSocket.reconnected } returns reconnected
         every { socialSocket.postUpdated } returns postUpdated
         every { socialSocket.postReposted } returns postReposted
         return FeedViewModel(repository, session, socialSocket, config, reportRepository, workManager, engagement, publications)
+    }
+
+    @Test
+    fun `a reconnection replays its read only while the feed has nothing to show`() = runTest {
+        val replayable = mutableListOf<Boolean>()
+        val stream = MutableStateFlow<CacheResult<List<ApiPost>>>(CacheResult.Empty)
+        every { repository.feedStream(any(), any()) } returns stream
+        coEvery { repository.refresh() } coAnswers { replayable += !runsWithoutReplay }
+        viewModel()
+
+        reconnected.tryEmit(Unit)
+        stream.value = CacheResult.Fresh(listOf(post("p1")), ageMillis = 0)
+        reconnected.tryEmit(Unit)
+
+        assertThat(replayable).containsExactly(true, false).inOrder()
     }
 
     @Test
@@ -238,15 +255,16 @@ class FeedViewModelTest {
     }
 
     @Test
-    fun `pinPost delegates to repository and refreshes on success`() = runTest {
+    fun `pinPost delegates to repository and says so without reading the feed again`() = runTest {
         every { repository.feedStream(any(), any()) } returns flowOf(CacheResult.Empty)
         coEvery { repository.pinPost("p1") } returns NetworkResult.Success(Unit)
 
         val vm = viewModel()
         vm.pinPost("p1")
 
+        assertThat(vm.state.value.notice).isEqualTo(FeedNotice.PINNED)
         coVerify(exactly = 1) { repository.pinPost("p1") }
-        coVerify(exactly = 1) { repository.refresh() }
+        coVerify(exactly = 0) { repository.refresh() }
     }
 
     @Test

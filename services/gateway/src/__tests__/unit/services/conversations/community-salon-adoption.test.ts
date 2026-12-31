@@ -56,6 +56,7 @@ const ANCIEN = '507f1f77bcf86cd799439033';
 const BLOQUE = '507f1f77bcf86cd799439055';
 const MORT = '507f1f77bcf86cd799439066';
 const HORS = '507f1f77bcf86cd799439077';
+const PARTI = new Date('2026-11-01T00:00:00Z');
 const SALON_A = '507f1f77bcf86cd7994390a1';
 const SALON_B = '507f1f77bcf86cd7994390b2';
 const AUTRE_SALON = '507f1f77bcf86cd7994390f9';
@@ -70,7 +71,7 @@ type Occupation = {
 
 type Monde = {
   readonly occupations?: readonly Occupation[];
-  readonly membres?: ReadonlyArray<{ readonly id: string; readonly userId: string; readonly isActive: boolean }>;
+  readonly membres?: ReadonlyArray<{ readonly id: string; readonly userId: string; readonly leftAt: Date | null }>;
   readonly morts?: readonly string[];
   readonly bloquesParCreateur?: readonly string[];
   readonly bloquentCreateur?: readonly string[];
@@ -165,7 +166,7 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
   it('un membre actif reste tel quel : ni relu comme compte, ni réécrit', async () => {
     const prisma = prismaDouble({
       occupations: [{ conversationId: SALON_A, userId: MEMBRE }],
-      membres: [{ id: 'cm-membre', userId: MEMBRE, isActive: true }],
+      membres: [{ id: 'cm-membre', userId: MEMBRE, leftAt: null }],
     });
 
     await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
@@ -178,7 +179,7 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
   it("un ANCIEN membre (parti, ou retiré d'une communauté encore publique) n'est pas réinscrit : il est rendu pour sortir", async () => {
     const prisma = prismaDouble({
       occupations: [{ conversationId: SALON_B, userId: ANCIEN }],
-      membres: [{ id: 'cm-ancien', userId: ANCIEN, isActive: false }],
+      membres: [{ id: 'cm-ancien', userId: ANCIEN, leftAt: PARTI }],
     });
 
     const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
@@ -192,8 +193,8 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
     const prisma = prismaDouble({
       occupations: [{ conversationId: SALON_A, userId: MEMBRE }],
       membres: [
-        { id: 'cm-vivante', userId: MEMBRE, isActive: true },
-        { id: 'cm-perimee', userId: MEMBRE, isActive: false },
+        { id: 'cm-vivante', userId: MEMBRE, leftAt: null },
+        { id: 'cm-perimee', userId: MEMBRE, leftAt: PARTI },
       ],
     });
 
@@ -366,7 +367,7 @@ describe('closeSalonsAfterSwitch — la bascule écrite, rattraper puis faire so
         { conversationId: SALON_A, userId: OCCUPANT },
         { conversationId: SALON_B, userId: ANCIEN },
       ],
-      membres: [{ id: 'm-ancien', userId: ANCIEN, isActive: false }],
+      membres: [{ id: 'm-ancien', userId: ANCIEN, leftAt: PARTI }],
     });
     const spend = jest.fn<any>(async () => ({ allowed: false, retryAfter: 60 }));
 
@@ -378,6 +379,31 @@ describe('closeSalonsAfterSwitch — la bascule écrite, rattraper puis faire so
     expect(scheduleCommunityAddedAnnouncement).not.toHaveBeenCalled();
     expect(exitCommunitySalonsOf).toHaveBeenCalledTimes(1);
     expect([...exitCommunitySalonsOf.mock.calls[0][1].userIds].sort()).toEqual([ANCIEN, OCCUPANT].sort());
+  });
+
+  // #20705 — l'écriture s'arrête au milieu : qui est entré est membre, prévenu, payé, et ne sort pas.
+  it('la seconde passe interrompue à MOITIÉ : qui est entré reste, est prévenu, et seul le débit des autres se rend', async () => {
+    const prisma = prismaDouble({
+      occupations: [
+        { conversationId: SALON_A, userId: OCCUPANT },
+        { conversationId: SALON_B, userId: ANCIEN },
+      ],
+    });
+    prisma.communityMember.createMany.mockRejectedValue(Object.assign(new Error('doublon'), { code: 'P2002' }));
+    (prisma.communityMember as any).create = jest.fn<any>(async (args: any) => {
+      if (args.data.userId === ANCIEN) throw new Error('panne');
+      return args.data;
+    });
+    const rendre = jest.fn<any>(async () => undefined);
+
+    await closeSalonsAfterSwitch({ prisma: prisma as never, socketIOHandler: null, announce: NO_ANNOUNCE }, {
+      communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [OCCUPANT, ANCIEN], now: NOW,
+      spend: async () => ({ allowed: true, retryAfter: 0, saturated: [], rendre }),
+    });
+
+    expect(rendre).toHaveBeenCalledWith([OCCUPANT]);
+    expect((scheduleCommunityAddedAnnouncement as jest.Mock).mock.calls.flatMap((c: any) => c[1].recipientIds)).toEqual([OCCUPANT]);
+    expect(exitCommunitySalonsOf.mock.calls[0][1].userIds).toEqual([ANCIEN]);
   });
 
   // #20705 — une cible au quota plein n'arrête pas la seconde passe : elle n'entre pas et sort.
@@ -421,7 +447,7 @@ describe("admitSalonOccupants — qui entre l'apprend (#18052)", () => {
         { conversationId: SALON_B, userId: MEMBRE },
         { conversationId: SALON_B, userId: MORT },
       ],
-      membres: [{ id: 'cm-membre', userId: MEMBRE, isActive: true }],
+      membres: [{ id: 'cm-membre', userId: MEMBRE, leftAt: null }],
       morts: [MORT],
     });
 
@@ -440,7 +466,7 @@ describe("admitSalonOccupants — qui entre l'apprend (#18052)", () => {
   it("personne n'entre : personne n'est prévenu, ni un ancien membre qui sort", async () => {
     const prisma = prismaDouble({
       occupations: [{ conversationId: SALON_B, userId: ANCIEN }],
-      membres: [{ id: 'cm-ancien', userId: ANCIEN, isActive: false }],
+      membres: [{ id: 'cm-ancien', userId: ANCIEN, leftAt: PARTI }],
     });
 
     await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
@@ -539,7 +565,7 @@ describe('une communauté désactivée fait entrer ses occupants EN SILENCE (#16
       { conversationId: SALON_A, userId: OCCUPANT },
       { conversationId: SALON_B, userId: ANCIEN },
     ],
-    membres: [{ id: 'cm-ancien', userId: ANCIEN, isActive: false }],
+    membres: [{ id: 'cm-ancien', userId: ANCIEN, leftAt: PARTI }],
   });
 
   it("l'occupant entre, l'ancien membre est rendu pour sortir, et personne n'est prévenu d'un ajout à une communauté éteinte", async () => {

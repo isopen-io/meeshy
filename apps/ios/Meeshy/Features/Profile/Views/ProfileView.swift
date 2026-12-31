@@ -65,6 +65,8 @@ struct ProfileView: View {
     @State var bannerItem: PhotosPickerItem?
     @State private var bannerImageForEditor: UIImage?
     @State var isUploadingBanner = false
+    /// Les images choisies qui se lisent encore (iCloud, décodage), avant leur retouche (#26812).
+    @State var readingImages: [ProfileImageSlot: PhotosPickerItem] = [:]
     /// La dernière image dont l'envoi a échoué : son échec et sa reprise se lisent SUR elle (#25583).
     @State var failedUpload: ProfileFailedUpload?
     @State private var bannerPickerShown = false
@@ -141,13 +143,13 @@ struct ProfileView: View {
         }
         .adaptiveOnChange(of: avatarItem) { _, newItem in
             guard let newItem else { return }
-            loadImageForEditor(from: newItem) { image in
+            loadImageForEditor(from: newItem, as: .avatar) { image in
                 avatarImageForEditor = image
             }
         }
         .adaptiveOnChange(of: bannerItem) { _, newItem in
             guard let newItem else { return }
-            loadImageForEditor(from: newItem) { image in
+            loadImageForEditor(from: newItem, as: .banner) { image in
                 bannerImageForEditor = image
             }
         }
@@ -368,10 +370,11 @@ struct ProfileView: View {
     }
 
     /// L'envoi de ma photo ou de ma bannière se lit SUR l'image, par le contrôle de transfert du kit (règle 9) :
-    /// l'anneau pendant l'envoi, « Réessayer » après un échec, rien sinon.
+    /// l'anneau dès le choix et pendant l'envoi, « Réessayer » après un échec, rien sinon.
     @ViewBuilder
     private func uploadControl(_ slot: ProfileImageSlot) -> some View {
         if let state = ProfileImageUploadLaw.transferState(
+            isReading: readingImages[slot] != nil,
             isUploading: slot == .avatar ? isUploadingAvatar : isUploadingBanner,
             hasFailed: failedUpload?.slot == slot) {
             MeeshyMediaTransferControl(state: state, isPlayable: false, size: .s36, onRetry: { retryFailedUpload() })

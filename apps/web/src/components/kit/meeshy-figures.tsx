@@ -1,6 +1,6 @@
 import '@/styles/kit-figures.css';
 import '@/styles/kit-motion.css';
-import { Children, cloneElement, Fragment, isValidElement, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { Children, createContext, Fragment, isValidElement, memo, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 
 import { MeeshyMeter } from './meeshy-meter';
 import { MeeshySkeleton } from './meeshy-skeleton';
@@ -66,6 +66,9 @@ export type MeeshyFigureProps = {
   readonly className?: string | undefined;
 };
 
+/** La taille de la bande qui porte un chiffre : elle l'atteint même quand son écran l'emballe. */
+const BandFigureSize = createContext<MeeshyFigureSize | undefined>(undefined);
+
 /**
  * Un chiffre : sa valeur en grand, son unité dessous, dite après lui. Sans valeur, « — »
  * se dit « aucune donnée » — jamais zéro, un vrai zéro s'écrit 0. Chargement, vide et valeur
@@ -75,7 +78,8 @@ export type MeeshyFigureProps = {
  */
 export const MeeshyFigure = memo(function MeeshyFigure({ value, unit, tint, trend, size, rolls = true, isLoading, isEmphasized, isGhost, emptyLabel, accessory, className }: MeeshyFigureProps) {
   if (unit === '') throw new Error('MeeshyFigure : l’unité est obligatoire, un chiffre n’est jamais seul.');
-  const recipe = meeshyFiguresRecipe({ size });
+  const bandSize = useContext(BandFigureSize);
+  const recipe = meeshyFiguresRecipe({ size: bandSize ?? size });
   const hasValue = value !== undefined && value !== '' && isGhost !== true;
   const waits = isLoading === true && !hasValue;
   const style = { ...meeshyFiguresStyle(recipe), ...(tint === undefined ? {} : { '--kit-figure-tint': tint }) } as CSSProperties;
@@ -93,7 +97,7 @@ export const MeeshyFigure = memo(function MeeshyFigure({ value, unit, tint, tren
         {waits ? (
           <MeeshySkeleton shape={{ kind: 'pill', width: recipe.valueSize * 2, height: recipe.valueSize }} />
         ) : hasValue ? (
-          <span className="kit-figure__value" data-kit-figure-value="">
+          <span className="kit-figure__value" data-kit-figure-value="" style={{ '--kit-figure-length': String(value.length) } as CSSProperties}>
             <Digits value={value} rolls={rolls} />
           </span>
         ) : (
@@ -150,16 +154,20 @@ const useWidth = (provided: number | undefined) => {
  * Avec `onPress`, toute la bande est un seul bouton, nommé par `label`.
  */
 export const MeeshyFigureBand = memo(function MeeshyFigureBand({ children, size, width, isStacked, onPress, label, className }: MeeshyFigureBandProps) {
-  const figures = Children.toArray(children).filter(isValidElement) as ReactElement<MeeshyFigureProps>[];
+  const figures = Children.toArray(children).filter(isValidElement) as ReactElement[];
   if (figures.length > MEESHY_FIGURES_MEASURE.bandMax) throw new Error('MeeshyFigureBand : quatre chiffres au plus.');
   const { ref, width: measured } = useWidth(width);
   const recipe = meeshyFiguresRecipe({ size, count: figures.length, width: measured, isStacked });
-  const content = figures.map((figure, index) => (
-    <Fragment key={figure.key ?? index}>
-      {index > 0 ? <span className="kit-figure-band__rule" aria-hidden="true" data-kit-figure-rule="" /> : null}
-      {cloneElement(figure, { size: recipe.size })}
-    </Fragment>
-  ));
+  const content = (
+    <BandFigureSize.Provider value={recipe.size}>
+      {figures.map((figure, index) => (
+        <Fragment key={figure.key ?? index}>
+          {index > 0 ? <span className="kit-figure-band__rule" aria-hidden="true" data-kit-figure-rule="" /> : null}
+          {figure}
+        </Fragment>
+      ))}
+    </BandFigureSize.Provider>
+  );
   const classes = ['kit-figure-band', ...(className === undefined ? [] : [className])].join(' ');
   const attributes = { ref, className: classes, style: meeshyFiguresStyle(recipe), 'data-kit-figure-band': '', 'data-stacked': recipe.isStacked ? '' : undefined, 'data-size': recipe.size };
   return onPress === undefined ? (

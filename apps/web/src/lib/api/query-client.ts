@@ -1,4 +1,4 @@
-import { QueryClient, dehydrate, hydrate, type DehydratedState } from '@tanstack/react-query';
+import { QueryCache, QueryClient, dehydrate, hydrate, type DehydratedState } from '@tanstack/react-query';
 
 import { endToEndRegimeLedger, mayPersistConversationContent } from '@/lib/end-to-end-regime-ledger';
 
@@ -6,7 +6,10 @@ import { createAccountCacheShelf } from './account-caches';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY, keepNewerGameState } from './game-state-order';
 import { pruneGoneEphemerals, withoutMemoryOnlyDetail } from './ephemeral-cache';
 import { apiConfig } from './config';
+import { isStorageQuotaError } from '@/lib/storage-quota';
+import { boundedQueries, createDataSerializer, MAX_PERSISTED_CHARS } from './persisted-cache-budget';
 import { resetAbsentMedia } from './media-absent';
+import { noteOwnRead } from './own-reads';
 import { reactionStore } from './reaction-store';
 import { retryDelay, shouldRetry, spareBackgroundRetries } from './query-retry';
 import { rereadsOnReturn } from './return-rereads';
@@ -185,6 +188,8 @@ export type CreateAppQueryClientOptions = {
   /** L'horloge qui juge les éphémères partis à l'écriture et à la relecture
    * (#8900). Défaut : `Date.now` — un témoin l'injecte. */
   readonly now?: () => number;
+  /** Le plafond du cache rangé, en caractères. Défaut : {@link MAX_PERSISTED_CHARS}. */
+  readonly maxPersistedChars?: number;
 };
 
 export { purgeReaderCaches, type CacheStorageLike } from './account-caches';
@@ -205,7 +210,9 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
   const now = options.now ?? Date.now;
   let buster = options.buster;
 
-  const client = new QueryClient({
+  const client: AppQueryClient = new QueryClient({
+    /* Une LECTURE aboutie, jamais une écriture locale ni une copie restaurée (#26652). */
+    queryCache: new QueryCache({ onSuccess: (_data, query) => noteOwnRead(client, query) }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,
@@ -214,6 +221,9 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
         retryDelay,
         refetchOnWindowFocus: rereadsOnReturn,
         refetchOnReconnect: rereadsOnReturn,
+        /* Dit ici, parce qu'une lecture emballée (`persister` : le fil, les stories, les commentaires, une fiche) passe
+           sinon à `offlineFirst` : hors ligne elle partait et rendait une erreur, au lieu d'attendre le réseau. */
+        networkMode: 'online',
       },
     },
   }) as AppQueryClient;
@@ -243,10 +253,16 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
     }
   };
 
-  const serialize = (sealedWith: string): string => {
-    const state = pruneGoneEphemerals(dehydrate(client, { shouldDehydrateQuery: persistableQuery }), now());
-    const reactions = reactionStore.getState().mine;
-    return JSON.stringify({ buster: sealedWith, state, reactions }, keepAbsentPageParams);
+  const stringify = (value: unknown): string | undefined => JSON.stringify(value, keepAbsentPageParams);
+  const dataJson = createDataSerializer(stringify);
+  const maxChars = options.maxPersistedChars ?? MAX_PERSISTED_CHARS;
+
+  /** Le cache rangé, borné (#5790) : `shrunkTo` resserre encore quand le navigateur, lui, est plein. */
+  const serialize = (sealedWith: string, shrunkTo = maxChars): { readonly payload: string; readonly queries: number } => {
+    const { queries, ...state } = pruneGoneEphemerals(dehydrate(client, { shouldDehydrateQuery: persistableQuery }), now());
+    const head = `{"buster":${stringify(sealedWith)},"reactions":${stringify(reactionStore.getState().mine)},"state":${stringify(state)?.slice(0, -1)},"queries":[`;
+    const kept = boundedQueries(queries, Math.min(shrunkTo, maxChars - head.length - 3), stringify, dataJson);
+    return { payload: `${head}${kept}]}}`, queries: kept.length };
   };
 
   const removeActive = (): void => {
@@ -269,15 +285,21 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
   })();
   if (initial !== null && !restoreFrom(initial, buster)) removeActive();
 
-  const persist = (): void => {
+  /* UN STOCKAGE PLEIN RESSERRE LE CACHE, IL NE COUPE PLUS SA MÉMOIRE (#5790) — l'erreur était avalée : le démarrage suivant
+     repartait d'un état ancien ou vide. On réécrit les trois quarts les plus récents, puis encore, jusqu'à ce que cela tienne. Un
+     refus d'une autre nature (navigation privée) ne se retente pas : le cache tient pour l'onglet, comme `session.ts`. */
+  const persist = (shrunkTo?: number): void => {
+    let queries = 0;
     try {
-      storage.setItem(CACHE_KEY, serialize(buster));
-    } catch {
-      /* Stockage refusé (quota, navigation privée) : le cache tient pour
-       * l'onglet, sans se souvenir — même doctrine que `session.ts`. */
+      const written = serialize(buster, shrunkTo);
+      queries = written.queries;
+      storage.setItem(CACHE_KEY, written.payload);
+    } catch (error) {
+      if (queries > 0 && isStorageQuotaError(error)) persist(Math.floor(queries * 0.75));
     }
   };
-  client.persist = persist;
+  const persistNow = (): void => persist();
+  client.persist = persistNow;
 
   // AUTO-PERSISTANCE, DÉBOUNCÉE — chaque écriture réussie du cache déclenche
   // une écriture différée, jamais synchrone (un défilement qui met à jour
@@ -285,7 +307,7 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
   let debounceHandle: ReturnType<typeof setTimeout> | undefined;
   const schedulePersist = () => {
     if (debounceHandle !== undefined) clearTimeout(debounceHandle);
-    debounceHandle = setTimeout(persist, DEBOUNCE_MS);
+    debounceHandle = setTimeout(persistNow, DEBOUNCE_MS);
   };
   client.getQueryCache().subscribe(schedulePersist);
   // `reactionStore` DÉCLENCHE AUSSI (revue #5814, défaut majeur 5) — chaque
@@ -303,7 +325,7 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
     });
   }
   if (typeof window !== 'undefined') {
-    window.addEventListener('pagehide', persist);
+    window.addEventListener('pagehide', persistNow);
   }
 
   if (options.session !== undefined) {
@@ -337,7 +359,7 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
       if (debounceHandle !== undefined) clearTimeout(debounceHandle);
       if (leaving !== null) {
         try {
-          shelf.put(leaving, serialize(busterOf(leaving)));
+          shelf.put(leaving, serialize(busterOf(leaving)).payload);
         } catch {
           /* Déshydratation impossible : le compte quitté repartira du réseau. */
         }
@@ -378,8 +400,13 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
  *    `InfiniteData`.
  *  - **3** (#6972) — `['conversations', <id>, 'messages']` :
  *    `{ messages, hasOlder }` → `InfiniteData<MessagesPage>`.
+ *  - **4** (#26651) — la forme n'a pas changé, le CONTENU ne peut plus être cru :
+ *    les lignes complétées depuis le cache de personnes ont pu recevoir un nom
+ *    inventé (`people/person-positions.ts`), et le delta ne ressert pas une
+ *    conversation que rien n'a touchée. Purgé une fois, avec le cache de
+ *    personnes (`LEARNING_LAW`) : l'un réapprendrait le faux à l'autre.
  *
- * Un cache écrit AVANT un de ces lots et restauré APRÈS ferait lever `select`
+ * Un cache écrit AVANT un des deux premiers lots et restauré APRÈS ferait lever `select`
  * (`flattenConversationPages`, `flattenMessagePages`) sur un `.pages` que la
  * donnée ne porte pas — le buster par IDENTITÉ (`currentBuster`) ne protège
  * pas de ÇA, il protège du compte SUIVANT sur le même navigateur (D-6). Les
@@ -391,7 +418,7 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
  * pas d'ancienne forme à restaurer. Il ne serait apparu que chez les
  * utilisateurs EXISTANTS, au premier chargement, sur l'écran le plus visité.
  */
-export const CACHE_SCHEMA = 3;
+export const CACHE_SCHEMA = 4;
 
 /**
  * Le `buster` d'un cache — le SCHÉMA, l'ORIGINE de l'API (#8674 : un même

@@ -115,7 +115,7 @@ class KernelBookmarkListTest {
         compose.onNodeWithText("Awa").performTouchInput { swipeLeft() }
         compose.waitForIdle()
         assertThat(deleted).isEmpty()
-        compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText("Remove from Kernel").performClick()
         compose.waitForIdle()
 
         assertThat(deleted).containsExactly("k-p1")

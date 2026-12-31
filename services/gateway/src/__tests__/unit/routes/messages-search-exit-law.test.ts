@@ -335,6 +335,8 @@ describe('la recherche trouve un message par le NOM de sa pièce jointe (#25192)
     deletedAt: null,
     createdAt: new Date(Date.now() - 60_000),
     content: 'voici le document',
+    isViewOnce: false,
+    effectFlags: 0,
     attachments: [{ originalName: 'recette.pdf' }],
     ...over,
   });

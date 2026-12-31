@@ -36,6 +36,19 @@
   min-height: 44px;
   margin: calc(-1 * max(0px, (44px - var(--avatar-size, 44px)) / 2));
   border-radius: inherit;
+  transition: scale var(--press-return-ms) var(--press-curve);
+}
+
+.avatar-profile-link:active {
+  scale: var(--press-scale);
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-profile-link:active {
+    scale: none;
+    opacity: var(--press-reduced-opacity);
+  }
 }
 
 /*

@@ -117,6 +117,11 @@ export type StudioTextLayerSnapshot = {
   readonly background?: unknown;
   readonly pose?: unknown;
   readonly timing?: unknown;
+  /** Un lien ou une mention posés (#26804, #26805) — relus par `studioPieceFieldsOf`. */
+  readonly fontSize?: unknown;
+  readonly frame?: unknown;
+  readonly mention?: unknown;
+  readonly link?: unknown;
 };
 
 const keyOf = (viewerId: string): string => `meeshy.draft.story.${viewerId}`;

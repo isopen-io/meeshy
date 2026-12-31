@@ -24,11 +24,7 @@ import type { ConversationRoomEmitter } from '../../socketio/emitToConversationP
 import { MarkReadBodySchema } from '../../validation/messages-schemas';
 
 // ── Cardinalités — bornées des DEUX côtés (#4349 critère 3) ───────────────────
-/**
- * Plafond d'ÉCRITURE, aligné sur `MarkReadBodySchema.messageIds` — la seule
- * borne qui existait avant ce lot, et qui ne couvrait que deux portes sur six.
- */
-export const RECEIPTS_MAX_WRITE_MESSAGE_IDS = 200;
+export { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from '../../services/messaging/receiptLimits';
 
 /**
  * Plafond de LECTURE, strictement inférieur à l'écriture : une lecture porte

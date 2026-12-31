@@ -18,23 +18,20 @@ enum class RealtimeCommand {
  *
  * Owns two invariants so no caller re-derives them:
  *
- * - **Ordering.** Listeners may only register on a socket that already exists —
- *   [SocketManager.on] no-ops while `_socket` is `null`. So a sign-in yields
- *   [RealtimeCommand.Connect] *before* [RealtimeCommand.Attach], never the
- *   reverse.
+ * - **Ordering.** The gateway speaks right after `authenticated` (presence snapshot, unread counts), and nothing replays
+ *   those frames: a sign-in yields [RealtimeCommand.Attach] *before* [RealtimeCommand.Connect] (#26647).
+ *   [SocketManager.on] keeps the listeners and puts them on the socket before it connects.
  * - **Edge-only.** We act solely on a genuine authenticated ⇄ unauthenticated
  *   transition — never re-connecting an already-live session (which would
  *   double-register every listener on the same socket and duplicate every
  *   inbound event) nor re-disconnecting an already-dead one.
  *
- * Because a fresh [SocketManager.connect] mints a **new** socket each time,
- * [RealtimeCommand.Attach] is paired with **every** connect (not once ever): a
- * logout → login cycle re-attaches on the second connect so listeners are never
- * lost to the discarded socket.
+ * [SocketManager.disconnect] forgets the listeners, so [RealtimeCommand.Attach] is paired with **every** connect: a
+ * logout → login cycle re-attaches before the second connect.
  */
 object RealtimeLifecyclePlan {
     fun commandsFor(wasAuthenticated: Boolean, isAuthenticated: Boolean): List<RealtimeCommand> = when {
-        !wasAuthenticated && isAuthenticated -> listOf(RealtimeCommand.Connect, RealtimeCommand.Attach)
+        !wasAuthenticated && isAuthenticated -> listOf(RealtimeCommand.Attach, RealtimeCommand.Connect)
         wasAuthenticated && !isAuthenticated -> listOf(RealtimeCommand.Disconnect)
         else -> emptyList()
     }

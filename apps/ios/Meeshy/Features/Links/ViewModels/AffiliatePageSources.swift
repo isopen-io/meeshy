@@ -10,6 +10,9 @@ protocol AffiliatePageCacheProviding: AnyObject {
     func saveTokens(_ tokens: [AffiliateToken]) async
     func cachedReferrals() async -> [AffiliateReferral]
     func saveReferrals(_ referrals: [AffiliateReferral]) async
+    /// Le code du compte, gardé sans échéance : il ne change jamais.
+    func cachedReferralCode() -> String?
+    func saveReferralCode(_ code: String)
 }
 
 /// Le cache réel : la liste de jetons que lisent aussi le déroulé photo et la vitrine (une seule liste), et les
@@ -20,6 +23,21 @@ final class AffiliatePageCache: AffiliatePageCacheProviding {
 
     private static let tokensKey = "list"
     private static let referralsKey = "affiliates:referrals"
+
+    private let codeKey: String?
+    private let defaults: UserDefaults
+
+    init(userId: String, defaults: UserDefaults = .standard) {
+        self.codeKey = userId.isEmpty ? nil : "affiliate.referralCode." + userId
+        self.defaults = defaults
+    }
+
+    func cachedReferralCode() -> String? { codeKey.flatMap(defaults.string(forKey:)) }
+
+    func saveReferralCode(_ code: String) {
+        guard let codeKey else { return }
+        defaults.set(code, forKey: codeKey)
+    }
 
     func cachedTokens() async -> (tokens: [AffiliateToken], isFresh: Bool)? {
         switch await CacheCoordinator.shared.affiliateTokens.load(for: Self.tokensKey) {
@@ -53,18 +71,22 @@ struct AffiliatePageSources {
     let sendEmailInvitation: @concurrent @Sendable (String) async throws -> Void
     let conversationCreator: ConversationCreating
     let currentUserId: String
+    /// L'origine publique des liens qu'on partage (`MeeshyConfig.webOrigin`).
+    let webOrigin: String
     let store: AffiliatePageCacheProviding
 
     static var live: AffiliatePageSources {
         let service = AffiliateService.shared
+        let userId = AuthManager.shared.currentUser?.id ?? ""
         return AffiliatePageSources(
             affiliateService: service,
             invitationsService: service,
             deleteToken: { id in try await service.deleteToken(id: id) },
             sendEmailInvitation: { email in try await FriendService.shared.sendEmailInvitation(email: email) },
             conversationCreator: ConversationCreator(),
-            currentUserId: AuthManager.shared.currentUser?.id ?? "",
-            store: AffiliatePageCache()
+            currentUserId: userId,
+            webOrigin: MeeshyConfig.shared.webOrigin,
+            store: AffiliatePageCache(userId: userId)
         )
     }
 }

@@ -15,6 +15,7 @@ import me.meeshy.sdk.call.CallSessionReader
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.ParticipantCacheRepository
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.ConversationFact
 import me.meeshy.sdk.model.call.group.GroupCallDirectory
 import me.meeshy.sdk.model.call.group.GroupCallEvidence
 import me.meeshy.sdk.model.isDirect
@@ -76,8 +77,12 @@ class GroupCallNameResolver @Inject constructor(
 
     override suspend fun isGroupConversation(conversationId: String): Boolean {
         if (conversationId.isBlank()) return false
-        return GroupCallEvidence.fromConversationType(conversationOf(conversationId)?.type)
+        return GroupCallEvidence.fromConversationType(typeOf(conversationId))
     }
+
+    private suspend fun typeOf(conversationId: String): String? =
+        attempt { conversations.cachedById(conversationId) }?.type
+            ?: attempt { conversations.fact(conversationId, ConversationFact.TYPE).getOrNull() }?.type
 
     private suspend fun conversationOf(conversationId: String): ApiConversation? =
         attempt { conversations.cachedById(conversationId) }

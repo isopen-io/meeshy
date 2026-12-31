@@ -523,14 +523,3 @@ function emphasisSegments(
   if (cursor < content.length) segments.push(...inlineSegments(content.slice(cursor), options));
   return segments;
 }
-
-/**
- * Y A-T-IL QUOI QUE CE SOIT À ENRICHIR ? — la question que se pose une surface
- * avant de monter un rendu par segments plutôt qu'un simple nœud de texte.
- * Elle existe pour que le chemin nominal (l'immense majorité des messages) ne
- * paie ni tableau ni composant de plus.
- */
-export function hasRichText(content: string, options: SegmentOptions = {}): boolean {
-  const segments = segmentText(content, options);
-  return segments.some((segment) => segment.kind !== 'text');
-}

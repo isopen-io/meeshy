@@ -7,6 +7,7 @@ import { GLYPHS } from '@/components/glyphs';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import type { KernelEntry, KernelLibrary } from '@/lib/kernel/kernel-library';
+import { shownKernelName } from '@/lib/kernel/kernel-names';
 import { ActionButton } from '@/routes/link-page-parts';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
@@ -131,7 +132,7 @@ export function ViewerFrame({ entry, title, actions, onDelete, onClose, children
           {title}
         </h2>
         {actions}
-        {onDelete === undefined ? null : <HeaderButton glyph={KERNEL_GLYPHS.trash} label={text.say('kernel.delete')} onClick={onDelete} data="delete-shown" />}
+        {onDelete === undefined ? null : <HeaderButton glyph={KERNEL_GLYPHS.trash} label={text.say(entry.kept === undefined ? 'kernel.delete' : 'kernel.takeOut')} onClick={onDelete} data="delete-shown" />}
       </header>
       {children}
       <KernelAddedWithoutCode row={entry.row} />
@@ -141,7 +142,8 @@ export function ViewerFrame({ entry, title, actions, onDelete, onClose, children
 
 export function KernelViewer({ library, entry, onDelete, onClose }: { readonly library: KernelLibrary; readonly entry: KernelEntry; readonly onDelete: () => void; readonly onClose: () => void }) {
   const text = useKernelText();
-  const { name, mimeType } = entry.manifest;
+  const { mimeType } = entry.manifest;
+  const name = shownKernelName(entry.manifest, text);
   const [tries, setTries] = useState(0);
   const content = useContent(library, entry, tries);
   const blob = content.kind === 'ready' ? content.blob : null;

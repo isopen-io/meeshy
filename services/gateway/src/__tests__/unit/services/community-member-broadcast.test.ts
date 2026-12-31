@@ -9,6 +9,7 @@
 
 import { describe, it, expect } from '@jest/globals';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
 import {
   broadcastCommunityMemberChange,
   scheduleCommunityMemberBroadcast,
@@ -20,14 +21,14 @@ const OTHER = '6650c0000000000000000002';
 const CREATOR = 'u-creator';
 const NOW = new Date('2026-11-15T23:50:00Z');
 
-type CommunityRow = { readonly id: string; readonly isActive: boolean; readonly createdBy: string; readonly name?: string };
-type MemberRow = { readonly communityId: string; readonly userId: string; readonly isActive: boolean; readonly role?: string; readonly email?: string; readonly isOnline?: boolean };
+type CommunityRow = { readonly id: string; readonly deletedAt: Date | null; readonly createdBy: string; readonly name?: string };
+type MemberRow = { readonly communityId: string; readonly userId: string; readonly leftAt: Date | null; readonly role?: string; readonly email?: string; readonly isOnline?: boolean };
 
 const community = (overrides: Partial<CommunityRow> = {}): CommunityRow => ({
-  id: COMMUNITY, isActive: true, createdBy: CREATOR, name: 'ne part jamais', ...overrides,
+  id: COMMUNITY, deletedAt: null, createdBy: CREATOR, name: 'ne part jamais', ...overrides,
 });
 const member = (userId: string, overrides: Partial<MemberRow> = {}): MemberRow => ({
-  communityId: COMMUNITY, userId, isActive: true, email: `${userId}@example.com`, isOnline: true, ...overrides,
+  communityId: COMMUNITY, userId, leftAt: null, email: `${userId}@example.com`, isOnline: true, ...overrides,
 });
 
 type Select = Readonly<Record<string, unknown>>;
@@ -36,15 +37,15 @@ const project = <T extends object>(row: T, select: Select): Partial<T> =>
 
 const fakePrisma = (communities: readonly CommunityRow[], members: readonly MemberRow[]) => ({
   community: {
-    findFirst: async (args: { where: { id: string; isActive: boolean }; select: Select }) => {
-      const row = communities.find((c) => c.id === args.where.id && c.isActive === args.where.isActive);
+    findFirst: async (args: { where: MongoDocument; select: Select }) => {
+      const row = communities.find((c) => matchesMongoWhere(c, args.where));
       return row === undefined ? null : project(row, args.select);
     },
   },
   communityMember: {
-    findMany: async (args: { where: { communityId: string; isActive: boolean }; select: Select }) =>
+    findMany: async (args: { where: MongoDocument; select: Select }) =>
       members
-        .filter((row) => row.communityId === args.where.communityId && row.isActive === args.where.isActive)
+        .filter((row) => matchesMongoWhere(row, args.where))
         .map((row) => project(row, args.select)),
   },
 });
@@ -103,7 +104,7 @@ describe('broadcastCommunityMemberChange', () => {
     await broadcastCommunityMemberChange(
       deps(
         [community()],
-        [member('u-a'), member('u-out', { isActive: false }), member('u-former', { isActive: false }), member('u-elsewhere', { communityId: OTHER })],
+        [member('u-a'), member('u-out', { leftAt: NOW }), member('u-former', { leftAt: NOW }), member('u-elsewhere', { communityId: OTHER })],
         deliver,
       ),
       { kind: 'left', communityId: COMMUNITY, userId: 'u-out', reason: 'removed' },
@@ -132,7 +133,7 @@ describe('broadcastCommunityMemberChange', () => {
   it("une communauté désactivée ou disparue n'annonce rien", async () => {
     const change = { kind: 'joined', communityId: COMMUNITY, userId: 'u-a', role: 'member', via: 'self' } as const;
     const first = recorder();
-    await broadcastCommunityMemberChange(deps([community({ isActive: false })], [member('u-a')], first.deliver), change);
+    await broadcastCommunityMemberChange(deps([community({ deletedAt: NOW })], [member('u-a')], first.deliver), change);
     const second = recorder();
     await broadcastCommunityMemberChange(deps([], [member('u-a')], second.deliver), change);
 

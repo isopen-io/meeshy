@@ -152,6 +152,13 @@ public enum CacheMediaAttribution {
         return index
     }
 
+    /// Toutes les formes servies des pièces d'un message, variantes et pistes traduites comprises : une seule laissée
+    /// sur l'appareil resterait relisible après une vue unique (#26656).
+    public static func addresses(servedBy message: MeeshyMessage) -> [String] {
+        let served = index(messages: [message])
+        return CacheMediaKind.allCases.flatMap(served.urls(for:))
+    }
+
     public static func index(messages: [MeeshyMessage]) -> CacheMediaIndex {
         var index = CacheMediaIndex()
         for message in messages {

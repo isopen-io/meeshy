@@ -1,12 +1,28 @@
 package me.meeshy.sdk.media
 
+import me.meeshy.sdk.model.AudioKind
+import io.mockk.mockk
+import io.mockk.every
+import android.net.Uri
+import android.content.ContentResolver
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.InputStream
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /** #13553 — un média choisi se copie EN FLUX dans le cache privé : aucun tableau de sa taille, borne appliquée pendant la copie. */
 class MediaIntakeTest {
@@ -46,6 +62,71 @@ class MediaIntakeTest {
 
         assertThat(MediaIntake.copy(hostile, cache, "a.pdf", "application/pdf")).isNull()
         assertThat(MediaIntake.directory(cache).listFiles().orEmpty()).isEmpty()
+    }
+
+    /** #26814 — l'écran quitté pendant la copie d'une longue vidéo : elle s'arrête, sans attendre sa fin ni laisser son fichier. */
+    @Test
+    fun `a copy given up on the way stops reading and leaves nothing on disk`(): Unit = runBlocking {
+        val cache = folder.newFolder()
+        val started = CompletableDeferred<Unit>()
+        val read = AtomicLong()
+        val endless = object : InputStream() {
+            override fun read(): Int = 0
+            override fun read(b: ByteArray, off: Int, len: Int): Int = len.also { read.addAndGet(it.toLong()); started.complete(Unit) }
+        }
+        val copy = launch { MediaIntake.whileWanted(MediaIntake::release) { wanted -> MediaIntake.copy(endless, cache, "a.mp4", "video/mp4", wanted = wanted) } }
+
+        started.await()
+        withTimeout(10_000) { copy.cancelAndJoin() }
+
+        assertThat(read.get()).isLessThan(MediaIntake.DEFAULT_MAX_BYTES)
+        assertThat(MediaIntake.directory(cache).listFiles().orEmpty()).isEmpty()
+    }
+
+    @Test
+    fun `a copy that ends just after it was given up is handed back`(): Unit = runBlocking {
+        val cache = folder.newFolder()
+        val copied = CompletableDeferred<Unit>()
+        val leave = CountDownLatch(1)
+        val copy = launch(Dispatchers.Default) {
+            MediaIntake.whileWanted(MediaIntake::release) {
+                MediaIntake.copy(zeros(10), cache, "a.jpg", "image/jpeg").also { copied.complete(Unit); leave.await() }
+            }
+        }
+
+        copied.await()
+        assertThat(MediaIntake.directory(cache).listFiles().orEmpty()).hasLength(1)
+        copy.cancel()
+        leave.countDown()
+        copy.join()
+
+        assertThat(MediaIntake.directory(cache).listFiles().orEmpty()).isEmpty()
+    }
+
+    @Test
+    fun `a copy still wanted reaches its caller`() = runTest {
+        val item = MediaIntake.whileWanted(MediaIntake::release) { wanted -> MediaIntake.copy(zeros(10), folder.newFolder(), "a", "image/png", wanted = wanted) }
+
+        assertThat((item!!.source as MediaUploadSource.OnDisk).file.length()).isEqualTo(10L)
+    }
+
+    /** #26812 — les pièces d'un même choix se copient ensemble : `mkdirs` rend faux à celle qui n'a pas créé le dossier. */
+    @Test
+    fun `copies started together on an empty cache are all kept`() {
+        val together = 3
+        val pool = Executors.newFixedThreadPool(together)
+        try {
+            repeat(300) {
+                val cache = folder.newFolder()
+                val gate = CyclicBarrier(together)
+                val copies = List(together) { rank ->
+                    pool.submit(Callable { gate.await(); MediaIntake.copy(zeros(8), cache, "$rank.jpg", "image/jpeg") })
+                }
+                assertThat(copies.map { it.get() }).doesNotContain(null)
+            }
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     @Test
@@ -158,5 +239,22 @@ class MediaIntakeDurationTest {
         val item = MediaIntake.copy(bytes(), folder.newFolder(), "v.mp4", "video/mp4", durationProbe = { _, _ -> 0L })
 
         assertThat(item!!.durationMs).isNull()
+    }
+
+    @Test
+    fun `#21810 a sound chosen among the files is a file, anything else declares nothing`() {
+        fun chosen(mime: String?): MediaUploadItem? {
+            val uri: Uri = mockk()
+            val resolver: ContentResolver = mockk {
+                every { getType(uri) } returns mime
+                every { openInputStream(uri) } returns bytes()
+                every { query(uri, any(), any(), any(), any()) } returns null
+            }
+            return resolver.readMediaUploadItem(uri, folder.newFolder())
+        }
+
+        assertThat(chosen("audio/mpeg")!!.audioKind).isEqualTo(AudioKind.FILE)
+        assertThat(chosen("image/png")!!.audioKind).isNull()
+        assertThat(chosen(null)!!.audioKind).isNull()
     }
 }

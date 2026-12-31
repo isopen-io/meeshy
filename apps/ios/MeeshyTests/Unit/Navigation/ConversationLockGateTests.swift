@@ -88,6 +88,69 @@ final class ConversationLockGateTests: XCTestCase {
         XCTAssertEqual(router.pendingLockedOpening?.conversation.id, lockedId)
     }
 
+    /// Une feuille est ouverte quand la notification est touchée : le code ne se demande qu'une fois la feuille partie. Posé
+    /// sur elle, il partirait avec elle, et la notification ne mènerait nulle part (#26802).
+    func test_navigateToConversation_lockedUnderASheet_asksForTheCodeOnceTheSheetHasLeft() async throws {
+        let registry = PresentedSurfaceRegistry()
+        let router = Router(surfaces: registry, locks: StubConversationLockGate(locked: [lockedId]), surfaceHandoff: .milliseconds(40))
+        var closed = 0
+        let sheet = registry.declare(.sheet, answer: { .closes }, close: { closed += 1 })
+
+        router.navigateToConversation(makeConversation(id: lockedId))
+
+        XCTAssertEqual(closed, 1)
+        XCTAssertNil(router.pendingLockedOpening, "la feuille du code se pose sur celle qui part")
+
+        registry.retire(sheet)
+        try await wait { router.pendingLockedOpening != nil }
+        XCTAssertEqual(router.pendingLockedOpening?.conversation.id, lockedId)
+    }
+
+    /// Une autre conversation demandée pendant qu'un code se demande : la feuille de ce code part. Restée devant, elle cachait
+    /// le fil demandé, et son code ouvrait encore la première.
+    func test_navigateToConversation_whileAnotherCodeIsAsked_thatSheetLeaves() {
+        let (router, gate) = makeRouter(locked: [lockedId])
+        router.navigateToConversation(makeConversation(id: lockedId))
+
+        router.navigateToConversation(makeConversation(id: openId))
+
+        XCTAssertEqual(openedConversationId(router), openId)
+        XCTAssertNil(router.pendingLockedOpening)
+        gate.grant(lockedId)
+        router.resumeLockedOpening()
+        XCTAssertEqual(openedConversationId(router), openId)
+    }
+
+    /// Un post, un lien, une carte : le code abandonné ne reste pas devant non plus, et ce qui s'ouvre attend son départ.
+    func test_clearPresentedSurfaces_closesTheCodeBeingAsked() {
+        let (router, _) = makeRouter(locked: [lockedId])
+        router.navigateToConversation(makeConversation(id: lockedId))
+        var beneath: Bool?
+
+        router.clearPresentedSurfaces { beneath = $0 }
+
+        XCTAssertEqual(beneath, true)
+        XCTAssertNil(router.pendingLockedOpening)
+    }
+
+    /// La même conversation touchée deux fois : sa feuille reste, et c'est le message de la seconde demande qui s'ouvre.
+    func test_navigateToConversation_theSameLockedConversationTwice_keepsItsSheet() {
+        let (router, gate) = makeRouter(locked: [lockedId])
+        router.navigateToConversation(makeConversation(id: lockedId), highlightMessageId: "m1")
+
+        router.navigateToConversation(makeConversation(id: lockedId), highlightMessageId: "m2")
+
+        XCTAssertEqual(router.pendingLockedOpening?.conversation.id, lockedId)
+        gate.grant(lockedId)
+        router.resumeLockedOpening()
+        XCTAssertEqual(openedConversationId(router), lockedId)
+        XCTAssertEqual(router.pendingHighlightMessageId, "m2")
+    }
+
+    private func wait(until done: () -> Bool) async throws {
+        for _ in 0..<100 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+    }
+
     /// iPad deux colonnes : la route n'atteint jamais la colonne de détail.
     func test_push_lockedConversationOnTablet_neverReachesTheDetailColumn() {
         let (router, _) = makeRouter(locked: [lockedId])
@@ -152,6 +215,19 @@ final class ConversationLockGateTests: XCTestCase {
 
         XCTAssertNil(openedConversationId(router))
         XCTAssertNil(router.pendingLockedOpening)
+    }
+
+    /// Répondre à une story dont la conversation est à code : la réponse attend le code, et arrive avec le fil.
+    func test_resume_afterThePin_keepsTheReplyThatOpenedTheConversation() {
+        let (router, gate) = makeRouter(locked: [lockedId])
+        router.pendingReplyContext = .status(statusId: "s1", authorId: "u1", authorName: "Lina", emoji: "🌊", content: nil)
+
+        router.navigateToConversation(makeConversation(id: lockedId))
+        XCTAssertNil(router.pendingReplyContext, "armée pendant que le code se demande, elle irait à une autre conversation")
+
+        gate.grant(lockedId)
+        router.resumeLockedOpening()
+        XCTAssertEqual(router.pendingReplyContext?.authorId, "u1")
     }
 
     /// PIN abandonné : ni l'ouverture, ni la cible qu'elle portait ne
@@ -266,6 +342,15 @@ final class ConversationLockGateTests: XCTestCase {
             let start = try XCTUnwrap(source.range(of: "func openNotificationPreview(for event: SocketNotificationEvent"), file)
             XCTAssertTrue(source[start.upperBound...].prefix(250).contains("ConversationOpenRoute.mayPreview(conversationId)"), file)
         }
+    }
+
+    /// #26800 — une bannière dit « Conversation protégée » : la feuille qu'elle ouvre ne la nomme pas non plus.
+    func test_sources_theGateAsksForTheCode_withoutNamingTheConversation() throws {
+        let source = try XCTUnwrap(swiftSources().first { $0.name == "ConversationLockSheet.swift" }?.text)
+        let gate = try XCTUnwrap(source.range(of: "struct ConversationLockGateLayer"))
+
+        XCTAssertTrue(source[gate.upperBound...].contains("conversationName: \"\""))
+        XCTAssertFalse(source[gate.upperBound...].contains("conversation.name"), "le nom paraît avant le code")
     }
 
     /// iPad : toutes les ouvertures directes de la racine (`openConversation`)

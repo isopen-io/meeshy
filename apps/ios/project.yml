@@ -95,7 +95,7 @@ settings:
   # Cloud — les lanes fastlane prennent `max(dépôt, dernier TestFlight) + 1`,
   # donc une valeur juste rend le prochain build prévisible. Maintenue par
   # `./meeshy.sh build-number`.
-  CURRENT_PROJECT_VERSION: "1825"
+  CURRENT_PROJECT_VERSION: "2030"
   # Alignée sur la version App Store Connect. Passée à 1.0.1 le 2026-07-31 :
   # la 1.0.0 avait été rejetée (déclaration Age Rating `ageAssurance` à true
   # sans mécanisme de vérification d'âge dans l'app), et l'enregistrement ASC a
@@ -163,7 +163,7 @@ settings:
   # pourtant exactement cela ; c'est la CLI qui ne l'atteint pas. Créer la
   # version sur ASC d'abord, puis relancer `version set` pour les fichiers :
   # il constate alors « already reads 1.0.9 » et écrit les trois sites.
-  MARKETING_VERSION: "1.3.1"
+  MARKETING_VERSION: "1.3.3"
 
   # Équipe de signature (Automatic). Indispensable pour `meeshy.sh device`
   # (déploiement sur appareil réel) : sans DEVELOPMENT_TEAM, la signature
@@ -509,6 +509,7 @@ targets:
       - path: Meeshy/Features/Share/ShareDurationRow.swift
       # #12985 — le reflet de la mémoire du bout en bout que l'app dépose.
       - path: Meeshy/Features/Share/EndToEndShareMemory.swift
+      - path: Meeshy/Features/Share/ShareIncomingLoads.swift
       - path: Meeshy/Features/Share/ShareIncomingStrip.swift
       - path: Meeshy/Features/Share/ShareRecipient.swift
       - path: Meeshy/Features/Share/ShareRecipientRow.swift
@@ -708,6 +709,10 @@ targets:
       # (`ShareItemRepresentationTests`, `ShareItemLoaderTests`).
       - path: MeeshyShareExtension/ShareItemRepresentation.swift
       - path: MeeshyShareExtension/ShareItemLoader.swift
+      # #26812 — l'arrivée des pièces une à une : la file, la part copiée, l'aperçu.
+      - path: MeeshyShareExtension/ShareIntake.swift
+      - path: MeeshyShareExtension/ShareCopyTrace.swift
+      - path: MeeshyShareExtension/ShareItemPreview.swift
       # LOT-03 — la planification et les liens profonds des widgets, purs :
       # compilés dans le bundle de tests pour que leur contrat soit exécutable
       # sans l'extension (WidgetKit + Foundation uniquement).

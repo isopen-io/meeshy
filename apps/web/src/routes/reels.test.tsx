@@ -6,10 +6,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import ReelImages from '@/components/reel-images';
 import { ReelPage } from '@/components/reel-page';
 import { REEL_MARKET_IMAGES, REEL_RANK2_ES, REEL_SCENE_LOOP, REEL_STUDIO, REEL_SUNSET_EN, REEL_VOICE } from '@/lib/api/fixtures-reels';
+import type { MySoundsDeps } from '@/lib/api/my-sounds';
 import type { FeedPost } from '@/lib/api/feed-pages';
 import type { ProtectedMediaDeps } from '@/lib/api/protected-media';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { reelStageOf } from '@/lib/reels/scene';
+import { scriptedGateway } from '@/test-support/scripted-transport';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { showsFloatingMenus } from '@/lib/view/floating-gate';
 import { ROUTES } from '@/routes/route-table';
@@ -505,14 +507,16 @@ describe('ReelPage — un réel COMPOSÉ, la scène apparaît une fois son chunk
       : {}),
   });
 
-  async function railSonApresRefus(audibleVideo: boolean): Promise<Element | null> {
+  const railSonApresRefus = (audibleVideo: boolean): Promise<Element | null> => railSon(reelPisteProtegee(audibleVideo));
+
+  async function railSon(post: FeedPost, soundDeps?: MySoundsDeps): Promise<Element | null> {
     const container = window.document.createElement('div');
     window.document.body.appendChild(container);
     const root = createRoot(container);
     await act(async () => {
       root.render(
         <ReelPage
-          model={modelOf(reelPisteProtegee(audibleVideo))}
+          model={modelOf(post)}
           index={0}
           count={1}
           mode="active"
@@ -524,6 +528,7 @@ describe('ReelPage — un réel COMPOSÉ, la scène apparaît une fois son chunk
           onShare={() => undefined}
           onSoundBlocked={() => undefined}
           mediaDeps={depsRefus()}
+          {...(soundDeps === undefined ? {} : { soundDeps })}
         />,
       );
     });
@@ -537,6 +542,28 @@ describe('ReelPage — un réel COMPOSÉ, la scène apparaît une fois son chunk
     container.remove();
     return rail;
   }
+
+  const reelBibliotheque = (): FeedPost => {
+    const effects = JSON.parse(JSON.stringify(REEL_SCENE_LOOP.storyEffects)) as Record<string, unknown>;
+    return {
+      ...REEL_SCENE_LOOP,
+      id: 'reel-scene-bibliotheque',
+      media: (REEL_SCENE_LOOP.media ?? []).filter((media) => media.mimeType?.startsWith('audio/') !== true),
+      storyEffects: { ...effects, sound: { source: { t: 'library', soundId: 'lib-1' }, volume: 1 } } as FeedPost['storyEffects'],
+    };
+  };
+
+  test('un son de BIBLIOTHÈQUE se coupe dès que la passerelle a donné son adresse', async () => {
+    const { deps } = scriptedGateway({
+      'GET /api/v1/sounds/lib-1': { ok: true, status: 200, data: { id: 'lib-1', title: 'Pluie', fileUrl: 'https://cdn.example.org/pluie.m4a' } },
+    });
+    expect((await railSon(reelBibliotheque(), deps)) === null).toBe(false);
+  });
+
+  test('un son de BIBLIOTHÈQUE retiré (410) n’a pas de bouton', async () => {
+    const { deps } = scriptedGateway({ 'GET /api/v1/sounds/lib-1': { ok: false, status: 410, error: 'Sound was removed from the library' } });
+    expect((await railSon(reelBibliotheque(), deps)) === null).toBe(true);
+  });
 
   test('une piste PROTÉGÉE refusée, fond vidéo MUET ⇒ aucun rail son (jamais un contrôle inerte, loi 4)', async () => {
     expect(await railSonApresRefus(false)).toBeNull();

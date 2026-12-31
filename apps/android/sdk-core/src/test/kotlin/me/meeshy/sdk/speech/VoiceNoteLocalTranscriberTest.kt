@@ -11,7 +11,6 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
-import me.meeshy.sdk.media.LocalTranscriptions
 import me.meeshy.sdk.model.speech.OnDeviceTranscription
 import org.junit.Test
 
@@ -61,7 +60,7 @@ class VoiceNoteLocalTranscriberTest {
         t.begin("fast", "/fast", 1_000, "fr")
         t.begin("slow", "/slow", 1_000, "fr")
         runCurrent()
-        val awaited = withTimeoutOrNull(LocalTranscriptions.SEND_WAIT_BUDGET_MS) { t.await(listOf("fast", "slow"), "tmp") }
+        val awaited = withTimeoutOrNull(700L) { t.await(listOf("fast", "slow")) }
         assertThat(awaited).isNull()
         assertThat(currentTime).isEqualTo(700)
         assertThat(t.known(listOf("fast", "slow")).keys).containsExactly("fast")
@@ -76,8 +75,8 @@ class VoiceNoteLocalTranscriberTest {
         val crashing = transcriber { _, _ -> error("boom") }
         crashing.begin("a2", "/a", 1_000, "fr")
         advanceUntilIdle()
-        assertThat(unavailable.await(listOf("a1"), "t")).isEmpty()
-        assertThat(crashing.await(listOf("a2"), "t")).isEmpty()
+        assertThat(unavailable.await(listOf("a1"))).isEmpty()
+        assertThat(crashing.await(listOf("a2"))).isEmpty()
     }
 
     @Test

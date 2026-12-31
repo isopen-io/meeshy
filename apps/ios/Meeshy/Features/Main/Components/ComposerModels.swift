@@ -27,6 +27,14 @@ extension ComposerAttachmentType {
     }
 }
 
+/// Où en est une pièce dont le fichier n'est pas encore là (#26812) : elle paraît au choix, et sa tuile dit ce qui
+/// se prépare.
+struct ComposerPiecePreparation: Equatable {
+    var stage: AttachmentPreparationStage = .loading
+    /// La part mesurée ; `nil`, l'anneau tourne.
+    var fraction: Double? = nil
+}
+
 struct ComposerAttachment: Identifiable, Equatable {
     let id: String
     let type: ComposerAttachmentType
@@ -38,6 +46,10 @@ struct ComposerAttachment: Identifiable, Equatable {
     /// Le sticker que cette image REPRÉSENTE (#23513) : posé par la porte
     /// sticker d'un commentaire, il part comme sticker, pas comme photo.
     var sticker: MessageSticker? = nil
+    /// La vignette de la SOURCE, montrée avant que le fichier n'arrive.
+    var preview: UIImage? = nil
+    /// Non nil : la pièce se prépare encore, elle n'a pas de fichier à envoyer.
+    var preparation: ComposerPiecePreparation? = nil
 
     /// **Égales seulement si ELLES SONT les mêmes** (#9743). Comparer le seul
     /// identifiant faisait tenir pour inchangée une pièce dont le fichier
@@ -47,7 +59,7 @@ struct ComposerAttachment: Identifiable, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id && lhs.url == rhs.url && lhs.size == rhs.size
             && lhs.duration == rhs.duration && lhs.type == rhs.type && lhs.name == rhs.name
-            && lhs.sticker == rhs.sticker
+            && lhs.sticker == rhs.sticker && lhs.preview === rhs.preview && lhs.preparation == rhs.preparation
     }
 
     // Convenience factories
@@ -93,6 +105,19 @@ struct LanguageOption: Identifiable {
     // pill shows the curated quick-translation subset. No hardcoded list here.
     static let defaults: [LanguageOption] = LanguageData.quickTranslationLanguages.map {
         LanguageOption(code: $0.code, name: $0.nativeName, flag: $0.flag)
+    }
+
+    /// Ce que la pastille montre pour `code` : l'option de la liste, sinon la langue du catalogue elle-même. Une
+    /// langue confirmée à l'envoi ou retenue par la conversation (#26727) peut venir d'ailleurs que de la sélection
+    /// rapide : elle se nomme telle quelle, jamais sous le nom d'une autre.
+    static func shown(for code: String, among options: [LanguageOption]) -> LanguageOption? {
+        options.first(where: { $0.code == code })
+            ?? LanguageData.info(for: code).map { LanguageOption(code: code, name: $0.nativeName, flag: $0.flag) }
+    }
+
+    /// Les choix du menu : la langue en cours y figure toujours, en tête quand elle vient d'ailleurs.
+    static func choices(_ options: [LanguageOption], current: LanguageOption) -> [LanguageOption] {
+        options.contains(where: { $0.code == current.code }) ? options : [current] + options
     }
 }
 

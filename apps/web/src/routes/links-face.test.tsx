@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { ProfileLinkVisitStats } from '@meeshy/shared/utils/profile-link-visits';
 
 import { GlyphSvg } from '@/components/glyph';
 import { LINKS_GLYPHS } from '@/components/glyphs-links';
@@ -22,7 +23,7 @@ describe('le billet du lien de profil', () => {
 
   test('il dit mon adresse canonique et porte son QR', () => {
     const html = render();
-    expect(html).toContain('meeshy.me/u/aissa');
+    expect(html).toContain('meeshy.me/@aissa');
     expect(html).toContain('data-kit-code-plate');
     expect(html).toMatch(/aria-label="[^"]*QR[^"]*"/);
   });
@@ -37,6 +38,20 @@ describe('le billet du lien de profil', () => {
   test('sans geste d’envoi (hors connexion), « Envoyer » n’est pas dessiné', () => {
     const bare = renderToStaticMarkup(<LinksProfileTicket language="fr" username="aissa" onCopy={noop} onOpenCode={noop} onSend={undefined} />);
     expect(bare).not.toContain('data-links-profile-action="send"');
+  });
+
+  test('avec les visites servies, le billet porte le compteur du mois ; celui du jour attend dans la feuille du QR', () => {
+    const served: ProfileLinkVisitStats = { today: 57, month: 1719, series: [] };
+    const html = renderToStaticMarkup(<LinksProfileTicket language="fr" username="aissa" onCopy={noop} onOpenCode={noop} onSend={noop} visits={served} />).replace(/\s/gu, ' ');
+    expect(html).toContain('1 719');
+    expect(html).toContain('1 719 visites ce mois');
+    expect(html).not.toMatch(/aujourd/iu);
+  });
+
+  test('sans visites servies, aucun chiffre n’est inventé', () => {
+    const html = render();
+    expect(html).not.toContain('visites');
+    expect(html).not.toContain('1 719');
   });
 });
 
@@ -67,6 +82,9 @@ describe('mes adresses', () => {
   test('une adresse masquée sur la fiche reste dans la liste de son propriétaire', () => {
     const html = renderToStaticMarkup(<LinksAddresses language="fr" addresses={[address({ isShown: false })]} />);
     expect(html).toContain('Site');
+    expect(html).toMatch(/aria-label="Site, [^"]*, Masquée sur ma fiche"/u);
+    expect(html.replace(/<[^>]*>/gu, ' ')).not.toContain('Masquée');
+    expect(html).toContain('data-address-hidden');
   });
 });
 

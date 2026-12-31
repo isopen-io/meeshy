@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import { ANNOUNCEMENT_DURATION_MS, useLiveAnnouncer } from './use-live-announcer';
+import { ANNOUNCEMENT_DURATION_MS, useLiveAnnouncer, type Announcer } from './use-live-announcer';
 
 /**
  * TÉMOIN (revue #5814, défaut majeur 9) — patron `message-menu.test.tsx`
@@ -72,13 +72,13 @@ afterEach(() => {
   container.remove();
 });
 
-function Harness({ onReady }: { onReady: (announce: (message: string) => void) => void }) {
+function Harness({ onReady }: { onReady: (announce: Announcer['announce']) => void }) {
   const { text, announce } = useLiveAnnouncer(SHORT_MS);
   onReady(announce);
   return <div role="status" data-live>{text}</div>;
 }
 
-function mount(onReady: (announce: (message: string) => void) => void): HTMLDivElement {
+function mount(onReady: (announce: Announcer['announce']) => void): HTMLDivElement {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -343,5 +343,53 @@ describe('useLiveAnnouncer — le drapeau de montage se RÉARME : StrictMode rem
       announce('Message envoyé');
     });
     expect(liveOf(container)).toBe('Message envoyé');
+  });
+});
+
+/** #26868 — une fin de chargement tardive effaçait un refus encore affiché, pour l'œil comme pour l'oreille. */
+describe('useLiveAnnouncer — une annonce ambiante cède la place', () => {
+  const mountAnnouncer = (): { readonly el: HTMLDivElement; readonly announce: Announcer['announce'] } => {
+    const held: { announce: Announcer['announce'] } = { announce: () => {} };
+    const el = mount((announce) => {
+      held.announce = announce;
+    });
+    return { el, announce: (...args) => held.announce(...args) };
+  };
+
+  test('elle ne remplace pas un échec d’envoi encore dit', async () => {
+    const { el, announce } = mountAnnouncer();
+    act(() => announce('Message non envoyé', 'error'));
+    act(() => announce('Fil chargé', 'neutral', 'ambient'));
+    expect(liveOf(el)).toBe('Message non envoyé');
+    await laisserPasser(SHORT_MS * 3);
+  });
+
+  test('un échec d’envoi la remplace aussitôt', async () => {
+    const { el, announce } = mountAnnouncer();
+    act(() => announce('Fil chargé', 'neutral', 'ambient'));
+    expect(liveOf(el)).toBe('Fil chargé');
+    act(() => announce('Message non envoyé', 'error'));
+    expect(liveOf(el)).toBe('Message non envoyé');
+    await laisserPasser(SHORT_MS * 3);
+  });
+
+  test('vide, elle retire la précédente annonce ambiante, jamais un échec', async () => {
+    const { el, announce } = mountAnnouncer();
+    act(() => announce('Fil chargé', 'neutral', 'ambient'));
+    act(() => announce('', 'neutral', 'ambient'));
+    expect(liveOf(el)).toBe('');
+    act(() => announce('Message non envoyé', 'error'));
+    act(() => announce('', 'neutral', 'ambient'));
+    expect(liveOf(el)).toBe('Message non envoyé');
+    await laisserPasser(SHORT_MS * 3);
+  });
+
+  test('l’annonce passée, elle se dit de nouveau', async () => {
+    const { el, announce } = mountAnnouncer();
+    act(() => announce('Message non envoyé', 'error'));
+    await laisserPasser(SHORT_MS * 3);
+    act(() => announce('Fil chargé', 'neutral', 'ambient'));
+    expect(liveOf(el)).toBe('Fil chargé');
+    await laisserPasser(SHORT_MS * 3);
   });
 });

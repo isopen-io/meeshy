@@ -170,7 +170,8 @@ enum CommentComposerStaging {
             url: url.absoluteString,
             thumbnailColor: attachment.thumbnailColor,
             duration: attachment.duration.map { Int($0) },
-            fileName: attachment.name
+            fileName: attachment.name,
+            audioKind: UploadProvenance.published(fileURL: url, mimeType: mimeType).audioKind
         )
         return PendingCommentMedia(
             fileURL: url, mimeType: mimeType, mobileTranscription: nil, optimistic: optimistic
@@ -242,19 +243,17 @@ enum CommentComposerStaging {
         }
     }
 
-    /// URLs de fichiers importés → `ComposerAttachment[]` (copie sécurisée en temp).
-    static func fileAttachments(from urls: [URL]) -> [ComposerAttachment] {
-        var result: [ComposerAttachment] = []
-        for url in urls {
-            let didAccess = url.startAccessingSecurityScopedResource()
-            defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-            let dest = FileManager.default.temporaryDirectory
-                .appendingPathComponent(ImportedCopyName.copyName(of: url.lastPathComponent, through: .commentFile))
-            try? FileManager.default.copyItem(at: url, to: dest)
-            let size = (try? FileManager.default.attributesOfItem(atPath: dest.path))?[.size] as? Int
-            result.append(ComposerAttachment.file(url: dest, name: url.lastPathComponent, size: size))
-        }
-        return result
+    /// La copie d'un fichier importé dans notre `tmp`, hors du fil principal :
+    /// un volume lent ou iCloud ne retient pas l'écran. `nil` s'il ne se lit pas.
+    @concurrent
+    nonisolated static func copied(_ url: URL) async -> (url: URL, size: Int)? {
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent(ImportedCopyName.copyName(of: url.lastPathComponent, through: .commentFile))
+        guard (try? FileManager.default.copyItem(at: url, to: destination)) != nil else { return nil }
+        let size = (try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? Int) ?? 0
+        return (destination, size)
     }
 }
 
@@ -301,103 +300,71 @@ enum CommentComposerIngestion {
         return true
     }
 
-    /// Route et stage les fichiers d'un dépôt dans les pièces jointes de la
-    /// surface. `append` reçoit chaque lot dès qu'il est prêt : image et vidéo
-    /// passent par la compression d'`AttachmentPreparationService` ; audio et
-    /// fichier générique par `CommentComposerStaging.fileAttachments` —
-    /// EXACTEMENT le code de l'importateur de documents de ces surfaces. Les
-    /// fichiers sources nous appartiennent (contrat `onIngest`) : consommés ou
-    /// supprimés ici. Un échec produit un toast nommant le fichier — jamais de
-    /// tuile fantôme.
+    /// Les fichiers d'un dépôt entrent AUSSITÔT dans la zone (#26812), avec la
+    /// vignette du fichier déposé ; image et vidéo passent ensuite par la
+    /// compression d'`AttachmentPreparationService`, le reste par la copie de
+    /// l'importateur. Les fichiers sources nous appartiennent (contrat
+    /// `onIngest`) : consommés ou supprimés ici. Un échec retire la tuile et
+    /// nomme le fichier.
     static func stageFiles(_ files: [(url: URL, name: String, mime: String)],
-                           accentColor: String,
-                           append: @escaping ([ComposerAttachment]) -> Void) {
+                           into attachments: Binding<[ComposerAttachment]>,
+                           limit: Int = MAX_POST_MEDIA, accentColor: String) {
         guard !files.isEmpty else { return }
-        Task {
-            var failedNames: [String] = []
-            for file in files {
-                switch ComposerIngestRouter.route(mime: file.mime) {
-                case .image:
-                    if let staged = await stageImage(file, accentColor: accentColor) {
-                        append([staged])
-                    } else {
-                        failedNames.append(file.name)
-                    }
-                case .video:
-                    if let staged = await stageVideo(file, accentColor: accentColor) {
-                        append([staged])
-                    } else {
-                        failedNames.append(file.name)
-                    }
-                case .audio, .file:
-                    let staged = CommentComposerStaging.fileAttachments(from: [file.url])
-                    // La copie de staging est faite : la source du dépôt est
-                    // supprimée (propriété transférée par `onIngest`).
-                    FileManager.default.removeItemLogging(
-                        at: file.url, context: "source de dépôt composer (fichier)", logger: log)
-                    if staged.isEmpty {
-                        failedNames.append(file.name)
-                    } else {
-                        append(staged)
-                    }
-                }
-            }
-            if !failedNames.isEmpty {
-                ComposerIngestFeedback.showFailure(names: failedNames)
-            }
-        }
+        CommentAttachmentIntake.prepare(files.map { source(of: $0, accentColor: accentColor) },
+                                        into: attachments, limit: limit)
     }
 
     // MARK: - Privé
 
-    /// Image déposée → pipeline de compression partagé (tuile éditable, vignette,
-    /// ThumbHash) puis pièce jointe image du staging commentaire.
-    private static func stageImage(_ file: (url: URL, name: String, mime: String),
-                                   accentColor: String) async -> ComposerAttachment? {
-        guard let image = UIImage(contentsOfFile: file.url.path) else {
-            log.error("dépôt : image illisible « \(file.name, privacy: .public) »")
-            FileManager.default.removeItemLogging(
-                at: file.url, context: "source de dépôt composer (image illisible)", logger: log)
-            return nil
+    private static func source(of file: (url: URL, name: String, mime: String),
+                               accentColor: String) -> CommentPieceSource {
+        let route = ComposerIngestRouter.route(mime: file.mime)
+        let piece = placeholder(of: file, route: route)
+        return CommentPieceSource(
+            piece: piece,
+            preview: { await CommentAttachmentThumbnail.load(type: piece.type, url: file.url) },
+            discard: { consume(file.url) },
+            read: { await prepared(file.url, route: route, accentColor: accentColor) })
+    }
+
+    private static func placeholder(of file: (url: URL, name: String, mime: String),
+                                    route: ComposerIngestPipeline) -> ComposerAttachment {
+        switch route {
+        case .image: return CommentAttachmentIntake.placeholder(type: .image, name: file.name, stage: .compressing)
+        case .video: return CommentAttachmentIntake.placeholder(type: .video, name: file.name, stage: .compressing)
+        case .audio, .file:
+            return CommentAttachmentIntake.placeholder(
+                type: CommentAttachmentIntake.mediaType(of: file.url) ?? .file, name: file.name)
         }
-        let preparing = AttachmentPreparationService.shared.prepareImage(
-            image, context: .feedPost, accentColor: accentColor)
-        let result = await preparing.awaitCompletion()
-        // Le service écrit sa propre copie compressée : la source est consommée.
-        FileManager.default.removeItemLogging(
-            at: file.url, context: "source de dépôt composer (image)", logger: log)
-        switch result {
+    }
+
+    private static func prepared(_ url: URL, route: ComposerIngestPipeline,
+                                 accentColor: String) async -> (url: URL, size: Int)? {
+        switch route {
+        case .image:
+            return await finished(AttachmentPreparationService.shared.prepareImageFile(
+                at: url, named: url.lastPathComponent, context: .feedPost, accentColor: accentColor))
+        case .video:
+            return await finished(AttachmentPreparationService.shared.prepareVideo(
+                sourceURL: url, deleteSourceAfterCompression: true, context: .feedPost, accentColor: accentColor))
+        case .audio, .file:
+            defer { consume(url) }
+            return await CommentComposerStaging.copied(url)
+        }
+    }
+
+    private static func finished(_ preparing: PreparingAttachment) async -> (url: URL, size: Int)? {
+        switch await preparing.awaitCompletion() {
         case .success(let prepared):
-            return ComposerAttachment.image(url: prepared.fileURL, name: file.name)
+            return (prepared.fileURL, prepared.attachment.fileSize)
         case .failure(let error):
-            log.error("dépôt : préparation image échouée — \(String(describing: error), privacy: .public)")
+            log.error("dépôt : préparation échouée — \(String(describing: error), privacy: .public)")
             return nil
         }
     }
 
-    /// Vidéo déposée → compression partagée (`deleteSourceAfterCompression` :
-    /// la source du dépôt est consommée par le service) puis pièce jointe vidéo
-    /// du staging commentaire — mêmes champs que `CommentAttachmentIntake.placeholder`.
-    private static func stageVideo(_ file: (url: URL, name: String, mime: String),
-                                   accentColor: String) async -> ComposerAttachment? {
-        let preparing = AttachmentPreparationService.shared.prepareVideo(
-            sourceURL: file.url,
-            deleteSourceAfterCompression: true,
-            context: .feedPost,
-            accentColor: accentColor)
-        switch await preparing.awaitCompletion() {
-        case .success(let prepared):
-            return ComposerAttachment(
-                id: "video-\(UUID().uuidString)",
-                type: .video,
-                name: file.name,
-                url: prepared.fileURL,
-                size: prepared.attachment.fileSize,
-                thumbnailColor: "FF6B6B")
-        case .failure(let error):
-            log.error("dépôt : préparation vidéo échouée — \(String(describing: error), privacy: .public)")
-            return nil
-        }
+    private static func consume(_ url: URL) {
+        FileManager.default.removeItemLogging(at: url, context: "source de dépôt composer", logger: log)
     }
 
     /// Premier répondant courant s'il est un champ texte (le champ du composer

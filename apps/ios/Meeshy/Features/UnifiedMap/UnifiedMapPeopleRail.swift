@@ -23,8 +23,6 @@ struct UnifiedMapPeopleRail: View {
     let onExpand: () -> Void
 
     static let avatarSize: CGFloat = 36
-    /// Ce que porte un avatar du rail, projeté de la loi des badges sur son empreinte.
-    static var badges: AvatarBadgeLayout { AvatarBadgeLayout(footprint: avatarSize) }
     static let width: CGFloat = MeeshyControlSize.tapTarget + MeeshySpacing.sm * 2
     /// Une entrée : la cible de 44 pt, puis son nom en petit.
     static let entryHeight: CGFloat = MeeshyControlSize.tapTarget + MeeshySpacing.xxs + nameHeight
@@ -141,15 +139,17 @@ struct UnifiedMapRailCell: View, Equatable {
     private var avatar: some View {
         let size = UnifiedMapPeopleRail.avatarSize
         if let face {
+            let badges = AvatarBadgeLayout.wearing(face.ring, footprint: size)
             UnifiedMapPersonAvatar(userId: entry.id, face: face, size: size)
                 // La pastille de cercle d'un ami prend le doigt ; le reste de l'avatar le laisse à la cellule.
                 .allowsHitTesting(entry.kind == .person)
                 .accessibilityHidden(true)
-                .modifier(AvatarBatteryOverlay(userId: entry.kind == .person ? entry.id : nil, avatarSize: size))
+                .modifier(AvatarBatteryOverlay(userId: entry.kind == .person ? entry.id : nil, avatarSize: size,
+                                               outerRadius: MeeshyAvatar.paintedOuterRadius(ring: face.ring, footprint: size)))
                 .overlay {
                     if let myBattery {
-                        UnifiedMapSelfBatteryGlyph(battery: myBattery, layout: UnifiedMapPeopleRail.badges).equatable()
-                            .avatarBadge(in: .topLeading, of: UnifiedMapPeopleRail.badges)
+                        UnifiedMapSelfBatteryGlyph(battery: myBattery, layout: badges).equatable()
+                            .avatarBadge(in: .topLeading, of: badges, holding: .battery)
                     }
                 }
         } else {

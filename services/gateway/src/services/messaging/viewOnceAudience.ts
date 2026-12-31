@@ -269,6 +269,7 @@ export function withheldContentOf(message: object): Record<string, unknown> {
 const WITHHELD_CONTENT: Readonly<Record<string, unknown>> = {
   content: '',
   translations: [],
+  availableLanguages: [],
   attachments: [],
   encryptedContent: null,
   encryptionMetadata: null,

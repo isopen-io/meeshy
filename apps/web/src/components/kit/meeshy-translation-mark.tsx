@@ -40,6 +40,8 @@ export type MeeshyTranslationMarkProps = {
   readonly haptic?: 'selection' | 'none' | undefined;
   readonly glyph?: ReactNode;
   readonly caption?: ReactNode;
+  /** Le drapeau de la langue que le toucher donne, déjà résolu, à la place de la mention et du verbe, qui restent dits. */
+  readonly flag?: string | undefined;
   readonly className?: string | undefined;
   /** La version que cette personne a choisie de lire, d'où qu'elle l'ait choisie : la feuille aussi est un geste. */
   readonly chosen?: string | undefined;
@@ -57,6 +59,7 @@ const TRANSLATE_GLYPH = drawn('M2 4h7M5.5 2.5V4M3.5 4c.4 2.2 2 4.1 4.2 5M7.5 4c-
 const STATUS_GLYPHS: Readonly<Record<Exclude<MeeshyTranslationMarkGlyph, 'translate' | 'ring'>, ReactNode>> = {
   offline: drawn('M2 6.5a8.5 8.5 0 0 1 12 0M4.3 8.8a5.2 5.2 0 0 1 7.4 0M6.6 11.1a2 2 0 0 1 2.8 0M3 2.5l10 11'),
   retry: drawn('M13 3v3.5H9.5M3 13V9.5h3.5M12.4 6.5A5 5 0 0 0 3.6 6M3.6 9.5a5 5 0 0 0 8.8.5'),
+  blocked: drawn('M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M4.1 4.1l7.8 7.8'),
 };
 const RING_TINT = { solid: 'currentColor' } as const;
 
@@ -127,6 +130,9 @@ function useExploring(onExplore: (() => void) | undefined) {
  * `status` dit ce qui arrive à la version promise (#26426) : un anneau (K09) pendant qu'elle court, un glyphe et une
  * encre par état, jamais un demi-effacement. En cours et en attente du réseau le toucher ne fait rien, mais la marque
  * reste dans le parcours clavier et la tenir ouvre toujours les langues.
+ *
+ * `flag` : dans une conversation, la ligne se réduit au drapeau de la langue que le toucher donne (#26779), avec le petit
+ * signe de l'état ; le bouton garde sa phrase pour nom.
  */
 export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
   isShowingOriginal,
@@ -146,6 +152,7 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
   haptic = 'selection',
   glyph,
   caption,
+  flag,
   className,
   chosen,
   lang,
@@ -155,17 +162,18 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
   const texts = meeshyTranslationMarkTexts({ mode: resolvedMode, sourceLanguageName, originalLanguageName, words });
   const { said, ask } = useSaidOutcome(status, isShowingOriginal, texts.toggle, words, chosen);
   const { exploredRef, exploring } = useExploring(onExplore);
-  const glyphNode = (
-    <span className="kit-translation__glyph" data-kit-translation-glyph="" data-glyph={recipe.glyphKind} data-tone={recipe.glyphTone} aria-hidden="true">
-      {recipe.glyphKind === 'ring' ? (
-        <MeeshyProgressRing progress={progress} label={null} diameter={recipe.glyph} tint={RING_TINT} showsPercent={false} />
-      ) : recipe.glyphKind === 'translate' ? (
+  const signOf = (kind: MeeshyTranslationMarkGlyph, diameter: number): ReactNode => (
+    <span className="kit-translation__glyph" data-kit-translation-glyph="" data-glyph={kind} data-tone={recipe.glyphTone} aria-hidden="true">
+      {kind === 'ring' ? (
+        <MeeshyProgressRing progress={progress} label={null} diameter={diameter} tint={RING_TINT} showsPercent={false} />
+      ) : kind === 'translate' ? (
         (glyph ?? TRANSLATE_GLYPH)
       ) : (
-        STATUS_GLYPHS[recipe.glyphKind]
+        STATUS_GLYPHS[kind]
       )}
     </span>
   );
+  const glyphNode = signOf(recipe.glyphKind, recipe.glyph);
   const toggle = (event: MouseEvent<HTMLElement>): void => {
     const endsAPress = exploredRef.current && event.detail !== 0;
     exploredRef.current = false;
@@ -231,6 +239,19 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
           </MeeshyGlass>
         )}
         {onToggle === undefined ? null : saidNode}
+      </span>
+    );
+  }
+  if (flag !== undefined && recipe.showsToggle) {
+    return (
+      <span {...rootProps} data-flag="">
+        <button type="button" className="kit-translation__toggle" data-tone={recipe.toggleTone} aria-label={label ?? texts.toggle} {...stateProps} onClick={toggle} {...exploring}>
+          <span data-kit-translation-flag="" aria-hidden="true">
+            {flag}
+          </span>
+          {recipe.flagGlyphKind === null ? null : signOf(recipe.flagGlyphKind, recipe.flagSign)}
+        </button>
+        {saidNode}
       </span>
     );
   }

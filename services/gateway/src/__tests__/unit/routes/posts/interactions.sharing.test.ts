@@ -411,6 +411,15 @@ describe('POST /posts/:id/repost — forbidden', () => {
     expect(res.statusCode).toBe(403);
     await app.close();
   });
+
+  it('nomme le refus d’audience, comme POST /posts et PUT /posts (#7422)', async () => {
+    mockRepostPost.mockRejectedValueOnce(Object.assign(new Error('too broad'), { statusCode: 403, code: 'REPOST_AUDIENCE_WIDENING' }));
+    const app = await buildApp();
+    const res = await app.inject({ method: 'POST', url: `/posts/${POST_ID}/repost`, payload: {} });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().code).toBe('REPOST_AUDIENCE_WIDENING');
+    await app.close();
+  });
 });
 
 describe('POST /posts/:id/repost — service error', () => {
@@ -420,6 +429,31 @@ describe('POST /posts/:id/repost — service error', () => {
     const res = await app.inject({ method: 'POST', url: `/posts/${POST_ID}/repost`, payload: {} });
     expect(res.statusCode).toBe(500);
     await app.close();
+  });
+});
+
+describe('POST /posts/:id/repost — plafond des choisis sans lien (#7422, #14105)', () => {
+  const FOULE = Array.from({ length: 51 }, (_, i) => `62${String(i).padStart(22, '0')}`);
+  const repostOf = async (authorId: string) => {
+    mockRepostPost.mockClear();
+    const app = await buildApp({
+      prisma: { post: { findFirst: async () => ({ authorId, visibility: 'ONLY', visibilityUserIds: FOULE }) } },
+    });
+    const res = await app.inject({ method: 'POST', url: `/posts/${POST_ID}/repost`, payload: {} });
+    await app.close();
+    return res;
+  };
+
+  it('republier SON post ONLY rouvre ses choisis : ils se comptent, au-delà du plafond rien n’est créé', async () => {
+    const res = await repostOf(USER_ID);
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toMatchObject({ code: 'ONLY_UNLINKED_RECIPIENTS_LIMIT', unlinked: 51 });
+    expect(mockRepostPost).not.toHaveBeenCalled();
+  });
+
+  it('republier le post ONLY d’un AUTRE ne compte rien : il n’a choisi personne', async () => {
+    expect((await repostOf('author-1')).statusCode).toBe(201);
+    expect(mockRepostPost).toHaveBeenCalledTimes(1);
   });
 });
 

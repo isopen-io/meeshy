@@ -44,6 +44,20 @@ extension OfflineQueue {
         payload: P,
         conversationId: String? = nil
     ) async throws -> String {
+        try await enqueue(kind, payload: payload, conversationId: conversationId, firstAttemptAt: Date())
+    }
+
+    /// La même mise en file, que le flusher ne tente pas avant `firstAttemptAt`.
+    /// Pour une mutation dont un AUTRE envoi porte déjà la charge : la ligne est
+    /// écrite tout de suite, et ne part seule que si `withdraw` ne l'a pas
+    /// retirée d'ici là.
+    @discardableResult
+    public func enqueue<P: Codable & Sendable>(
+        _ kind: OutboxKind,
+        payload: P,
+        conversationId: String?,
+        firstAttemptAt: Date
+    ) async throws -> String {
         switch kind {
         case .createComment:
             // Un commentaire n'entre que par `enqueueComment` /
@@ -77,27 +91,12 @@ extension OfflineQueue {
         let cmid = OutboxMutationRules.extractClientMutationId(from: encoded) ?? ClientMutationId.generate()
         let outboxId = "ofqm_\(cmid)"
         let anchor = conversationId ?? Self.globalConversationSentinel
-        let now = Date()
-        let scope = OutboxMutationRules.coalescingScope(kind: kind)
 
         let superseded: [String]
         do {
-            superseded = try await pool.write { db -> [String] in
-                let coalesced = try scope == .none
-                    ? OutboxCoalescing.Outcome(payload: encoded, superseded: [])
-                    : OutboxCoalescing.supersedeStaleRows(in: db, kind: kind, anchor: anchor, newest: encoded, cmid: cmid, scope: scope)
-                try OutboxRecord(
-                    id: outboxId,
-                    kind: kind,
-                    conversationId: anchor,
-                    messageLocalId: nil,
-                    clientMessageId: cmid,
-                    payload: coalesced.payload,
-                    status: .pending,
-                    createdAt: now
-                ).insert(db)
-                return coalesced.superseded
-            }
+            superseded = try await OutboxRows(pool: pool).insert(OutboxRows.Mutation(
+                id: outboxId, kind: kind, anchor: anchor, clientMutationId: cmid, payload: encoded, firstAttemptAt: firstAttemptAt
+            ))
         } catch {
             logger.error("Outbox write failed for \(kind.rawValue, privacy: .public): \(error.localizedDescription, privacy: .public)")
             throw OfflineQueueError.writeFailed(underlying: error)
@@ -113,32 +112,28 @@ extension OfflineQueue {
         return outboxId
     }
 
+    /// Retire une ligne dont la charge est arrivée par un autre envoi. Une ligne
+    /// que le flusher tient déjà (`inflight`) lui reste : il la conclut.
+    public func withdraw(outboxId: String) async {
+        guard let pool = outboxPool else { return }
+        do {
+            try await OutboxRows(pool: pool).remove(outboxId)
+        } catch {
+            logger.error("withdraw failed for \(outboxId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+        await refreshPendingCount()
+    }
+
     /// See `OfflineQueueing.hasUnsentRow(kind:anchor:)`.
     ///
     /// Lecture SEULE, et volontairement sans effet de bord : c'est une question
     /// posée à la file, pas une réservation. Ce qu'elle rend est vrai de la
     /// table SQLite — donc du magasin qui survit à la mort de l'app —, jamais
     /// d'un état de processus.
-    ///
-    /// `.exhausted` est EXCLU des statuts comptés : le flusher a renoncé sur
-    /// cette ligne, elle n'ira nulle part sans une reprise manuelle depuis la
-    /// pastille de synchro. La compter figerait le geste de l'auteur sur une
-    /// ligne morte.
     public func hasUnsentRow(kind: OutboxKind, anchor: String) async -> Bool {
         guard let pool = outboxPool else { return false }
-        let enRoute = [
-            OutboxStatus.pending.rawValue,
-            OutboxStatus.inflight.rawValue,
-            OutboxStatus.failed.rawValue
-        ]
         do {
-            return try await pool.read { db in
-                try OutboxRecord
-                    .filter(Column("kind") == kind.rawValue)
-                    .filter(Column("conversationId") == anchor)
-                    .filter(enRoute.contains(Column("status")))
-                    .fetchCount(db) > 0
-            }
+            return try await OutboxRows(pool: pool).holdsUnsent(kind: kind, anchor: anchor)
         } catch {
             // Une panne de LECTURE ne doit pas retenir un geste : rendre `true`
             // par prudence avalerait un repartage que personne n'a doublé.

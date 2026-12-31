@@ -39,8 +39,9 @@ import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useMinute } from '@/lib/view/use-minute';
 import { Link } from '@/routes/route-table';
 
-import { ContentCardAuthorBand, ContentCardStatsBand, TYPE_GLYPH, TYPE_LABEL } from './content-card-face-overlay';
+import { ContentCardAuthorBand, ContentCardStatsBand } from './content-card-face-overlay';
 import { ContentCardImagerFace } from './content-card-imager-face';
+import { contentHeadOf, contentViewsOf, TYPE_GLYPH } from './content-card-type';
 import { ContentCardMediaBlock, ContentCardSceneBlock, ContentCardSlideshow, ContentCardSoundBlock } from './content-card-visual';
 import { GlyphSvg } from './glyph';
 import { GLYPHS } from './glyphs';
@@ -117,14 +118,6 @@ const CARD_CONTROL = 'a, button, input, [role="slider"]';
 const keepControlClicks = (event: MouseEvent<HTMLElement>) => {
   const control = event.target instanceof Element ? event.target.closest(CARD_CONTROL) : null;
   if (control !== null && event.currentTarget.contains(control)) event.stopPropagation();
-};
-
-/** « Réel de X », « Humeur de X » se disent déjà ailleurs : les mêmes clés. */
-const HEAD_OF: Readonly<Record<ContentKind, (language: InterfaceLanguage, author: string) => string>> = {
-  POST: (language, author) => translate(language, 'content.card.of.post', { author }),
-  REEL: (language, author) => translate(language, 'feed.post.reel.of', { author }),
-  STORY: (language, author) => translate(language, 'content.card.of.story', { author }),
-  STATUS: (language, author) => translate(language, 'mood.peek.title', { name: author }),
 };
 
 export type ContentLinkSlotProps = {
@@ -257,14 +250,13 @@ function ContentUnavailable({ type, language }: { readonly type: ContentKind | n
 }
 
 /** Le titre de la carte : « Réel de X », ou le seul type quand l'auteur n'a pas de nom. */
-const headOf = (model: ContentCardModel, language: InterfaceLanguage): string =>
-  model.author.name === '' ? translate(language, TYPE_LABEL[model.type]) : HEAD_OF[model.type](language, model.author.name);
+const headOf = (model: ContentCardModel, language: InterfaceLanguage): string => contentHeadOf(model.type, language, model.author.name);
 
 /** Ce que la carte prononce : ce qu'elle peint, dans l'ordre où elle le peint ; le j'aime et le favori se disent sur leurs boutons. Les vues, à l'auteur seul (#24747). */
 function cardLabelOf(model: ContentCardModel, language: InterfaceLanguage, seesViews: boolean): string {
   const head = headOf(model, language);
   const body = [model.moodEmoji, model.text?.full].filter((part): part is string => part !== undefined).join(' ');
-  const views = translate(language, model.stats.views === 1 ? 'story.views.count.one' : 'story.views.count.other', { count: String(model.stats.views) });
+  const views = contentViewsOf(model.stats.views, language);
   const figures = seesViews ? [views, ...(model.viewed === true ? [translate(language, 'content.card.viewed')] : [])].join(', ') : '';
   return [head, body, figures].filter((part) => part !== '').join('. ');
 }

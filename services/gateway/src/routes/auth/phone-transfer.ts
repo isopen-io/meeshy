@@ -7,6 +7,18 @@ import {
   createPhoneTransferResendRateLimiter
 } from '../../utils/rate-limiter.js';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
+import { currentSessionOf } from '../../services/auth/current-session';
+import {
+  CONTACT_HOLDER_SELECT,
+  admitContactReplacement,
+  contactReplacementRefusedSchema,
+  sendContactReplacementRefusal,
+  type ContactProof
+} from '../../services/auth/contact-replacement';
+import { readDeclaredPhone } from '../../services/auth/declared-phone';
+import { registrationLanguages } from '../../services/auth/registration-languages';
+import { recipientLanguage } from '../../utils/recipient-language';
+import { localeDeLaRequete } from './request-locale';
 import { AuthRouteContext } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import {
@@ -31,6 +43,25 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
   const phoneTransferRateLimiter = createPhoneTransferRateLimiter(redis);
   const phoneTransferCodeRateLimiter = createPhoneTransferCodeRateLimiter(redis);
   const phoneTransferResendRateLimiter = createPhoneTransferResendRateLimiter(redis);
+
+  /**
+   * Le compte qui reçoit le numéro change de contact : il suit la loi des contacts
+   * (#26844), à la demande comme à la validation. Un refus est déjà répondu.
+   */
+  const admitReceiver = async (request: FastifyRequest, reply: FastifyReply, userId: string): Promise<{ readonly proof: ContactProof; readonly language: string } | null> => {
+    const holder = await fastify.prisma.user.findUnique({ where: { id: userId }, select: CONTACT_HOLDER_SELECT });
+    if (!holder) {
+      sendForbidden(reply, 'Un compte est nécessaire pour recevoir un numéro');
+      return null;
+    }
+    const language = recipientLanguage(holder, 'fr');
+    const verdict = await admitContactReplacement(fastify.prisma, {
+      channel: 'phone', holder, sessionId: currentSessionOf(request).sessionId
+    });
+    if (verdict.kind === 'admitted') return { proof: verdict.proof, language };
+    sendContactReplacementRefusal(reply, verdict, { channel: 'phone', language });
+    return null;
+  };
 
   // POST /phone-transfer/check - Check if phone number belongs to another account
   fastify.post('/phone-transfer/check', {
@@ -96,15 +127,11 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
         lastName?: string;
       };
 
-      const { normalizePhoneWithCountry } = await import('../../utils/normalize');
-      const normalized = normalizePhoneWithCountry(phoneNumber, countryCode || 'FR');
-
-      if (!normalized || !normalized.isValid) {
-        return sendBadRequest(reply, 'Numéro de téléphone invalide');
-      }
+      const declared = readDeclaredPhone({ phoneNumber, phoneCountryCode: countryCode }, await getRequestContext(request));
+      if (!declared) return sendBadRequest(reply, 'Numéro de téléphone invalide');
 
       const identity = firstName || lastName ? { firstName, lastName } : undefined;
-      const result = await phoneTransferService.checkPhoneOwnership(normalized.phoneNumber, identity);
+      const result = await phoneTransferService.checkPhoneOwnership(declared.phoneNumber, identity);
 
       // Volontairement : on n'expose PAS dormant/dormantSince/nameSimilarity.
       // Cet endpoint est public (rate-limité, non authentifié) ; révéler la
@@ -172,7 +199,7 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
         },
         429: errorResponseSchema,
         401: errorResponseSchema,
-        403: errorResponseSchema,
+        403: contactReplacementRefusedSchema,
         500: errorResponseSchema
       },
       security: [{ bearerAuth: [] }]
@@ -192,19 +219,17 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
         return sendForbidden(reply, 'Le numéro ne peut être rattaché qu’à votre propre compte');
       }
 
-      const { normalizePhoneWithCountry } = await import('../../utils/normalize');
-      const normalized = normalizePhoneWithCountry(phoneNumber, phoneCountryCode || 'FR');
-
-      if (!normalized || !normalized.isValid) {
-        return sendBadRequest(reply, 'Numéro de téléphone invalide');
-      }
-
       const requestContext = await getRequestContext(request);
+      const declared = readDeclaredPhone({ phoneNumber, phoneCountryCode }, requestContext);
+      if (!declared) return sendBadRequest(reply, 'Numéro de téléphone invalide');
+
+      const receiver = await admitReceiver(request, reply, callerUserId);
+      if (!receiver) return reply;
 
       const result = await phoneTransferService.initiateTransfer({
-        phoneNumber: normalized.phoneNumber,
-        phoneCountryCode: normalized.countryCode,
+        ...declared,
         newUserId: callerUserId,
+        language: receiver.language,
         ipAddress: requestContext.ip,
         userAgent: requestContext.userAgent || 'Unknown'
       });
@@ -252,7 +277,7 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
           }
         },
         401: errorResponseSchema,
-        403: errorResponseSchema,
+        403: contactReplacementRefusedSchema,
         500: errorResponseSchema
       },
       security: [{ bearerAuth: [] }]
@@ -264,13 +289,16 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
       const { transferId, code } = request.body as { transferId: string; code: string };
       const callerUserId = sessionUserId(request);
       if (!callerUserId) return sendForbidden(reply, 'Un compte est nécessaire pour recevoir un numéro');
+      const admitted = await admitReceiver(request, reply, callerUserId);
+      if (!admitted) return reply;
       const requestContext = await getRequestContext(request);
 
       const result = await phoneTransferService.verifyAndTransfer({
         transferId,
         code,
         ipAddress: requestContext.ip,
-        callerUserId
+        callerUserId,
+        ...admitted
       });
 
       if (!result.success) {
@@ -409,20 +437,15 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
         pendingEmail: string;
       };
 
-      const { normalizePhoneWithCountry } = await import('../../utils/normalize');
-      const normalized = normalizePhoneWithCountry(phoneNumber, phoneCountryCode || 'FR');
-
-      if (!normalized || !normalized.isValid) {
-        return sendBadRequest(reply, 'Numéro de téléphone invalide');
-      }
-
       const requestContext = await getRequestContext(request);
+      const declared = readDeclaredPhone({ phoneNumber, phoneCountryCode }, requestContext);
+      if (!declared) return sendBadRequest(reply, 'Numéro de téléphone invalide');
 
       const result = await phoneTransferService.initiateTransferForRegistration({
-        phoneNumber: normalized.phoneNumber,
-        phoneCountryCode: normalized.countryCode,
+        ...declared,
         pendingUsername,
         pendingEmail,
+        language: registrationLanguages({ deviceLocale: localeDeLaRequete(request) }).systemLanguage,
         ipAddress: requestContext.ip,
         userAgent: requestContext.userAgent || 'Unknown'
       });

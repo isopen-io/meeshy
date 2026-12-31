@@ -10,7 +10,7 @@ import { servedLinkMetadata } from '../../services/messaging/linkTrackingAuthor'
 import { withNoticeUsernames } from '../../services/messaging/noticeUsernames';
 import { withCallSummaryParticipantNames } from '../../services/calls/callSummaryParticipantNames';
 import { FastifyInstance } from 'fastify';
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { hoistLocationOnto } from '../../services/location/sharedPlace';
 import { hoistStickerOnto } from '../../services/stickers/messageSticker';
 import {
@@ -26,6 +26,12 @@ import {
 } from '../../services/personalHistoryFilter';
 import { MESSAGE_PROTECTION_SELECT, mapMessageProtectionFields } from './messages-list-query';
 import { messagesWithTranslatedTerm } from './messages-list-translated-term';
+import { messagesAtRestWithTerm } from './messages-list-at-rest-term';
+import { messageKeysetWindow, totalMessageOrderBy, withKeysetWindow } from './messages-cursor-window';
+import { isAtOrNewerThan, keysetBeforeClause } from '../../utils/keyset-cursor';
+import { longScanAllowance } from '../../utils/at-rest-search-allowance';
+import { AT_REST_MESSAGE_SELECT, revealAtRestRowsForWire } from '../../services/messaging/serverAtRest';
+import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource';
 import { validatePagination } from '../../utils/pagination';
 import {
   messageSchema,
@@ -45,9 +51,9 @@ import { apiPath } from '@meeshy/shared/api/prefix';
 import { depreciee, type AdresseDepreciee } from '../../utils/deprecation.js';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
 import { servePostReplyCitations } from '../../services/messaging/servedPostReply';
-import { keepAliveForReader, withInheritedExpiry } from '../../services/messaging/quoteCascade';
 import { readerParticipantIdOf } from './readerParticipant';
-import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { appearsInSearch, onlyDiscoverable, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { aliveForReader, newestPlace, readVisibleRows } from '../../services/messaging/searchVisibleRows';
 import { withSearchTerm } from '../../services/messaging/searchTermMatch';
 import { readerShareLinkHasExpired, refuseExpiredShareLink } from '../../services/shareLinkReadGate';
 import { withoutBornMaskedQuotes } from '../../services/messaging/bornMaskedLines';
@@ -175,25 +181,29 @@ export function registerMessageSearchRoute(
       const queryLower = q.toLowerCase().trim();
 
       // #25192 — le texte OU le nom d'une pièce jointe (`searchTermMatch`).
-      const whereClause: any = withSearchTerm({ conversationId, deletedAt: null }, queryLower);
+      const matchingText = withSearchTerm({ conversationId, deletedAt: null }, queryLower);
 
-      if (cursor) {
+      const cursorMsg = cursor
         // Oracle d'horodatage fermé (#4177) — même défaut, même correctif que
         // sur `GET .../messages?before=` : sans `conversationId`, un id volé
         // à un AUTRE fil faisait fuiter son `createdAt` RÉEL, qui bornait
         // ensuite CETTE recherche.
-        const cursorMsg = await prisma.message.findFirst({
-          where: { id: cursor, conversationId },
-          select: { createdAt: true }
-        });
-        if (cursorMsg) {
-          whereClause.createdAt = { lt: cursorMsg.createdAt };
-        }
-      }
+        ? await prisma.message.findFirst({
+            where: { id: cursor, conversationId },
+            select: { createdAt: true }
+          })
+        : null;
+      // L'ordre TOTAL `(createdAt, id)` (#16684) : une page peut s'arrêter au milieu d'une milliseconde.
+      const afterCursor = (where: Prisma.MessageWhereInput): Prisma.MessageWhereInput =>
+        cursor && cursorMsg
+          ? withKeysetWindow(where, messageKeysetWindow({ field: 'createdAt', side: 'lower', value: cursorMsg.createdAt, id: cursor }))
+          : where;
+      const newestFirst = totalMessageOrderBy({ createdAt: 'desc' });
 
       const messageSelect = {
         id: true,
-        conversationId: true,
+        // #14367 — de quoi ouvrir un message chiffré au repos ; le chiffré ne sort pas (`revealAtRestRowsForWire`).
+        ...AT_REST_MESSAGE_SELECT,
         content: true,
         originalLanguage: true,
         messageType: true,
@@ -255,66 +265,69 @@ export function registerMessageSearchRoute(
         hiding: personalSearchHiding
       });
 
-      // Le contenu et les traductions, cherchés en parallèle dans tout le fil (#26457).
-      const [contentMatches, translationMatches] = await withOrphanedSenderRepair(
+      // #7451 × #8630, #18556, #10429 — ce qui est mort pour CE lecteur ne ressort pas
+      // par son contenu, ni ne prend la place d'un résultat (#26907).
+      const served = aliveForReader(prisma, await readerParticipantIdOf(prisma, conversationId, authRequest.authContext));
+
+      const searched = {
+        served,
+        conversationId,
+        base: onlyDiscoverable(applyHistoryFloor(afterCursor({ conversationId, deletedAt: null }), searchFloor)),
+        hiding: searchHiding,
+        term: queryLower,
+        mayGoLong: longScanAllowance(fastify, userId)
+      };
+      const withTextInClear = applyPersonalHistoryHiding(onlyDiscoverable(applyHistoryFloor(afterCursor(matchingText), searchFloor)), searchHiding);
+      const readByIds = (found: readonly { readonly id: string }[]) => found.length === 0 ? [] : prisma.message.findMany({
+        where: applyPersonalHistoryHiding(
+          applyHistoryFloor({ conversationId, deletedAt: null, id: { in: found.map((message) => message.id) } }, searchFloor),
+          searchHiding
+        ),
+        select: messageSelect,
+        orderBy: newestFirst,
+        take: found.length
+      });
+
+      // Le contenu, les traductions (#26457) et les messages chiffrés au repos (#14367), cherchés en parallèle dans tout le fil.
+      const [inClear, atRest] = await withOrphanedSenderRepair(
         { prisma, conversationIds: [conversationId] },
-        () =>
-          Promise.all([
-            prisma.message.findMany({
-              where: applyPersonalHistoryHiding(applyHistoryFloor(whereClause, searchFloor), searchHiding),
+        () => {
+          const inClear = Promise.all([
+            readVisibleRows(searchLimit + 1, (after, take) => prisma.message.findMany({
+              where: after ? { AND: [withTextInClear, keysetBeforeClause(after)] } : withTextInClear,
               select: messageSelect,
-              orderBy: { createdAt: 'desc' },
-              take: searchLimit + 1
-            }),
-            messagesWithTranslatedTerm(prisma, {
-              conversationId,
-              base: applyHistoryFloor({ conversationId, deletedAt: null, ...(cursor ? { createdAt: whereClause.createdAt } : {}) }, searchFloor),
-              hiding: searchHiding,
-              term: queryLower,
-              wanted: TRANSLATED_MATCHES
-            }).then((found) => found.length === 0 ? [] : prisma.message.findMany({
-              where: applyPersonalHistoryHiding(
-                applyHistoryFloor({ conversationId, deletedAt: null, id: { in: found.map((message) => message.id) } }, searchFloor),
-                searchHiding
-              ),
-              select: messageSelect,
-              orderBy: { createdAt: 'desc' },
-              take: TRANSLATED_MATCHES
-            }))
-          ])
+              orderBy: newestFirst,
+              take
+            }), served),
+            messagesWithTranslatedTerm(prisma, { ...searched, wanted: TRANSLATED_MATCHES }).then(readByIds)
+          ]).then(([content, translated]) => ({
+            rows: [...content.rows, ...translated.filter(appearsInSearch)],
+            stoppedAt: content.rows.length > searchLimit ? null : content.bound
+          }));
+          return Promise.all([
+            inClear,
+            messagesAtRestWithTerm(prisma, { ...searched, wanted: searchLimit + 1 }, inClear)
+              .then(async (scan) => ({ rows: await readByIds(scan.found), stoppedAt: scan.stoppedAt }))
+          ]);
+        }
       );
 
-      // Merge and deduplicate results
-      const ordinaryContentMatches = contentMatches.filter(appearsInSearch);
-      const seenIds = new Set(ordinaryContentMatches.map(m => m.id));
-      const merged = [...ordinaryContentMatches];
-      for (const tm of translationMatches.filter(appearsInSearch)) {
-        if (!seenIds.has(tm.id)) {
-          seenIds.add(tm.id);
-          merged.push(tm);
-        }
-      }
+      // Rien de plus ancien que l'endroit où une moitié s'est arrêtée : la page suivante le servira à sa place.
+      const stoppedAt = newestPlace([inClear.stoppedAt, atRest.stoppedAt]);
+      const merged = [...new Map([...inClear.rows, ...atRest.rows]
+        .filter(appearsInSearch)
+        .filter((message) => stoppedAt === null || isAtOrNewerThan(message, stoppedAt))
+        .map((message) => [message.id, message] as const)).values()];
 
       // Sort by createdAt desc and apply limit
-      merged.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-      // #7451 × #8630 — ce qui est mort pour CE lecteur ne ressort pas par
-      // son contenu : l'éphémère échu, puis la réponse à ce qui l'est.
-      // #18556 — une recherche trouve par le CONTENU : la bulle vide d'un
-      // message mort pour ce lecteur n'y a aucun sens, elle n'en sort pas.
-      const readerPage = await keepAliveForReader(
-        prisma,
-        merged,
-        await readerParticipantIdOf(prisma, conversationId, authRequest.authContext),
-        new Date(),
-        { lapsed: 'drop' }
-      );
-      // #10429 — une réponse qui hérite de l'échéance de ce qu'elle cite
-      // (#8630) disparaît aussi : elle ne se trouve pas plus que lui.
-      const outliving = readerPage.alive.filter((msg) => !readerPage.inherited.has(msg.id));
-      const hasMore = outliving.length > searchLimit;
-      const results = await withoutQuotesBelowFloor(prisma, await withoutBornMaskedQuotes(prisma, authRequest.authContext.type === 'anonymous' ? null : userId, outliving.slice(0, searchLimit)), () => searchFloor);
+      merged.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
+      const outliving = await served(merged);
+      const pageFull = outliving.length > searchLimit;
+      const opened = await revealAtRestRowsForWire(outliving.slice(0, searchLimit), gatewayKeyring(prisma));
+      const results = await withoutQuotesBelowFloor(prisma, await withoutBornMaskedQuotes(prisma, authRequest.authContext.type === 'anonymous' ? null : userId, opened), () => searchFloor);
 
       const lastId = results.length > 0 ? results[results.length - 1].id : null;
+      const nextCursor = pageFull ? lastId : stoppedAt?.id ?? null;
 
       // Régime STRICT (2026-08-25) : self/ADMIN+/ami seuls.
       const msgSearchPresenceViewer = viewerFromRequest(request);
@@ -340,10 +353,7 @@ export function registerMessageSearchRoute(
           metadata: servedLinkMetadata(msg.metadata, sender),
           // #4885 — les quatre drapeaux de protection, servis à l'identique
           // de `GET .../messages` (même source, `mapMessageProtectionFields`).
-          ...withInheritedExpiry(
-            { id: msg.id, ...mapMessageProtectionFields(msg, readerPage.deadlines.get(msg.id)) },
-            readerPage.inherited
-          ),
+          ...mapMessageProtectionFields(msg),
           // #4177 — même résolution que `GET .../messages` : `msg.senderId`
           // (spread ci-dessus) est le `Participant.id` BRUT stocké en base,
           // jamais le `User.id` que les clients comparent à LEUR `userId`.
@@ -379,8 +389,8 @@ export function registerMessageSearchRoute(
         success: true,
         data: servedResults,
         cursorPagination: {
-          hasMore,
-          nextCursor: hasMore ? lastId : null,
+          hasMore: nextCursor !== null,
+          nextCursor,
           limit: searchLimit
         }
       });

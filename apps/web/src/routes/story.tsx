@@ -24,7 +24,7 @@ import { storyRailParticipated, usePublicationParticipation } from '@/lib/view/p
 import { hasReactedToStory, STORY_DEFAULT_REACTION } from '@/lib/stories/reaction';
 import { ADVANCED_STORY, entryAttribution } from '@/lib/view/content-open';
 import { useStoryTelemetry } from '@/lib/telemetry/story-telemetry';
-import { useReadingSession, useViewAttribution } from '@/lib/view/reading-telemetry';
+import { useFlushReadingOnLeave, useReadingSession, useViewAttribution } from '@/lib/view/reading-telemetry';
 import { resolveStoryCaption } from '@/lib/stories/caption';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { translate } from '@/lib/i18n-catalog';
@@ -425,6 +425,7 @@ export default function StoryScreen() {
     openView: true,
     attribution: attributionOf,
   });
+  useFlushReadingOnLeave();
   /* LES GESTES DU LECTEUR (#10506) — le tap et la sortie de l'utilisateur ;
      l'avance automatique n'en est pas un. */
   const storyTelemetry = useStoryTelemetry({
@@ -616,6 +617,11 @@ export default function StoryScreen() {
     anchorTop: safeTopSize.height,
     reducedMotion: prefersReducedMotion(),
   });
+  const framing = readerCardFraming({
+    viewport: sceneSize,
+    safeTop: safeTopSize.height,
+    presentation: storyReaderPresentation(readerSession),
+  });
   const sceneStyle = withCaptionVeil(scene.style, { expanded: captionExpanded, reducedMotion: prefersReducedMotion() });
 
   /* EXTRAIT dans `use-story-keyboard-shortcuts.ts` (§ budget, #7116) —
@@ -666,7 +672,7 @@ export default function StoryScreen() {
   /* LE RAIL D'ACTIONS, CÔTÉ HÔTE — le GEL et les GESTIONNAIRES vivent dans
      `use-story-action-rail.ts` (§ budget, #7114) ; ce lecteur BRANCHE ce
      qu'il sait FAIRE, comme `commentsHost`/`ownerRail` ci-dessus. */
-  /* « Créer avec ce média » (#9953) : au menu « … » seul, sur la story d'autrui, comme iOS (#25787). */
+  /* « Post it » (#9953) : au menu « … » seul, sur la story d'autrui, comme iOS (#25787). */
   const onCompose = useMemo(() => {
     const compose = group?.isMine === true ? undefined : storyComposeDoor({ story: currentStory, announce: (key) => announce(translate(interfaceLanguage, key)) });
     return compose === undefined ? undefined : () => void compose();
@@ -833,11 +839,7 @@ export default function StoryScreen() {
                 document={sceneDocument}
                 sceneIndex={0}
                 preferredLanguages={translation.languages}
-                framing={readerCardFraming({
-                  viewport: sceneSize,
-                  safeTop: safeTopSize.height,
-                  presentation: storyReaderPresentation(readerSession),
-                })}
+                framing={framing}
                 playing={!paused && !scrub.scrubbing}
                 muted={storySoundMuted}
                 onClock={scrub.onClock}
@@ -858,6 +860,7 @@ export default function StoryScreen() {
           ) : (
             <StoryMediaLayer
               storyId={currentStory.id}
+              framing={framing}
               mediaSrc={mediaSrc}
               mimeType={media?.mimeType}
               showsMedia={showsImage}

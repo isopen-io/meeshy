@@ -7,6 +7,8 @@ struct KernelUnlockView: View {
     @ObservedObject var model: KernelVaultModel
     let info: KernelLockInfo
     var category: KernelCategory?
+    /// Un genre gardé à part (#26896) ; jamais avec `category`.
+    var kept: KernelSeparateFolder?
     /// « Annuler » du dernier avertissement : rendu à l'hôte.
     let onCancel: () -> Void
     var onOpened: () -> Void = {}
@@ -31,7 +33,7 @@ struct KernelUnlockView: View {
 
     var body: some View {
         let line = Self.lockLine(host: info, lastFailure: lastFailure)
-        let title = Self.title(category: category)
+        let title = folder.map { Self.title(folder: $0.title) } ?? Self.title(category: nil)
         let subtitle = Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed)
             ?? model.closedBy?.notice
             ?? Self.reservedLine
@@ -97,7 +99,7 @@ struct KernelUnlockView: View {
     @ViewBuilder private func vault(in available: CGSize) -> some View {
         if let side = KernelVaultDoorLayout.side(in: available, isAccessibilitySize: typeSize.isAccessibilitySize, measured: forKeeping ? chrome ?? KernelPinPadLook.chromeHeight : nil,
                                                  kind: shownKind ?? servedKind ?? .digits) {
-            KernelVaultDoorView(door: model.door(above: category).shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection)
+            KernelVaultDoorView(door: model.door(of: folder).shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection)
                 .padding(.top, KernelVaultDoorLayout.margin(side: side))
         }
     }
@@ -109,8 +111,10 @@ struct KernelUnlockView: View {
     }
 
     private var servedKind: KernelCodeKind? {
-        Self.codeKind(of: model.status, category: category, remembered: KernelCodeKindMemory.remembered(for: model.account()))
+        kept == nil ? Self.codeKind(of: model.status, category: category, remembered: KernelCodeKindMemory.remembered(for: model.account())) : nil
     }
+
+    private var folder: KernelFolderDoor? { KernelFolderDoor(category: category, kept: kept) }
 
     /// La forme servie est celle du code du coffre : un dossier à code propre garde la bascule (#22929).
     /// Un Kernel plus ancien n'en sert aucune : celle du dernier code qui a ouvert ici (#22847).
@@ -122,9 +126,13 @@ struct KernelUnlockView: View {
     /// son nom.
     static func title(category: KernelCategory?) -> String {
         if let category {
-            return String(localized: "kernel.unlock.category", defaultValue: "Saisis le code du dossier \(KernelCategoryLabel.title(category))")
+            return title(folder: KernelCategoryLabel.title(category))
         }
         return String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code Kernel")
+    }
+
+    static func title(folder: String) -> String {
+        String(localized: "kernel.unlock.category", defaultValue: "Saisis le code du dossier \(folder)")
     }
 
     /// Sous la phrase, la place d'un avertissement, tenue même vide : au premier refus les touches ne descendent pas
@@ -191,11 +199,11 @@ struct KernelUnlockView: View {
         let accepted = confirmedLastChance && Self.lockLine(host: info, lastFailure: lastFailure).nextFailureDestroys
         Task {
             defer { submitting = false }
-            let outcome = await model.unlock(code: code, category: category,
-                                             warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping,
+            let outcome = await model.unlock(code: code, category: category, kept: kept,
+                                             warmsRecents: kept == nil && Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping,
                                              lastTryAccepted: accepted, accepted: { haptic(.soft) })
             if outcome == .opened {
-                if category == nil { KernelCodeKindMemory.opened(with: kind, for: model.account()) }
+                if folder == nil { KernelCodeKindMemory.opened(with: kind, for: model.account()) }
                 return onOpened()
             }
             if outcome == .lastTry {

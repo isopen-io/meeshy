@@ -63,7 +63,8 @@ export class ReactiveHandler {
     const msgId = input.triggerMessage.id;
     if (this.processedMessageIds.has(msgId)) return;
     this.processedMessageIds.add(msgId);
-    setTimeout(() => this.processedMessageIds.delete(msgId), 300_000); // 5min cleanup
+    const purgeTimer = setTimeout(() => this.processedMessageIds.delete(msgId), 300_000); // 5min cleanup
+    purgeTimer.unref?.();
 
     const lock = this.conversationLocks.get(input.conversationId) ?? Promise.resolve();
     const next = lock.then(() => this.processInterpellation(input)).catch(() => {});

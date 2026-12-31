@@ -7,12 +7,13 @@ import { translate } from '@/lib/i18n-catalog';
 import { fetchPiece, savePiece, type NoticeKey } from '@/lib/media/save-piece';
 import { servedMediaFile } from '@/lib/media/served-media';
 import { isMessagePiecesCatalogLoaded, loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
-import { keepInKernel, kernelOffer } from '@/lib/kernel/kernel-offer';
+import { kernelOffer } from '@/lib/kernel/kernel-offer';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { openSendSheet, type SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { offerStudioSeed } from '@/lib/stories/studio-seed';
 import { performAttachmentReaction } from '@/lib/view/attachment-reaction';
 import { useLayerPresence } from '@/lib/view/dialog-exit';
+import { inMediaOrder, MEDIA_ACTIONS, PUBLICATION_ACTIONS } from '@/lib/view/media-actions';
 import { QUICK_REACTIONS } from '@/lib/view/message-actions';
 import type { MediaViewerPage } from '@/lib/view/viewer-page-offers';
 import { href, navigate } from '@/routes/route-table';
@@ -22,7 +23,7 @@ import { FEED_GLYPHS } from './glyphs-feed';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
 import { GLYPH_SIZE } from './ui-chrome';
 import { ViewerActionRail, type ViewerAction } from './viewer-chrome';
-import { ViewerMenu, ViewerReactionTray } from './viewer-chrome-menu';
+import { ViewerMenu, ViewerReactionTray, type ViewerMenuItem } from './viewer-chrome-menu';
 import type { ViewerVideoMenuModel } from './viewer-video-menu';
 
 /**
@@ -32,17 +33,16 @@ import type { ViewerVideoMenuModel } from './viewer-video-menu';
  * médias sur une pièce protégée n'en paie rien.
  *
  * UNE ACTION N'EST DITE QU'UNE FOIS (#21530, directive porteur du 2026-12-04,
- * qui supplante le doublon voulu par #12424). Le rail vertical porte, de haut
- * en bas et dans l'ordre d'iOS (`cadreActionColumn`, `GalleryRailExitActions`),
- * Réagir · Répondre · Créer avec ce média · Enregistrer · Ajouter au Kernel (#22603) · Transférer · Imager
- * (#16333, l'action rare après les deux sorties), 40 de verre
+ * qui supplante le doublon voulu par #12424). Le rail vertical porte les actes de
+ * la table commune (`media-actions.ts`, #25205), de haut en bas et dans l'ordre
+ * d'iOS (`MediaPieceActionLaw`), 40 de verre
  * dans 44 de cible (`viewer-chrome.tsx`, #8879) ; une vidéo y ajoute dessous le
  * son et « ⋯ ». Au repos, la barre haute n'a pas de menu. Sur un plateau COURT
  * (`folded`, un téléphone en paysage), le rail ne garde que Réagir, Répondre et
- * Transférer ; Créer, Imager et Enregistrer se replient derrière UN menu : le
+ * Transférer ; les autres actes se replient derrière UN menu : le
  * « … » de la barre haute pour une image, le « ⋯ » de la colonne pour une vidéo
  * (`videoMenu`), qui porte déjà la vitesse — jamais deux menus à l'écran. Ce menu
- * dit d'abord Enregistrer, Créer, Imager, puis les vitesses sur UNE rangée : il
+ * dit d'abord les actes repliés, puis les vitesses sur UNE rangée : il
  * tient dans un plateau court sans défiler. Transférer ouvre la feuille
  * d'envoi commune (`openSendSheet`), que l'hôte a déjà remplie (`page.share`) ;
  * il s'appelle « Envoyer » quand la pièce n'est pas celle d'un message (#21307).
@@ -59,7 +59,7 @@ export { ViewerReactionBadge } from './viewer-reaction-badge';
 
 /** Une pièce de message se TRANSFÈRE ; une publication ou un média nu s'ENVOIE par Meeshy (« Partager » est le partage système, #21854). */
 const sendVerbOf = (language: InterfaceLanguage, share: SendSheetRequest): string =>
-  translate(language, share.intent === 'forward' ? 'message.menu.forward' : 'story.action.forward');
+  translate(language, share.intent === 'forward' ? MEDIA_ACTIONS.forward.labelKey : PUBLICATION_ACTIONS.send);
 
 type PieceGesture = { readonly run: (() => void) | undefined; readonly busy: boolean };
 
@@ -92,27 +92,30 @@ function useSavePiece(page: MediaViewerPage, announce: (key: NoticeKey) => void)
   };
 }
 
-/** « Ajouter au Kernel » (#22603), sous « Enregistrer » et par la même loi — absent devant une passerelle qui ne le sert pas, et hors d'un message : une publication se garde par son lien (#26059). */
+/** « Ajouter au Kernel » (#22603), sous « Enregistrer » et par la même loi ; une publication se garde par son lien (#26059). Absent devant une passerelle qui ne le sert pas. */
 function useKeepPiece(page: MediaViewerPage, language: InterfaceLanguage, announce: (key: NoticeKey) => void): { readonly label: string; readonly run: (() => void) | undefined } {
-  const isReady = (): boolean => kernelOffer.isOffered() && isMessagePiecesCatalogLoaded(language);
-  const [offered, setOffered] = useState(isReady);
+  const { attachment, keepsLink } = page;
+  const isLink = keepsLink !== undefined;
+  const isReady = (): boolean => (isLink ? kernelOffer.keepsLinks() : kernelOffer.isOffered()) && isMessagePiecesCatalogLoaded(language);
+  /* La langue pour laquelle l'entrée est prête : en changer la cache le temps que ses textes arrivent (#7487). */
+  const [offeredIn, setOfferedIn] = useState(() => (isReady() ? language : null));
   const mounted = useMounted();
-  const saves = page.offers.save && page.messageId !== '';
+  const keeps = isLink || (page.offers.save && page.messageId !== '');
   useEffect(() => {
-    if (!saves) return;
+    if (!keeps) return;
     void Promise.all([kernelOffer.prepare(), loadMessagePiecesCatalog(language)]).then(
-      () => mounted.current && setOffered(isReady()),
+      () => mounted.current && setOfferedIn(isReady() ? language : null),
       () => undefined,
     );
-  }, [saves, language]);
-  if (!offered || !saves) return { label: '', run: undefined };
+  }, [keeps, isLink, language]);
+  if (offeredIn !== language || !keeps) return { label: '', run: undefined };
   return {
-    label: translateMessagePieces(language, 'message.menu.keep'),
-    run: () => void keepInKernel({ media: page.attachment, pieceOnly: true }).catch(() => announce('media.viewer.offline')),
+    label: translateMessagePieces(language, MEDIA_ACTIONS.keep.labelKey),
+    run: () => kernelOffer.keep(keepsLink ?? { media: attachment, pieceOnly: true }, () => announce('media.viewer.offline')),
   };
 }
 
-/** Créer avec ce média : la pièce part au studio de story, la visionneuse se ferme. */
+/** « Post it » : la pièce part au studio de story, la visionneuse se ferme. */
 function useComposePiece(page: MediaViewerPage, announce: (key: NoticeKey) => void, onClose: () => void): PieceGesture {
   const [composing, setComposing] = useState(false);
   const mounted = useMounted();
@@ -126,6 +129,8 @@ function useComposePiece(page: MediaViewerPage, announce: (key: NoticeKey) => vo
       setComposing(true);
       void fetchPiece(page.attachment)
         .then((fetched) => {
+          /* La page a été quittée pendant le téléchargement : personne n'est ramené au studio (#7487). */
+          if (!mounted.current) return;
           settle();
           if (fetched.status === 'failed') {
             announce(fetched.notice === 'media.viewer.offline' ? fetched.notice : 'media.viewer.compose_failed');
@@ -143,11 +148,11 @@ function useComposePiece(page: MediaViewerPage, announce: (key: NoticeKey) => vo
   };
 }
 
-const sendOf = (page: MediaViewerPage): (() => void) | undefined => {
+const sendOf = (page: MediaViewerPage, { label, run }: ReturnType<typeof useKeepPiece>): (() => void) | undefined => {
   const { share } = page;
   if (!page.offers.share || share === undefined) return undefined;
-  /* La vue d'envoi porte aussi l'enregistrement (#21307) quand la page le permet. */
-  return () => openSendSheet(page.offers.save ? { ...share, save: () => savePiece(page.attachment) } : share);
+  /* La vue d'envoi porte aussi l'enregistrement (#21307), « Partager » (#25346) et le Kernel (#26192) quand la page les permet. */
+  return () => openSendSheet(page.offers.save ? { ...share, source: { piece: page.attachment }, keep: run === undefined ? undefined : { label, run } } : share);
 };
 
 /** Ce que le rail a REPLIÉ sur un plateau court — jamais ce qu'il rend encore. */
@@ -180,30 +185,12 @@ function FoldedMenu({
       busy={compose.busy || save.busy}
       {...(inColumn ? { placement: 'beside' as const, probe: { 'data-viewer-action': 'more' }, badge: videoMenu?.badge ?? null } : {})}
       items={[
-        {
-          key: 'save',
-          label: translate(language, 'media.viewer.save'),
-          glyph: <Glyph name="downloadSimple" size={GLYPH_SIZE.md} />,
-          onSelect: save.run,
-        },
-        {
-          key: 'keep',
-          label: keep.label,
-          glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.lockSimple} size={GLYPH_SIZE.md} />,
-          onSelect: keep.run,
-        },
-        {
-          key: 'compose',
-          label: translate(language, 'media.viewer.compose'),
-          glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.notePencil} size={GLYPH_SIZE.md} />,
-          onSelect: compose.busy ? undefined : compose.run,
-        },
-        {
-          key: 'imager',
-          label: translate(language, 'media.viewer.imager'),
-          glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={GLYPH_SIZE.md} />,
-          onSelect: page.imager,
-        },
+        ...inMediaOrder<ViewerMenuItem>({
+          imager: { key: 'imager', label: translate(language, MEDIA_ACTIONS.imager.labelKey), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={GLYPH_SIZE.md} />, onSelect: page.imager },
+          save: { key: 'save', label: translate(language, MEDIA_ACTIONS.save.labelKey), glyph: <Glyph name="downloadSimple" size={GLYPH_SIZE.md} />, onSelect: save.run },
+          keep: { key: 'keep', label: keep.label, glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.lockSimple} size={GLYPH_SIZE.md} />, onSelect: keep.run },
+          postIt: { key: 'compose', label: translate(language, MEDIA_ACTIONS.postIt.labelKey), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.notePencil} size={GLYPH_SIZE.md} />, onSelect: compose.busy ? undefined : compose.run },
+        }),
         ...(videoMenu?.items ?? []).map((item) => (item.group === undefined ? item : { ...item, row: true })),
       ]}
     />
@@ -283,58 +270,58 @@ function ActionRail({
   const keep = useKeepPiece(page, language, announce);
   const { share } = page;
   const forwards = share?.intent === 'forward';
-  const actions: readonly ViewerAction[] = [
-    {
+  const actions = inMediaOrder<ViewerAction>({
+    react: {
       action: 'react',
-      label: translate(language, 'media.viewer.react'),
+      label: translate(language, MEDIA_ACTIONS.react.labelKey),
       glyph: <Glyph name="smiley" size={GLYPH_SIZE.lg} />,
       pressed: open,
       contour: mine.length > 0 ? 'var(--accent, var(--color-ios-brand))' : undefined,
       onPress: offers.react ? toggleTray : undefined,
       buttonRef: reactButton,
     },
-    {
+    reply: {
       action: 'reply',
-      label: translate(language, 'media.viewer.reply'),
+      label: translate(language, MEDIA_ACTIONS.reply.labelKey),
       glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.arrowUUpLeft} size={GLYPH_SIZE.lg} />,
       onPress: offers.reply ? page.onReply : undefined,
     },
-    {
-      action: 'compose',
-      label: translate(language, 'media.viewer.compose'),
-      glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.notePencil} size={GLYPH_SIZE.lg} />,
-      busy: compose.busy,
-      onPress: folded ? undefined : compose.run,
+    forward: {
+      action: 'share',
+      label: share === undefined ? '' : sendVerbOf(language, share),
+      glyph: <GlyphSvg glyph={forwards ? THREAD_MENU_GLYPHS.arrowBendUpRight : FEED_GLYPHS.paperPlaneTilt} size={GLYPH_SIZE.lg} />,
+      onPress: sendOf(page, keep),
     },
-    {
+    /* LA BAGUETTE IMAGE LA PIÈCE (#16333) : le message et sa pièce, ou le média
+       nu, en carte image. Repliée sur un plateau court, elle garde dans le
+       menu « … » son icône d'image. */
+    imager: {
+      action: 'imager',
+      label: translate(language, MEDIA_ACTIONS.imager.labelKey),
+      glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={GLYPH_SIZE.lg} />,
+      onPress: folded ? undefined : page.imager,
+    },
+    save: {
       action: 'save',
-      label: translate(language, 'media.viewer.save'),
+      label: translate(language, MEDIA_ACTIONS.save.labelKey),
       glyph: <Glyph name="downloadSimple" size={GLYPH_SIZE.lg} />,
       busy: save.busy,
       onPress: folded ? undefined : save.run,
     },
-    {
+    keep: {
       action: 'keep',
       label: keep.label,
       glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.lockSimple} size={GLYPH_SIZE.lg} />,
       onPress: folded ? undefined : keep.run,
     },
-    {
-      action: 'share',
-      label: share === undefined ? '' : sendVerbOf(language, share),
-      glyph: <GlyphSvg glyph={forwards ? THREAD_MENU_GLYPHS.arrowBendUpRight : FEED_GLYPHS.paperPlaneTilt} size={GLYPH_SIZE.lg} />,
-      onPress: sendOf(page),
+    postIt: {
+      action: 'compose',
+      label: translate(language, MEDIA_ACTIONS.postIt.labelKey),
+      glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.notePencil} size={GLYPH_SIZE.lg} />,
+      busy: compose.busy,
+      onPress: folded ? undefined : compose.run,
     },
-    /* LA BAGUETTE IMAGE LA PIÈCE (#16333) : le message et sa pièce, ou le média
-       nu, en carte image. Repliée sur un plateau court, elle garde dans le
-       menu « … » son icône d'image. */
-    {
-      action: 'imager',
-      label: translate(language, 'media.viewer.imager'),
-      glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={GLYPH_SIZE.lg} />,
-      onPress: folded ? undefined : page.imager,
-    },
-  ];
+  });
 
   return (
     <ViewerActionRail

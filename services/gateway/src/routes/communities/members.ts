@@ -44,6 +44,7 @@ import { isCommunitySteward } from '../../services/community-entries';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { memberDeparture } from '../../services/community-activity-pair';
 import { readMemberRow, writeMemberEntry } from '../../services/community-member-entry';
+import { activeMembers, communityIsOpen, memberIsActive, openCommunities } from '../../services/community-activity-reads';
 
 /** #6375 — le créateur garde la main : ni rétrogradé ni retiré par un administrateur. */
 const CREATOR_PROTECTED = 'COMMUNITY_CREATOR_PROTECTED';
@@ -143,7 +144,7 @@ export async function registerMemberRoutes(fastify: FastifyInstance) {
       // Verifier l'acces a la communaute
       // #8876 — communauté désactivée par l'administration : 404, comme pour les lecteurs publics.
 const community = await fastify.prisma.community.findFirst({
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           createdBy: true,
           isPrivate: true,
@@ -170,7 +171,7 @@ const community = await fastify.prisma.community.findFirst({
 
       const [members, totalCount] = await Promise.all([
         fastify.prisma.communityMember.findMany({
-          where: { communityId: id, isActive: true },
+          where: { communityId: id, ...activeMembers },
           include: {
             user: {
               select: {
@@ -189,7 +190,7 @@ const community = await fastify.prisma.community.findFirst({
           skip: offsetNum,
           take: limitNum
         }),
-        fastify.prisma.communityMember.count({ where: { communityId: id, isActive: true } })
+        fastify.prisma.communityMember.count({ where: { communityId: id, ...activeMembers } })
       ]);
 
       // Critère STRICT, quel que soit le statut de membre du lecteur. La
@@ -312,12 +313,12 @@ const community = await fastify.prisma.community.findFirst({
       // Verifier que la communaute existe et que l'utilisateur est admin
       // #8876 — communauté désactivée par l'administration : 404, comme pour les lecteurs publics.
 const community = await fastify.prisma.community.findFirst({
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           createdBy: true,
           isPrivate: true,
           members: {
-            where: { userId, isActive: true },
+            where: { userId, ...activeMembers },
             select: { role: true }
           }
         }
@@ -355,7 +356,8 @@ const community = await fastify.prisma.community.findFirst({
       const added = { communityId: id, userId: validatedData.userId };
       const existingMember = await readMemberRow(fastify.prisma, added);
 
-      const ofTarget = existingMember?.isActive
+      const alreadyIn = existingMember !== null && memberIsActive(existingMember);
+      const ofTarget = alreadyIn
         ? null
         : await spendCommunityAdditionOfTargetsUndoable(fastify, [validatedData.userId], userId);
       if (ofTarget && !ofTarget.verdict.allowed) {
@@ -364,7 +366,7 @@ const community = await fastify.prisma.community.findFirst({
 
       // Une ligne laissée par un départ (#5760) se RÉACTIVE avec le rôle demandé, et deux ajouts
       // simultanés n'en font qu'une — même règle que POST .../join et .../invite.
-      const { member, entered } = existingMember?.isActive
+      const { member, entered } = alreadyIn
         ? { member: existingMember, entered: false }
         : await writeMemberEntry(fastify.prisma, added, existingMember, {
             /* istanbul ignore next -- AddMemberSchema's `role` is `.optional().default(CommunityRole.MEMBER)`, so Zod's own parse() already guarantees a defined value here */
@@ -468,11 +470,10 @@ const community = await fastify.prisma.community.findFirst({
       // #6375 — une communauté désactivée (#8876) ne se gère plus : 404,
       // comme pour tous ses lecteurs.
       const community = await fastify.prisma.community.findFirst({
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           createdBy: true,
           isPrivate: true,
-          isActive: true,
           members: {
             where: activeMembershipOf(userId),
             select: { role: true }
@@ -515,7 +516,7 @@ const community = await fastify.prisma.community.findFirst({
         where: {
           id: memberId,
           communityId: id,
-          isActive: true,
+          ...activeMembers,
           ...(validatedData.role === CommunityRole.ADMIN ? {} : { userId: { not: community.createdBy } })
         },
         data: { role: validatedData.role as string },
@@ -639,11 +640,11 @@ const community = await fastify.prisma.community.findFirst({
       // #6375 — une communauté désactivée (#8876) ne se gère plus : 404,
       // comme pour tous ses lecteurs.
       const community = await fastify.prisma.community.findFirst({
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           createdBy: true,
           isPrivate: true,
-          isActive: true,
+          deletedAt: true,
           members: {
             where: activeMembershipOf(userId),
             select: { role: true }
@@ -688,7 +689,7 @@ const community = await fastify.prisma.community.findFirst({
       }
 
       // #16704 — retiré d'une communauté qui garde ses salons, on ne les lit plus.
-      if (communityGuardsItsSalons(community)) {
+      if (communityGuardsItsSalons({ isPrivate: community.isPrivate, isActive: communityIsOpen(community) })) {
         await exitCommunitySalons(
           { prisma: fastify.prisma, socketIOHandler: fastify.socketIOHandler },
           { communityId: id, userId: memberId, now: leftAt },

@@ -181,12 +181,14 @@ struct BubbleFooter: View, Equatable {
 
     // MARK: - Shared element groups
 
-    /// « Voir en français », « Voir l'original » (#26314) : la même place, que la version existe déjà ou qu'elle se demande.
+    /// Le drapeau de la langue que le toucher donne (#26314, #26779) : la même place, que la version existe déjà ou
+    /// qu'elle se demande.
     @ViewBuilder
     private var metaLeading: some View {
         if let onToggle = actions.onToggleTranslation {
             TranslationActionMark(
-                action: model.translation, listens: model.listensToTranslation, tint: model.isMe ? skin.ink(MeeshyOpacity.intense) : readColor,
+                action: model.translation, listens: model.listensToTranslation,
+                face: .flag(originalLanguage: model.originalLanguage), tint: model.isMe ? skin.ink(MeeshyOpacity.intense) : readColor,
                 statusInk: model.isMe ? skin.sentInk.color : nil,
                 onToggle: onToggle, onExplore: actions.onExploreTranslation
             )

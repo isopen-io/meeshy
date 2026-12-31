@@ -152,6 +152,19 @@ const systemScheme = (): ColorScheme =>
  * prochain changement du système.
  */
 export function setThemePreference(preference: ThemePreference): void {
+  paintPreference(preference);
+  themeListeners.forEach((listener) => listener(preference));
+}
+
+const themeListeners = new Set<(preference: ThemePreference) => void>();
+
+/** Prévient l'écran ouvert d'un choix venu d'ailleurs (#6334). Rend la désinscription. */
+export function subscribeThemePreference(listener: (preference: ThemePreference) => void): () => void {
+  themeListeners.add(listener);
+  return () => void themeListeners.delete(listener);
+}
+
+function paintPreference(preference: ThemePreference): void {
   if (preference !== 'system') {
     setScheme(preference);
     return;

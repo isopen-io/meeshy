@@ -1,5 +1,5 @@
 /** Ce qu'un appareil dépose pour créer un Kernel ou changer un code : lu et vérifié sans toucher à la base. */
-import { KERNEL_CATEGORIES, type KernelCategory } from '@meeshy/shared/types/kernel-kept';
+import { KERNEL_CATEGORIES, type KernelCategory, type KernelSeparateFolder } from '@meeshy/shared/types/kernel-kept';
 import { KernelServiceError } from './kernel-errors';
 import { isSealedKey, readKeptFolderKey } from './kernel-kept-store';
 
@@ -26,7 +26,7 @@ export type KernelSetupInput = {
 };
 
 export type KernelCodeInput = {
-  readonly target: 'VAULT' | KernelCategory;
+  readonly target: 'VAULT' | KernelCategory | KernelSeparateFolder;
   readonly mode?: 'INHERITED' | 'OWN_CODE';
   readonly registrationRecord?: string | null;
   readonly wrappedKey: string;

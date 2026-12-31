@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import type { ProviderMediaStore } from '@/lib/stickers/provider-media';
 import { readStickerPackRevision, type StickerPackRevision } from '@meeshy/shared/types/sticker-pack-revision';
 import type { StickerRef } from '@meeshy/shared/types/sticker-ref';
 
@@ -74,7 +75,7 @@ const noGrants: UserStickerGrants = { peek: () => undefined, load: async () => n
 
 const FALLBACK = <span data-test-fallback>🌙</span>;
 
-async function mount(reference: Exclude<StickerRef, { readonly kind: 'emoji' }>, options: { readonly store?: StickerRevisionStore; readonly grants?: UserStickerGrants; readonly prism?: readonly string[] } = {}) {
+async function mount(reference: Exclude<StickerRef, { readonly kind: 'emoji' }>, options: { readonly store?: StickerRevisionStore; readonly grants?: UserStickerGrants; readonly prism?: readonly string[]; readonly providerMedia?: ProviderMediaStore } = {}) {
   await unmount();
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -89,6 +90,7 @@ async function mount(reference: Exclude<StickerRef, { readonly kind: 'emoji' }>,
         revisions={options.store ?? storeOf(revision())}
         userGrants={options.grants ?? noGrants}
         prism={options.prism ?? ['fr']}
+        providerMedia={options.providerMedia ?? { peek: () => null, load: async () => null, clear: () => {} }}
       />,
     );
   });
@@ -177,6 +179,26 @@ describe('un sticker de bibliothèque et un média de fournisseur (#23218)', () 
     expect(card?.getAttribute('aria-label')).toBe('Happy Dance');
     expect(card?.style.width).toBe('160px');
     expect(card?.style.height).toBe('90px');
+  });
+
+  const DANCE = { kind: 'provider', provider: 'klipy', media: 'gif', slug: 'happy-dance-4Xa', title: 'Happy Dance', width: 480, height: 270 } as const;
+  const CDN = 'https://static.klipy.com/happy-sm.webp';
+
+  test('fournisseur : le GIF se DESSINE depuis le CDN de KLIPY, à la place de sa carte (#26642)', async () => {
+    const host = await mount(DANCE, { providerMedia: { peek: () => undefined, load: async () => ({ url: CDN, width: 220, height: 124 }), clear: () => {} } });
+    const image = host.querySelector('[data-sticker-ref="provider"] img');
+    expect(image?.getAttribute('src')).toBe(CDN);
+    expect(host.querySelector('[data-sticker-ref="provider"]')?.getAttribute('aria-label')).toBe('Happy Dance');
+
+    await act(async () => void image?.dispatchEvent(new Event('error')));
+    expect(host.querySelector('img')).toBeNull();
+    expect(host.querySelector('[data-sticker-ref="provider"]')?.textContent).toContain('Happy Dance');
+  });
+
+  test('fournisseur : pendant la lecture, la place est tenue, sans carte ni image', async () => {
+    const host = await mount(DANCE, { providerMedia: { peek: () => undefined, load: () => new Promise(() => {}), clear: () => {} } });
+    expect(host.querySelector('[data-sticker-ref="provider"]')).toBeNull();
+    expect(host.querySelector<HTMLElement>('[data-sticker-ref-pending]')?.style.height).toBe('90px');
   });
 });
 

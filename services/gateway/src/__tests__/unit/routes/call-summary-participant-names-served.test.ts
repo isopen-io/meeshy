@@ -336,6 +336,7 @@ describe('détail — GET /messages/:messageId (#18453)', () => {
     registerMessagesReadRoutes(app, {
       prisma: prisma as never,
       requiredAuth: readerAuth as never,
+      readerAuth: readerAuth as never,
       attachmentService: {} as never,
       translationService: {} as never,
       socketIOHandler: {} as never,

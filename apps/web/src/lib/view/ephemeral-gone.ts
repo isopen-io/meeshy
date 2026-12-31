@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 
 import type { Message } from '@/lib/api/types';
 
-import { DESTRUCTION_MS, destructionPhaseOf } from './ephemeral-destruction';
+import { DESTRUCTION_MS, livingMessages, type LivingInput } from './living-messages';
 import { deadlineThroughQuotes, lookupOf } from './quote-cascade';
+
+export { livingMessages } from './living-messages';
 
 /**
  * **UN ÉPHÉMÈRE PARTI QUITTE LE FIL** (#8900) — directive porteur 2026-09-30 :
@@ -23,32 +25,6 @@ import { deadlineThroughQuotes, lookupOf } from './quote-cascade';
  * que la mort locale d'un éphémère emporte ses réponses sans attendre le
  * `message:expired` de la passerelle.
  */
-
-type LivingInput<M extends Message> = {
-  readonly messages: readonly M[];
-  readonly isMine: (message: Message) => boolean;
-  readonly now: number;
-  readonly destroyingIds: ReadonlySet<string>;
-};
-
-/**
- * Le fil SANS ses rangées parties — la MÊME identité quand rien ne part : le
- * `useMemo` de `place()` et le `memo` des rangées tiennent. Une réponse part
- * avec ce qu'elle cite (#10433) : chaque maillon se lit dans ce même fil.
- */
-export function livingMessages<M extends Message>(
-  input: LivingInput<M> & { readonly expiredIds: ReadonlySet<string>; readonly lookup?: ReadonlyMap<string, Message> },
-): readonly M[] {
-  const lookup = input.lookup ?? lookupOf(input.messages);
-  const gone = (message: M): boolean =>
-    destructionPhaseOf({
-      deadline: deadlineThroughQuotes(message, { isMine: input.isMine, now: input.now, lookup }),
-      now: input.now,
-      destroying: input.destroyingIds.has(message.id),
-      expired: input.expiredIds.has(message.id),
-    }) === 'gone';
-  return input.messages.some(gone) ? input.messages.filter((message) => !gone(message)) : input.messages;
-}
 
 /**
  * L'instant où la PROCHAINE rangée vivante part — son échéance, ou celle de ce

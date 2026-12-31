@@ -3,6 +3,7 @@ package me.meeshy.app.kernel
 import android.media.ExifInterface
 import java.io.IOException
 import java.io.InputStream
+import me.meeshy.core.kernel.KernelNameLaw
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepRequest
@@ -43,7 +44,8 @@ internal fun KernelPlainSource.mimeType(request: KernelKeepRequest): String =
 internal object KernelKeepCapture {
     /** L'instant qui nomme [source], ou `null` : un média déjà nommé, qui n'est pas une photo, ou qui ne le dit pas. */
     fun stamp(source: KernelPlainSource, request: KernelKeepRequest): String? {
-        if (!request.name.isNullOrBlank() || !source.mimeType(request).startsWith("image/", ignoreCase = true)) return null
+        val mimeType = source.mimeType(request)
+        if (!mimeType.startsWith("image/", ignoreCase = true) || KernelNameLaw.chosen(request.name.orEmpty().trim(), mimeType) != null) return null
         return try {
             val exif = ExifInterface(KernelPlainStream(source))
             listOf(ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED)

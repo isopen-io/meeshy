@@ -16,7 +16,7 @@
 ### Ce qui tient, à ne pas retoucher
 
 - **L'original partout par défaut.** Une porte unique tient l'original devant chaque résolveur : messages, fil, réels, commentaires, légendes, stories, aperçu de liste, widget, extension de notification, recherche.
-- **Un geste, un verbe.** La marque K51 (`MeeshyTranslationMark`) porte « Voir en français » et « Voir l'original » au pied du contenu ; un appui long ouvre la feuille K58 (`MeeshyTranslationSheet`), la seule feuille de traduction.
+- **Un geste, un verbe.** La marque K51 (`MeeshyTranslationMark`) porte « Voir en français » et « Voir l'original » au pied du contenu ; un appui long ouvre la feuille K58 (`MeeshyTranslationSheet`), la seule feuille de traduction. *(Depuis le 2026-12-28, #26779 : dans une conversation, la marque montre le DRAPEAU de la langue que le toucher donne, à la place du verbe, qui reste dit au lecteur d'écran. Le verbe demeure partout ailleurs.)*
 - **Des demandes qui durent.** Un registre par compte garde les demandes, les relance au retour de l'app et du réseau, et les laisse expirer après trente minutes sans nouvelle.
 - **Deux réglages volontaires**, éteints par défaut : le compte (`application.translationDisplay`) et la conversation (`UserConversationPreferences.translationDisplay`).
 - **Le soin de l'exécution sur iOS** : une rangée ne se re-mesure pas pendant le défilement, le fil reste ancré en bas quand une bulle grandit, le fondu respecte « Réduire les animations », un texte modifié fait tomber ses versions périmées, un contenu protégé ne part jamais au serveur.
@@ -171,6 +171,7 @@ C'est une **recommandation**, portée à la décision #26322 (combien de langues
 | D7 | La question de langue à l'envoi retient-elle l'envoi ? | **Tranchée par #26408** : la question est posée à l'envoi, une fois par brouillon, et l'envoi attend la réponse. | Une langue détectée ne s'applique jamais en silence (#26317). | fait |
 | D8 | Le serveur prépare-t-il la langue de l'interface, et où mène le geste ? | **Le geste mène à la langue de l'interface** (la loi le dit déjà). Préparer cette langue en premier est recommandé. | Sans elle, le geste attend une demande. | #26322 |
 | D9 | « Traduction incorrecte » sur une route qui ne garde aucun texte ? | **Faite par #26408.** | La paire, le moteur, le type de contenu ; jamais le texte. | fait |
+| D10 | À quelle langue la question d'envoi compare-t-elle le texte, dans une conversation ? | **À la dernière langue qu'on y a écrite** (demande du 2026-12-27, #26727, postérieure aux neuf premières). Cette langue est active d'office dans la pastille, même si elle diffère de l'interface, et l'envoi ne la redemande plus. Une autre langue reconnue pose encore la question, et sa réponse devient la langue retenue. Hors d'une conversation, l'interface garde son rang. | On écrit à quelqu'un dans la langue qu'on lui écrivait déjà ; la question revenait à chaque message. `resolveComposeLanguage()` décide, la mémoire est locale, par compte et par conversation. | #26727 |
 
 ## Les vues
 

@@ -13,6 +13,7 @@ import { levelHeldLine, levelStepLine } from '@/lib/view/level-step-copy';
 import { levelRingLabelWithPrestige } from '@/lib/view/game-copy-v2';
 import { elanDetail, levelStepDetail, rankDetail, ringDetail } from '@/lib/view/game-detail';
 
+import { PRESS } from './game-press';
 import { GAME_CARD, GAME_INK, GAME_INK_2, GameChip } from './game-surface';
 import { GameTouch } from './game-touch';
 
@@ -65,7 +66,7 @@ const scrollToGuide = (): void => {
   document.getElementById('game-guide')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
 };
 
-const BIRD_BUTTON = 'flex min-w-0 flex-1 items-center gap-2 text-start';
+const BIRD_BUTTON = `${PRESS} flex min-w-0 flex-1 items-center gap-2 text-start`;
 
 function MeeCorner({ line }: { readonly line: string }) {
   return (

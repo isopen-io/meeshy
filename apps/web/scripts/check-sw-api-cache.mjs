@@ -78,9 +78,10 @@
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -128,6 +129,9 @@ const VERDICTS_ATTENDUS = [
   { href: `${PASSERELLE}/api/v1/e2ee/keys/64b000000000000000000001?deviceIds=1,2`, gardable: false },
   { href: `${PASSERELLE}/api/v1/e2ee/envelopes?after=64b0000000000000000000aa&limit=200`, gardable: false },
   { href: `${PASSERELLE}/api/v1/e2ee/devices/self/prekey-count`, gardable: false },
+  // #26651 — toutes les traductions d'un message : lues en ligne seulement, et
+  // un éphémère laisserait ses textes sept jours sur le poste.
+  { href: `${PASSERELLE}/api/v1/messages/64b000000000000000000001/translations`, gardable: false },
   { href: `${ORIGINE}/api/v1/conversations`, gardable: true },
   // CONTRASTE — la garde lit un SEGMENT, jamais un préfixe de chaîne.
   { href: `${ORIGINE}/api/v1/statistiques`, gardable: true },
@@ -137,6 +141,7 @@ const VERDICTS_ATTENDUS = [
   { href: `${PASSERELLE}/api/v1/relations/locationsfoo`, gardable: true },
   { href: `${PASSERELLE}/api/v1/relations/config`, gardable: true },
   { href: `${PASSERELLE}/api/v1/e2eestats`, gardable: true },
+  { href: `${PASSERELLE}/api/v1/messages/64b000000000000000000001`, gardable: true },
   { href: `${ORIGINE}/assets/app.js`, gardable: false },
 ];
 
@@ -977,6 +982,6 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) {
   await main();
 }

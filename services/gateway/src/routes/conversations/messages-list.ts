@@ -12,6 +12,8 @@
  * (`registerMessagesRoutes`), qui appelle `registerMessagesListRoute`.
  */
 import { FastifyInstance } from 'fastify';
+import { longScanAllowance } from '../../utils/at-rest-search-allowance';
+import { aliveForReader } from '../../services/messaging/searchVisibleRows';
 import { servedPeopleForSurface } from '../identity-ref-surfaces';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { MentionedUser } from '@meeshy/shared/types';
@@ -59,8 +61,10 @@ import {
 } from '../../services/messaging/citedAttachmentBackfill';
 import {
   resolveCollectionView,
-  resolveSearchMessageIds
+  resolveSearchMessageIds,
+  sansFlammeQuiReponde
 } from './messages-list-views';
+import { mediaAtRest, withMediaAtRest } from './messages-list-at-rest-term';
 import { MESSAGES_LIST_PAGINATION, messagesListQuerystringSchema } from './messages-querystring';
 import {
   buildAfterWatermarkClause,
@@ -78,6 +82,10 @@ import {
   totalMessageOrderBy,
   withKeysetWindow,
 } from './messages-cursor-window';
+import type { KeysetSide } from '../../utils/keyset-cursor';
+import { receiptContext } from './receipts';
+import { receiveOnReading } from './receipts-announcement';
+import type { ReceiptContext } from './receipts-contracts';
 import { loadCurrentUserConsumptionMap, loadMessageReadStatusMap } from './messages-list-reader-state';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
 import type { RawMessageRow } from './messages-list-query-types';
@@ -120,7 +128,8 @@ const REFUS_DE_LECTURE: MessagesDeRefusDAcces = {
 export function registerMessagesListRoute(
   fastify: FastifyInstance,
   prisma: PrismaClient,
-  optionalAuth: any
+  optionalAuth: any,
+  receipts: ReceiptContext = receiptContext(fastify, prisma)
 ) {
   fastify.get<{
     Params: ConversationParams;
@@ -359,13 +368,14 @@ export function registerMessagesListRoute(
       // `resolveCollectionView` en fait un `predicate` identique.
       // `ThreadRepliesLoader.swift` l'envoie en production ; il n'y a rien à
       // migrer côté client.
-      const vue = resolveCollectionView({ view, parentId, replyToId, q, kinds });
-      if (vue.genre === 'refus') {
-        return sendBadRequest(reply, vue.message, { code: 'INVALID_VIEW' });
+      const demandee = resolveCollectionView({ view, parentId, replyToId, q, kinds });
+      if (demandee.genre === 'refus') {
+        return sendBadRequest(reply, demandee.message, { code: 'INVALID_VIEW' });
       }
+      const vue = await sansFlammeQuiReponde(prisma, { conversationId, vue: demandee, q });
 
       // Construire la requête avec pagination
-      const whereClause: Prisma.MessageWhereInput = {
+      let whereClause: Prisma.MessageWhereInput = {
         conversationId: conversationId, // Utiliser l'ID résolu
         deletedAt: null,
         // Le prédicat de la vue s'AJOUTE, il ne remplace rien — et il est posé
@@ -389,6 +399,7 @@ export function registerMessagesListRoute(
         whereClause.createdAt = { ...priorCreatedAt, ...afterClause.createdAt };
       }
 
+      let cursorWindow: ReturnType<typeof messageKeysetWindow> = null;
       if (before) {
         // Pagination par curseur (pour défilement historique).
         //
@@ -416,12 +427,13 @@ export function registerMessagesListRoute(
 
         if (beforeMessage && cursorOrder !== null) {
           const cursorValue = (beforeMessage as Record<string, unknown>)[cursorOrder.field];
-          whereClause.AND = withKeysetWindow(whereClause, messageKeysetWindow({
+          cursorWindow = messageKeysetWindow({
             field: cursorOrder.field,
             side: nextPageSide(cursorOrder.direction),
             value: cursorValue instanceof Date ? cursorValue : null,
             id: String(beforeMessage.id)
-          })).AND;
+          });
+          whereClause.AND = withKeysetWindow(whereClause, cursorWindow).AND;
         }
       }
 
@@ -460,11 +472,14 @@ export function registerMessagesListRoute(
       // qu'on n'a pas le droit de lire.
       const searchTerm = vue.searchTerm;
       const searchMode = searchTerm !== undefined;
+      // #14367 — le dernier message ouvert quand la recherche s'arrête avant la fin : la page suivante reprend là.
+      let stoppedReadingAt: string | null = null;
       if (searchTerm !== undefined) {
-        const found = await resolveSearchMessageIds(prisma, { conversationId, base: whereClause, hiding: personalHiding, term: searchTerm, wanted: offset + limit + 1 });
+        const { ids: found, stoppedAt } = await resolveSearchMessageIds(prisma, { conversationId, base: whereClause, hiding: personalHiding, term: searchTerm, wanted: offset + limit + 1, served: aliveForReader(prisma, currentParticipantId), mayGoLong: longScanAllowance(fastify, userId) });
         // Seule la page part vers la base : une liste `in` coûte comme son carré. `after` sert les plus anciens.
         const first = before ? 0 : offset;
         whereClause.id = idAmong(afterMode ? found.slice(-(limit + 1)) : found.slice(first, first + limit + 1));
+        if (stoppedAt && found.length <= first + limit) stoppedReadingAt = stoppedAt.id;
       }
 
       const messageSelect: Prisma.MessageSelect = buildMessageListSelect({ includeTranslations, includeReplies });
@@ -478,9 +493,24 @@ export function registerMessagesListRoute(
       const uncounted = cursorRead || totalStr === 'false';
 
       t0 = performance.now();
+      // #14367 — l'index des médias, quand sa demande porte sur le texte, compte aussi les messages chiffrés au repos.
+      let openedMediaCount = 0;
+      if (vue.ouverture) {
+        const scope = withKeysetWindow(
+          { conversationId, deletedAt: null, ...(whereClause.createdAt ? { createdAt: whereClause.createdAt } : {}) }, cursorWindow
+        );
+        const { ids: opened, stoppedAt } = await mediaAtRest(prisma, {
+          conversationId, scope, hiding: personalHiding, predicate: vue.predicate, ouverture: vue.ouverture, mayGoLong: longScanAllowance(fastify, userId),
+          ...(uncounted && !afterMode ? { wanted: limit + offset + 1 } : {})
+        });
+        openedMediaCount = opened.length;
+        if (stoppedAt && opened.length <= limit + offset) stoppedReadingAt = stoppedAt.id;
+        const page = afterMode ? opened.slice(-(limit + 1)) : opened.slice(0, limit + offset + 1);
+        if (opened.length > 0 || stoppedAt) whereClause = { AND: [scope, withMediaAtRest(vue.predicate, page, stoppedAt)] };
+      }
       const personalWhereClause = applyPersonalHistoryHiding(whereClause, personalHiding);
 
-      const [totalCount, rawMessages, userPrefs] = await Promise.all([
+      const [readInClear, rawMessages, userPrefs] = await Promise.all([
         // 1. Compter le total des messages (pour pagination)
         uncounted
           ? Promise.resolve(0)
@@ -539,6 +569,7 @@ export function registerMessagesListRoute(
             })
           : Promise.resolve(null)
       ]);
+      const totalCount = readInClear + openedMediaCount;
       timings.mainQuery = performance.now() - t0;
 
       // Le `select` de cette route est composé DYNAMIQUEMENT
@@ -554,6 +585,9 @@ export function registerMessagesListRoute(
 
       // #22315 — la lecture BRUTE, avant les retraits. Doctrine : `cursorRawWindow.ts`.
       const rawWindow = cursorRawWindow(messages, limit);
+      // #26651 — les bords LUS, pour la même raison : un éphémère que la fenêtre retire à ce lecteur n'est plus « devant » lui.
+      const [newestRead] = messages;
+      const oldestRead = messages[messages.length - 1];
 
       // #4177 — travail mort retiré (`currentUserReactions` revient au #7936,
       // DÉCLARÉ cette fois — plus bas) : ce bloc calculait `currentUserReactions`
@@ -659,10 +693,7 @@ export function registerMessagesListRoute(
 
       // Mapper les messages avec les champs alignés au type GatewayMessage de @meeshy/shared/types
       // `mappedMessages` reste non annoté (any[], hérité du retour `any` DÉLIBÉRÉ
-      // de `mapMessageRowForList` — voir son doc-comment) : `firstMsg`/`lastMsg`
-      // plus bas alimentent `new Date(...)`, qui n'a pas de surcharge acceptant
-      // un `Date` déjà construit — un typage `MappedMessageRow[]` casserait ces
-      // deux sites pour un gain hors du fichier réservé par ce lot.
+      // de `mapMessageRowForList` — voir son doc-comment).
       const mappedMessages = messages.map((message) => mapMessageRowForList(message, {
         includeTranslations,
         includeReplies,
@@ -694,7 +725,7 @@ export function registerMessagesListRoute(
       // `take: 4` du `select` de `replyTo` (répondre à la 5e photo d'un
       // carrousel). On la rattrape par son ID, en UNE requête pour la page —
       // plutôt qu'en faisant payer un `take: 10` à chaque message du fil.
-      await backfillCitedAttachments(prisma, mappedMessages as readonly MessageRattrapable[]);
+      await backfillCitedAttachments(prisma, mappedMessages as readonly MessageRattrapable[], hasLanguageFilter ? languageFilter : undefined);
 
       // Lieu partagé : hisser `metadata.location` en top-level `location` —
       // même miroir que `postReplyTo` ci-dessus, mais sur TOUT message
@@ -765,16 +796,8 @@ export function registerMessagesListRoute(
       // socket authentifiée vivante (page de lien avant l'authentification
       // socket, coque en reprise). Son expéditeur restait à une seule coche.
       if (messages.length > 0 && currentParticipantId) {
-        const participantIdForReceipt = currentParticipantId;
-        void (async () => {
-          try {
-            const { MessageReadStatusService } = await import('../../services/MessageReadStatusService');
-            const readStatusService = new MessageReadStatusService(prisma);
-            await readStatusService.markMessagesAsReceived(participantIdForReceipt, conversationId);
-          } catch (error) {
-            logger.warn('Error marking messages as received:', error);
-          }
-        })().catch((error: unknown) => logger.warn('Error marking messages as received:', error));
+        void receiveOnReading(receipts, { conversationId, participantId: currentParticipantId, userId: userId ?? currentParticipantId, isAnonymous: isAnonymousUser })
+          .catch((error: unknown) => logger.warn('Error marking messages as received:', error));
       }
       timings.markAsReceived = performance.now() - t0; // ~0 : dispatch non-bloquant désormais
 
@@ -790,9 +813,9 @@ export function registerMessagesListRoute(
         keepOnlyWindowRows(rawWindow, messages, mappedMessages);
       } else if (isAroundMode) {
         // `around` construit sa fenêtre par `id: { in: … }` et saute le COUNT :
-        // ni la sonde ni le total ne sont disponibles ici. Comportement
-        // INCHANGÉ — hors périmètre de #6993, qui vise la première page.
-        cursorHasMore = messages.length === limit;
+        // ni la sonde ni le total ne sont disponibles ici. Le verdict se lit
+        // plus bas, au-delà des bords (#26651) ; une fenêtre VIDE n'annonce rien.
+        cursorHasMore = false;
       } else {
         // PREMIÈRE PAGE — la vérité était DÉJÀ dans la réponse (#6993).
         //
@@ -816,6 +839,9 @@ export function registerMessagesListRoute(
         // déplacer.
         cursorHasMore = offset + messages.length < totalCount;
       }
+      const pageIsFull = rawWindow.rawRowCount >= (uncounted ? limit + 1 : limit);
+      const resumeAt = pageIsFull ? null : stoppedReadingAt;
+      if (stoppedReadingAt) cursorHasMore = true;
       // `nextCursor` is a message id the client passes back as `before` — a
       // BACKWARD cursor. A forward-watermark page is ASCENDING, so its last row
       // is the NEWEST one: handing it over under that contract pointed the
@@ -829,7 +855,7 @@ export function registerMessagesListRoute(
       const cursorPaginationMeta = {
         limit,
         hasMore: cursorHasMore,
-        nextCursor: afterMode ? null : (isProbedRead ? rawWindow.windowLastId : lastMessageId)
+        nextCursor: afterMode ? null : (resumeAt ?? (isProbedRead ? rawWindow.windowLastId : lastMessageId))
       };
 
       // Format optimisé: data directement = Message[], meta pour userLanguage
@@ -868,46 +894,30 @@ export function registerMessagesListRoute(
       if (!cursorRead) {
         responsePayload.pagination = uncounted
           ? { offset, limit, hasMore: cursorHasMore }
-          : buildPaginationMeta(totalCount, offset, limit, messages.length);
+          : { ...buildPaginationMeta(totalCount, offset, limit, messages.length), ...(stoppedReadingAt ? { hasMore: true } : {}) };
       }
 
-      // Add around-specific pagination info — « y a-t-il encore ? » lit UNE ligne, jamais un décompte du fil (#26651).
-      if (isAroundMode) {
-        const firstMsg = mappedMessages[0];
-        const lastMsg = mappedMessages[mappedMessages.length - 1];
-        if (firstMsg) {
-          const older = await prisma.message.findFirst({
+      // Mode `around` — « y a-t-il encore ? » lit UNE ligne de chaque côté, jamais un décompte du fil (#26651).
+      // La fenêtre est lue du plus RÉCENT au plus ANCIEN : « plus récent » se cherche au-delà de sa PREMIÈRE ligne,
+      // « plus ancien » en deçà de sa DERNIÈRE. Même clause de vue, même plancher et même masquage que la page (#3893),
+      // et même ordre TOTAL que son curseur (#16684) : une borne sur la seule date tairait un jumeau de milliseconde.
+      if (isAroundMode && messages.length > 0) {
+        const beyond = (side: KeysetSide, edge: RawMessageRow) => withKeysetWindow(
+          applyHistoryFloor<Prisma.MessageWhereInput>({ conversationId, deletedAt: null, ...vue.predicate }, historyStartDate),
+          messageKeysetWindow({ field: 'createdAt', side, value: edge.createdAt, id: String(edge.id) })
+        );
+        const [older, newer] = await Promise.all([
+          prisma.message.findFirst({
             select: { id: true },
-            where: applyPersonalHistoryHiding(
-              applyHistoryFloor(
-                { conversationId, deletedAt: null, createdAt: { lt: new Date(firstMsg.createdAt) } },
-                historyStartDate
-              ),
-              personalHiding
-            )
-          });
-          responsePayload.cursorPagination.hasMore = older !== null;
-        }
-        if (lastMsg) {
-          // #3893 point 4 : seul agrégat de cette route sans le plancher
-          // appliqué EXPLICITEMENT — sûr aujourd'hui car son prédicat `gt`
-          // dérive d'un message déjà borné (`lastMsg` a lui-même passé le
-          // plancher), mais c'est le seul des quatre agrégats à ne pas passer
-          // par `applyHistoryFloor`, sur une route dont le commentaire dit
-          // explicitement « un seul oubli suffirait ». Même patron que
-          // `older` ci-dessus.
-          const newer = await prisma.message.findFirst({
+            where: applyPersonalHistoryHiding(beyond('lower', oldestRead), personalHiding)
+          }),
+          prisma.message.findFirst({
             select: { id: true },
-            where: applyPersonalHistoryHiding(
-              applyHistoryFloor(
-                { conversationId, deletedAt: null, createdAt: { gt: new Date(lastMsg.createdAt) } },
-                historyStartDate
-              ),
-              personalHiding
-            )
-          });
-          responsePayload.hasNewer = newer !== null;
-        }
+            where: applyPersonalHistoryHiding(beyond('higher', newestRead), personalHiding)
+          })
+        ]);
+        responsePayload.cursorPagination.hasMore = older !== null;
+        responsePayload.hasNewer = newer !== null;
       }
 
       // T15 + #19049 — ETag + If-None-Match→304, validateur FORT sauf pour un client `live-receipts`

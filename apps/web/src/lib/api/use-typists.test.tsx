@@ -17,7 +17,8 @@ import { useTypists } from './use-typists';
  * pendant que le lecteur écrit lui-même. Ce que l'écran MONTRE — qui écrit,
  * sous quel nom — ne change pas : il ne doit pas se re-rendre.
  *
- * `typingStore` est le magasin partagé : chaque témoin a sa conversation.
+ * `typingStore` est le magasin partagé : chaque témoin a sa conversation, et le
+ * fichier le rend vide (une frappe laissée allumée arme la pastille des suivants).
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -28,6 +29,7 @@ beforeAll(() => {
 
 afterAll(async () => {
   await act(async () => {});
+  typingStore.setState({ byConversation: {} });
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });

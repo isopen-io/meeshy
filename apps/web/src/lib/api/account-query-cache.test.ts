@@ -8,13 +8,18 @@ import {
   createAccountCacheShelf,
   endRevokedSession,
   forgetAccountCaches,
+  shelfKeyOf,
 } from './account-caches';
 import { createAppQueryClient, type StorageLike } from './query-client';
 import { reactionStore } from './reaction-store';
 import { createSessionStore, type SessionStoreApi } from './session';
-import { TUS_CHECKPOINT_DB_NAME } from './tus-checkpoint';
+import { sweepTusCheckpoints, TUS_CHECKPOINT_DB_NAME, TUS_CHECKPOINT_STORE_NAME, tusFingerprint } from './tus-checkpoint';
+import { GALLERY_SAVED_STORE_NAME } from '@/lib/gallery/saved-registry';
 import { DELIVERED_DB_NAME } from '@/lib/media/delivered-pieces';
+import { INTERRUPTED_DB_NAME } from '@/lib/media/interrupted-downloads';
 import { KNOWN_PEOPLE_DB_NAME } from '@/lib/people/known-people-records';
+import { fakeIndexedDb } from '@/lib/share-incoming/idb-double';
+import { SW_ACCOUNT_CACHE_NAMES } from '@/lib/sw-caches';
 import { memoryDeviceRecords } from '../send/send-queue';
 import { createStudioOutbox } from '../stories/studio-outbox';
 
@@ -253,28 +258,79 @@ describe('l’étagère est bornée et se vide à la fin d’un compte', () => {
     expect([...remaining]).toEqual(['workbox-precache-v2-x']);
   });
 
-  test('fin d’A ⇒ les points de reprise de ses envois (IndexedDB `meeshy-tus`), son cache de personnes (`meeshy-people`, #23240) et ce qu’il a enregistré (`meeshy-delivered`, #25951) partent avec lui (#11311, #104)', () => {
-    const deleted: string[] = [];
-    const indexedDb = { deleteDatabase: (name: string): void => {
-        deleted.push(name);
-      },
-    };
+  test('fin d’A ⇒ ses points de reprise (#11311), son cache de personnes (#23240) et ce qu’il a enregistré (#25951) partent, ceux de B restent (#104, #8682)', async () => {
+    const idb = fakeIndexedDb();
+    const checkpoint = (identity: string) => tusFingerprint({ file: new File(['x'], 'a.png', { lastModified: 1 }), base: 'https://gate.test', uploadContext: 'message', identity });
+    const rowsOf = (user: string): readonly (readonly [string, string, string, unknown])[] => [
+      [TUS_CHECKPOINT_DB_NAME, TUS_CHECKPOINT_STORE_NAME, checkpoint(`u:${user}`), { location: 'https://gate.test/up', offset: 1, fileSize: 2, fingerprint: checkpoint(`u:${user}`), savedAt: Date.now() }],
+      [KNOWN_PEOPLE_DB_NAME, 'people', user, { law: 3, people: [] }],
+      [DELIVERED_DB_NAME, GALLERY_SAVED_STORE_NAME, `${user}:att-1`, { savedAt: 1, path: null }],
+    ];
+    /* La base des reprises est à la version 2 : ouverte une fois, elle ne se vide plus. */
+    await sweepTusCheckpoints(Date.now(), idb.factory);
+    [...rowsOf('a'), ...rowsOf('b')].forEach((row) => idb.put(...row));
 
-    forgetAccountCaches({ userId: 'a', storage: fakeStorage(), cacheStorage: { keys: async () => [], delete: async () => false }, indexedDb });
+    forgetAccountCaches({ userId: 'a', storage: fakeStorage(), cacheStorage: { keys: async () => [], delete: async () => false }, indexedDb: idb.factory });
+    const stillThere = () => rowsOf('a').some(([database, store, key]) => idb.rowsOf(database, store).has(key));
+    const until = Date.now() + 2_000;
+    while (stillThere() && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 5));
 
-    expect(deleted).toEqual([TUS_CHECKPOINT_DB_NAME, KNOWN_PEOPLE_DB_NAME, DELIVERED_DB_NAME]);
+    rowsOf('a').forEach(([database, store, key]) => expect(idb.rowsOf(database, store).has(key)).toBe(false));
+    rowsOf('b').forEach(([database, store, key]) => expect(idb.rowsOf(database, store).has(key)).toBe(true));
   });
 
-  test('fin d’A sans IndexedDB, ou IndexedDB qui refuse ⇒ la déconnexion aboutit quand même', () => {
-    const cacheStorage = { keys: async () => [], delete: async () => false };
+  test('fin d’A sans IndexedDB, ou IndexedDB qui refuse ⇒ le reste de la purge a lieu quand même', async () => {
     const refusing = {
+      open: (): never => {
+        throw new Error('SecurityError');
+      },
       deleteDatabase: (): never => {
         throw new Error('SecurityError');
       },
-    };
+    } as unknown as IDBFactory;
 
-    expect(() => forgetAccountCaches({ userId: 'a', storage: fakeStorage(), cacheStorage, indexedDb: null })).not.toThrow();
-    expect(() => forgetAccountCaches({ userId: 'a', storage: fakeStorage(), cacheStorage, indexedDb: refusing })).not.toThrow();
+    for (const indexedDb of [null, refusing]) {
+      const storage = fakeStorage();
+      createAccountCacheShelf(storage).put('a', '{"secret":"de A"}');
+      const buckets: string[] = [];
+      const cleared: string[] = [];
+      const erasing = { done: Promise.resolve() };
+      forgetAccountCaches({
+        userId: 'a',
+        storage,
+        cacheStorage: { keys: async () => [...SW_ACCOUNT_CACHE_NAMES], delete: async (name) => buckets.push(name) > 0 },
+        indexedDb,
+        publications: { clear: async (userId) => void cleared.push(userId) },
+        rows: (userId, factory) => {
+          const work = import('./account-databases').then(({ forgetAccountRows }) => forgetAccountRows(userId, factory));
+          erasing.done = work.catch(() => undefined);
+          return work;
+        },
+      });
+      await erasing.done;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(storage.getItem(shelfKeyOf('a'))).toBeNull();
+      expect(buckets).toEqual([...SW_ACCOUNT_CACHE_NAMES]);
+      expect(cleared).toEqual(['a']);
+    }
+  });
+
+  test('fin d’A hors ligne, l’effaceur ne se charge pas ⇒ ses bases partent entières (#8682)', async () => {
+    const deleted: string[] = [];
+    const indexedDb = { deleteDatabase: (name: string) => deleted.push(name) } as unknown as IDBFactory;
+
+    forgetAccountCaches({
+      userId: 'a',
+      storage: fakeStorage(),
+      cacheStorage: { keys: async () => [], delete: async () => false },
+      indexedDb,
+      publications: { clear: async () => undefined },
+      rows: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(deleted.sort()).toEqual([DELIVERED_DB_NAME, INTERRUPTED_DB_NAME, KNOWN_PEOPLE_DB_NAME, TUS_CHECKPOINT_DB_NAME].sort());
   });
 
   /* Une déconnexion EXPLICITE vaut suppression par l'utilisateur (#13416) : la règle « rien ne s'efface

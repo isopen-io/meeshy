@@ -15,6 +15,7 @@ import { ComposerToolBand } from './composer-tool-band';
 import { ComposerReplyBand } from './composer-reply-band';
 import { confirmSendGesture } from './composer-send-rebound';
 import { MentionFieldPanel } from './mention-suggestions';
+import type { PickedGif } from './composer-gif-panel';
 import { ComposerEmojiSheet, ComposerStickerSheet } from './composer-sheets-lazy';
 import type { ComposerNotice } from './composer-tray';
 import {
@@ -30,7 +31,7 @@ import {
 } from '@/lib/send/attachments';
 import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
 import { guestKindsAllowMime, type GuestAttachments } from '@/lib/send/guest-attachment-policy';
-import { textOriginAfterEdit, type TextOrigin } from '@/lib/send/paste-route';
+import { textOriginAfterEdit, textOriginAfterSuggestion, type TextOrigin } from '@/lib/send/paste-route';
 import {
   contactCardFile,
   contactFromVCardFile,
@@ -57,6 +58,7 @@ import type { ComposerDraftReport } from '@/lib/view/use-draft';
 import { useDraftPieces, type DraftPiecesPort } from '@/lib/view/use-draft-pieces';
 import type { ReplyToPreview } from '@/lib/view/use-reply-preview';
 import { useComposerInserts } from '@/lib/view/composer-insert';
+import type { ComposeLanguageMemoryPort } from '@/lib/send/compose-language-memory';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
 import { useComposeLanguageQuestion } from '@/lib/view/use-compose-language-question';
 import { useComposerProtection } from '@/lib/view/use-composer-protection';
@@ -79,6 +81,7 @@ import { useMentionField } from '@/lib/view/use-mention-field';
 import { enterKeyIntent } from '@/lib/view/ime-enter';
 import { useWindowFileDrop } from '@/lib/view/use-window-file-drop';
 import { ComposerDropVeil } from './composer-drop-veil';
+import { OpeningVeil, PendingTilesOpening } from './piece-opening';
 import { handleComposerPaste } from './composer-paste';
 import { useOwnMedia } from './composer-own-media';
 import { usePollComposer } from './composer-poll';
@@ -112,7 +115,13 @@ import { registerBuiltStickerSender } from '@/lib/stickers/sticker-build-request
  * `ComposerTray` ne fait que le RENDRE.
  */
 
-const ComposerTray = lazy(() => import('./composer-tray'));
+const loadComposerTray = () => import('./composer-tray');
+const ComposerTray = lazy(loadComposerTray);
+
+/** Le plateau arrive pendant qu'on écrit ou qu'on survole avec un fichier, jamais avec l'écran. */
+const warmComposerTray = (): void => {
+  loadComposerTray().catch(() => undefined);
+};
 /** La caméra de la barre (#9123) — le studio viseur armé, chargé à la demande. */
 const ComposerCapture = lazy(() => import('./composer-retouch').then((m) => ({ default: m.ComposerCapture })));
 
@@ -150,6 +159,7 @@ export const Composer = memo(function Composer({
   refill,
   voicemail,
   draftPieces,
+  composeMemory,
   translationOffer,
 }: {
   onSend: (payload: {
@@ -208,6 +218,8 @@ export const Composer = memo(function Composer({
   voicemail?: ComposerVoicemail;
   /** Les pièces du brouillon (#24425) : reprises au montage, rangées à chaque sélection. Absent ⇒ rien de durable. */
   draftPieces?: DraftPiecesPort | undefined;
+  /** La langue que CETTE conversation retient (#26727) : lue à l'ouverture, écrite après un texte parti. Absent ⇒ l'interface. */
+  composeMemory?: ComposeLanguageMemoryPort | undefined;
   /** « Toujours traduire cette conversation » (#26427), tenue par le fil ; écrire ou envoyer la retire. */
   translationOffer?: ConversationOffer | undefined;
   /**
@@ -278,8 +290,17 @@ export const Composer = memo(function Composer({
     compose.setText(next);
   };
   const mention = useMentionField({ text, fieldRef: field, onText: writeText });
-  /* « DIS-LUI SALUT » (#16338) — les mentions d'un avis d'arrivée s'écrivent ici, à la suite du texte. */
-  useComposerInserts({ text, fieldRef: field, onText: writeText });
+  /* « DIS-LUI SALUT » (#16338) — les mentions d'un avis d'arrivée s'écrivent ici, à la suite du texte. Une réponse
+     suggérée aussi, et son texte en garde la provenance (D8, #26784). */
+  useComposerInserts({
+    text,
+    fieldRef: field,
+    onText: writeText,
+    onSuggestion: ({ before, next }) => {
+      textOrigin.current = textOriginAfterSuggestion(textOrigin.current, before);
+      insertedSuggestion.current = next;
+    },
+  });
   /* LA SÉLECTION (#7849) — non vide, elle fait paraître la barre de format. */
   const [hasSelection, setHasSelection] = useState(false);
   const syncSelection = (el: HTMLTextAreaElement) => setHasSelection(el.selectionEnd > el.selectionStart);
@@ -303,7 +324,7 @@ export const Composer = memo(function Composer({
   const isRecording = recorder.state.status === 'recording';
 
   /* LA LANGUE D'ÉCRITURE (#26317) : l'interface, ou le choix de l'auteur ; la pastille dit ce qui partira. */
-  const compose = useComposeLanguage({ initialLanguage: draft?.language });
+  const compose = useComposeLanguage({ initialLanguage: draft?.language, memory: composeMemory });
   const gate = useComposeLanguageQuestion(compose, 'message');
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const languagePillRef = useRef<HTMLButtonElement>(null);
@@ -448,7 +469,9 @@ export const Composer = memo(function Composer({
   const draftNow = useRef<DraftNow>(EMPTY_DRAFT);
   draftNow.current = { text, pending, place: locator.place };
   const textOrigin = useRef<TextOrigin | undefined>(draft?.text ? undefined : 'typed');
-  textOrigin.current = textOriginAfterEdit(textOrigin.current, text);
+  const insertedSuggestion = useRef<string | undefined>(undefined);
+  textOrigin.current = textOriginAfterEdit(textOrigin.current, text, insertedSuggestion.current);
+  if (textOrigin.current !== 'suggested') insertedSuggestion.current = undefined;
 
   /**
    * L'EMPLACEMENT D'ENVOI N'ANIME QUE SES BASCULES (#7985) — le bouton
@@ -498,7 +521,7 @@ export const Composer = memo(function Composer({
     onSend({ text: own, attachments, language, protection, place, ...(origin === undefined ? {} : { origin }) });
     scale.preview(0);
     wand.recordSent();
-    compose.noteSent();
+    compose.noteSent({ text: own, language });
     resetAfterSend({ keepFocus });
   };
 
@@ -528,7 +551,7 @@ export const Composer = memo(function Composer({
     setPending(outcome.list);
   };
 
-  const ownMedia = useOwnMedia({ isOpen: panelOpen, canBrowse: mayAttachHere('application/octet-stream'), pending, onJoin: (files, markOf) => addFiles(files, 'imported', markOf), onLeave: (localId) => { releasePreviewUrl(localId); setPending((list) => removePendingAttachment(list, localId)); } });
+  const ownMedia = useOwnMedia({ isOpen: panelOpen, canBrowse: mayAttachHere('application/octet-stream'), pending, message: { text, onText: writeText }, onJoin: (files, markOf) => addFiles(files, 'imported', markOf), onLeave: (localId) => { releasePreviewUrl(localId); setPending((list) => removePendingAttachment(list, localId)); }, onClose: () => setPanelOpen(false) });
 
   /* LE (+) PORTE LE NOMBRE DE PIÈCES (#21965, iOS `ComposerPlusBadge`, #22110) : le tiroir reste ouvert pendant
      qu'on choisit, la pastille dit ce qui est déjà pris et l'étiquette le dit au lecteur d'écran. */
@@ -539,6 +562,9 @@ export const Composer = memo(function Composer({
       : `${plusAction}, ${translate(uiLanguage, pending.length === 1 ? 'composer.attach.count.one' : 'composer.attach.count.other', { count: String(pending.length) })}`;
 
   const fileHovering = useWindowFileDrop((files) => addFiles(files, 'imported'));
+  useEffect(() => {
+    if (fileHovering) warmComposerTray();
+  }, [fileHovering]);
 
   /**
    * LA TUILE « CONTACT » (#8242) — la fiche CHOISIE devient une carte
@@ -624,11 +650,12 @@ export const Composer = memo(function Composer({
    * jointe, le descripteur (`{ stickerId }`, ou `{ templateId: 'mee.…' }`
    * pour Mee et Meo, #9034) dans le champ `sticker` du corps.
    */
-  /* UN GIF CHOISI PART TOUT DE SUITE (#22997), comme un sticker : une pièce jointe animée, sans texte. Il se choisit dans
-     la puce « GIF » de la feuille des stickers (#23058), qui se referme. */
-  const sendGif = (file: File) => {
+  /* UN GIF CHOISI PART TOUT DE SUITE (#22997), comme un sticker, sans texte : sa référence chez KLIPY (#26642), ou la pièce
+     jointe animée du relais. Il se choisit dans la puce « GIF » de la feuille des stickers (#23058), qui se referme. */
+  const sendGif = (picked: PickedGif) => {
     setStickerSheetOpen(false);
-    onSend({ text: '', attachments: [pendingAttachmentOf(file)], language: compose.language, protection: effective, place: null });
+    const carried = picked.kind === 'file' ? { attachments: [pendingAttachmentOf(picked.file)] } : { attachments: [], sticker: { ref: picked.reference } };
+    onSend({ text: '', ...carried, language: compose.language, protection: effective, place: null });
   };
 
   const sendSticker = ({ file, sticker }: { readonly file: File; readonly sticker: MessageSticker }) => {
@@ -739,7 +766,7 @@ export const Composer = memo(function Composer({
           champ et le bord de l'écran. */}
       <ComposerBand>
         {showAbove ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={<PendingTilesOpening pending={pending} />}>
             <ComposerTray
               variant="above"
               pending={pending}
@@ -791,7 +818,7 @@ export const Composer = memo(function Composer({
 
       {capturing
         ? createPortal(
-            <Suspense fallback={null}>
+            <Suspense fallback={<OpeningVeil onCancel={() => setCapturing(false)} />}>
               <ComposerCapture
                 onCancel={() => setCapturing(false)}
                 onDone={(file) => {
@@ -841,6 +868,7 @@ export const Composer = memo(function Composer({
             enterKeyHint="send"
             value={text}
             onFocus={() => {
+              warmComposerTray();
               setFocused(true);
               mention.onFocus();
             }}

@@ -32,7 +32,7 @@ import {
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { SocketRateLimiter } from '../../utils/socket-rate-limiter.js';
 import { spendReactionBudget } from '../utils/reaction-budget.js';
-import { resolveInteractionTarget, resolveConsumptionTarget } from '../../services/posts/postVisibility.js';
+import { resolveOwnReactionTarget, resolveReactionTarget, resolveConsumptionTarget, resolveRoomTarget } from '../../services/posts/postVisibility.js';
 import { DailyGestureLimitReached } from '../../services/engagement/DailyGestureGate.js';
 import { dailyGestureAck } from '../../utils/daily-gesture-refusal.js';
 import { SocialEventsHandler } from './SocialEventsHandler';
@@ -237,12 +237,12 @@ export class PostReactionHandler {
       // restreint, à peser dans ses agrégats et à notifier son auteur.
       // Refus indistinct d'un post inexistant : ne pas faire de l'ACK un oracle.
       //
-      // Repost simple → racine (tâche 9) : `resolveInteractionTarget` est le
+      // Repost simple → racine (tâche 9) : `resolveReactionTarget` est le
       // POINT UNIQUE de cette redirection, partagé avec le chemin REST
       // (`routes/posts/interactions.ts`) — un repost `isQuote:false` n'a pas
       // de vie sociale propre, la réaction se pose sur sa RACINE
       // (`originalRepostOfId ?? repostOfId`). Une citation garde sa cible.
-      const target = await resolveInteractionTarget(this.prisma, validated.postId, userId);
+      const target = await resolveReactionTarget(this.prisma, validated.postId, userId);
       if (!target) {
         this.logger.warn('[PostReactionHandler] post:reaction-add denied (visibility)', { userId, postId: validated.postId });
         if (callback) callback({ success: false, error: 'Post not found' });
@@ -253,7 +253,7 @@ export class PostReactionHandler {
       // #9584 — venue d'une republication simple, la réaction la crédite
       // AUSSI, pour de vrai : la résolution ci-dessus l'a traversée et la rend.
       /* AVANT la mutation (#20338) : `target.authorId` est en main depuis
-         `resolveInteractionTarget`, donc rien n'oblige à lire après — et résolue
+         `resolveReactionTarget`, donc rien n'oblige à lire après — et résolue
          après, cette lecture ÉLARGIRAIT d'un `await` une fenêtre de
          réordonnancement qu'aucun des deux arrangements ne ferme. Ce n'est donc
          pas une garantie d'ordre : l'ordre de résolution de deux écritures
@@ -406,10 +406,10 @@ export class PostReactionHandler {
 
       // Retirer reste une interaction avec le post — même garde et même
       // redirection repost simple → racine que la pose
-      // (`resolveInteractionTarget`), pour que ni l'ACL ni la cible ne
+      // (`resolveOwnReactionTarget`, qui admet aussi sa propre réaction), pour que ni l'ACL ni la cible ne
       // dépendent du sens du geste : retirer via un repost DIFFÉRENT de
       // celui qui a servi à poser retire bien la même réaction sur la racine.
-      const target = await resolveInteractionTarget(this.prisma, validated.postId, userId);
+      const target = await resolveOwnReactionTarget(this.prisma, validated.postId, userId, validated.emoji);
       if (!target) {
         this.logger.warn('[PostReactionHandler] post:reaction-remove denied (visibility)', { userId, postId: validated.postId });
         if (callback) callback({ success: false, error: 'Post not found' });
@@ -612,8 +612,9 @@ export class PostReactionHandler {
       // repost qui les source garde sa PROPRE room, comme sa propre vie
       // sociale. Refus indistinct (`null`) pour post absent/supprimé/
       // invisible — jamais de distinction 404/403 qui divulguerait
-      // l'existence d'un post restreint.
-      const target = await resolveConsumptionTarget(this.prisma, validated.postId, userId);
+      // l'existence d'un post restreint. `resolveRoomTarget` y ajoute l'échéance :
+      // une story expirée n'admet plus que son auteur et ses nommés (#20576).
+      const target = await resolveRoomTarget(this.prisma, validated.postId, userId);
       if (!target) {
         this.logger.warn('[PostReactionHandler] post:join denied (visibility)', { userId, postId: validated.postId });
         return callback?.({ success: false, error: 'Post not found' });
@@ -626,7 +627,7 @@ export class PostReactionHandler {
       await Promise.all(rooms.map((room) => socket.join(room)));
       // #7416 — rejugé APRÈS l'entrée : un accès fermé entre le premier verdict et
       // le `join` a manqué le scan d'éviction, qui ne voyait pas encore ce socket.
-      if (!(await resolveConsumptionTarget(this.prisma, validated.postId, userId))) {
+      if (!(await resolveRoomTarget(this.prisma, validated.postId, userId))) {
         await Promise.all(rooms.map((room) => socket.leave(room)));
         return callback?.({ success: false, error: 'Post not found' });
       }

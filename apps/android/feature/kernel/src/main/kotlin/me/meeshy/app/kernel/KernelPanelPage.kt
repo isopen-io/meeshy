@@ -20,9 +20,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.core.kernel.kept.KernelKeptOrigin
 import me.meeshy.core.kernel.vault.KernelPickEvent
 import me.meeshy.feature.kernel.R
+import me.meeshy.sdk.model.MAX_POST_MEDIA
 
 /** Ce qu'un envoi emporte du Kernel au plus, comme la sélection de médias du panneau d'iOS. */
-internal const val KERNEL_PICK_CAP = 10
+internal const val KERNEL_PICK_CAP = MAX_POST_MEDIA
 
 /**
  * My Kernel dans l'onglet du panneau d'ajout (#24444), miroir de `MyKernelPage` d'iOS : le même coffre que [KernelScreen],
@@ -65,15 +66,23 @@ private fun KernelPanelContent(
             returnToPanel()
         }
     }
+    val names by rememberUpdatedState(rememberKernelShownNames())
     val pick = remember(viewModel) {
-        KernelPick(KERNEL_PICK_CAP) { entries, decoded -> viewModel.send(entries, decoded) { event -> deliver(event) } }
+        KernelPick(KERNEL_PICK_CAP) { entries, decoded -> viewModel.send(entries, decoded, names::of) { event -> deliver(event) } }
     }
     // Le panneau pose déjà ses onglets au-dessus de la barre de navigation.
     Box(modifier = Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.navigationBars)) {
         when (val shown = host) {
             KernelHost.Probing -> KernelLoading(stringResource(R.string.kernel_loading))
             KernelHost.Unavailable -> KernelMessage(stringResource(R.string.kernel_unavailable))
-            is KernelHost.Ready -> KernelVaultContent(shown.vault, viewModel, leave, onCreatePassword, pick, openConversation = { viewModel.leaveTo { goToChats(it) } })
+            is KernelHost.Ready -> KernelVaultContent(
+                shown.vault,
+                viewModel,
+                leave,
+                onCreatePassword,
+                pick,
+                KernelExits(conversation = { viewModel.leaveTo { goToChats(it) } }),
+            )
         }
     }
 }

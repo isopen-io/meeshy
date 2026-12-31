@@ -33,6 +33,7 @@ export const ProfileWhereHero = memo(function ProfileWhereHero({
   point,
   precision,
   radiusMeters,
+  zoom,
   title,
   caption,
   precisionWord,
@@ -46,6 +47,8 @@ export const ProfileWhereHero = memo(function ProfileWhereHero({
   readonly point: GeoPoint;
   readonly precision: SharedLocationPrecision;
   readonly radiusMeters: number;
+  /** Le cadrage de PLUSIEURS positions (`profile-circles-map.tsx`) ; absent, celui de la précision servie. */
+  readonly zoom?: number;
   readonly title: string;
   /** L'âge seul de la position : « il y a 7 min » ; vide, la ligne n'existe pas. */
   readonly caption: string;
@@ -60,7 +63,7 @@ export const ProfileWhereHero = memo(function ProfileWhereHero({
   readonly pin: ReactNode;
   readonly onOpen: () => void;
 }) {
-  const view: MapView = { center: point, zoom: ZOOM[precision], width: CANVAS_WIDTH, height: PROFILE_WHERE_HERO_HEIGHT };
+  const view: MapView = { center: point, zoom: zoom ?? ZOOM[precision], width: CANVAS_WIDTH, height: PROFILE_WHERE_HERO_HEIGHT };
   const blur = metersToPixels(radiusMeters, point.latitude, view.zoom) * 2;
   return (
     <button

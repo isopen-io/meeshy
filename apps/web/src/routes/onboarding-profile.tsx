@@ -7,15 +7,18 @@ import '@/styles/onboarding-profile.css';
 import { Avatar } from '@/components/avatar';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import { attachmentSrc } from '@/lib/api/media-url';
 import type { ProfileImageKind } from '@/lib/api/profile';
 import { appProfileActionDeps } from '@/lib/api/profile-action-deps';
 import { performImageUpdate } from '@/lib/api/profile-actions';
 import { translateOnboarding } from '@/lib/i18n-onboarding-catalog';
 import { loadOnboardingProfileCatalog, translateOnboardingProfile } from '@/lib/i18n-onboarding-profile-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { needsServedPreview } from '@/lib/media/heif';
-import { PROFILE_IMAGE_ACCEPT } from '@/lib/profile/image-upload';
+import { swapPreviewForServed, type ServedImageDecode } from '@/lib/media/served-image';
+import { PROFILE_IMAGE_ACCEPT, type ImageUploadProgress } from '@/lib/profile/image-upload';
 import { useEntityImageEdit, type EntityImageEditor } from '@/lib/profile/use-entity-image-edit';
+import { localPreview, releaseLocalPreview } from '@/lib/profile/use-images-in-flight';
 import { initialsOf } from '@/lib/view/conversation';
 import { layerMotion } from '@/lib/view/layer-presence';
 
@@ -46,8 +49,8 @@ import { PrimaryButton, SecondaryButton } from './onboarding-visuals';
 export const prepareProfileCard = (language: InterfaceLanguage): Promise<unknown> => loadOnboardingProfileCatalog(language);
 
 /** Le téléversement de l'écran Profil (`performImageUpdate`) : la session, le cache du profil et la fiche publique suivent la valeur servie. */
-export async function uploadWithProfilePath(kind: ProfileImageKind, file: Blob): Promise<ProfileImageUpload> {
-  const outcome = await performImageUpdate({ kind, file, deps: appProfileActionDeps() });
+export async function uploadWithProfilePath(kind: ProfileImageKind, file: Blob, onProgress?: ImageUploadProgress): Promise<ProfileImageUpload> {
+  const outcome = await performImageUpdate({ kind, file, deps: appProfileActionDeps(), ...(onProgress === undefined ? {} : { onProgress }) });
   if (outcome.status === 'saved') return { status: 'saved', url: outcome.url };
   return outcome.status === 'cancelled' ? { status: 'cancelled' } : { status: 'failed' };
 }
@@ -57,10 +60,12 @@ export type ProfileImageUpload = { readonly status: 'saved'; readonly url: strin
 type Slot = {
   readonly url: string | null;
   readonly pending: string | null;
+  /** La part montée (#26812) ; `null` tant que l'image se prépare. */
+  readonly progress: number | null;
   readonly failed: Blob | null;
 };
 
-const idle = (url: string | null): Slot => ({ url, pending: null, failed: null });
+const idle = (url: string | null): Slot => ({ url, pending: null, progress: null, failed: null });
 
 const PREVIEW_PENDING = '';
 
@@ -68,14 +73,13 @@ const KINDS = ['banner', 'avatar'] as const satisfies readonly ProfileImageKind[
 /** L'empreinte de l'avatar de l'aperçu (`.onb-profile-avatar`), qui mord sur la bannière. */
 const PREVIEW_AVATAR = 96;
 
-export async function localPreview(file: Blob): Promise<string | null> {
-  if (file instanceof File && (await needsServedPreview(file))) return null;
-  return URL.createObjectURL(file);
+function UploadRing({ kind, progress }: { readonly kind: ProfileImageKind; readonly progress: number | null }) {
+  return (
+    <span className="onb-profile-progress" data-onb-profile-pending={kind} aria-hidden="true">
+      <MeeshyProgressRing progress={progress} label={null} diameter={40} tone="deep" />
+    </span>
+  );
 }
-
-const revoke = (url: string | null) => {
-  if (url !== null && url.startsWith('blob:')) URL.revokeObjectURL(url);
-};
 
 export function ProfileCard({
   host,
@@ -86,6 +90,7 @@ export function ProfileCard({
   banner,
   upload,
   preview = localPreview,
+  decode,
   editor,
   undecodable,
   onDone,
@@ -97,8 +102,10 @@ export function ProfileCard({
   readonly handle: string | null;
   readonly avatar: string | null;
   readonly banner: string | null;
-  readonly upload: (kind: ProfileImageKind, file: Blob) => Promise<ProfileImageUpload>;
+  readonly upload: (kind: ProfileImageKind, file: Blob, onProgress: ImageUploadProgress) => Promise<ProfileImageUpload>;
   readonly preview?: (file: Blob) => Promise<string | null>;
+  /** Le décodage de l'image servie — injectable pour les témoins. */
+  readonly decode?: ServedImageDecode;
   /** La retouche de la capture — injectable pour les témoins. */
   readonly editor?: EntityImageEditor;
   readonly undecodable?: (file: File) => Promise<boolean>;
@@ -109,6 +116,8 @@ export function ProfileCard({
   const [slots, setSlots] = useState<Readonly<Record<ProfileImageKind, Slot>>>(() => ({ avatar: idle(avatar), banner: idle(banner) }));
   const inputs = useRef<Partial<Record<ProfileImageKind, HTMLInputElement | null>>>({});
   const alive = useRef(true);
+  /** L'image dont la reprise est partie : un second appui avant le rendu suivant n'en lance pas une autre (#18331). */
+  const retried = useRef<Blob | null>(null);
   useEffect(
     () => () => {
       alive.current = false;
@@ -121,12 +130,19 @@ export function ProfileCard({
   };
 
   const send = async (kind: ProfileImageKind, file: Blob) => {
+    patch(kind, (slot) => ({ ...slot, pending: PREVIEW_PENDING, progress: null, failed: null }));
     const local = await preview(file);
-    patch(kind, (slot) => ({ ...slot, pending: local ?? PREVIEW_PENDING, failed: null }));
-    const outcome = await upload(kind, file);
-    revoke(local);
-    if (outcome.status === 'saved') return patch(kind, () => idle(outcome.url));
-    patch(kind, (slot) => ({ url: slot.url, pending: null, failed: outcome.status === 'failed' ? file : null }));
+    if (local !== null) patch(kind, (slot) => ({ ...slot, pending: local }));
+    const outcome = await upload(kind, file, (progress) => patch(kind, (slot) => ({ ...slot, progress })));
+    if (outcome.status === 'saved') {
+      const { url } = outcome;
+      const chosen = local ?? PREVIEW_PENDING;
+      const apply = () => patch(kind, (slot) => (slot.pending === chosen ? idle(url) : { ...slot, url }));
+      await swapPreviewForServed({ src: attachmentSrc(url), ...(local === null ? {} : { preview: local }), isPlain: kind === 'banner', apply, ...(decode === undefined ? {} : { decode }) });
+      return;
+    }
+    releaseLocalPreview(local);
+    patch(kind, (slot) => ({ ...idle(slot.url), failed: outcome.status === 'failed' ? file : null }));
   };
 
   const retouch = useEntityImageEdit<ProfileImageKind>({
@@ -134,6 +150,11 @@ export function ProfileCard({
     ...(editor !== undefined ? { editor } : {}),
     ...(undecodable !== undefined ? { undecodable } : {}),
   });
+
+  const choose = (kind: ProfileImageKind) => {
+    retouch.warm();
+    inputs.current[kind]?.click();
+  };
 
   const initial: Readonly<Record<ProfileImageKind, string | null>> = { avatar, banner };
   const posed = KINDS.some((kind) => slots[kind].pending !== null || slots[kind].url !== initial[kind]);
@@ -174,7 +195,7 @@ export function ProfileCard({
           aria-label={translateOnboardingProfile(lang, 'onboarding.profile.pickBanner')}
           aria-busy={slots.banner.pending !== null || undefined}
           disabled={!host.online}
-          onClick={() => inputs.current.banner?.click()}
+          onClick={() => choose('banner')}
         >
           {bannerShown === null ? (
             <span className="onb-profile-banner-empty" aria-hidden="true">
@@ -182,9 +203,9 @@ export function ProfileCard({
               <span>{translateOnboardingProfile(lang, 'onboarding.profile.addBanner')}</span>
             </span>
           ) : (
-            <img src={bannerShown} alt="" data-onb-profile-image="banner" />
+            <img src={attachmentSrc(bannerShown)} alt="" data-onb-profile-image="banner" />
           )}
-          {slots.banner.pending === null ? null : <span className="onb-profile-progress" data-onb-profile-pending="banner" aria-hidden="true" />}
+          {slots.banner.pending === null ? null : <UploadRing kind="banner" progress={slots.banner.progress} />}
         </button>
 
         <button
@@ -195,10 +216,10 @@ export function ProfileCard({
           aria-label={translateOnboardingProfile(lang, 'onboarding.profile.pickAvatar')}
           aria-busy={slots.avatar.pending !== null || undefined}
           disabled={!host.online}
-          onClick={() => inputs.current.avatar?.click()}
+          onClick={() => choose('avatar')}
         >
           <Avatar initials={initialsOf(name)} color={color} size={96} {...(avatarShown === null ? {} : { src: avatarShown })} />
-          {slots.avatar.pending === null ? null : <span className="onb-profile-progress" data-onb-profile-pending="avatar" aria-hidden="true" />}
+          {slots.avatar.pending === null ? null : <UploadRing kind="avatar" progress={slots.avatar.progress} />}
           <span className="onb-profile-badge" aria-hidden="true">
             <Glyph name="plus" size={14} />
           </span>
@@ -243,7 +264,11 @@ export function ProfileCard({
             data-onb-action="profile.retry"
             onClick={() => {
               const file = slots[failedKind].failed;
-              if (file !== null) void send(failedKind, file);
+              if (file === null || retried.current === file) return;
+              retried.current = file;
+              void send(failedKind, file).finally(() => {
+                retried.current = null;
+              });
             }}
           >
             {translateOnboardingProfile(lang, 'onboarding.profile.retry')}

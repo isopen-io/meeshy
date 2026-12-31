@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 import { createStore } from 'zustand/vanilla';
 
 import { apiDeps } from '@/lib/api/deps';
+import { staleWhileLive } from '@/lib/api/return-rereads';
 import { publicProfileQueryOptions, type PublicProfileView } from '@/lib/api/public-profile';
 import { appQueryClient } from '@/lib/api/query-client';
 import { loadOwnSharedLocation, requestSharedLocation, SHARED_LOCATIONS_QUERY_KEY, sharedLocationsQueryOptions, type SharedLocationDeps } from '@/lib/api/shared-locations';
@@ -24,7 +25,7 @@ import type { NearbyDeps } from '@/lib/api/nearby-publications';
 import { statusMoodsQueryOptions } from '@/lib/api/stories';
 import { loadPlaceParts } from '@/lib/api/place-names';
 import { partsFromPublications, type PlaceNamer } from '@/lib/map/place-titler';
-import { publicationHref, showsDensity, viewRadiusKm, zoneAt, type MapPublication, type MapZone } from '@/lib/map/publications';
+import { publicationHref, showsDensity, viewRadiusKm, zoneAt, zonePins, type MapPublication, type MapZone } from '@/lib/map/publications';
 import { chromeMounted, mapSituation } from '@/lib/map/unified-map-chrome-law';
 import { mapSearchQuery, mapSearchResults, matchesPersonSearch, publicationSearchCaption } from '@/lib/map/map-search';
 import { resolveFeedText } from '@/lib/feed/text';
@@ -53,7 +54,7 @@ import { SharedLocationsMapView, type SharedLocationPerson } from './shared-loca
 import { bboxOfQuery, DEFAULT_SIZE, focusOn, personOfProfile, timeFormatter, useCalm, useMeasuredSize } from './shared-locations-map-support';
 import { useSharedLocationsMapTalkie } from './shared-locations-map-talkie';
 import { MapPublicationsLayer } from './map-publications-layer';
-import { MapPublicationsList } from './map-publications-list';
+import { MapFrameList } from './map-publications-list';
 import { MapSelfCard, type ViewerFace } from './map-self-card';
 import { MapSelfSettingsSheet, MapShareSheet } from './map-share-sheet';
 import { MapZoneSheet } from './map-zone-sheet';
@@ -240,7 +241,7 @@ export function SharedLocationsMap({
   const links =useQuery({ ...relationLinksQueryOptions(aroundDeps), enabled: viewer !== null }, appQueryClient);
   /* Ce qui part AVEC ma position (batterie, point choisi) : la relecture de mon partage, à la demande de ma fiche. */
   const ownShare = useQuery({ queryKey: [...SHARED_LOCATIONS_QUERY_KEY, 'mine'] as const, queryFn: () => loadOwnSharedLocation(deps), staleTime: 30_000, enabled: viewer !== null && selfOpen }, appQueryClient);
-  const moods = useQuery({ ...statusMoodsQueryOptions(aroundDeps), staleTime: 60_000, enabled: viewer !== null }, appQueryClient);
+  const moods = useQuery({ ...statusMoodsQueryOptions(aroundDeps), staleTime: staleWhileLive(appQueryClient, 60_000), enabled: viewer !== null }, appQueryClient);
   /* L'anneau de story des plaques (#25271) : lu dans le plateau déjà servi, jamais demandé d'ici. */
   const storyRingOf = useAuthorStoryRings({ id: me?.id, isAnonymous: viewer === null }, { client: appQueryClient, cacheOnly: true });
   const circleLinks = useMemo(() => (links.data ?? []).filter((link) => RELATION_LEVELS.indexOf(link.effectiveLevel) >= RELATION_LEVELS.indexOf(SHARE_CANDIDATE_FLOOR)), [links.data]);
@@ -434,8 +435,11 @@ export function SharedLocationsMap({
   };
   const opacities = layerOpacities({ focus: choices.focus, locatedPeople: locations.length });
   const notices = mapNotices({ offline: !online, peopleFailed: status === 'failed', publicationsFailed: nearby.failed, locationRefused });
+  /* Sous une recherche, la carte ne peint aucune zone : la liste non plus. */
+  const listedZones = choices.mode === 'list' && searchQuery === null ? zonePins(nearby.cells, choices.kinds) : [];
+  const showsList = choices.mode === 'list' && nearby.rows.length + listedZones.length > 0;
   /* Les fiches se montrent dans les mêmes cas que `bottom` ci-dessous les pose : le trait les accompagne (#22711). */
-  const showsCards = !selfOpen && personLocated && (choices.focus === 'friends' || !(choices.mode === 'list' && nearby.rows.length > 0));
+  const showsCards = !selfOpen && personLocated && (choices.focus === 'friends' || !showsList);
   const trace = showsCards && selected !== null ? personTrace({ person: byUser[selected] ?? null, me: myPosition }) : null;
   const situation = mapSituation({ showsCards, showsSelfCard: selfOpen, zoneOpen: zone !== null, searching: search.open });
   const cards = personLocated ? (
@@ -505,8 +509,8 @@ export function SharedLocationsMap({
     />
   ) : personLocated && choices.focus === 'friends' ? (
     cards
-  ) : choices.mode === 'list' && nearby.rows.length > 0 ? (
-    <MapPublicationsList language={language} rows={nearby.rows} preferredLanguages={displayLanguages} onOpen={openPublication} />
+  ) : showsList ? (
+    <MapFrameList language={language} zones={listedZones} rows={nearby.rows} enabled={choices.kinds} me={myPosition} preferredLanguages={displayLanguages} onZone={(cell) => openZone({ cell, degrees: nearby.cellDegrees })} onOpen={openPublication} />
   ) : (
     cards
   );

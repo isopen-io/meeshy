@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FocusEvent as Rea
 
 import { rowMenuText } from '@/lib/i18n-row-menu-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import {
   PEEK_COMPACT_ROWS,
   detentAfterKey,
@@ -58,6 +59,8 @@ export type ConversationPeekClusterProps = {
   readonly menuLabel: string;
   readonly onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
   readonly onDismiss: () => void;
+  /** Refermée, la grappe reste le temps de son fondu (#18324) : inerte, hors de la pile du retour. */
+  readonly leaving: boolean;
   /** Le retour matériel, monté dans le portail. */
   readonly backDismiss: ReactNode;
   /** La carte, à la hauteur que le cran courant lui donne. */
@@ -66,7 +69,7 @@ export type ConversationPeekClusterProps = {
   readonly children: ReactNode;
 };
 
-export function ConversationPeekCluster({ frame, initial, language, rootRef, ids, menuLabel, onKeyDown, onDismiss, backDismiss, renderCard, children }: ConversationPeekClusterProps) {
+export function ConversationPeekCluster({ frame, initial, language, rootRef, ids, menuLabel, onKeyDown, onDismiss, leaving, backDismiss, renderCard, children }: ConversationPeekClusterProps) {
   const [detent, setDetent] = useState<PeekDetent>(initial);
   const rest = peekSheetHeights(frame, 0);
   const offsets = peekSheetOffsets(frame, detentProgress(detent));
@@ -162,12 +165,15 @@ export function ConversationPeekCluster({ frame, initial, language, rootRef, ids
       aria-modal="true"
       aria-labelledby={`${ids}-card`}
       data-conversation-peek-cluster
+      data-leaving={leaving ? '' : undefined}
+      inert={leaving || undefined}
       className="conversation-peek-cluster"
+      style={{ '--layer-exit-ms': `${LAYER_MOTION_MS}ms` } as CSSProperties}
       onKeyDown={onKeyDown}
     >
       <div aria-hidden data-conversation-peek-veil className="conversation-peek-veil" onClick={onDismiss} />
       <div data-conversation-peek className="conversation-peek" style={{ top: frame.top, left: frame.left, width: frame.width, height: frame.height, gap: frame.gap }}>
-        {backDismiss}
+        {leaving ? null : backDismiss}
         <div ref={slotRef} data-peek-card-slot className="conversation-peek-card-slot" style={{ height: rest.card, '--peek-shift': `${offsets.content}px` } as CSSProperties}>
           {renderCard(rest.card)}
         </div>

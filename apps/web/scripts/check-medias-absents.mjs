@@ -59,16 +59,17 @@ const browser = await launchChromium();
 const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 390, height: 844 } });
 const page = await context.newPage();
 
-/** L'état de la scène, lu au DOM — jamais une capture d'écran : ce qui est
+/** Le média se cherche dans SA boîte : l'en-tête porte aussi une image, la photo de l'auteur.
+ * L'état de la scène, lu au DOM — jamais une capture d'écran : ce qui est
  * interrogé est ce qui EXISTE, pas ce qui est peint à un pixel près. */
 const lireScene = () =>
   page.evaluate(() => {
-    const dessiné = document.querySelector('[data-media-unavailable]');
+    const drawn = document.querySelector('[data-media-unavailable]');
     return {
-      images: document.querySelectorAll('img[src]:not([src=""])').length,
-      dessiné: dessiné === null ? null : dessiné.getAttribute('data-media-unavailable'),
-      annonce: dessiné === null ? null : dessiné.getAttribute('aria-label'),
-      rôle: dessiné === null ? null : dessiné.getAttribute('role'),
+      images: document.querySelectorAll('[data-story-media-box] img[src]:not([src=""])').length,
+      drawn: drawn === null ? null : drawn.getAttribute('data-media-unavailable'),
+      annonce: drawn === null ? null : drawn.getAttribute('aria-label'),
+      rôle: drawn === null ? null : drawn.getAttribute('role'),
       /* Le CHROME de la story : la barre de progression et l'auteur. S'il
          disparaît avec le média, la dégradation n'est plus « propre » — elle
          a emporté l'écran. */
@@ -80,19 +81,19 @@ const lireScene = () =>
 /** Fait échouer le média monté, comme le ferait un fichier absent. */
 const casserLeMedia = () =>
   page.evaluate(() => {
-    const el = document.querySelector('img[src]:not([src=""])') ?? document.querySelector('video[src]');
+    const el = document.querySelector('[data-story-media-box] :is(img[src]:not([src=""]), video[src])');
     if (el === null) return false;
     el.dispatchEvent(new Event('error'));
     return true;
   });
 
 await page.goto(`${BASE}/story/${STORY}`, { waitUntil: 'load' });
-await page.waitForSelector('img[src]', { timeout: 15_000 });
+await page.waitForSelector('[data-story-media-box] img[src]', { timeout: 15_000 });
 
 /* ── 1. AVANT L'ÉCHEC — rien n'est masqué par précaution ─────────────────── */
 const avant = await lireScene();
 check(
-  avant.images >= 1 && avant.dessiné === null,
+  avant.images >= 1 && avant.drawn === null,
   `avant tout échec, la story devrait SERVIR son image : ${JSON.stringify(avant)}`,
 );
 const chromeAvant = avant.chrome;
@@ -100,31 +101,31 @@ const chromeAvant = avant.chrome;
 /* ── 2. L'ÉCHEC — l'état dessiné prend la place, et rien d'autre ne bouge ── */
 check(await casserLeMedia(), 'aucun élément média à faire échouer — la fixture a changé de forme');
 await page.waitForTimeout(250);
-const après = await lireScene();
+const afterFailure = await lireScene();
 
 check(
-  après.dessiné !== null,
-  `après l'échec, aucun état DESSINÉ : le média absent laisse un trou ou l'icône de lien brisé — ${JSON.stringify(après)}`,
+  afterFailure.drawn !== null,
+  `après l'échec, aucun état DESSINÉ : le média absent laisse un trou ou l'icône de lien brisé — ${JSON.stringify(afterFailure)}`,
 );
 check(
-  après.images === 0,
-  `l'image MORTE est encore dans le document après l'échec (${après.images}) — le navigateur y peint son icône de lien brisé`,
+  afterFailure.images === 0,
+  `l'image MORTE est encore dans le document après l'échec (${afterFailure.images}) — le navigateur y peint son icône de lien brisé`,
 );
 check(
-  après.rôle === 'img' && typeof après.annonce === 'string' && après.annonce.length > 0,
-  `l'état dessiné est MUET pour un lecteur d'écran — rôle « ${après.rôle} », annonce « ${après.annonce} » (dimension 5)`,
+  afterFailure.rôle === 'img' && typeof afterFailure.annonce === 'string' && afterFailure.annonce.length > 0,
+  `l'état dessiné est MUET pour un lecteur d'écran — rôle « ${afterFailure.rôle} », annonce « ${afterFailure.annonce} » (dimension 5)`,
 );
 check(
-  après.annonce !== 'media.unavailable',
-  `l'annonce sert la CLÉ du catalogue au lieu de sa traduction : « ${après.annonce} »`,
+  afterFailure.annonce !== 'media.unavailable',
+  `l'annonce sert la CLÉ du catalogue au lieu de sa traduction : « ${afterFailure.annonce} »`,
 );
 check(
-  après.boutons === 0,
-  `l'état dessiné porte ${après.boutons} bouton(s) — il n'y a RIEN à retenter sur des octets disparus (loi 4)`,
+  afterFailure.boutons === 0,
+  `l'état dessiné porte ${afterFailure.boutons} bouton(s) — il n'y a RIEN à retenter sur des octets disparus (loi 4)`,
 );
 check(
-  après.chrome >= chromeAvant,
-  `le CHROME de la story a rétréci avec le média (${chromeAvant} → ${après.chrome}) : la dégradation a emporté l'écran autour`,
+  afterFailure.chrome >= chromeAvant,
+  `le CHROME de la story a rétréci avec le média (${chromeAvant} → ${afterFailure.chrome}) : la dégradation a emporté l'écran autour`,
 );
 
 /* ── 3. LISIBLE — le libellé se lit sur la scène, qui est sombre ─────────── */
@@ -180,7 +181,7 @@ const auRetour = await lireScene();
  * ailleurs.
  */
 check(
-  auRetour.images === 1 && auRetour.dessiné === null,
+  auRetour.images === 1 && auRetour.drawn === null,
   `un média \`data:\` devrait être RE-TENTÉ au retour (il ne coûte aucune requête, donc n'entre pas au registre) : ` +
     `${JSON.stringify(auRetour)} — si cette fixture est passée au réseau, mesurer ici la SURVIE (images === 0).`,
 );
@@ -196,12 +197,12 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(600);
 const voisine = await page.evaluate(() => ({
-  medias: document.querySelectorAll('video[src], img[src]:not([src=""])').length,
-  dessiné: document.querySelector('[data-media-unavailable]') !== null,
+  medias: document.querySelectorAll('[data-story-media-box] :is(video[src], img[src]:not([src=""]))').length,
+  drawn: document.querySelector('[data-media-unavailable]') !== null,
 }));
 
 check(
-  voisine.medias >= 1 && !voisine.dessiné,
+  voisine.medias >= 1 && !voisine.drawn,
   `une AUTRE story, dont le média est vivant, est masquée elle aussi : ${JSON.stringify(voisine)} — ` +
     'le registre retiendrait des sources au lieu de retenir des échecs.',
 );

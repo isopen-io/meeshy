@@ -246,6 +246,10 @@
           "status": "adopted"
         },
         {
+          "androidName": "conversations_lock_subtitle_move_to_kernel",
+          "status": "android-only"
+        },
+        {
           "androidName": "conversations_lock_subtitle_new_master",
           "status": "android-only"
         },

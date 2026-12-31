@@ -1,7 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
 
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubReducedMotion } from '@/test-support/match-media';
 import { stubPrototype } from '@/test-support/prototype-patch';
 
 import { GameFold, useOneOpen } from './game-fold';
@@ -71,5 +74,34 @@ describe('une rangée du carnet se déplie comme sur iOS (#25400)', () => {
     }));
     await mount(<Folds />);
     expect(scrolled).toEqual([]);
+  });
+});
+
+describe('une rangée refermée fond avant de se cacher (#18328)', () => {
+  const press = async (host: HTMLElement, id: string) => click(host.querySelector<HTMLButtonElement>(`[data-game-fold="${id}"] button`));
+  const panelOf = (host: HTMLElement, id: string) => host.querySelector<HTMLElement>(`#${id}-panel`);
+
+  test('refermée par son bouton : montée le temps du fondu, puis cachée', async () => {
+    const host = await mount(<Folds />);
+    await press(host, 'a');
+    expect(panelOf(host, 'a')?.hidden).toBe(false);
+    expect(panelOf(host, 'a')?.hasAttribute('data-leaving')).toBe(true);
+    expect(host.querySelector('[data-game-fold="a"] button')?.getAttribute('aria-expanded')).toBe('false');
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30)));
+    expect(panelOf(host, 'a')?.hidden).toBe(true);
+  });
+
+  test('fermée parce qu’une autre s’ouvre, elle cède sa place aussitôt', async () => {
+    const host = await mount(<Folds />);
+    await press(host, 'b');
+    expect(panelOf(host, 'a')?.hidden).toBe(true);
+    expect(panelOf(host, 'b')?.hidden).toBe(false);
+  });
+
+  test('sous réduction des animations, la fermeture est immédiate', async () => {
+    restores.push(stubReducedMotion(true));
+    const host = await mount(<Folds />);
+    await press(host, 'a');
+    expect(panelOf(host, 'a')?.hidden).toBe(true);
   });
 });

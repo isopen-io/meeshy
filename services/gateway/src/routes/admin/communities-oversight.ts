@@ -76,6 +76,7 @@ import {
   reponsesEnErreur,
 } from './oversight-schemas';
 import { communityActivity } from '../../services/community-activity-pair';
+import { activeMembers, communityIsOpen, departedMembers, membersByActivity } from '../../services/community-activity-reads';
 
 const COMMUNITY_ROLES = ['admin', 'moderator', 'member'] as const;
 const STAFF_ROLES = ['admin', 'moderator'] as const;
@@ -113,8 +114,8 @@ async function loadFiche(prisma: PrismaClient, id: string, options: { readonly w
   if (!row) return null;
 
   const [activeMemberCount, leftMemberCount, conversationCount, postCount, conversations, staff] = await Promise.all([
-    prisma.communityMember.count({ where: { communityId: id, isActive: true } }),
-    prisma.communityMember.count({ where: { communityId: id, isActive: false } }),
+    prisma.communityMember.count({ where: { communityId: id, ...activeMembers } }),
+    prisma.communityMember.count({ where: { communityId: id, ...departedMembers } }),
     prisma.conversation.count({ where: { communityId: id } }),
     // NOT_DELETED, jamais `deletedAt: null` : un post vivant n'a pas la colonne (leçon 318).
     prisma.post.count({ where: { communityId: id, deletedAt: NOT_DELETED } }),
@@ -140,7 +141,7 @@ async function loadFiche(prisma: PrismaClient, id: string, options: { readonly w
         })
       : Promise.resolve([]),
     prisma.communityMember.findMany({
-      where: { communityId: id, isActive: true, role: { in: [...STAFF_ROLES] } },
+      where: { communityId: id, ...activeMembers, role: { in: [...STAFF_ROLES] } },
       select: { role: true, joinedAt: true, user: { select: ADMIN_PERSON_SELECT } },
       orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
       take: STAFF_LIMIT,
@@ -307,7 +308,7 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         const where: Prisma.CommunityMemberWhereInput = {
           communityId,
           ...(query.role ? { role: query.role } : {}),
-          ...(query.isActive ? { isActive: query.isActive === 'true' } : {}),
+          ...(query.isActive ? membersByActivity(query.isActive === 'true') : {}),
           ...(search !== ''
             ? {
                 user: {
@@ -380,7 +381,8 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         const current = await loadFiche(fastify.prisma, communityId, { withConversations });
         if (!current) return sendNotFound(reply, 'Communauté introuvable');
 
-        const activeChanged = isActive !== undefined && isActive !== current.isActive;
+        const wasOpen = communityIsOpen(current);
+        const activeChanged = isActive !== undefined && isActive !== wasOpen;
         const privacyChanged = isPrivate !== undefined && isPrivate !== current.isPrivate;
         if (!activeChanged && !privacyChanged) return sendSuccess(reply, current);
         if (privacyChanged && !viewer.hasAdminRank) {
@@ -397,7 +399,7 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         // et sortir des personnes hors budget reste réservé au rang
         // d'administration (la dispense de #20694) : un MODERATOR désactive
         // (geste de modération, spec 2026-10-04 § 4) sans toucher aux salons.
-        const closesSalons = viewer.hasAdminRank && isBecomingGuarded(current, { isPrivate, isActive });
+        const closesSalons = viewer.hasAdminRank && isBecomingGuarded({ isPrivate: current.isPrivate, isActive: wasOpen }, { isPrivate, isActive });
         const deactivates = activeChanged && isActive === false;
 
         // #19590 — qui perd la communauté se lit AVANT : désactivée, elle n'a plus
@@ -406,7 +408,7 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         // #23643 — même traitement que la suppression : une lecture en échec se
         // DIT, et on sert alors le créateur seul. Ici la perte serait
         // techniquement rattrapable (la désactivation garde les lignes
-        // `communityMember`, seul le filtre `isActive` de la communauté les
+        // `communityMember`, seule la date de fermeture de la communauté les
         // rend invisibles à ce lecteur), mais le repli ne coûte rien et évite
         // une seconde règle pour la même question.
         const lostBy = deactivates
@@ -447,7 +449,7 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
           userId: current.creator.id,
           reason,
           changes: {
-            ...(activeChanged ? { isActive: { before: current.isActive, after: isActive } } : {}),
+            ...(activeChanged ? { isActive: { before: wasOpen, after: isActive } } : {}),
             ...(privacyChanged ? { isPrivate: { before: current.isPrivate, after: isPrivate } } : {}),
           },
         });

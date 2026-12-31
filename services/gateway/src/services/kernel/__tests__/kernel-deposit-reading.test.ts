@@ -81,7 +81,7 @@ describe('le statut', () => {
   it('un dossier à lignes en double ne sert pas d’empreinte ; un coffre pas prêt n’a pas de bloc', async () => {
     const w = await kernelWorld();
     w.prisma.kernelCategoryKey.rows.push({ ...w.prisma.kernelCategoryKey.rows.find((row) => row.category === 'IMAGE'), id: 'double' });
-    expect((await w.call('GET', '/kernel')).data.deposit.folders.map((f: { folder: string }) => f.folder)).toEqual(['VIDEO', 'DOCUMENT', 'AUDIO', 'KEPT']);
+    expect((await w.call('GET', '/kernel')).data.deposit.folders.map((f: { folder: string }) => f.folder)).toEqual(['VIDEO', 'DOCUMENT', 'AUDIO', 'KEPT', 'KEPT_MESSAGE', 'KEPT_POST', 'KEPT_COMMUNITY']);
     await w.setVault({ opaqueRecord: null });
     expect((await w.call('GET', '/kernel')).data).not.toHaveProperty('deposit');
   });

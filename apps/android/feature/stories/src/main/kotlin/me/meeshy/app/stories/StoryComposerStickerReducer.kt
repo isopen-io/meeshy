@@ -36,10 +36,13 @@ internal object StoryComposerStickerReducer {
     fun imageFailed(state: StoryComposerUiState, id: String): StoryComposerUiState =
         removed(state, id).copy(errorMessage = StoryComposerViewModel.STICKER_IMAGE_FAILED)
 
-    /** The Edit of a sticker (#13836): its emoji swapped in place — position, size, rotation, window and selection kept. */
+    /**
+     * The Edit of a sticker (#13836): its emoji swapped in place — position, size, rotation, window and selection kept. A
+     * template leaves with its words: it would keep hiding the emoji just chosen.
+     */
     fun swapped(state: StoryComposerUiState, id: String, emoji: String): StoryComposerUiState =
         if (emoji.isBlank() || state.deck.selectedSlide.stickers.none { it.id == id }) state
-        else state.copy(deck = state.deck.updateSticker(id) { it.copy(emoji = emoji) })
+        else state.copy(deck = state.deck.updateSticker(id) { it.copy(emoji = emoji, templateId = "", slots = emptyMap(), animation = null) })
 
     /** Selects [id], brought to the front of the scene ([SceneFrontPromotion], #13917); inert when it is not on the selected slide; clears text editing. */
     fun selected(state: StoryComposerUiState, id: String): StoryComposerUiState =

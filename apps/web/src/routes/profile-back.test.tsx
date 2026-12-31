@@ -8,8 +8,10 @@ import {
   test,
 } from "bun:test";
 
+import { sessionStore } from "@/lib/api/session";
 import { loadInterfaceCatalog } from "@/lib/i18n-catalog";
 import { createActMounter } from "@/test-support/act-mount";
+import { isolateSessionStore } from "@/test-support/session-isolation";
 import {
   ensureHappyDomRegistered,
   releaseHappyDomIfRegistered,
@@ -17,6 +19,8 @@ import {
 
 import { ProfileHeaderBar } from "./profile-sections";
 import { ProfileTopBar } from "./user-profile";
+
+isolateSessionStore();
 
 const globals = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
@@ -78,7 +82,6 @@ const screens: readonly Screen[] = [
         language="fr"
         editing={false}
         saving={false}
-        online
         ready
         onEdit={noop}
         onCancel={noop}
@@ -89,6 +92,12 @@ const screens: readonly Screen[] = [
 ];
 
 async function tapBack(screen: Screen) {
+  sessionStore.getState().establish({
+    user: { id: "u-lecteur", username: "lecteur", displayName: "Lecteur" },
+    token: "t",
+    sessionToken: "s",
+    expiresIn: 3600,
+  });
   view().happyDOM?.setURL(screen.at);
   const host = await mounter.mount(screen.element());
   const before = window.history.length;
@@ -118,6 +127,46 @@ for (const screen of screens) {
     });
   });
 }
+
+describe("le chevron d’un visiteur sans compte sur la fiche publique (#19169)", () => {
+  const asVisitor = () => sessionStore.setState({ session: { status: "anonymous" } });
+
+  async function tapBackAsVisitor() {
+    asVisitor();
+    view().happyDOM?.setURL("http://localhost/u/kwame-mensah");
+    const host = await mounter.mount(<ProfileTopBar title="Kwame Mensah" />);
+    const control = host.querySelector<HTMLElement>(
+      'header a[aria-label], header button[aria-label]',
+    );
+    expect(control?.getAttribute("aria-label")).toBe("Retour");
+    expect(
+      host.querySelector('header a[href="/chats"], header a[href^="/login"]'),
+    ).toBeNull();
+    const before = window.history.length;
+    await mounter.click(control);
+    return { host, pushed: window.history.length - before };
+  }
+
+  test("arrivé depuis un autre écran, il recule l’historique", async () => {
+    stubNavigation(true);
+    const spy = backSpy();
+    const { pushed } = await tapBackAsVisitor();
+    spy.restore();
+    expect(spy.calls).toHaveLength(1);
+    expect(pushed).toBe(0);
+    expect(window.location.pathname).toBe("/u/kwame-mensah");
+  });
+
+  test("ouvert directement, il remplace l’adresse par l’accueil public, jamais la connexion", async () => {
+    stubNavigation(false);
+    const spy = backSpy();
+    const { pushed } = await tapBackAsVisitor();
+    spy.restore();
+    expect(spy.calls).toHaveLength(0);
+    expect(pushed).toBe(0);
+    expect(window.location.pathname).toBe("/");
+  });
+});
 
 for (const screen of screens) {
   describe(`le retour de ${screen.name} a la forme de tous les retours`, () => {

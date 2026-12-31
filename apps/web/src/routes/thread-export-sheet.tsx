@@ -35,6 +35,7 @@ import { readTemplateUsage, recordTemplateUse } from '@/lib/export/message-card-
 import { translateExportCard, type ExportCardCatalogKey } from '@/lib/i18n-export-card-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
+import { INFORM_FADE, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { impact } from '@/lib/view/haptics';
 
 import { defaultBackdropLoader, useChosenBackdrop, type BackdropLoader } from './thread-export-backdrop';
@@ -511,6 +512,15 @@ export function MessageExportSheet({
     openFacet(next);
   };
 
+  const gallery = useLayerPresence(galleryOpen ? true : null);
+  const note = useFadingNote(
+    motionBusy !== null ? (
+      <MotionNote language={language} busy={motionBusy} onCancel={() => recording.current?.abort()} />
+    ) : painted === null || (touched && !preparing) ? null : (
+      <PreviewPill inert probe={{ 'data-export-hint': '' }}>{translateExportCard(language, media.loading || preparing ? 'export.card.media.loading' : 'export.card.hint')}</PreviewPill>
+    ),
+  );
+
   return (
     <Sheet
       title={translateExportCard(language, 'export.card.title')}
@@ -542,13 +552,7 @@ export function MessageExportSheet({
               framed={facet === 'framing' ? (selectedVisual?.box ?? null) : null}
               onPart={touchPart}
               onKeyDown={onStageKey}
-              note={
-                motionBusy !== null ? (
-                  <MotionNote language={language} busy={motionBusy} onCancel={() => recording.current?.abort()} />
-                ) : painted === null || (touched && !preparing) ? null : (
-                  <PreviewPill inert probe={{ 'data-export-hint': '' }}>{translateExportCard(language, media.loading || preparing ? 'export.card.media.loading' : 'export.card.hint')}</PreviewPill>
-                )
-              }
+              note={note}
             />
           </div>
 
@@ -603,8 +607,9 @@ export function MessageExportSheet({
             />
           </div>
 
-          {galleryOpen ? (
+          {gallery.value === null ? null : (
             <ExportGallery
+              leaving={gallery.leaving}
               language={language}
               usage={usage}
               selected={format.template}
@@ -615,17 +620,27 @@ export function MessageExportSheet({
               }}
               onClose={() => setGalleryOpen(false)}
             />
-          ) : null}
+          )}
         </div>
       </MeeshyGlassScope>
     </Sheet>
   );
 }
 
+/** Le mot posé sur l'aperçu paraît et s'efface en fondu (#18324) ; sa couche ne prend aucun toucher, seule une pastille à geste le fait. */
+function useFadingNote(note: ReactNode): ReactNode {
+  const held = useLayerPresence(note);
+  return held.value === null ? null : (
+    <div {...layerMotion(held.leaving, INFORM_FADE)} className="pointer-events-none absolute inset-0">
+      {held.value}
+    </div>
+  );
+}
+
 /** La pastille au bas de l'aperçu : un mot qui n'intercepte rien, ou un état et son geste. */
 function PreviewPill({ probe, inert, children }: { readonly probe: Readonly<Record<`data-${string}`, string>>; readonly inert: boolean; readonly children: ReactNode }) {
   return (
-    <div {...(inert ? { role: 'status' } : {})} {...probe} className={`glass absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full text-caption ${inert ? 'pointer-events-none px-3 py-1' : 'pl-4'}`} style={{ color: 'var(--color-ios-ink)' }}>
+    <div {...(inert ? { role: 'status' } : {})} {...probe} className={`glass absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full text-caption ${inert ? 'px-3 py-1' : 'pointer-events-auto pl-4'}`} style={{ color: 'var(--color-ios-ink)' }}>
       {children}
     </div>
   );

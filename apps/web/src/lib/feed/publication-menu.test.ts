@@ -79,8 +79,8 @@ describe('« Retirer » une publication d’un autre (#11150)', () => {
 });
 
 describe('une publication à SCÈNE s’exporte (#13873)', () => {
-  test('« Sauvegarder » et « Imager » suivent « Partager », pour tout lecteur', () => {
-    expect(postMenuEntries({ ...base, canSaveScene: true, canImage: true })).toEqual(['open', 'copyText', 'share', 'saveMedia', 'imager', 'report']);
+  test('« Imager » puis « Sauvegarder » suivent « Envoyer », l’ordre commun à toute surface (#25205), pour tout lecteur', () => {
+    expect(postMenuEntries({ ...base, canSaveScene: true, canImage: true })).toEqual(['open', 'copyText', 'share', 'imager', 'saveMedia', 'report']);
     expect(postMenuEntries({ ...base, viewerId: null, canSaveScene: true })).toContain('saveMedia');
   });
 

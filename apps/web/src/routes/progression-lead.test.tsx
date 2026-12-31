@@ -260,3 +260,82 @@ describe('la ligne courte du guide est remontée au héros', () => {
     expect(lines.at(-1)).toBeNull();
   });
 });
+
+/**
+ * LE REPLI DE LA LIGNE DE MEE (#18321) — carte et offres ne se démontent pas
+ * d’un coup quand la ligne se replie : elles restent montées, en sortie, le
+ * temps du fondu, puis s’en vont ; dépliées, elles entrent en mouvement.
+ */
+describe('le repli de la ligne de Mee (#18321)', () => {
+  const beforeFlame = () => view({ guideSeen: [], mintedLifetime: 3, streak: 6 });
+  const afterFlame = () => view({ guideSeen: [], mintedLifetime: 3, streak: 7 });
+
+  async function collapsible(initial: EngagementWithGame, collapsed: boolean) {
+    const b = bench(initial);
+    let setView: (next: EngagementWithGame) => void = () => undefined;
+    let setCollapsed: (next: boolean) => void = () => undefined;
+    const { useState } = await import('react');
+    function Host() {
+      const [shown, set] = useState(initial);
+      const [folded, fold] = useState(collapsed);
+      setView = set;
+      setCollapsed = fold;
+      return <GameLead view={shown} env={() => b.env} alerts={b.alerts} transport={b.transport} navigateTo={(to) => b.log.navigated.push(to)} openConcept={(concept) => b.log.scrolled.push(concept)} collapsed={folded} />;
+    }
+    const host = await mount(
+      <QueryClientProvider client={b.client}>
+        <Host />
+      </QueryClientProvider>,
+    );
+    await settle();
+    return {
+      host,
+      show: async (next: EngagementWithGame) => {
+        await act(async () => setView(next));
+        await settle();
+      },
+      fold: async (next: boolean) => {
+        await act(async () => setCollapsed(next));
+        await settle();
+      },
+    };
+  }
+
+  const layerHoldingBoth = (host: ParentNode): HTMLElement | null =>
+    [...host.querySelectorAll<HTMLElement>('[data-layer-motion]')].find((el) => el.querySelector('[data-game-guide]') !== null && el.querySelector('[data-photo-offer]') !== null) ?? null;
+
+  test('la carte et les offres sont là, dans la même couche en mouvement', async () => {
+    const r = await collapsible(beforeFlame(), false);
+    await r.show(afterFlame());
+    expect(r.host.querySelector('[data-game-guide="onboarding.welcome"]')).not.toBeNull();
+    expect(r.host.querySelector('[data-photo-offer="flame:7"]')).not.toBeNull();
+    expect(layerHoldingBoth(r.host)).not.toBeNull();
+  });
+
+  test('replier la ligne garde carte et offres montées en sortie, puis les démonte', async () => {
+    const r = await collapsible(beforeFlame(), false);
+    await r.show(afterFlame());
+    await r.fold(true);
+    const leaving = layerHoldingBoth(r.host);
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('data-leaving')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+    expect(r.host.querySelector('[data-game-guide="onboarding.welcome"]')).not.toBeNull();
+    expect(r.host.querySelector('[data-photo-offer="flame:7"]')).not.toBeNull();
+    await afterExit();
+    expect(r.host.querySelector('[data-game-guide]')).toBeNull();
+    expect(r.host.querySelector('[data-photo-offer]')).toBeNull();
+  });
+
+  test('déplier la ligne fait entrer carte et offres en mouvement', async () => {
+    const r = await collapsible(beforeFlame(), true);
+    await r.show(afterFlame());
+    expect(r.host.querySelector('[data-game-guide]')).toBeNull();
+    await r.fold(false);
+    const layer = layerHoldingBoth(r.host);
+    expect(layer).not.toBeNull();
+    expect(layer?.hasAttribute('data-leaving')).toBe(false);
+    expect(r.host.querySelector('[data-game-guide="onboarding.welcome"]')).not.toBeNull();
+    expect(r.host.querySelector('[data-photo-offer="flame:7"]')).not.toBeNull();
+  });
+});

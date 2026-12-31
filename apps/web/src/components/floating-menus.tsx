@@ -15,7 +15,10 @@ import { useNotificationCounts } from '@/lib/view/use-notification-counts';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import {
+  FLOATING_RUNG_DRAG_DURATION_MS,
+  FLOATING_RUNG_DRAG_STEP_MS,
   FLOATING_RUNG_STAGGER_MS,
+  floatingRungDragScale,
   PROFILE_DESTINATION,
   feedDiscDestination,
   floatingLadderExitMs,
@@ -40,6 +43,7 @@ import {
   ladderRungPlaces,
   type LadderRooms,
 } from '@/lib/view/floating-pose';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { useAdminAccess } from '@/lib/view/use-admin-access';
 import { useFloatingDrag } from '@/lib/view/use-floating-drag';
 import { useMyRing } from '@/lib/profile-decor/my-ring';
@@ -161,6 +165,10 @@ function measureLadderRooms(button: HTMLElement | null): LadderRooms | null {
 }
 
 /** Les Réels sans graine — `ReelsPresenter.presentFresh()`, le geste de l'appui long. */
+/** Le disque et ses barreaux pendant le glisser ; à l'image et sans échelle sous « Réduire les animations ». */
+const dragTransform = (offset: { readonly x: number; readonly y: number }, rung: number): string =>
+  `translate(${offset.x}px, ${offset.y}px) scale(${floatingRungDragScale(rung, !prefersReducedMotion())})`;
+
 const ouvrirReels = () => navigate(href('reels'));
 
 /**
@@ -343,12 +351,12 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
           height: FLOATING_BUTTON,
           backgroundImage: FEED_GRADIENT,
           outlineColor: 'var(--color-ios-brand)',
-          /* `scale(1.15)` accompagne le déplacement — `FloatingButtons.swift:332`.
+          /* L'agrandissement accompagne le déplacement — `FloatingButtons.swift:332`.
              Il dit « c'est bien CE disque que tu tiens », au moment précis où le
              doigt le recouvre entièrement. */
           ...(flux.offset === null
             ? {}
-            : { transform: `translate(${flux.offset.x}px, ${flux.offset.y}px) scale(1.15)` }),
+            : { transform: dragTransform(flux.offset, 0) }),
         }}
       >
         <MenuGlyph glyph={disque.glyph} size={22} />
@@ -363,9 +371,6 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
           top: floatingTop(menu.position),
           width: FLOATING_BUTTON,
           height: FLOATING_BUTTON,
-          ...(menu.offset === null
-            ? {}
-            : { transform: `translate(${menu.offset.x}px, ${menu.offset.y}px) scale(1.15)` }),
         }}
       >
         {roving.mounted ? (
@@ -378,9 +383,12 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
                toucher, ni tabulation, ni lecteur d'écran. */
             inert={roving.leaving}
             className="pointer-events-none absolute inset-0"
+            data-dragging={menu.dragging ? '' : undefined}
             style={
               {
                 '--floating-rung-stagger': `${FLOATING_RUNG_STAGGER_MS}ms`,
+                '--floating-rung-drag-duration': `${FLOATING_RUNG_DRAG_DURATION_MS}ms`,
+                '--floating-rung-drag-step': `${FLOATING_RUNG_DRAG_STEP_MS}ms`,
                 '--rung-count': ladder.length,
               } as React.CSSProperties
             }
@@ -408,6 +416,9 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
                     backgroundImage: `linear-gradient(135deg, ${destination.tint}, color-mix(in srgb, ${destination.tint} 70%, var(--color-media-backdrop)))`,
                     boxShadow: `0 4px 12px color-mix(in srgb, ${destination.tint} 45%, transparent)`,
                     outlineColor: destination.tint,
+                    ...(menu.offset === null
+                      ? {}
+                      : { transform: `translate(-50%, -50%) ${dragTransform(menu.offset, index)}` }),
                   } as React.CSSProperties
                 }
               >
@@ -419,50 +430,52 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
           </div>
         ) : null}
 
-        {actes === null ? null : <MenuActsRing ring={actes} size={FLOATING_BUTTON} />}
-        {decritActes ? (
-          <span id={actesId} className="sr-only">
-            {translate(langue, 'a11y.floating.menu.acts', { done: String(actes.done), total: String(actes.total) })}
-          </span>
-        ) : null}
-        <button
-          ref={buttonRef}
-          /* La PRISE des gates et des recettes. Sans elle, `aria-haspopup` ne
-             désigne rien : chaque rangée de la liste en porte un aussi. */
-          data-floating-menu={open ? 'open' : 'closed'}
-          data-dragging={menu.dragging ? 'true' : undefined}
-          type="button"
-          onPointerDown={menu.onPointerDown}
-          onPointerMove={menu.onPointerMove}
-          onPointerUp={menu.onPointerUp}
-          onPointerCancel={menu.onPointerCancel}
-          onClick={onMenuButton}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-describedby={decritActes ? actesId : undefined}
-          aria-label={open ? translate(langue, PROFILE_DESTINATION.labelKey) : closedMenuLabel(langue, unread)}
-          className="floating-disc btn-press glass-prominent glass-card pointer-events-auto absolute inset-0 grid touch-none place-items-center rounded-full text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{
-            backgroundImage: open ? MENU_GRADIENT_OPEN : MENU_GRADIENT,
-            outlineColor: 'var(--color-ios-brand)',
-          }}
-        >
-          {nom === null ? (
-            <MenuGlyph glyph={PROFILE_DESTINATION.glyph} size={22} />
-          ) : (
-            <Avatar
-              initials={initialsOf(nom)}
-              color="var(--color-ios-brand)"
-              size={38}
-              {...(maPhoto === undefined ? {} : { src: maPhoto })}
-              {...(monContour === null ? {} : { ring: monContour })}
-            />
-          )}
-        </button>
-        {/* MENU OUVERT, LE COMPTE CHANGE DE PORTEUR — `RootView.swift:1666`
-            retire la pastille du disque, le barreau « Notifications » la
-            reprend. Les deux ensemble peindraient deux fois le même nombre. */}
-        {open ? null : <UnreadCornerBadge count={unread} />}
+        <div data-floating-disc className="absolute inset-0" style={menu.offset === null ? undefined : { transform: dragTransform(menu.offset, 0) }}>
+          {actes === null ? null : <MenuActsRing ring={actes} size={FLOATING_BUTTON} />}
+          {decritActes ? (
+            <span id={actesId} className="sr-only">
+              {translate(langue, 'a11y.floating.menu.acts', { done: String(actes.done), total: String(actes.total) })}
+            </span>
+          ) : null}
+          <button
+            ref={buttonRef}
+            /* La PRISE des gates et des recettes. Sans elle, `aria-haspopup` ne
+               désigne rien : chaque rangée de la liste en porte un aussi. */
+            data-floating-menu={open ? 'open' : 'closed'}
+            data-dragging={menu.dragging ? 'true' : undefined}
+            type="button"
+            onPointerDown={menu.onPointerDown}
+            onPointerMove={menu.onPointerMove}
+            onPointerUp={menu.onPointerUp}
+            onPointerCancel={menu.onPointerCancel}
+            onClick={onMenuButton}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-describedby={decritActes ? actesId : undefined}
+            aria-label={open ? translate(langue, PROFILE_DESTINATION.labelKey) : closedMenuLabel(langue, unread)}
+            className="floating-disc btn-press glass-prominent glass-card pointer-events-auto absolute inset-0 grid touch-none place-items-center rounded-full text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+            style={{
+              backgroundImage: open ? MENU_GRADIENT_OPEN : MENU_GRADIENT,
+              outlineColor: 'var(--color-ios-brand)',
+            }}
+          >
+            {nom === null ? (
+              <MenuGlyph glyph={PROFILE_DESTINATION.glyph} size={22} />
+            ) : (
+              <Avatar
+                initials={initialsOf(nom)}
+                color="var(--color-ios-brand)"
+                size={38}
+                {...(maPhoto === undefined ? {} : { src: maPhoto })}
+                {...(monContour === null ? {} : { ring: monContour })}
+              />
+            )}
+          </button>
+          {/* MENU OUVERT, LE COMPTE CHANGE DE PORTEUR — `RootView.swift:1666`
+              retire la pastille du disque, le barreau « Notifications » la
+              reprend. Les deux ensemble peindraient deux fois le même nombre. */}
+          {open ? null : <UnreadCornerBadge count={unread} />}
+        </div>
       </div>
     </div>
   );

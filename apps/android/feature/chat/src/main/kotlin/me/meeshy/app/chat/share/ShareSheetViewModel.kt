@@ -1,5 +1,6 @@
 package me.meeshy.app.chat.share
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
@@ -15,8 +16,11 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.app.chat.IncomingSharePiece
 import me.meeshy.app.chat.ShareSheetModel
 import me.meeshy.sdk.cache.valueOrNull
 import me.meeshy.sdk.conversation.ConversationRepository
@@ -25,6 +29,9 @@ import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.friend.BlockedListRepository
 import me.meeshy.sdk.friend.FriendListRepository
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.nameableUnder
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.media.PendingMediaPreviewing
@@ -49,6 +56,7 @@ import me.meeshy.sdk.model.share.ShareRecipient
 import me.meeshy.sdk.model.share.ShareRecipientListing
 import me.meeshy.sdk.model.share.ShareRequest
 import me.meeshy.sdk.model.share.ShareLimits
+import me.meeshy.sdk.model.share.following
 import me.meeshy.sdk.model.share.movingMedia
 import me.meeshy.sdk.model.share.removingMedia
 import me.meeshy.sdk.model.share.trimmingOverflow
@@ -105,6 +113,8 @@ internal class ShareSheetViewModel @Inject constructor(
     private val trackedLinks: PostShareLinkService,
     private val previews: PendingMediaPreviewing = PendingMediaPreviewing.None,
     private val durable: ShareDurableSending = ShareDurableSending.None,
+    /** #26785 — un chat rangé dans le Kernel n'est nommé ici sous aucune forme. */
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) : ViewModel() {
 
     private val effectChannel = Channel<ShareSheetEffect>(Channel.BUFFERED)
@@ -117,9 +127,21 @@ internal class ShareSheetViewModel @Inject constructor(
     private val _state = MutableStateFlow(ShareSheetUiState())
     val state: StateFlow<ShareSheetUiState> = _state.asStateFlow()
 
+    /** Les clés des pièces d'une autre app que la feuille montre encore ; rien tant qu'elle n'en a pas reçu. */
+    val keptIncoming: Flow<Set<String>> = _state
+        .mapNotNull { state -> (state.subject as? ShareSubject.Incoming)?.media?.mapNotNull { it.id }?.toSet() }
+        .distinctUntilChanged()
+
     private var conversations: List<ApiConversation> = emptyList()
     private var friends: List<me.meeshy.sdk.model.FriendRequestUser> = emptyList()
     private val copies = ShownCopies()
+
+    /** La copie de chaque pièce reçue, par sa clé `incoming:<rang>` ; une pièce qui se copie encore n'y est pas. */
+    private var copyByKey: Map<String, MediaUploadItem> = emptyMap()
+
+    /** L'adresse d'origine de chaque pièce reçue, par la même clé. */
+    private var sourceByKey: Map<String, Uri> = emptyMap()
+
     private var loadJob: Job? = null
     private var linkJob: Job? = null
     private var bound: ShareSubject? = null
@@ -174,10 +196,31 @@ internal class ShareSheetViewModel @Inject constructor(
         owner: ShareCopies = ShareCopies.Owned,
     ) {
         val media = items.mapIndexed { index, item ->
-            ShareMedia(id = "incoming:$index", mimeType = item.mimeType, bytes = item.sizeBytes)
+            ShareMedia(id = IncomingSharePiece.keyOf(index), mimeType = item.mimeType, bytes = item.sizeBytes)
         }
         val request = ShareRequest.incoming(text, media) ?: return
         bind(request, items, notices, owner)
+    }
+
+    /**
+     * La porte « autre app » dès l'intent lu (#26812) : [pieces] se montrent avant leur copie. Rappelée à chaque copie prête
+     * ou en échec, elle ne touche qu'à ce qui part : les destinataires, la légende, l'ordre et les retraits restent.
+     */
+    fun bindArriving(text: String?, pieces: List<IncomingSharePiece>, notices: List<String> = emptyList()) {
+        val media = pieces.map { it.media }
+        val ready = pieces.mapNotNull { piece -> piece.file?.let { piece.key to it } }.toMap()
+        val lines = listOfNotNull(text) + ready.values.map { it.fileName }
+        showCopies(ready, ShareCopies.Owned)
+        sourceByKey = pieces.associate { it.key to it.source }
+        if (_state.value.subject !is ShareSubject.Incoming) {
+            val request = ShareRequest.incoming(text, media) ?: return
+            open(request.subject, lines = lines, notices = notices)
+        }
+        val preparing = pieces.filter { it.file == null }.associate { it.key to it.copied }
+        _state.update { state ->
+            val incoming = state.subject as? ShareSubject.Incoming ?: return@update state
+            state.copy(subject = incoming.following(media), preparing = preparing, contentLines = lines, notices = notices)
+        }
     }
 
     /** Le texte et les fichiers reçus que la feuille montre encore, dans l'ordre choisi — ce que l'utilisateur a retiré n'y est plus. */
@@ -186,6 +229,10 @@ internal class ShareSheetViewModel @Inject constructor(
         return incoming.text to orderedFiles(incoming)
     }
 
+    /** Les adresses d'origine des pièces encore montrées, dans l'ordre choisi. */
+    fun remainingSources(): List<Uri> =
+        (_state.value.subject as? ShareSubject.Incoming)?.media.orEmpty().mapNotNull { sourceByKey[it.id] }
+
     /** La porte unique (#15688) : une [ShareRequest] ; [items] sont les fichiers déjà copiés, numérotés `incoming:<rang>`. */
     fun bind(
         request: ShareRequest,
@@ -193,7 +240,7 @@ internal class ShareSheetViewModel @Inject constructor(
         notices: List<String> = emptyList(),
         owner: ShareCopies = ShareCopies.Owned,
     ) {
-        copies.show(items, owner)
+        showCopies(items.mapIndexed { index, item -> IncomingSharePiece.keyOf(index) to item }.toMap(), owner)
         val subject = request.subject
         val lines = when (subject) {
             is ShareSubject.Incoming -> listOfNotNull(subject.text) + items.map { it.fileName }
@@ -212,7 +259,7 @@ internal class ShareSheetViewModel @Inject constructor(
         linkJob?.cancel()
         bound = null
         inFlight.clear()
-        _state.update { it.copy(subject = null, sheet = ShareSheetState(), contentLines = emptyList(), notices = emptyList()) }
+        _state.update { it.copy(subject = null, preparing = emptyMap(), sheet = ShareSheetState(), contentLines = emptyList(), notices = emptyList()) }
     }
 
     /** La feuille d'un hôte qui garde ses copies se ferme : elles lui reviennent, après le dernier envoi qui les lit. */
@@ -222,16 +269,21 @@ internal class ShareSheetViewModel @Inject constructor(
         reset()
     }
 
+    private fun showCopies(byKey: Map<String, MediaUploadItem>, owner: ShareCopies) {
+        copies.show(byKey.values.toList(), owner)
+        copyByKey = byKey
+    }
+
     private fun open(subject: ShareSubject, lines: List<String>, notices: List<String> = emptyList()) {
         inFlight.clear()
         linkJob?.cancel()
         bound = null
-        _state.update { it.copy(subject = subject, sheet = ShareSheetState(), contentLines = lines, notices = notices) }
+        _state.update { it.copy(subject = subject, preparing = emptyMap(), sheet = ShareSheetState(), contentLines = lines, notices = notices) }
         recompute()
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             launch { loadPeople() }
-            conversationRepository.conversationsStream().collect { result ->
+            conversationRepository.conversationsStream().nameableUnder(locks).collect { result ->
                 val loaded = result.valueOrNull
                 conversations = loaded ?: conversations
                 _state.update { it.copy(isLoading = loaded == null && conversations.isEmpty()) }
@@ -298,13 +350,16 @@ internal class ShareSheetViewModel @Inject constructor(
     /**
      * Envoie vers chaque destinataire coché pas encore servi. La rangée passe à « envoi » tout de suite ;
      * la copie est une bulle locale et une entrée durable. Le plan est relu au toucher : rien ne part s'il
-     * ne le permet pas.
+     * ne le permet pas, ni tant qu'une pièce encore montrée se copie.
      */
     fun send(only: Set<String>? = null) {
         val state = _state.value
         val subject = state.subject ?: return
         val user = sessionRepository.currentUser.value ?: return
         if (planOf(state)?.canSend != true) return
+        val incoming = subject as? ShareSubject.Incoming
+        val files = incoming?.let(::orderedFiles).orEmpty()
+        if (files.size < incoming?.media.orEmpty().size) return
         val pending = state.sheet.pending.filter { it.id !in inFlight && (only == null || it.id in only) }
         if (pending.isEmpty()) return
         val built = ShareOutgoingBuilder.build(subject, state.sheet.removedMessageIds, state.sheet.caption, state.sheet.chosenDurationSeconds)
@@ -315,7 +370,7 @@ internal class ShareSheetViewModel @Inject constructor(
         val load = ShareLoad(
             subject = subject,
             posts = (built as ShareOutgoingResult.Ready).messages,
-            files = (subject as? ShareSubject.Incoming)?.let(::orderedFiles).orEmpty(),
+            files = files,
             caption = state.sheet.caption,
             sender = user,
         )
@@ -499,13 +554,12 @@ internal class ShareSheetViewModel @Inject constructor(
         }
     }
 
-    /** Un message par fichier reçu, dans l'ordre ; le texte joint part avec le premier. */
+    /** Un message par fichier reçu, dans l'ordre ; le texte joint part avec le premier. Les copies nettes s'écrivent après la dernière bulle. */
     private suspend fun postFiles(conversationId: String, text: String, language: String, user: MeeshyUser, files: List<MediaUploadItem>) {
-        files.forEachIndexed { index, item ->
+        val effects = MessageEffects()
+        val queued = files.mapIndexed { index, item ->
             val uploadCmid = mediaUploadQueue.enqueue(item, conversationId = conversationId)
-            val effects = MessageEffects()
             val preview = previews.render(uploadCmid, item, effects)
-            previews.keepSharp(uploadCmid, item, effects)
             messageRepository.sendOptimistic(
                 conversationId = conversationId,
                 content = if (index == 0) text else "",
@@ -529,17 +583,19 @@ internal class ShareSheetViewModel @Inject constructor(
                     ),
                 ),
             )
+            uploadCmid to item
         }
+        queued.forEach { (uploadCmid, item) -> previews.keepSharp(uploadCmid, item, effects) }
     }
 
-    /** Le fichier d'une pièce entrante, pour sa vignette ; nul si la copie n'est pas sur disque. */
-    fun thumbnailFile(media: ShareMedia): java.io.File? =
-        media.id?.removePrefix("incoming:")?.toIntOrNull()?.let(copies.items::getOrNull)
-            ?.let { (it.source as? me.meeshy.sdk.media.MediaUploadSource.OnDisk)?.file }
+    /** Le fichier d'une pièce entrante, pour sa vignette ; nul si la copie n'est pas faite, ou pas sur disque. */
+    fun thumbnailFile(media: ShareMedia): java.io.File? = (copyByKey[media.id]?.source as? me.meeshy.sdk.media.MediaUploadSource.OnDisk)?.file
+
+    /** L'adresse d'origine d'une pièce entrante : sa vignette n'attend pas sa copie. */
+    fun thumbnailSource(media: ShareMedia): Uri? = sourceByKey[media.id]
 
     /** Les fichiers copiés, dans l'ordre que la bande a laissé (retirés écartés, réordonnés suivis) : la clé `incoming:<rang>` les retrouve. */
-    private fun orderedFiles(subject: ShareSubject.Incoming): List<MediaUploadItem> =
-        subject.media.mapNotNull { media -> media.id?.removePrefix("incoming:")?.toIntOrNull()?.let(copies.items::getOrNull) }
+    private fun orderedFiles(subject: ShareSubject.Incoming): List<MediaUploadItem> = subject.media.mapNotNull { copyByKey[it.id] }
 
     /** Tout est servi sans échec : la feuille peut se refermer d'elle-même, une fois par envoi. */
     private fun settle() {
@@ -615,7 +671,6 @@ internal class ShareSheetViewModel @Inject constructor(
             isSessionLoading = state.isSessionLoading,
             isSignedOut = state.isSignedOut,
             copyableLink = plan?.takeIf { it.offers(ShareAction.COPY_LINK) }?.let { linkOf(state.subject) },
-            shareOutText = plan?.takeIf { it.offers(ShareAction.SHARE_OUT) }?.let { state.subject?.composedText("") },
             recipientLimitExceeded = (plan?.limits?.overRecipients ?: 0) > 0,
         )
     }

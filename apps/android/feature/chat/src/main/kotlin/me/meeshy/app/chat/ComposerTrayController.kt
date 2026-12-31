@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.composer.AttachmentIngesting
 import me.meeshy.sdk.composer.AttachmentSourceInfo
@@ -71,6 +73,8 @@ class ComposerTrayController @Inject constructor(
 
     private var host: ChatControllerHost? = null
 
+    private val copies = Semaphore(PARALLEL_COPIES)
+
     override fun attach(host: ChatControllerHost) {
         this.host = host
     }
@@ -84,6 +88,15 @@ class ComposerTrayController @Inject constructor(
     fun stageUris(uris: List<Uri>) {
         val scope = host?.scope ?: return
         scope.launch { stageAll(uris, ContentOrigin.IMPORTED) }
+    }
+
+    /**
+     * Ajoute des médias collés, posés avant leur copie (#26812). [announcedMimeType] est le type que le presse-papiers ou le
+     * clavier annonce : il sert quand le fournisseur de l'adresse n'en dit aucun.
+     */
+    fun stagePasted(uris: List<Uri>, announcedMimeType: String?) {
+        val scope = host?.scope ?: return
+        scope.launch { stageAll(uris, ContentOrigin.PASTED, announcedMimeType) }
     }
 
     /**
@@ -117,13 +130,17 @@ class ComposerTrayController @Inject constructor(
         }
     }
 
-    private suspend fun stageAll(uris: List<Uri>, origin: ContentOrigin) = coroutineScope {
+    private suspend fun stageAll(uris: List<Uri>, origin: ContentOrigin, announcedMimeType: String? = null) = coroutineScope {
         for (uri in uris) {
-            val info = runCatching { ingestor.describe(uri) }.getOrNull() ?: UNKNOWN_SOURCE
+            val info = (runCatching { ingestor.describe(uri) }.getOrNull() ?: UNKNOWN_SOURCE).orTyped(announcedMimeType)
             val placeholder = admitSource(info, UploadProvenance(origin), source = uri) ?: continue
-            launch { prepareFrom(uri, placeholder, info) }
+            launch { copies.withPermit { prepareFrom(uri, placeholder, info) } }
         }
     }
+
+    private fun AttachmentSourceInfo.orTyped(announced: String?): AttachmentSourceInfo =
+        if (announced == null || mimeType != UNKNOWN_SOURCE.mimeType) this
+        else copy(mimeType = MimeTypeResolver.resolve(announced, fileName.orEmpty()))
 
     /** Une source trop lourde est refusée avant sa copie, avec un message qui le dit. */
     private fun admitSource(
@@ -141,7 +158,7 @@ class ComposerTrayController @Inject constructor(
         if (refusedForGuest(info.fileName, info.sizeBytes)) return null
         val declared = provenance.withAudioKindFor(info.mimeType)
         return placeholderFor(info, id ?: idFactory())
-            .let { it.copy(sourceUri = source?.toString().takeIf { _ -> it.type == PendingAttachmentType.IMAGE }) }
+            .let { it.copy(sourceUri = source?.toString().takeIf { _ -> it.type in PICTURED }) }
             .copy(held = held, progress = held?.let { 0f }, origin = declared.origin, audioKind = declared.audioKind, voicemailCallId = declared.declaredVoicemailCallId, sourceKey = sourceKey)
             .takeIf(::admit)
     }
@@ -403,6 +420,9 @@ class ComposerTrayController @Inject constructor(
     private companion object {
         const val NOTICE_BUFFER = 8
         const val WHOLE = 100f
+        const val PARALLEL_COPIES = 3
+        /** Ce dont la source se montre avant la copie ; un son et un document n'ont que leur glyphe. */
+        val PICTURED = setOf(PendingAttachmentType.IMAGE, PendingAttachmentType.VIDEO)
         val UNKNOWN_SOURCE = AttachmentSourceInfo(fileName = null, mimeType = "application/octet-stream", sizeBytes = 0L)
     }
 }

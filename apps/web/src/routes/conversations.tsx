@@ -19,17 +19,19 @@ import { useSpeaksAsGuest } from '@/lib/view/guest-focus';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { carriedRowCount, LensVirtualSections } from '@/components/lens-virtual-sections';
 import { LensSkeletonRows } from '@/components/lens-skeleton';
+import { SECTION_TOGGLE_MIN_HEIGHT } from '@/components/lens-sticker';
 import { ListError, ListFilterEmpty } from '@/components/list-states';
-import { listBodyState } from '@/lib/view/list-body-state';
+import { listBodyState, loadedListLabel } from '@/lib/view/list-body-state';
 import { PullIndicator } from '@/components/pull-indicator';
 import { useListReorderFlip, useScene } from '@/lib/lens/scene';
 import { useListDepartures } from '@/lib/view/list-departures';
 import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
 import { usePinnedRail } from '@/lib/view/use-pinned-rail';
+import { wearsRing } from '@/lib/profile-decor/served-ring';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { apiDeps } from '@/lib/api/deps';
-import { PAGE_SIZE } from '@/lib/api/conversations';
+import { loadNextConversations, PAGE_SIZE } from '@/lib/api/conversations';
 import { setCategoryExpanded, useConversationCategories } from '@/lib/api/conversation-categories';
 import { refreshListAction, rowAction, useConversations } from '@/lib/api/query';
 import { requestDeparture } from '@/lib/conversation-departure';
@@ -58,6 +60,7 @@ import { resolveLensSections } from '@/lib/lens/sections';
 import { useSectionFolds } from '@/lib/view/use-section-folds';
 import { pinWorldWide } from '@/lib/lens/world-pin';
 import { useOnline } from '@/lib/net/online';
+import { useLoadedAnnouncement } from '@/lib/view/use-loaded-announcement';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { searchBarHidden, searchCommunitiesShown, useSearchBarScrolledAway } from '@/lib/view/search-bar-reveal';
@@ -217,6 +220,7 @@ export default function ConversationsScreen() {
    * un lecteur d'écran, qui n'annonce pas le contenu d'une région occupée. */
   const bodyState = listBodyState(list);
   const loading = bodyState === 'loading';
+  useLoadedAnnouncement({ loading, message: list.data === undefined ? null : loadedListLabel(list.data.length, interfaceLanguage), announce: rowNotice.announce });
   /**
    * L'HEURE ET LES POINTS DES RANGÉES NE PARAISSENT QU'AU DÉFILEMENT (#9570) —
    * la loi de la pilule de jour du fil, projetée sur `data-row-meta` de CE
@@ -372,7 +376,7 @@ export default function ConversationsScreen() {
    * autant : la bande ne réserve aucune hauteur dans le flux (elle se pose
    * par-dessus le haut du scrollport), donc aucune rangée ne bouge.
    */
-  const { pinned, observe: observeGrandRail } = usePinnedRail({ root: frame, ringCount: railProps.groups.length });
+  const { pinned, observe: observeGrandRail } = usePinnedRail({ root: frame, ringCount: railProps.groups.length, decorated: wearsRing(railProps.groups.map((group) => group.author)) });
 
   /**
    * LES SECTIONS (#5694, écart 6) — `resolveLensSections` re-partitionne le
@@ -465,7 +469,7 @@ export default function ConversationsScreen() {
        sous les en-têtes, serait intersectée à chaque page et viderait le
        corpus entier pour des sections que personne ne regarde. */
     enabled: paginationState === 'idle' && visible.length > 0 && shownRows > 0,
-    onReach: () => void list.fetchNextPage(),
+    onReach: () => void loadNextConversations(appQueryClient, list),
   });
 
   /* UNE RANGÉE DE LA LENTILLE — partagée par les sections et par World Wide
@@ -571,10 +575,10 @@ export default function ConversationsScreen() {
            transition, retour animé — voir son doc-comment.
 
            `scrollPaddingTop` (#24573) : une rangée que le focus ou une ancre
-           ramènent en vue se pose SOUS la bande révélée, jamais derrière elle
-           (WCAG 2.4.11). Ce n'est PAS le `padding-top` proscrit plus haut : il
-           ne déplace ni le contenu ni le repère de `position: sticky`. */
-        style={{ paddingBottom: searchBarHeight, scrollPaddingTop: PINNED_BAND_INSET, ...pullTransform(pull.phase, pull.offsetPx) }}
+           ramènent en vue se pose SOUS la bande révélée ET sous l'en-tête de
+           section collant (#5781), jamais derrière eux (WCAG 2.4.11).
+           Ce n'est PAS le `padding-top` proscrit plus haut : il ne déplace ni le contenu ni le repère de `position: sticky`. */
+        style={{ paddingBottom: searchBarHeight, scrollPaddingTop: `calc(${PINNED_BAND_INSET} + ${SECTION_TOGGLE_MIN_HEIGHT}px)`, ...pullTransform(pull.phase, pull.offsetPx) }}
         {...(loading ? { 'aria-busy': true, 'aria-label': translate(interfaceLanguage, 'list.loading') } : {})}
         /* LE TOTAL QUE LA LISTE PORTE (#11228) — virtualisée, elle n'en monte qu'une fenêtre : les gardes lisent ce compte, jamais des nœuds `[data-row]`. */
         data-row-count={shownRows}
@@ -680,7 +684,7 @@ export default function ConversationsScreen() {
           <LensPaginationFooter
             state={paginationState}
             showsAllLoadedHint={showsAllLoadedHint(conversations.length, PAGE_SIZE)}
-            onRetry={() => void list.fetchNextPage()}
+            onRetry={() => void loadNextConversations(appQueryClient, list)}
             sentinelRef={observeTail}
             fixedSlot
           />
@@ -810,7 +814,7 @@ export default function ConversationsScreen() {
           passerelle refuse et que la rangée revient en arrière. Posée AU-DESSUS
           de la barre de recherche, jamais dessous. */}
       <div className="pointer-events-none absolute inset-x-0 z-20 h-0" style={{ bottom: searchBarHeight }}>
-        <LiveAnnouncement text={rowNotice.text} tone={rowNotice.tone} marker="conversationRows" />
+        <LiveAnnouncement text={rowNotice.text} tone={rowNotice.tone} quiet={rowNotice.quiet} marker="conversationRows" />
       </div>
 
       {/*

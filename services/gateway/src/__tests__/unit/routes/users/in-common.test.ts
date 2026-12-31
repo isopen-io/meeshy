@@ -15,6 +15,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), info: jest.fn(), warn: jest.fn(), debug: jest.fn() }) },
 }));
 
+import { activeMembers } from '../../../../services/community-activity-reads';
 import { getUserInCommon } from '../../../../routes/users/in-common';
 import { clearPrivacyPreferencesCache } from '../../../../services/preferences/privacy-cache';
 import { matchesNegation } from '../../../helpers/mongo-where';
@@ -307,9 +308,9 @@ describe('les communautés en commun', () => {
       { id: 'c4', identifier: 'mshy_d', name: 'Delta', avatar: null, isPrivate: false, isActive: true, deletedAt: null },
     ];
     store.members = [
-      ...['c1', 'c2', 'c3'].map((communityId) => ({ userId: V, communityId, isActive: true })),
-      ...['c1', 'c3', 'c4'].map((communityId) => ({ userId: T, communityId, isActive: true })),
-      { userId: T, communityId: 'c2', isActive: false },
+      ...['c1', 'c2', 'c3'].map((communityId) => ({ userId: V, communityId })),
+      ...['c1', 'c3', 'c4'].map((communityId) => ({ userId: T, communityId })),
+      { userId: T, communityId: 'c2', leftAt: new Date('2026-06-02') },
     ];
     await build();
     const { body } = await get(T, '?parts=communities');
@@ -330,13 +331,13 @@ describe('les communautés en commun', () => {
     ];
     store.members = [
       ...['c1', 'c2'].flatMap((communityId) => [
-        { userId: V, communityId, isActive: true },
-        { userId: T, communityId, isActive: true },
+        { userId: V, communityId },
+        { userId: T, communityId },
       ]),
-      { userId: F1, communityId: 'c1', isActive: true },
-      { userId: F2, communityId: 'c1', isActive: true },
-      { userId: F3, communityId: 'c1', isActive: false },
-      { userId: F4, communityId: 'c2', isActive: false },
+      { userId: F1, communityId: 'c1' },
+      { userId: F2, communityId: 'c1' },
+      { userId: F3, communityId: 'c1', leftAt: new Date('2026-06-02') },
+      { userId: F4, communityId: 'c2', leftAt: new Date('2026-06-02') },
     ];
   };
 
@@ -367,7 +368,7 @@ describe('les communautés en commun', () => {
     expect(db.communityMember.groupBy).toHaveBeenCalledTimes(1);
     expect(db.communityMember.groupBy).toHaveBeenCalledWith({
       by: ['communityId'],
-      where: { communityId: { in: ['c1'] }, isActive: true },
+      where: { communityId: { in: ['c1'] }, ...activeMembers },
       _count: { _all: true },
     });
     expect(db.community.findMany.mock.calls.every(([args]: AnyRow[]) => !('_count' in (args.select ?? {})))).toBe(true);

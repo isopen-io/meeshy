@@ -1,9 +1,11 @@
-Meeshy 1.3.1 – Avatare führen zu Storys und Profilen, und Kommentare lesen sich besser.
+Meeshy 1.3.3 – Das Netz bricht ab, deine Downloads gehen weiter.
 
-• Avatare: Tippe auf einen Avatar, um die Story zu sehen, die du noch nicht gesehen hast, sonst sein Profil. Langes Drücken öffnet überall in der App das Foto, die Storys (auch bereits gesehene), das Profil oder „Schreiben“ – ohne anzubieten, was schon auf dem Bildschirm ist. Der Avatar behält seine Dekoration, seine Präsenz, seine Stimmung und deinen Kreis.
-• Profile: Ein Profil öffnet sich sofort aus dem, was die App gespeichert hat, und aktualisiert sich live, wenn die Person ihre Bio, ihr Foto oder ihre Stadt ändert. Ein Link meeshy.me/@benutzername öffnet das Profil direkt in der App.
-• Kommentare: Der Text steht direkt unter dem Autor, Reaktionen und „Antworten“ passen in eine Zeile, und das Übersetzen-Symbol öffnet die Wahl der Sprache des Kommentars.
-• Storys: Die Story-Leiste reiht bereits gesehene Storys ans Ende und zeigt jeden Rahmen vollständig.
-• Unterhaltungen: ein kompakterer Verlauf; beim Scrollen bietet ein Zauberstab neben dem Namen des Autors „Als Bild“, „Antworten“ und „Weiterleiten“.
-• Hinzufügen-Bereich: Kontakte, Sticker, Emojis, Standort und Umfragen wählst du an einem Ort. Vergrößere ihn, um zu suchen; ein Kreuz schließt ihn.
-• Fehlerbehebungen: Das Anzeigen von Beiträgen im Feed lässt die App nicht mehr abstürzen, und weitere Fehler sind behoben.
+• Downloads: Ein unterbrochenes Foto, Video, eine Sprachnachricht oder eine Datei lädt dort weiter, wo es stehen geblieben ist, auch Wochen später, solange du den Cache der App nicht geleert hast.
+• Dokumente: Beim Öffnen siehst du, wie weit der Download ist. Du kannst ihn abbrechen und später fortsetzen.
+• Storys: Reagiere auf die Storys, die du siehst, mit jedem Emoji, das du möchtest.
+• Antworten: Die Antwort auf eine Sprachnachricht zeigt, was darin gesagt wird, wenn sie transkribiert ist, und die Antwort auf eine Datei zeigt deren Namen.
+• My Kernel: Wird das Hinzufügen unterbrochen, wartet das Element verschlüsselt auf deinem Gerät. Es geht weiter, sobald du den Kernel mit deinem Code wieder öffnest. Auch deine eigenen Storys kannst du dort aufbewahren.
+• Mit einem Code geschützte Unterhaltungen: Eine neue Nachricht wird als „Geschützte Unterhaltung“ angezeigt, ohne Namen und ohne Text. Beim Abmelden werden diese Codes nicht mehr gelöscht: Bewahre sie gut auf, ein vergessener Code lässt sich nicht wiederherstellen.
+• Töne: Eine veröffentlichte Audiodatei behält ihren Namen und erscheint nicht mehr als Sprachnachricht.
+• iCloud-Fotos: Ein Kreis zeigt, wie weit ein in iCloud gespeichertes Foto oder Video geladen ist.
+• Fehlerbehebungen: Weitere Fehler sind behoben.

@@ -39,6 +39,7 @@ export const REACH_CACHE_TTL_MS = 60 * 60 * 1000;
 // répondre « rejoindre » et « jusqu'où » sur des ensembles différents, et rien
 // ne le signale — c'est arrivé le jour où `direct` est entré dans l'une.
 import { CONVERSATION_TYPES_HORS_CATALOGUE } from './CerclesAchievements';
+import { activeMembers } from '../community-activity-reads';
 
 type Cache = { readonly reach: AchievementReach; readonly expiresAt: number };
 
@@ -96,7 +97,7 @@ export class AchievementReachService {
       this.maxGroupCount(() =>
         this.prisma.communityMember.groupBy({
           by: ['communityId'],
-          where: { isActive: true },
+          where: activeMembers,
           _count: { _all: true },
         }) as never,
       ),

@@ -484,9 +484,20 @@ class AuthRepository @Inject constructor(
 
     private fun ApiError.refusesTheSession(): Boolean = SessionRefresher.refuses(httpStatus, code)
 
-    /** Re-hydrates the session on app start when a token is already present — once a minute when the activity alone restarts. */
+    /**
+     * Re-hydrates the session on app start when a token is already present — once a minute when the activity alone restarts.
+     * Only the authentication screen's (re)creation calls it: after a write, it is [refreshAccount].
+     */
     suspend fun restoreSession() {
         sessionRepository.revalidateIfStale()
+    }
+
+    /**
+     * Relit le compte après une preuve que la passerelle vient d'accepter (#26652) : toujours, même dans la minute qui
+     * suit une lecture, puisque cette lecture précède la preuve. iOS `checkExistingSession`, web `settleEmailGate`.
+     */
+    suspend fun refreshAccount() {
+        sessionRepository.refresh()
     }
 
     /**
@@ -542,8 +553,9 @@ class AuthRepository @Inject constructor(
     /**
      * « Changer de compte » (#21245, iOS `suspendActiveSession`) : le compte actif est quitté SANS que sa session ne se
      * ferme — ses jetons s'endorment dans son espace du coffre et se reprendront sans mot de passe
-     * ([activateKeptSession]). Les caches sont purgés comme à la déconnexion : le compte suivant n'hérite de rien. Un
-     * compte qui ne garde pas sa session ([keepsSession] faux) la perd en partant, comme une déconnexion.
+     * ([activateKeptSession]). Les caches sont purgés comme à la déconnexion : le compte suivant n'hérite de rien. Seuls les
+     * codes des chats restent, tant qu'un compte de l'appareil se rouvre sans mot de passe (#20761). Un compte qui ne garde
+     * pas sa session ([keepsSession] faux) la perd en partant, comme une déconnexion.
      */
     suspend fun suspendActiveSession(keepsSession: Boolean) {
         if (!keepsSession) return logout()

@@ -1,7 +1,9 @@
-import { lazy, Suspense, useLayoutEffect } from 'react';
+import { useLayoutEffect } from 'react';
 
 import { useCloseOnNavigation } from '@/lib/router';
 import { closeProfilePeek, registerProfilePeekHost, useProfilePeek } from '@/lib/view/profile-peek';
+import { chunkView } from '@/lib/view/retryable-chunk';
+import { OptionalChunk } from '@/components/optional-chunk';
 
 /**
  * **L'HÔTE DE LA FEUILLE DE PROFIL** — monté par la coquille, donc présent sur
@@ -20,7 +22,7 @@ import { closeProfilePeek, registerProfilePeekHost, useProfilePeek } from '@/lib
  * `useEffect` attend l'image suivante, et la feuille survivait une image
  * au-dessus de la page qu'on venait d'ouvrir (CI rouge, `check-rich-text`).
  */
-const LazyProfilePeekSheet = lazy(() => import('@/components/profile-peek-sheet').then((m) => ({ default: m.ProfilePeekSheet })));
+const LazyProfilePeekSheet = chunkView(() => import('@/components/profile-peek-sheet').then((m) => ({ default: m.ProfilePeekSheet })));
 
 export function ProfilePeekHost() {
   const username = useProfilePeek();
@@ -29,8 +31,8 @@ export function ProfilePeekHost() {
   useCloseOnNavigation(closeProfilePeek);
 
   return username === null ? null : (
-    <Suspense fallback={null}>
+    <OptionalChunk>
       <LazyProfilePeekSheet key={username} username={username} onClose={closeProfilePeek} />
-    </Suspense>
+    </OptionalChunk>
   );
 }

@@ -19,7 +19,7 @@ import { offerStudioSeed } from '@/lib/stories/studio-seed';
 import { loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { closeReactorsSheet, reactorsSheetStore } from '@/lib/view/reactors-sheet-store';
 import { copyableOf, imageableOf, messageDetailExposureOf } from '@/lib/view/message-actions';
-import { deliveryOf as deliveryStatusOf, isMineOf } from '@/lib/view/message';
+import { deliveryOf as deliveryStatusOf, isMineOf, unheldTranslationLanguagesOf } from '@/lib/view/message';
 import type { MessageTranslationHost } from '@/lib/view/message-translation';
 import { protectionOf } from '@/lib/reading-mode/protection';
 import { translationSheetOpener } from '@/lib/translation/sheet-opener';
@@ -154,6 +154,16 @@ export function ThreadMessageSheets({
   useEffect(() => {
     if (menuOpen) preloadImager();
   }, [menuOpen]);
+  /* La carte exportée propose toute langue où le message existe : celles que le fil n'a pas téléchargées se lisent ici (#26684). */
+  const exportId = messageMenu.exportFor?.messageId;
+  const exported = exportId === undefined ? undefined : messages.find(({ id }) => id === exportId);
+  const missingLanguages = exported === undefined ? '' : unheldTranslationLanguagesOf(exported).join(',');
+  useEffect(() => {
+    if (exportId === undefined || missingLanguages === '') return;
+    void import('@/lib/view/message-translation-request')
+      .then(({ readKnownTranslations }) => readKnownTranslations({ messageId: exportId, languages: missingLanguages.split(','), conversationId }))
+      .catch(() => undefined);
+  }, [exportId, missingLanguages, conversationId]);
   const reactorsMessage = reactorsFor === null ? undefined : messages.find((m) => m.id === reactorsFor);
   return (
     <>
@@ -273,7 +283,7 @@ export function ThreadMessageSheets({
                 onReport: messageMenu.reportOf(detailFor),
               }}
               create={{
-                onCompose: composable === undefined || composable === null ? null : () => void composeWithAttachment(composable, announce),
+                onCompose: composable === undefined || composable === null ? null : (stillWanted) => composeWithAttachment(composable, announce, stillWanted),
                 onImage: imageable ? () => messageMenu.setExportFor({ messageId: detailFor, quick: false }) : null,
               }}
               onClose={() => messageMenu.setDetailFor(null)}
@@ -367,10 +377,12 @@ export function ThreadMessageSheets({
  * (`viewer-media-actions.tsx`, #6303) : la pièce en fichier, posée en graine
  * du studio, puis le studio. Un échec se dit, jamais un bouton muet.
  */
-async function composeWithAttachment(attachment: Attachment, announce: (message: string) => void): Promise<void> {
+async function composeWithAttachment(attachment: Attachment, announce: (message: string) => void, stillWanted: () => boolean): Promise<void> {
   const language = currentInterfaceLanguage();
   const { fetchCardMediaBlob } = await import('@/lib/export/message-card-fetch');
   const blob = await fetchCardMediaBlob(attachment.fileUrl, attachment.id).catch(() => null);
+  /* Feuille refermée pendant l'attente (#18317) : le lecteur est resté dans le fil, on ne l'en sort pas. */
+  if (!stillWanted()) return;
   if (blob === null) {
     announce(translate(language, 'media.viewer.compose_failed'));
     return;

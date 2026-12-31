@@ -9,4 +9,6 @@
     <string name="story_composer_incoming_failed">Das Medium konnte nicht hinzugefügt werden.</string>
     <string name="story_composer_incoming_retry">Erneut versuchen</string>
     <string name="story_composer_incoming_waiting">Wartet</string>
+    <string name="story_composer_incoming_busy">Ein anderes Medium wurde noch hinzugefügt. Wähle dieses erneut aus.</string>
+    <string name="story_composer_incoming_some_lost">Einige Medien konnten nicht hinzugefügt werden.</string>
 </resources>

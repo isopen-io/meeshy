@@ -12,7 +12,9 @@ import { menuScope } from '@/test-support/menu-viewer';
 import { useLongPress } from '@/lib/view/long-press';
 import { pinToBottom } from '@/lib/view/pin-to-bottom';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubReducedMotion } from '@/test-support/match-media';
 
 import { MessageMenu, type MessageMenuTarget } from './message-menu';
 import { ReactionSheet } from './reaction-sheet';
@@ -56,6 +58,8 @@ afterEach(() => {
     root.unmount();
   });
   container.remove();
+  /* La copie qui joue la sortie (#18324) vit sur `<body>` : le témoin suivant ne la mesure pas. */
+  document.querySelectorAll('.message-menu-leaving').forEach((copy) => copy.remove());
   localStorage.clear();
   /* La langue d'interface est un état GLOBAL du document : un témoin qui la
      déplace la rend, sinon le suivant mesure la langue du précédent. */
@@ -190,14 +194,14 @@ describe('MessageMenu — ouvrir (T8)', () => {
     expect(document.querySelector('[aria-label="Ajouter une réaction"]')).not.toBeNull();
   });
 
-  test('les entrées, dans l’ordre : Répondre · Copier · Transférer · Traduire · Sélectionner · Imager · Plus… (#11210)', () => {
+  test('les entrées, dans l’ordre : Répondre · Sélectionner · Copier · Transférer · Imager · Traduire · Plus… (#11210, #25205)', () => {
     const el = mount();
     act(() => {
       row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
     const list = document.querySelector('.message-menu-list')!;
     const labels = Array.from(list.querySelectorAll('[role="menuitem"]')).map((b) => b.textContent);
-    expect(labels).toEqual(['Répondre', 'Sélectionner', 'Copier', 'Imager', 'Transférer', 'Traduire', 'Plus…']);
+    expect(labels).toEqual(['Répondre', 'Sélectionner', 'Copier', 'Transférer', 'Imager', 'Traduire', 'Plus…']);
   });
 
   test('l’aperçu contient le texte de la rangée et AUCUN data-message/data-row dupliqué', () => {
@@ -238,6 +242,43 @@ describe('MessageMenu — fermer (T9)', () => {
       document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     });
     expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
+  });
+
+  test('fermé, le voile, le rail et la liste s’effacent en fondu, muets et inertes, puis s’en vont (#18324)', async () => {
+    const el = mount();
+    act(() => {
+      row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    });
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+    });
+    const leaving = document.querySelector('.message-menu-leaving');
+    expect(leaving?.querySelector('.message-menu-list')).not.toBeNull();
+    expect(leaving?.querySelector('.message-menu-rail')).not.toBeNull();
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+    expect(leaving?.getAttribute('aria-hidden')).toBe('true');
+    expect(leaving?.querySelectorAll('[role], [id], [data-message], [data-message-menu-rail], [data-message-menu-preview-host]').length).toBe(0);
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 40));
+    });
+    expect(document.querySelector('.message-menu-leaving')).toBeNull();
+  });
+
+  test('sous « Réduire les animations », il s’en va tout de suite (#18324)', () => {
+    const restore = stubReducedMotion(true);
+    try {
+      const el = mount();
+      act(() => {
+        row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      });
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+      });
+      expect(document.querySelectorAll('[role="menu"], .message-menu-leaving').length).toBe(0);
+    } finally {
+      restore();
+    }
   });
 
   test('le focus ENTRE dans le menu à l’ouverture', async () => {
@@ -370,7 +411,7 @@ describe('MessageMenu — les libellés viennent du catalogue (#7555)', () => {
     act(() => {
       row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
-    expect(labelsOf()).toEqual(['Reply', 'Select', 'Copy', 'Make an image', 'Forward', 'Translate', 'More…']);
+    expect(labelsOf()).toEqual(['Reply', 'Select', 'Copy', 'Forward', 'Picture it', 'Translate', 'More…']);
   });
 
   test('interface AR ⇒ le menu rendu est arabe, et son rail s’annonce en arabe', () => {
@@ -379,7 +420,7 @@ describe('MessageMenu — les libellés viennent du catalogue (#7555)', () => {
     act(() => {
       row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
-    expect(labelsOf()).toEqual(['رد', 'تحديد', 'نسخ', 'تحويل إلى صورة', 'إعادة توجيه', 'ترجمة', 'المزيد…']);
+    expect(labelsOf()).toEqual(['رد', 'تحديد', 'نسخ', 'إعادة توجيه', 'حوِّل إلى صورة', 'ترجمة', 'المزيد…']);
     expect(document.querySelector('[data-message-menu-rail]')?.getAttribute('aria-label')).toBe(
       translate('ar', 'message.menu.react'),
     );

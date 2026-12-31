@@ -14,7 +14,7 @@ import { handOffVideoPosition } from '@/lib/view/video-handoff';
 
 import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
 import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
-import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing, type MeeshyAudioPlayRingSurface } from './kit/meeshy-audio-play-ring';
+import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing, type MeeshyAudioPlayRingSurface, fullscreenDoor, meeshyAudioPlayRingPhaseOf } from './kit/meeshy-audio-play-ring';
 import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 import { VoiceKindHeading } from './voice-bubble-parts';
 
@@ -82,6 +82,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, presentation 
     }
     onExpand?.();
   };
+  const door = fullscreenDoor({ titleCanOpen: isFile, percentIsWritten: !isFile || isPlaying || progress > 0, hasFullscreen: onExpand !== undefined, inFullscreen: false });
   const seekAt = (event: PointerEvent<HTMLElement>): void => {
     if (total <= 0) return;
     seek(seekFractionIn(event.currentTarget, event.clientX) * total);
@@ -103,7 +104,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, presentation 
       style={tint === undefined ? undefined : { color: tint }}
       {...data}
     >
-      {presentation.heading === null ? null : <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={label} language={language} />}
+      {presentation.heading === null ? null : <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={label} language={language} {...(door === 'title' ? { onOpen: expand } : {})} />}
       <div className="flex w-full min-w-0 items-end gap-2.5">
         <audio ref={bind} src={src} preload={preload} autoPlay={autoPlay} className="hidden" {...audioData} />
         <MeeshyAudioPlayRing
@@ -111,13 +112,13 @@ export function CompactAudioPlayer({ src, label, waveId, language, presentation 
           isPlaying={isPlaying}
           progress={progress}
           fallbackDuration={durationSeconds}
-          phase={failed ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+          phase={meeshyAudioPlayRingPhaseOf({ failed, waiting, isPlaying })}
           toggleLabel={translate(language, failed ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
           progressLabel={translate(language, 'media.audio.position')}
           onToggle={playToggle}
           {...(tint === undefined ? {} : { tint })}
           {...(surface === undefined ? {} : { surface })}
-          {...(onExpand === undefined ? {} : { onExpand: expand, expandLabel: translate(language, 'media.viewer.open_fullscreen') })}
+          {...(door !== 'percent' ? {} : { onExpand: expand, expandLabel: translate(language, 'media.viewer.open_fullscreen') })}
         />
         <span
           role="slider"

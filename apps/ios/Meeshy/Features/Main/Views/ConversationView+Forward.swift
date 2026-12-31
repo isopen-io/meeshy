@@ -36,6 +36,7 @@ extension ConversationView {
                     ? { beginDiscussionExport(endingAt: msgToForward) } : nil,
                 onSave: msgToForward.exitOffer.offers(.save) ? { saveForwarded(msgToForward, piece: pieceId) } : nil,
                 onShareOut: shareOut(of: msgToForward, piece: pieceId),
+                displayedText: { MessageExitTransport.displayedText($0, in: viewModel) },
                 kernelKeep: $composerState.kernelKeep(menu: .make(message: msgToForward, viewModel: viewModel, authority: menuAuthority)),
                 sendsInMeeshy: composerState.sendsInMeeshy(authority: menuAuthority)
             ),

@@ -6,9 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.MessageSticker
@@ -26,7 +24,7 @@ internal fun rememberCommentStickerSend(send: (MediaUploadItem, MessageSticker?)
     return remember<(ComposerStickerPick) -> Unit>(context, scope) {
         { pick ->
             scope.launch {
-                withContext(Dispatchers.IO) { MediaIntake.adopt(pick.file, context.cacheDir, pick.file.name, pick.mimeType) }
+                MediaIntake.whileWanted(MediaIntake::release) { MediaIntake.adopt(pick.file, context.cacheDir, pick.file.name, pick.mimeType) }
                     ?.let { item -> deliver(item, pick.sticker) }
             }
         }

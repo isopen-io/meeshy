@@ -19,9 +19,11 @@ export type KernelDepositPin = {
   readonly vault: KernelDepositVault | null;
   readonly keys: Readonly<Partial<Record<KernelFolder, string>>>;
   readonly setting: KernelDepositMemory | null;
+  /** Les copies à retirer à la prochaine ouverture (#26565) : leur message n'existait plus quand on a su qu'elles étaient gardées. */
+  readonly withdrawals: readonly string[];
 };
 
-export const EMPTY_PIN: KernelDepositPin = { vault: null, keys: {}, setting: null };
+export const EMPTY_PIN: KernelDepositPin = { vault: null, keys: {}, setting: null, withdrawals: [] };
 
 export const isSameVault = (a: KernelDepositVault | null, b: KernelDepositVault | null): boolean => a !== null && b !== null && a.vaultId === b.vaultId && a.epoch === b.epoch;
 
@@ -32,14 +34,17 @@ export const entering = (pin: KernelDepositPin, vault: KernelDepositVault): Kern
 
 /** `publicKey` : prouvée ici, jamais telle que servie. Une clé d'un autre coffre efface d'abord toutes les anciennes. */
 export function pinning(pin: KernelDepositPin, { vault, folder, publicKey }: { readonly vault: KernelDepositVault; readonly folder: KernelFolder; readonly publicKey: string }): KernelDepositPin {
-  const { keys, setting } = entering(pin, vault);
-  return { vault: { vaultId: vault.vaultId, epoch: vault.epoch }, keys: { ...keys, [folder]: publicKey }, setting };
+  const { keys, ...held } = entering(pin, vault);
+  return { ...held, vault: { vaultId: vault.vaultId, epoch: vault.epoch }, keys: { ...keys, [folder]: publicKey } };
 }
 
 export const forgettingFolder = (pin: KernelDepositPin, folder: KernelFolder): KernelDepositPin => {
   const { [folder]: _, ...keys } = pin.keys;
   return { ...pin, keys };
 };
+
+export const owingWithdrawal = (pin: KernelDepositPin, itemId: string): KernelDepositPin => (pin.withdrawals.includes(itemId) ? pin : { ...pin, withdrawals: [...pin.withdrawals, itemId] });
+export const withdrew = (pin: KernelDepositPin, gone: readonly string[]): KernelDepositPin => ({ ...pin, withdrawals: pin.withdrawals.filter((itemId) => !gone.includes(itemId)) });
 
 const hardened = (memory: KernelDepositMemory | null): KernelDepositMemory => ({ seal: memory?.seal ?? null, requiresCode: true, version: memory?.version ?? 0 });
 
@@ -112,7 +117,8 @@ function decoded(text: string | null): KernelDepositPin | null {
     if (!isObject(value) || !isObject(value.keys)) return null;
     const { keys } = value;
     const known = KERNEL_FOLDERS.flatMap((folder) => (typeof keys[folder] === 'string' ? [[folder, keys[folder]] as const] : []));
-    return { vault: vaultOf(value.vault), keys: Object.fromEntries(known), setting: memoryOf(value.setting) };
+    const withdrawals = Array.isArray(value.withdrawals) ? value.withdrawals.filter((itemId): itemId is string => typeof itemId === 'string') : [];
+    return { vault: vaultOf(value.vault), keys: Object.fromEntries(known), setting: memoryOf(value.setting), withdrawals };
   } catch {
     return null;
   }

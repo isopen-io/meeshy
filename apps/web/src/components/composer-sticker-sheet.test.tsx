@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import type { StickerDefinition } from '@meeshy/shared/types/sticker-definition';
 import type { StickerPackDetail } from '@meeshy/shared/types/sticker-pack';
 
+import type { GifSource } from '@/lib/api/gif-source';
 import { appQueryClient } from '@/lib/api/query-client';
 import { INSTALLED_PACKS_QUERY_KEY, resetFixturePacksForTests } from '@/lib/api/sticker-packs';
 import { STICKERS_QUERY_KEY, resetFixtureStickersForTests } from '@/lib/api/stickers';
@@ -434,16 +435,24 @@ describe('ComposerStickerSheet', () => {
 });
 
 describe('la puce « GIF » de la feuille des stickers (#23058)', () => {
-  const mountWithGifs = (onPickGif?: (file: File) => void) =>
+  const sourceOf = (offered: boolean): GifSource => ({
+    offered: async () => offered,
+    page: async () => ({ ok: false, status: 503, error: 'GIF search is not configured', code: 'GIFS_UNAVAILABLE' }),
+    reportShare: () => {},
+    klipy: async () => null,
+    forget: () => {},
+  });
+  const mountWithGifs = (onPickGif?: () => void, offered = true) =>
     mounter.mount(
       <QueryClientProvider client={appQueryClient}>
-        <ComposerStickerSheet onPick={() => {}} {...(onPickGif === undefined ? {} : { onPickGif })} onClose={() => {}} fileDeps={fileDeps} />
+        <ComposerStickerSheet onPick={() => {}} {...(onPickGif === undefined ? {} : { onPickGif })} gifs={sourceOf(offered)} onClose={() => {}} fileDeps={fileDeps} />
       </QueryClientProvider>,
     );
 
   test('un hôte qui envoie des GIF gagne la puce, après « Personnalisés » et avant la boutique, et elle montre la recherche', async () => {
     appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
     const host = await mountWithGifs(() => {});
+    await act(settle);
     const tabs = [...host.querySelectorAll('[data-sticker-tab]')].map((tab) => tab.getAttribute('data-sticker-tab'));
 
     expect(tabs.slice(-3)).toEqual(['mine', 'meeshy:gif', 'shop']);
@@ -460,7 +469,17 @@ describe('la puce « GIF » de la feuille des stickers (#23058)', () => {
   test('un hôte qui n’envoie pas de GIF n’a pas la puce : aucune porte ne mène nulle part', async () => {
     appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
     const host = await mountWithGifs();
+    await act(settle);
 
+    expect(host.querySelector('[data-sticker-tab="meeshy:gif"]')).toBe(null);
+  });
+
+  test('KLIPY non servi au web : la puce est absente, jamais grisée (#26642)', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
+    const host = await mountWithGifs(() => {}, false);
+    await act(settle);
+
+    expect(host.querySelector('[data-sticker-tab="shop"]')).not.toBe(null);
     expect(host.querySelector('[data-sticker-tab="meeshy:gif"]')).toBe(null);
   });
 });

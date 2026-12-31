@@ -132,6 +132,13 @@ data class CallRecord(
     val mediaType: CallMediaType get() = CallMediaType.forVideo(isVideo)
 
     /**
+     * L'appel d'un chat que cet écran n'a pas le droit de nommer (#26800) : quand, dans quel sens, combien de temps. Sans
+     * [peer], la ligne perd aussi « Rappeler », qui ferait sonner la personne que son nom tait.
+     */
+    fun unnamed(neutralName: String): CallRecord =
+        copy(conversationTitle = neutralName, conversationAvatar = null, peer = null, participants = emptyList())
+
+    /**
      * Best display name: peer display name → peer username → conversation title
      * (group) → fallback. Blank candidates are skipped (surpasses iOS, which
      * only skips empty strings and would surface a whitespace-only name).

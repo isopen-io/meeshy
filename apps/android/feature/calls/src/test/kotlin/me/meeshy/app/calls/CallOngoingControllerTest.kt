@@ -244,4 +244,42 @@ class CallOngoingControllerTest {
         controller.callIdsChanged()
         assertThat(holder.identity.value).isEqualTo(ActiveCallIdentity.NONE)
     }
+
+    @Test
+    fun `un chat range pendant l appel perd son nom sur la notification sans attendre, et ce qui s y dit s efface`() = runTest {
+        val locks = kernelLocks()
+        val controller = CallOngoingController(holder, CallServiceController(launcher), wording, clock, callNames(locks))
+        val state = MutableStateFlow(ui(CallStatus.CONNECTED))
+        controller.attach(this, state, onHangUp = {}, onToggleMute = {}, callIds = { "call-1" to "open" })
+        runCurrent()
+        assertThat(holder.snapshot.value?.title).isEqualTo("Alice")
+
+        locks.setLock("open", "2222")
+        check(locks.moveToKernel("open"))
+        runCurrent()
+        assertThat(holder.snapshot.value?.title).isEqualTo(NEUTRAL)
+        assertThat(launcher.starts).isEqualTo(1)
+
+        locks.removeLock("open")
+        runCurrent()
+        assertThat(holder.snapshot.value?.title).isEqualTo("Alice")
+        controller.detach()
+    }
+
+    @Test
+    fun `un nom compose avant le rangement ne revient pas apres l anti-rebond`() = runTest {
+        val locks = kernelLocks()
+        val controller = CallOngoingController(holder, CallServiceController(launcher), wording, clock, callNames(locks))
+        val state = MutableStateFlow(ui(CallStatus.CONNECTED))
+        controller.attach(this, state, onHangUp = {}, onToggleMute = {}, callIds = { "call-1" to "open" })
+        runCurrent()
+        state.value = ui(CallStatus.CONNECTED, muted = true)
+        runCurrent()
+        locks.setLock("open", "2222")
+        check(locks.moveToKernel("open"))
+        advanceTimeBy(CallOngoingController.DEBOUNCE_MS + 1)
+        assertThat(holder.snapshot.value?.title).isEqualTo(NEUTRAL)
+        assertThat(holder.snapshot.value?.isMuted).isTrue()
+        controller.detach()
+    }
 }

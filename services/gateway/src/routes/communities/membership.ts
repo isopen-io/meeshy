@@ -44,6 +44,7 @@ import { admitCommunityMember, requestCommunityEntry } from './admission';
 import { memberDeparture } from '../../services/community-activity-pair';
 import { readMemberRow, writeMemberEntry } from '../../services/community-member-entry';
 import { activeMemberCountsOf, isCommunitySteward, memberPreviewsOf, MEMBER_PREVIEW_LIMIT } from './mine-faces';
+import { activeMembers, communityIsOpen, memberIsActive, openCommunities } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityMembershipRoutes' });
 
@@ -127,9 +128,9 @@ export async function registerMembershipRoutes(
       const memberships = await fastify.prisma.communityMember.findMany({
         where: {
           userId,
-          isActive: true,
+          ...activeMembers,
           // #8876 — « mes communautés » ne montre pas celles que l'administration a désactivées.
-          community: { isActive: true },
+          community: openCommunities,
           ...(roleFilter && roleFilter.length > 0 ? { role: { in: roleFilter } } : {})
         },
         include: {
@@ -261,7 +262,7 @@ export async function registerMembershipRoutes(
 
       const community = await fastify.prisma.community.findFirst({
         // #8876 — on ne rejoint pas une communauté désactivée par l'administration.
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           id: true,
           isPrivate: true,
@@ -295,7 +296,7 @@ export async function registerMembershipRoutes(
       // « Valider chaque entrée » (#19429) : une DEMANDE, jamais une adhésion directe.
       if (community.requiresJoinApproval) {
         const activeMember = await fastify.prisma.communityMember.findFirst({
-          where: { communityId: id, userId, isActive: true },
+          where: { communityId: id, userId, ...activeMembers },
           select: { id: true }
         });
         if (activeMember) {
@@ -396,7 +397,7 @@ export async function registerMembershipRoutes(
 
       const community = await fastify.prisma.community.findFirst({
         where: { id },
-        select: { id: true, createdBy: true, isPrivate: true, isActive: true }
+        select: { id: true, createdBy: true, isPrivate: true, deletedAt: true }
       });
 
       if (!community) {
@@ -414,7 +415,7 @@ export async function registerMembershipRoutes(
       // la paire : l'appartenance se lit sur l'existence d'UNE seule.
       const leftAt = new Date();
       const { count: departed } = await fastify.prisma.communityMember.updateMany({
-        where: { communityId: id, userId, isActive: true },
+        where: { communityId: id, userId, ...activeMembers },
         data: memberDeparture(leftAt)
       });
 
@@ -426,7 +427,7 @@ export async function registerMembershipRoutes(
       // #16704 — n'être plus membre d'une communauté qui garde ses salons,
       // c'est n'en être plus occupant : sans cette sortie, l'ancien membre
       // continuait de lire ce que la communauté réserve à ses membres.
-      if (communityGuardsItsSalons(community)) {
+      if (communityGuardsItsSalons({ isPrivate: community.isPrivate, isActive: communityIsOpen(community) })) {
         await exitCommunitySalons(
           { prisma: fastify.prisma, socketIOHandler: fastify.socketIOHandler },
           { communityId: community.id, userId, now: leftAt },
@@ -520,13 +521,13 @@ export async function registerMembershipRoutes(
       // elle n'existe plus pour ce geste (404), comme pour les lecteurs publics. Quitter, changer un rôle,
       // retirer un membre et supprimer restent ouverts : les propriétaires peuvent la clore.
       const community = await fastify.prisma.community.findFirst({
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           id: true,
           isPrivate: true,
           createdBy: true,
           members: {
-            where: { userId, isActive: true },
+            where: { userId, ...activeMembers },
             select: { role: true }
           }
         }
@@ -569,7 +570,7 @@ export async function registerMembershipRoutes(
       const invitee = { communityId: id, userId: inviteeId };
       const existingMember = await readMemberRow(fastify.prisma, invitee);
 
-      if (existingMember?.isActive) {
+      if (existingMember && memberIsActive(existingMember)) {
         return sendConflict(reply, 'User is already a member of this community');
       }
 

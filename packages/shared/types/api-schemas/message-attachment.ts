@@ -399,6 +399,11 @@ export const messageAttachmentSchema = {
         }
       }
     },
+    availableLanguages: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Served only on a message window read with `?languages=`, beside `translations`: every language with a usable translated track, before the filter, sorted, original language excluded. Absent otherwise.'
+    },
     // V2: Format Socket.IO converti depuis translations pour événements temps réel
     translatedAudios: {
       type: 'array',

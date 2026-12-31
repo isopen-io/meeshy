@@ -64,12 +64,12 @@ final class CanvasV3MultiSceneTests: XCTestCase {
         XCTAssertEqual(canvas.scenes.count, 2)
     }
 
-    /// **Le plafond du contrat est tenu ICI**, avant le fil : `scenes.max(10)`.
-    /// Un canvas de onze scènes serait refusé EN BLOC par la passerelle — donc
-    /// la publication entière serait perdue, pas seulement sa onzième scène.
+    /// **Le plafond du contrat est tenu ICI**, avant le fil (`CANVAS_SCENES_MAX`).
+    /// Un canvas d'une scène de trop serait refusé EN BLOC par la passerelle — donc
+    /// la publication entière serait perdue, pas seulement sa dernière scène.
     func test_auDelaDuPlafond_leCanvasResteAcceptable() {
-        let canvas = CanvasV3(migrating: (1...15).map { slide("s\($0)") })
-        XCTAssertEqual(canvas.scenes.count, 10)
+        let canvas = CanvasV3(migrating: (1...CanvasV3.maxScenes + 5).map { slide("s\($0)") })
+        XCTAssertEqual(canvas.scenes.count, 199)
     }
 
     /// Le son appartient au DOCUMENT, pas à une scène : celui de la première

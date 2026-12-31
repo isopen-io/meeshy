@@ -1163,7 +1163,8 @@ final class MessageExitOfferTests: XCTestCase {
     }
 
     func test_audioFullscreen_saveIsGatedInButtonAndGesture() throws {
-        let code = try source("Views/AudioFullscreenPage.swift") + source("Views/AudioFullscreenPage+Transcription.swift")
+        let code = try source("Views/AudioFullscreenPage.swift") + source("Views/AudioFullscreenPage+Actions.swift")
+            + source("Views/AudioFullscreenPage+Transcription.swift")
         XCTAssertTrue(code.contains("ContentExitGated(contentId:attachment.id){downloadButton}"))
         XCTAssertTrue(code.contains("privatefuncrequestSave(){saveCoordinator.exitGate=exitGateguardexitGate.mayLeave(attachment.id)else{return}"))
         XCTAssertEqual(code.components(separatedBy: "saveCoordinator.requestSave(").count - 1, 1)
@@ -1189,6 +1190,7 @@ final class MessageExitOfferTests: XCTestCase {
             "Views/ReelsPlayerView.swift": 1, "Views/FeedPostCard.swift": 1,
             "Components/ContentCard/ContentLinkCard.swift": 1,  // contenu d'une publication PARTAGÉE, pas de conversation
             "Views/MeeshySendSheet.swift": 1,  // repli « Enregistrer » de la fiche Meeshy : une publication, pas une conversation (fc2d464973)
+            "Features/Stories/Views/MyStoriesView.swift": 1,  // « Ajouter au Kernel » de MES stories : des publications, et les miennes
             "Features/Stories/Views/StoryViewerSheets.swift": 1,  // « Ajouter au Kernel » d'une story : une story est une publication (#22451, G4)
             // « Ajouter au Kernel » vers MON coffre (#23117) : rien ne part vers un tiers, et chaque source a déjà
             // passé sa loi de sortie — mes scènes (#22451), la photothèque (G5), les pièces que la loi
@@ -1198,6 +1200,8 @@ final class MessageExitOfferTests: XCTestCase {
             "Components/ComposerFilesPage.swift": 1,
             "Features/Kernel/SourcesConversations.swift": 1,
             "Features/Kernel/KernelKeepSheet.swift": 1,
+            // Un élément de MON coffre, copié vers MA photothèque (#26895) : la loi de sortie a joué à l'ajout.
+            "Features/Kernel/KernelItemFlows.swift": 1,
             // Ce qu'une AUTRE app a partagé vers Meeshy, rangé dans MON coffre (#26192) : aucun contenu de conversation.
             "Services/ShareRelayConsumer.swift": 1,
             // Mon espace Meeshy (#22820) : mes publications (une copie de story sort sans nom d'auteur), et les pièces de `GET /attachments/search`, où la passerelle
@@ -1248,7 +1252,7 @@ final class MessageExitOfferTests: XCTestCase {
         let hub = try source("Components/MediaHub/ConversationMediaHubView.swift")
         XCTAssertTrue(hub.contains(".contentExitGate(model.carrier(item.messageId)?.exitGate??.sealed)"))
         XCTAssertFalse(hub.contains(".contentExitGate(.open)"))
-        for conversationHost in ["Views/ThemedMessageBubble.swift", "../Focal/Row/FocalRow.swift",
+        for conversationHost in ["Views/ThemedMessageBubble.swift", "../Focal/Row/FocalRow.swift", "../Focal/Row/FocalRow+Media.swift",
                                  "Views/ConversationView+MediaGallery.swift", "Views/ConversationMediaViews.swift"] {
             XCTAssertFalse(try source(conversationHost).contains(".contentExitGate(.open)"),
                            "\(conversationHost) : un hôte de conversation n'ouvre jamais d'office")

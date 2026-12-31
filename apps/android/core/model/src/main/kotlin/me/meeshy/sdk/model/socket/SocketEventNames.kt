@@ -216,7 +216,9 @@ object SocketEventNames {
 
     // message
     const val MESSAGE_ATTACHMENT_UPDATED = "message:attachment-updated"
+    const val MESSAGE_DELETE = "message:delete"
     const val MESSAGE_DELETED = "message:deleted"
+    const val MESSAGE_EDIT = "message:edit"
     const val MESSAGE_EDITED = "message:edited"
     const val MESSAGE_EXPIRED = "message:expired"
     const val MESSAGE_NEW = "message:new"
@@ -277,18 +279,23 @@ object SocketEventNames {
 
     /** #18924 — mon profil changé sur un autre de mes appareils, vers `user:<moi>` seulement. */
     const val PROFILE_UPDATED = "profile:updated"
+    const val REACTION_ADD = "reaction:add"
     const val REACTION_ADDED = "reaction:added"
+    const val REACTION_REMOVE = "reaction:remove"
     const val REACTION_REMOVED = "reaction:removed"
 
     // friend-request : annulation et refus, signaux temps réel purs (aucune ligne Notification)
+    const val USER_BLOCKED_BY_ME = "user:blocked-by-me"
+    const val USER_UNBLOCKED_BY_ME = "user:unblocked-by-me"
     const val FRIEND_REQUEST_CANCELLED = "friend-request:cancelled"
     const val FRIEND_REQUEST_REJECTED = "friend-request:rejected"
 
     // read-status
     const val READ_STATUS_UPDATED = "read-status:updated"
 
-    // relation (#13933, #13938) : tous serveur -> client, sur la room `user:<id>` ; aucun événement de baisse (RG-07)
+    // relation (#13933, #13938) : tous serveur -> client, sur la room `user:<id>` ; une baisse ne se dit qu'à MES appareils (RG-07)
     const val RELATION_LEVEL_RAISED = "relation:level-raised"
+    const val RELATION_LEVEL_LOWERED = "relation:level-lowered"
     const val RELATION_RITUAL_STARTED = "relation:ritual-started"
     const val RELATION_RITUAL_PROGRESS = "relation:ritual-progress"
     const val RELATION_RITUAL_COMPLETED = "relation:ritual-completed"
@@ -536,7 +543,9 @@ object SocketEventNames {
         LOCATION_SHARE_UPDATE,
         MEDIA_CAPTION_TRANSLATION_UPDATED,
         MESSAGE_ATTACHMENT_UPDATED,
+        MESSAGE_DELETE,
         MESSAGE_DELETED,
+        MESSAGE_EDIT,
         MESSAGE_EDITED,
         MESSAGE_EXPIRED,
         MESSAGE_NEW,
@@ -576,12 +585,17 @@ object SocketEventNames {
         PRESENCE_SNAPSHOT,
         PROFILE_DECOR_UPDATED,
         PROFILE_UPDATED,
+        REACTION_ADD,
         REACTION_ADDED,
+        REACTION_REMOVE,
         REACTION_REMOVED,
+        USER_BLOCKED_BY_ME,
+        USER_UNBLOCKED_BY_ME,
         FRIEND_REQUEST_CANCELLED,
         FRIEND_REQUEST_REJECTED,
         READ_STATUS_UPDATED,
         RELATION_LEVEL_RAISED,
+        RELATION_LEVEL_LOWERED,
         RELATION_RITUAL_STARTED,
         RELATION_RITUAL_PROGRESS,
         RELATION_RITUAL_COMPLETED,

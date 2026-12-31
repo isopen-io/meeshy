@@ -630,7 +630,11 @@ jobs:
     # Depuis #9692 ce job ne porte plus ni runtime ni tests : 30 min en
     # compilation seule comme avant, 40 en mode tests (la même compilation
     # plus l'archivage et le téléversement des produits).
-    timeout-minutes: ${{ needs.scope.outputs.run_tests == 'true' && 40 || 30 }}
+    #
+    # 55 depuis #26901 : sans cache, un Mac lent compile en 33 min ; à 40, le
+    # travail tombait entre le retrait de l'ancien cache et l'envoi du nouveau,
+    # donc sans produits, et le run suivant repartait sans cache.
+    timeout-minutes: ${{ needs.scope.outputs.run_tests == 'true' && 55 || 30 }}
     steps:
       - uses: actions/checkout@v7
 
@@ -1167,6 +1171,22 @@ jobs:
           echo "::notice title=Échecs XCTest (tranche ${SHARD})::${TOTAL} test(s) en échec (liste en annotations ci-dessous)"
           head -n 9 /tmp/xctest-failures.txt | while IFS= read -r line; do
             echo "::error title=XCTest échec::${line}"
+          done
+
+      # Un plantage ne laisse que « Test crashed with signal trap », sur le test qui
+      # tournait à cet instant, rarement celui qui l'a causé. Le rapport du système
+      # donne le message et la pile : ils vont dans le JOURNAL, lisible sans artefact.
+      - name: Rapport de plantage
+        if: ${{ always() && steps.tests.outcome == 'failure' }}
+        run: |
+          grep -q 'crashed' /tmp/xctest-failures.txt 2>/dev/null || exit 0
+          xcrun xcresulttool export diagnostics --path TestResults.xcresult \
+            --output-path "$RUNNER_TEMP/diagnostics" > /dev/null 2>&1 || true
+          find "$HOME/Library/Logs/DiagnosticReports" "$RUNNER_TEMP/diagnostics" \
+            -name '*.ips' -print0 2>/dev/null | while IFS= read -r -d '' report; do
+            echo "::group::$(basename "$report")"
+            python3 scripts/ci/ios-crash-report.py "$report" || true
+            echo "::endgroup::"
           done
 
       - name: Annoter les échecs restants (10 à 27)

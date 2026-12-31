@@ -9,6 +9,8 @@ import { PRESENCE_HERE_HEX, PRESENCE_HEX } from '@meeshy/shared/utils/user-prese
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { apiConfig } from '@/lib/api/config';
+
 import { Avatar } from './avatar';
 
 /**
@@ -105,6 +107,19 @@ describe('Avatar — le portrait (`src`)', () => {
  * résout déjà (`card-model.ts`) ne double rien.
  */
 describe('Avatar — `src` traverse la résolution de média (#6388)', () => {
+  test('une adresse qui ne se résout pas (magasin statique inconnu) ⇒ les initiales, jamais une <img src="">', () => {
+    const config = apiConfig as { base: string };
+    const base = config.base;
+    config.base = 'http://192.168.1.12:3000';
+    try {
+      const html = renderToStaticMarkup(<Avatar initials="LD" color="#4F46E5" size={44} src="static:u/i/2025/11/lea.jpg" />);
+      expect(html).not.toContain('<img');
+      expect(html).toContain('LD');
+    } finally {
+      config.base = base;
+    }
+  });
+
   test('une CLÉ de stockage nue devient la route de flux de la passerelle', () => {
     const html = renderToStaticMarkup(<Avatar initials="LD" color="#4F46E5" size={44} src="2026/09/6aa607/harbor_415810f3.png" />);
     expect(html).toContain('src="https://gate.meeshy.me/api/v1/attachments/file/2026%2F09%2F6aa607%2Fharbor_415810f3.png"');

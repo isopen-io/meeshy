@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import type { CallRowsKit } from '@/components/call-control-actions';
@@ -6,6 +6,8 @@ import { callActions } from '@/lib/calls/call-actions';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 /**
  * **CHOISIR SA CAMÉRA** (#9094) — le `.cameraPicker` d'iOS
@@ -37,6 +39,8 @@ const runningCamera = (stream: MediaStream | null, cameraSourceOf: CallRowsKit['
   return typeof source.getSettings === 'function' ? (source.getSettings().deviceId ?? null) : null;
 };
 
+const PICKER_SHIFT = { '--layer-shift': '0 16px' } as CSSProperties;
+
 export const CAMERA_PICKER_ID = 'call-camera-picker';
 
 type PickerProps = {
@@ -61,16 +65,12 @@ export function CallCameraPicker({ call, language, kit, glyph, size, data }: Pic
   };
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) return;
     document.querySelector<HTMLElement>(`#${CAMERA_PICKER_ID} [aria-checked="true"], #${CAMERA_PICKER_ID} [role="menuitemradio"]`)?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      close();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
   }, [open]);
+
+  useBackDismiss(close, { held: true, escape: true, active: open });
+  const { value: shown, leaving } = useLayerPresence(cameras);
 
   const toggle = (): void => {
     if (open) return close();
@@ -88,20 +88,20 @@ export function CallCameraPicker({ call, language, kit, glyph, size, data }: Pic
   return (
     <>
       <kit.Button label={label} glyph={glyph} onPress={toggle} tone={open ? 'active' : 'disc'} expanded={open} controls={CAMERA_PICKER_ID} popup {...(size === undefined ? {} : { size })} caption={translateCallControls(language, 'callControls.cameraPicker')} data={data} />
-      {open && typeof document !== 'undefined'
+      {shown !== null && typeof document !== 'undefined'
         ? createPortal(
-            <div className="fixed inset-0 z-[230] flex items-end justify-center p-4 pb-safe" data-call-camera-picker="">
+            <div className="fixed inset-0 z-[230] flex items-end justify-center p-4 pb-safe" inert={leaving} data-call-camera-picker="">
               <button type="button" aria-label={translateCallControls(language, 'callControls.back')} tabIndex={-1} onClick={close} className="absolute inset-0" />
-              <div id={CAMERA_PICKER_ID} role="dialog" aria-label={label} className="glass-call-prominent relative mb-24 flex w-full max-w-xs flex-col rounded-card p-1 text-on-media">
+              <div id={CAMERA_PICKER_ID} role="dialog" aria-label={label} {...layerMotion(leaving, PICKER_SHIFT)} className="glass-call-prominent relative mb-24 flex w-full max-w-xs flex-col rounded-card p-1 text-on-media">
                 <div role="menu" aria-label={label} className="flex flex-col">
-                  {cameras.map((camera, index) => (
+                  {shown.map((camera, index) => (
                     <button
                       key={camera.deviceId}
                       type="button"
                       role="menuitemradio"
                       aria-checked={camera.deviceId === running}
                       onClick={() => pick(camera.deviceId)}
-                      className="flex min-h-11 items-center gap-2 rounded-2xl px-3 text-left text-body"
+                      className="flex min-h-11 items-center gap-2 rounded-2xl px-3 text-left text-body active:bg-media-fill"
                       data-call-camera-option={camera.deviceId}
                     >
                       <span aria-hidden className={`size-2 shrink-0 rounded-full ${camera.deviceId === running ? 'bg-current' : ''}`} />

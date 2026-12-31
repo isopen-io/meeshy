@@ -32,15 +32,16 @@ struct QuickComposerBar: View {
             .onAppear { isPlaced = true }
             .fileImporter(isPresented: $importsFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result else { return }
-                urls.compactMap(ProfileQuickPieceImport.piece(from:)).forEach(model.add)
+                prepare(urls.map(ProfileQuickChoice.file))
             }
-            // Ce que la graine accepte, le sélecteur le montre (#23054) : photos ET vidéos.
+            // Ce que la graine accepte, le sélecteur le montre (#23054) : photos ET vidéos. `.shared()` donne à chaque
+            // élément l'identifiant de son média : sa vignette paraît au choix (#26812).
             .photosPicker(isPresented: $picksPhotos, selection: $photoItems,
-                          matching: .accepting(seed.libraryKinds), preferredItemEncoding: .current)
+                          matching: .accepting(seed.libraryKinds), preferredItemEncoding: .current, photoLibrary: .shared())
             .adaptiveOnChange(of: photoItems) { _, items in
                 guard !items.isEmpty else { return }
                 photoItems = []
-                Task { await importPhotos(items) }
+                prepare(items.map(ProfileQuickChoice.libraryItem))
             }
             .adaptiveOnChange(of: isFocused || showsPanel) { _, writing in onWriting(writing) }
             .modifier(KernelPendingPiecesHost())
@@ -79,60 +80,82 @@ struct QuickComposerBar: View {
             externalIsRecording: false,
             externalRecordingDuration: 0,
             addPanelSeed: seed,
-            externalHasContent: !model.pieces.isEmpty,
+            externalHasContent: !model.slots.isEmpty,
             onPhotoLibrary: model.offersAttachments ? { picksPhotos = true } : nil,
             onFilePicker: model.offersAttachments && seed.offer.file ? { importsFiles = true } : nil,
             onAttachmentsVisibilityChange: { showsPanel = $0 },
             stickerDrawer: stickerDestination,
             // La Galerie montre ses médias sur place, comme sous la barre d'une conversation (#23056).
-            onRecentMediaSelected: model.offersAttachments ? { importRecent($0) } : nil,
+            onRecentMediaSelected: model.offersAttachments ? { prepare([.recent($0)]) } : nil,
             injectedEmoji: $emojiToInject,
             hideEphemeral: true,
             hideBlur: true,
             hideViewOnce: true,
             hideEffects: true,
-            externalAttachments: model.pieces.map(\.composerAttachment),
+            externalAttachments: model.slots.map(\.composerAttachment),
             onRemoveExternalAttachment: { model.remove(id: $0) }
         ).modifier(ComposerBarHostDeclaration(host: host))
     }
 
-    /// Un média de la Galerie du panneau : une photo par ses octets JPEG, une vidéo par son fichier (#23056).
-    private func importRecent(_ pick: RecentMediaPick) {
-        switch pick {
-        case .image(let image):
-            guard let data = image.jpegData(compressionQuality: 0.9),
-                  let piece = ProfileQuickPieceImport.piece(data: data, type: .jpeg) else { return }
-            model.add(piece)
-        case .video(let url):
-            if let piece = ProfileQuickPieceImport.piece(staged: url) { model.add(piece) }
-        }
+    private func prepare(_ choices: [ProfileQuickChoice]) {
+        guard !choices.isEmpty else { return }
+        Task { await model.prepare(choices) }
+    }
+}
+
+// MARK: - Ce qui se choisit
+
+extension ProfileQuickChoice {
+    static func file(_ url: URL) -> ProfileQuickChoice {
+        let mimeType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? ""
+        return ProfileQuickChoice(type: ComposerAttachmentType(mimeType: mimeType), name: url.lastPathComponent,
+                                  read: { await ProfileQuickPieceImport.copied(url) })
     }
 
     /// Une vidéo entre par son FICHIER (`PickedMedia`, #9870), une photo par ses octets.
-    private func importPhotos(_ items: [PhotosPickerItem]) async {
-        for item in items {
-            if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
-                guard let staged = try? await PickedMedia.loadVideoFile(item) else { continue }
-                if let piece = ProfileQuickPieceImport.piece(staged: staged) { model.add(piece) }
-                continue
-            }
-            guard let data = try? await PickedMedia.loadImageData(item) else { continue }
-            let type = item.supportedContentTypes.first ?? .jpeg
-            if let piece = ProfileQuickPieceImport.piece(data: data, type: type) { model.add(piece) }
+    static func libraryItem(_ item: PhotosPickerItem) -> ProfileQuickChoice {
+        let isVideo = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
+        let type = item.supportedContentTypes.first ?? .jpeg
+        return ProfileQuickChoice(
+            type: isVideo ? .video : .image, name: MediaKindLabel.name(isVideo ? .video : .photo),
+            preview: { await ComposerSceneIntakePreview.tile(of: item) },
+            read: { received in
+                guard isVideo else {
+                    guard let data = try? await PickedMedia.loadImageData(item, received: received) else { return nil }
+                    return await ProfileQuickPieceImport.written(data, type: type)
+                }
+                guard let staged = try? await PickedMedia.loadVideoFile(item, received: received) else { return nil }
+                return await ProfileQuickPieceImport.moved(staged)
+            })
+    }
+
+    /// Un média de la Galerie du panneau : une photo par ses octets JPEG, une vidéo par son fichier (#23056).
+    static func recent(_ pick: RecentMediaPick) -> ProfileQuickChoice {
+        switch pick {
+        case .image(let image):
+            ProfileQuickChoice(type: .image, name: MediaKindLabel.name(.photo),
+                               preview: { await ComposerSceneIntakePreview.tile(of: image) },
+                               read: { await ProfileQuickPieceImport.encoded(image) })
+        case .video(let url):
+            ProfileQuickChoice(type: .video, name: MediaKindLabel.name(.video),
+                               read: { await ProfileQuickPieceImport.moved(url) })
         }
     }
 }
 
 // MARK: - Les pièces choisies
 
-extension ProfileQuickPiece {
-    /// La pièce telle que la barre la compte : son identifiant reste le sien, pour ne rien redessiner à chaque rendu.
+extension ProfileQuickSlot {
+    /// La pièce telle que la barre la montre : son identifiant reste le sien, pour ne rien redessiner à chaque rendu.
     var composerAttachment: ComposerAttachment {
-        ComposerAttachment(id: id, type: composerType, name: shownName, url: fileURL, size: bytes)
+        ComposerAttachment(id: id, type: type, name: name, url: piece?.fileURL, size: piece?.bytes, preview: preview,
+                           preparation: piece == nil ? ComposerPiecePreparation(fraction: received) : nil)
     }
+}
 
+extension ProfileQuickPiece {
     /// Une photo et une vidéo se reconnaissent à leur vignette : leur nom de fichier n'apprend rien.
-    private var shownName: String {
+    var shownName: String {
         switch composerType {
         case .image: MediaKindLabel.name(.photo)
         case .video: MediaKindLabel.name(.video)
@@ -140,10 +163,14 @@ extension ProfileQuickPiece {
         }
     }
 
-    private var composerType: ComposerAttachmentType {
-        if mimeType.hasPrefix("image/") { return .image }
-        if mimeType.hasPrefix("video/") { return .video }
-        return .file
+    var composerType: ComposerAttachmentType { ComposerAttachmentType(mimeType: mimeType) }
+}
+
+private extension ComposerAttachmentType {
+    init(mimeType: String) {
+        if mimeType.hasPrefix("image/") { self = .image }
+        else if mimeType.hasPrefix("video/") { self = .video }
+        else { self = .file }
     }
 }
 
@@ -174,6 +201,14 @@ nonisolated enum ProfileQuickPieceImport {
         let destination = folder().appendingPathComponent("\(UUID().uuidString).\(fileExtension)")
         guard (try? data.write(to: destination, options: .atomic)) != nil else { return nil }
         return make(destination, type: type, name: "photo.\(fileExtension)")
+    }
+
+    // Les mêmes, hors du fil principal.
+    @concurrent static func copied(_ url: URL) async -> ProfileQuickPiece? { piece(from: url) }
+    @concurrent static func moved(_ staged: URL) async -> ProfileQuickPiece? { ProfileQuickPieceImport.piece(staged: staged) }
+    @concurrent static func written(_ data: Data, type: UTType) async -> ProfileQuickPiece? { piece(data: data, type: type) }
+    @concurrent static func encoded(_ image: UIImage) async -> ProfileQuickPiece? {
+        image.jpegData(compressionQuality: 0.9).flatMap { piece(data: $0, type: .jpeg) }
     }
 
     private static func make(_ url: URL, type: UTType, name: String) -> ProfileQuickPiece {

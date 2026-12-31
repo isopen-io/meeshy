@@ -11,6 +11,15 @@ const itProfileNext = {
   'profileNext.how.question': '{title}: come?',
   'profileNext.opens': 'Sblocca: {list}',
   'profileNext.BLOOD.opens': 'Sblocca: la posizione in diretta, la cronologia e la vicinanza',
+  'profileReach.addresses.title': 'I suoi indirizzi',
+  'profileReach.communities.title': 'Le sue comunità aperte',
+  'profileReach.communities.member': 'Ne fai parte',
+  'profileReach.communities.join': 'Unisciti',
+  'profileReach.communities.requested': 'Richiesta inviata',
+  'profileReach.leave.title': 'Stai lasciando Meeshy',
+  'profileReach.leave.body': '{host} non è gestito da Meeshy. Si apre nel tuo browser.',
+  'profileReach.leave.continue': 'Continua',
+  'profile.edit.undone': '«{field}»: modifica rifiutata, torna il valore precedente.',
 } satisfies ProfileNextCatalog;
 
 export default itProfileNext;

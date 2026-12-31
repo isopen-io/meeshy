@@ -4,6 +4,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { stubPrototype } from '@/test-support/prototype-patch';
+
 import { LiveAnnouncement } from './live-announcement';
 
 /**
@@ -70,8 +72,8 @@ describe('LiveAnnouncement — la même loi sur les deux surfaces', () => {
 
   /**
    * **L'ENCRE TIENT AA DANS LES DEUX SCHÉMAS** (revue-correction #6149,
-   * défaut majeur 1, issue #7859) — `#fff` codé en dur ne tenait que 3,23:1
-   * sur `--color-error` en sombre (`--color-danger` `#f45b5b`) ; le calcul
+   * défaut majeur 1, issue #7859) — `#fff` codé en dur ne tenait que 2,77:1
+   * sur `--color-error` en sombre (`--color-danger` `#f87171`) ; le calcul
    * complet, depuis les jetons réels, vit dans
    * `live-announcement-contrast.test.ts`. Ce témoin-ci garde seulement que le
    * composant ne recopie plus jamais `#fff` — un jeton par schéma
@@ -139,3 +141,62 @@ describe('LiveAnnouncement — posée au-dessus d’une barre flottante (#21806)
   });
 });
 
+/** Sous un `<dialog>` modal, la page est inerte et recouverte : une annonce restée dans l'écran ne se lit ni ne s'entend. happy-dom
+ * ne connaît ni `dialog:modal` ni l'API Popover, on les lui prête ; que la pastille se PEIGNE au-dessus se vérifie au navigateur. */
+describe('LiveAnnouncement — une fiche modale ouverte au-dessus de l’écran', () => {
+  const flush = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+
+  test('la région rejoint la fiche avant de parler, y dit le refus, et revient à l’écran quand elle se ferme', async () => {
+    const query = document.querySelectorAll;
+    document.querySelectorAll = ((selector: string) => query.call(document, selector === 'dialog:modal' ? 'dialog[open]' : selector)) as Document['querySelectorAll'];
+    const restorePopover = stubPrototype(HTMLElement.prototype, 'showPopover', () => undefined);
+    const sheet = document.createElement('dialog');
+    document.body.appendChild(sheet);
+    const regions = () => [...query.call(document, '[data-profile-announce]')];
+    try {
+      const say = (text: string) => <LiveAnnouncement text={text} tone="error" marker="profile" />;
+      const screen = render(say(''));
+      expect(screen.contains(regions()[0] ?? null)).toBe(true);
+
+      sheet.setAttribute('open', '');
+      await flush();
+      expect(regions()).toHaveLength(1);
+      expect(sheet.contains(regions()[0] ?? null)).toBe(true);
+      expect(regions()[0]?.textContent).toBe('');
+
+      act(() => mounted?.root.render(say('Hors ligne')));
+      expect(regions()).toHaveLength(1);
+      expect(sheet.contains(regions()[0] ?? null)).toBe(true);
+      expect(regions()[0]?.textContent).toBe('Hors ligne');
+
+      sheet.removeAttribute('open');
+      await flush();
+      expect(regions()).toHaveLength(1);
+      expect(screen.contains(regions()[0] ?? null)).toBe(true);
+    } finally {
+      sheet.remove();
+      restorePopover();
+      document.querySelectorAll = query;
+    }
+  });
+
+  test('une annonce posée DANS la fiche y reste, sans déménager', async () => {
+    const query = document.querySelectorAll;
+    document.querySelectorAll = ((selector: string) => query.call(document, selector === 'dialog:modal' ? 'dialog[open]' : selector)) as Document['querySelectorAll'];
+    const restorePopover = stubPrototype(HTMLElement.prototype, 'showPopover', () => undefined);
+    try {
+      const host = render(
+        <dialog open>
+          <div data-own-place>
+            <LiveAnnouncement text="Copié" tone="neutral" marker="profile" />
+          </div>
+        </dialog>,
+      );
+      await flush();
+      expect(host.querySelector('[data-own-place] > [data-profile-announce]')?.textContent).toBe('Copié');
+    } finally {
+      restorePopover();
+      document.querySelectorAll = query;
+    }
+  });
+});

@@ -1,6 +1,6 @@
 import * as staticEndpoints from '@meeshy/shared/api/endpoints/static';
 
-import { currentCredential } from './client';
+import { currentCredential, currentIdentity } from './client';
 import { credentialHeaders, type Credential } from './http';
 
 /**
@@ -90,6 +90,8 @@ const ORIGINE_DE_MESURE = 'https://meeshy.invalid';
 
 export type ProtectedMediaDeps = {
   readonly credential: () => Credential | null;
+  /** Le compte qui écoute : la piste résolue sous un compte ne sert pas au suivant (#8682). */
+  readonly identity?: () => string | null;
   readonly fetchImpl: typeof fetch;
   readonly createObjectURL: (blob: Blob) => string;
   readonly revokeObjectURL: (url: string) => void;
@@ -103,6 +105,7 @@ export type ProtectedMediaDeps = {
  */
 export const protectedMediaDeps: ProtectedMediaDeps = {
   credential: currentCredential,
+  identity: currentIdentity,
   fetchImpl: (input, init) => fetch(input, init),
   createObjectURL: (blob) => URL.createObjectURL(blob),
   revokeObjectURL: (url) => {
@@ -169,7 +172,7 @@ const UNAVAILABLE = (reason: ProtectedMediaUnavailableReason): ProtectedMediaRes
  * refusée), 404 (fichier absent), 410 (coupé par la modération). Tout autre
  * statut (503 de la garde `mutedAt`, par exemple) dégrade en `missing` — ni
  * une identité en cause, ni une coupure réseau, ni une modération connue. */
-function reasonForStatus(status: number): ProtectedMediaUnavailableReason {
+export function reasonForStatus(status: number): ProtectedMediaUnavailableReason {
   if (status === 401 || status === 403) return 'refused';
   if (status === 410) return 'muted';
   return 'missing';
@@ -222,7 +225,7 @@ export async function fetchProtectedObjectUrl(
   const credential = deps.credential();
   // La route refuse un appelant sans identité : la requête serait un 401 de
   // plus au journal, jamais un son. On se tait, et on le DIT à l'appelant.
-  if (credential === null) return UNAVAILABLE('no-identity');
+  if (credential === null || deps.identity?.() === null) return UNAVAILABLE('no-identity');
   try {
     const response = await deps.fetchImpl(src, {
       mode: 'cors',

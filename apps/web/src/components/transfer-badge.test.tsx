@@ -102,6 +102,18 @@ describe('PieceTransfer — lue par pièce', () => {
     expect(container!.textContent).toContain('1 Mo / 4 Mo');
   });
 
+  test('une pièce qui se compresse : un cercle sans valeur, que l’on peut déjà annuler (#26812)', () => {
+    sendProgressStore.getState().preparePiece('cm-1', 'pending-1', 4_194_304);
+    mount(<PieceTransfer attachmentId="pending-1" placement="center" />);
+    const bar = container!.querySelector('[role="progressbar"]');
+    expect(bar).not.toBeNull();
+    expect(bar?.hasAttribute('aria-valuenow')).toBe(false);
+    expect(container!.querySelector('[data-transfer-cancel]')).not.toBeNull();
+    act(() => sendProgressStore.getState().reportPiece('cm-1', 'pending-1', 0, 1_048_576));
+    expect(container!.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('0');
+    expect(container!.textContent).toContain('1 Mo');
+  });
+
   test('la progression avance sans remonter : seule la tuile de CETTE pièce se redessine', () => {
     sendProgressStore.getState().reportPiece('cm-1', 'p-a', 100, 1_000);
     sendProgressStore.getState().reportPiece('cm-1', 'p-b', 100, 1_000);

@@ -116,7 +116,7 @@ export function ConversationStatsSection({
 
   return (
     <section aria-labelledby={headingId} className="pb-6" data-conversation-stats>
-      <h4 id={headingId} className="px-4 pb-2 text-caption font-semibold uppercase" style={{ color: MUTED }}>
+      <h4 id={headingId} className="offscreen">
         {t('conversationStats.section')}
       </h4>
       {stats === undefined ? (

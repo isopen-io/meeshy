@@ -13,6 +13,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { pathOf, routedTransport } from '@/test-support/routed-transport';
 
 import { AdminUserImageSheet } from './admin-user-image-sheet';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/me/permissions');
 
 /**
  * **POSER LA PHOTO OU LA BANNIÈRE D'UN MEMBRE** (#8217) — ce que
@@ -374,5 +377,63 @@ describe('une photo HEIC que la passerelle écarte (#12322)', () => {
     const { host } = await televerserHeic({ ok: false, status: 415 });
 
     expect(host.querySelector('[data-admin-image-refused]')?.getAttribute('data-admin-image-refused')).toBe('format');
+  });
+});
+
+describe('#26812 — le fichier choisi se voit dans la feuille pendant qu’il monte', () => {
+  async function televerser(file: File) {
+    const envois: HttpRequest[] = [];
+    const apercus: (string | null)[] = [];
+    const t = routedTransport((req: HttpRequest) => {
+      if (pathOf(req) !== '/api/v1/attachments/upload') return { ok: true, data: [], pagination: { total: 0, offset: 0, limit: 30, hasMore: false } };
+      envois.push(req);
+      return new Promise(() => undefined);
+    });
+    const host = await mounter.mount(
+      <QueryClientProvider client={appQueryClient}>
+        <AdminUserImageSheet
+          membre={membre({ avatar: '/p/avant.jpg' })}
+          kind="avatar"
+          language="fr"
+          deps={{ source: 'gateway', transport: t.transport }}
+          recompress={async (blob) => blob}
+          isOnline={() => true}
+          onAnnounce={() => undefined}
+          onSaved={() => undefined}
+          onPreview={(_kind, url) => apercus.push(url)}
+          onClose={() => undefined}
+        />
+      </QueryClientProvider>,
+    );
+    const input = host.querySelector<HTMLInputElement>('[data-admin-image-file]');
+    if (input === null) throw new Error('sélecteur absent');
+    Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const figure = () => host.querySelector('[data-admin-image-current]');
+    return {
+      envois,
+      apercus,
+      image: () => figure()?.querySelector('img')?.getAttribute('src') ?? '',
+      cercle: () => figure()?.querySelector('[data-kit-progress-ring]')?.getAttribute('data-form'),
+    };
+  }
+
+  test('l’image choisie prend la place de l’ancienne, sous un cercle qui suit la part montée', async () => {
+    const { envois, apercus, image, cercle } = await televerser(new File(['jpeg'], 'plage.jpg', { type: 'image/jpeg' }));
+    expect(image()).toMatch(/^blob:/);
+    expect(apercus).toEqual([image()]);
+    expect(cercle()).toBe('indeterminate');
+    await act(async () => envois[0]?.onUploadProgress?.(1, 2));
+    expect(cercle()).toBe('determinate');
+  });
+
+  test('un HEIC que ce navigateur ne lit pas garde l’ancienne image, jamais une image cassée', async () => {
+    const { apercus, image, cercle } = await televerser(new File([new Uint8Array(16)], 'IMG_0042.HEIC', { type: '' }));
+    expect(image()).toContain('avant.jpg');
+    expect(apercus).toEqual([]);
+    expect(cercle()).toBe('indeterminate');
   });
 });

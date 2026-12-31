@@ -116,6 +116,7 @@ class ChatViewModel @Inject constructor(
     contributedControllers: Set<@JvmSuppressWildcards ChatController> = emptySet(),
     recentEmojiStore: RecentEmojiStore = InMemoryRecentEmojiStore(),
     languageIdentifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
+    languageMemoryStore: me.meeshy.sdk.chat.ComposeLanguageMemoryStore = me.meeshy.sdk.chat.InMemoryComposeLanguageMemoryStore(),
     private val blockCache: BlockCache = BlockCache(),
     ownReactionWithdrawals: OwnReactionWithdrawals,
     outOfThreadSendGate: OutOfThreadSendGate,
@@ -234,6 +235,7 @@ class ChatViewModel @Inject constructor(
         composerText = composerTextHolder,
         recentEmojis = recentEmojiStore,
         languageIdentifier = languageIdentifier,
+        languageMemoryStore = languageMemoryStore,
         mentionContacts = mentionContacts,
         endToEnd = endToEnd,
         clearance = { regimeLedger.clearance(conversationId, _state.value.encryptionMode) },
@@ -339,6 +341,7 @@ class ChatViewModel @Inject constructor(
         activeCall.start()
 
         viewModelScope.launch { composer.restoreStoredDraft() }
+        viewModelScope.launch { composer.restoreRememberedLanguage() }
 
         reactions.start()
 
@@ -371,7 +374,7 @@ class ChatViewModel @Inject constructor(
             conversationRepository.conversationStream(conversationId).filterNotNull().collect { applyConversation(it) }
         }
 
-        forward.followConversationsWhileOpen { conversationRepository.conversationsStream() }
+        forward.followConversationsWhileOpen { controllers.nameable(conversationRepository.conversationsStream()) }
 
         viewModelScope.launch {
             combine(
@@ -819,8 +822,8 @@ class ChatViewModel @Inject constructor(
     /** « Enregistrer » une pièce seule (#13494). */
     fun onPieceSave(messageId: String, attachmentId: String) = fileDownload.save(messageId, attachmentId)
 
-    fun onFileAttachmentShare(messageId: String, attachmentId: String? = null) =
-        fileDownload.share(messageId, attachmentId)
+    fun onFileAttachmentShare(messageId: String, attachmentId: String? = null, caption: String? = null) =
+        fileDownload.share(messageId, attachmentId, caption)
 
     /** « Ouvrir » une pièce du hub média : le circuit du fil, pour un porteur que le fil n'a pas chargé. */
     fun onHubFileOpen(messageId: String, attachment: ApiMessageAttachment) =
@@ -845,7 +848,7 @@ class ChatViewModel @Inject constructor(
                 conversationIsEndToEnd = snapshot.isEndToEnd,
                 capabilities = PieceCapabilities.of(
                     message, sessionRepository.currentUser.value?.id, snapshot.viewerMayWrite, snapshot.isEndToEnd,
-                ),
+                ).copy(leaving = snapshot.piecesThatLeave(messageId)),
             ) { resolveMediaUrl(it, config.apiBaseUrl) }
         }
 

@@ -52,6 +52,8 @@
     color: var(--color-ios-ink-2);
     font-size: var(--kit-figure-unit);
     line-height: 1.2;
+    overflow-wrap: anywhere;
+    hyphens: auto;
   }
 
   .kit-figure__trend {
@@ -88,6 +90,15 @@
 
   .kit-figure-band[data-stacked] {
     flex-direction: column;
+  }
+
+  /* Un nombre coupé est un nombre faux : dans une colonne étroite il rétrécit, jamais sous 60 %. */
+  .kit-figure-band:not([data-stacked]) .kit-figure {
+    container-type: inline-size;
+  }
+
+  .kit-figure-band:not([data-stacked]) .kit-figure__value {
+    font-size: clamp(calc(var(--kit-figure-value) * 0.6), calc(100cqi / (var(--kit-figure-length, 1) * 0.68)), var(--kit-figure-value));
   }
 
   .kit-figure-band__press {

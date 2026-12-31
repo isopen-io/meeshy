@@ -33,6 +33,7 @@ import type { NotificationService } from './notifications/NotificationService.js
 import { getSharedNotificationService } from './notifications/notification-service-registry.js';
 import { asWritten } from './notifications/community-added';
 import { JOIN_REQUEST_COOLDOWN_MS } from './community-join-request-lifecycle';
+import { openCommunities } from './community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityJoinRequestDecided' });
 
@@ -78,7 +79,7 @@ async function notifyRequester(deps: JoinRequestDecidedDeps, rejection: JoinRequ
 
 export async function announceJoinRequestRejected(deps: JoinRequestDecidedDeps, rejection: JoinRequestRejection): Promise<void> {
   const community = await deps.prisma.community.findFirst({
-    where: { id: rejection.communityId, isActive: true },
+    where: { id: rejection.communityId, ...openCommunities },
     select: { name: true },
   });
   if (!community) return;

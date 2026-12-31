@@ -92,6 +92,7 @@ struct ProfileInCommonFriends: View {
                         subtitle: "@\(friend.username)",
                         levelImage: friend.level.map { ProfileInCommonCopy.circleGlyph($0) },
                         levelLabel: friend.level.map { ProfileInCommonCopy.circle($0) },
+                        levelTint: CircleLevelPaint.of(friend.level)?.tint,
                         showsDivider: false) {
             MeeshyKnownIdentity(friend.id) { ring in
                 MeeshyAvatar(name: friend.shownName, context: .custom(40), accentColor: accentHex,

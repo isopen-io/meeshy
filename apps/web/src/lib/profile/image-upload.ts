@@ -52,13 +52,17 @@ async function readableImage(
   }
 }
 
+/** La part MONTÉE, de 0 à 1 (#26812) — rien n'est rapporté pendant la recompression. */
+export type ImageUploadProgress = (fraction: number) => void;
+
 export async function uploadProfileImage(params: {
   readonly kind: ProfileImageKind;
   readonly file: Blob;
   readonly signal?: AbortSignal;
+  readonly onProgress?: ImageUploadProgress;
   readonly deps: ProfileImageUploadDeps;
 }): Promise<ProfileImageUploadOutcome> {
-  const { kind, file, signal } = params;
+  const { kind, file, signal, onProgress } = params;
   const deps = { ...params.deps, transport: boundToIdentity(params.deps.transport) };
   if (!deps.isOnline()) return { status: 'offline' };
 
@@ -72,6 +76,7 @@ export async function uploadProfileImage(params: {
     transport: deps.transport,
     pending: [{ file: sent }],
     ...(signal === undefined ? {} : { signal }),
+    ...(onProgress === undefined ? {} : { onUploadProgress: (done: number, total: number) => onProgress(done / total) }),
   });
   if (!upload.ok && cancelled(signal, upload.code)) return { status: 'cancelled' };
   const failure = uploadShortfall([sent], upload);

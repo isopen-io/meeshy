@@ -18,6 +18,7 @@ import type { RelationLevel } from '@meeshy/shared/types/relation';
 import { getBlockRelatedUserIds } from '../../utils/blocking';
 import { activeCommunityIdsOf } from '../community-memberships';
 import { listRelationLinks, type RelationLinksDb } from './relationLinks';
+import { activeMembersMatch, openCommunities } from '../community-activity-reads';
 
 export type CirclesSummaryDb = RelationLinksDb & Pick<PrismaClient, 'community' | 'communityMember'>;
 
@@ -28,7 +29,7 @@ async function sharedCommunityIds(prisma: CirclesSummaryDb, viewerId: string): P
   const own = await activeCommunityIdsOf(prisma, viewerId);
   if (own.length === 0) return [];
   const open = await prisma.community.findMany({
-    where: { id: { in: own }, isActive: true },
+    where: { id: { in: own }, ...openCommunities },
     select: { id: true },
   });
   return open.map((c) => c.id);
@@ -46,7 +47,7 @@ async function countCommunityOnlyPeers(
   if (communityIds.length === 0) return 0;
   const rows = (await prisma.communityMember.aggregateRaw({
     pipeline: [
-      { $match: { communityId: { $in: communityIds.map(oid) }, isActive: true, userId: { $nin: [...excluded].map(oid) } } },
+      { $match: { communityId: { $in: communityIds.map(oid) }, ...activeMembersMatch, userId: { $nin: [...excluded].map(oid) } } },
       { $group: { _id: '$userId' } },
       {
         $lookup: {

@@ -36,13 +36,19 @@
    en ne gardant QUE la forme préfixée : mesuré sur le dist,
    `getComputedStyle(.message-menu-backdrop).backdropFilter === 'none'` et le
    fond du fil restait NET sous le voile. Le préfixe est le travail du build,
-   jamais de la feuille. Gardé par `check-thread-states.mjs` § 6. */
+   jamais de la feuille. Gardé par `check-thread-states.mjs` § 6.
+   LA SORTIE (#18324) — `.message-menu-leaving` est le voile de la copie que `leaveAsCopy` pose à la fermeture
+   (`.layer-leaving-copy`, `sheet-motion.css`) : le même, sans l'entrée ; le rail et la liste fondent avec lui. */
+.message-menu-leaving,
 .message-menu-backdrop {
   position: fixed;
   inset: 0;
   z-index: 40;
   background-color: var(--longpress-veil-tint);
   backdrop-filter: var(--longpress-veil-backdrop);
+}
+
+.message-menu-backdrop {
   animation: messageMenuBackdropIn 260ms ease-out;
 }
 

@@ -42,6 +42,7 @@ enum CommentSceneRetouch {
         let ancien = piece.url
         piece.url = url
         piece.size = size
+        piece.preview = nil
         var plateau = attachments
         plateau[index] = piece
         return Replacement(attachments: plateau, stale: ancien == url ? nil : ancien)

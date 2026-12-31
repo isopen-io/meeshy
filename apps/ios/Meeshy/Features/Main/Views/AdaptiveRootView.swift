@@ -410,6 +410,8 @@ struct DetachedWindowView: View {
     @State private var scene: UIWindowScene?
     @State private var conversation: Conversation?
     @State private var conversationUnavailable = false
+    /// Le code de la conversation, relu à chaque montage et à chaque changement des verrous (#26803).
+    @StateObject private var door = DetachedConversationDoor()
     /// La conversation d'une fenêtre née d'un glisser au bord de l'écran : elle arrive par activité, pas par valeur.
     @State private var draggedContent: DetachedWindowContent?
     /// Ce que la valeur de scène ne restaure pas : l'id de la conversation déposée au bord. Sans lui, la fenêtre
@@ -546,33 +548,69 @@ struct DetachedWindowView: View {
 
     private func conversationWindow(_ id: String) -> some View {
         NavigationStack(path: $router.path) {
-            Group {
-                if let conversation {
-                    ConversationView(
-                        conversation: conversation,
-                        replyContext: router.pendingReplyContext,
-                        forcedReadingMode: router.pendingForcedReadingMode,
-                        landsOnMessage: router.landsOnMessage(in: conversation.id)
-                    )
-                    .reportsConversationViewing(BloodConversationDirectory.shared.noting(conversation))
-                    .id(conversation.id).avatarPersonIn(conversation: conversation)
-                } else if conversationUnavailable {
-                    note(String(localized: "window.detached.unavailable", defaultValue: "Cette conversation n'a pas pu être ouverte.", bundle: .main))
-                } else {
-                    ProgressView()
+            conversationContent
+                .navigationBarHidden(true)
+                .navigationDestination(for: Route.self) { route in
+                    RootRouteDestination(route: route, router: router,
+                                         notificationManager: notifications.manager, onNotificationTap: { _ in })
                 }
-            }
-            .navigationBarHidden(true)
-            .navigationDestination(for: Route.self) { route in
-                RootRouteDestination(route: route, router: router,
-                                     notificationManager: notifications.manager, onNotificationTap: { _ in })
-            }
         }
         .task(id: id) {
-            conversation = await DetachedConversationResolver.resolve(id)
-            conversationUnavailable = conversation == nil
-            if let conversation { scene?.title = conversation.name }
+            door.watch(id)
+            if conversation?.id != id {
+                conversation = nil
+                conversationUnavailable = false
+            }
+            let resolved = await DetachedConversationResolver.resolve(id)
+            guard !Task.isCancelled else { return }
+            conversation = resolved
+            conversationUnavailable = resolved == nil
         }
+        .adaptiveOnChange(of: door.access) { previous, _ in accessChanged(from: previous) }
+        .adaptiveOnChange(of: conversationTitle, initial: true) { _, title in scene?.title = title }
+        .adaptiveOnChange(of: scene.map(ObjectIdentifier.init)) { _, _ in scene?.title = conversationTitle }
+    }
+
+    /// Le fil, ou ce qui le retient. Rien de lui ne se monte avant son code, pas même sous un cache.
+    @ViewBuilder
+    private var conversationContent: some View {
+        if door.access == .kernel {
+            note(String(localized: "window.detached.kernel", defaultValue: "Conversation rangée dans le Kernel. Ouvrez-la dans la fenêtre principale.", bundle: .main))
+        } else if let conversation, door.access == .thread {
+            ConversationView(
+                conversation: conversation,
+                replyContext: router.pendingReplyContext,
+                forcedReadingMode: router.pendingForcedReadingMode,
+                landsOnMessage: router.landsOnMessage(in: conversation.id)
+            )
+            .reportsConversationViewing(BloodConversationDirectory.shared.noting(conversation))
+            .id(conversation.id).avatarPersonIn(conversation: conversation).modifier(ProtectedThreadCover(conversationId: conversation.id))
+        } else if let conversation, door.access == .code {
+            DetachedConversationLockedView { askCode(for: conversation) }
+        } else if conversationUnavailable {
+            note(String(localized: "window.detached.unavailable", defaultValue: "Cette conversation n'a pas pu être ouverte.", bundle: .main))
+        } else {
+            ProgressView()
+        }
+    }
+
+    /// Le titre que montrent le sélecteur d'apps et la barre du Mac : le nom suit le fil, il ne le précède pas.
+    private var conversationTitle: String {
+        guard door.access == .thread, let conversation else { return "" }
+        return conversation.name
+    }
+
+    private func askCode(for conversation: Conversation) {
+        router.admitConversation(conversation) { [door] in door.admit(conversation.id) }
+    }
+
+    /// Le fil vient d'être couvert : tout ce qu'il avait ouvert dans cette fenêtre part avec lui. Un code qui se demandait
+    /// pour une conversation libérée, ou rangée depuis dans le Kernel, n'a plus d'objet.
+    private func accessChanged(from previous: DetachedConversationAccess) {
+        router.abandonLockedOpening()
+        guard previous == .thread else { return }
+        router.path = []
+        router.clearPresentedSurfaces { _ in }
     }
 
     // MARK: - Réels
@@ -639,8 +677,9 @@ struct DetachedWindowView: View {
     }
 }
 
-/// Les feuilles d'une fenêtre détachée : la fiche d'un profil et le détail d'un post. Son routeur n'a pas de
-/// panneau, donc `push(.postDetail)` y pose `presentedPost`, que seul `PostDetailSheetHost` présente (#18443).
+/// Les feuilles d'une fenêtre détachée : la fiche d'un profil, le détail d'un post et le code d'une conversation. Son
+/// routeur n'a pas de panneau, donc `push(.postDetail)` y pose `presentedPost`, que seul `PostDetailSheetHost` présente
+/// (#18443).
 struct DetachedWindowSheets: ViewModifier {
     @ObservedObject var router: Router
     let storyViewModel: StoryViewModel
@@ -650,6 +689,7 @@ struct DetachedWindowSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .modifier(ConversationLockGateLayer(router: router))
             .profileCover(item: $router.deepLinkProfileUser) { user in
                 UserProfileSheet(
                     user: user,

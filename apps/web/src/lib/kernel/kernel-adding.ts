@@ -9,6 +9,8 @@ export type KernelAdding = {
   readonly incoming: KernelIncoming;
   /** Le compte qui l'a remis : le coffre d'un autre ne le range jamais. */
   readonly owner: string;
+  /** Le geste qui l'a remis : ceux d'un même lot se partagent la lecture de leur dossier (#26631). */
+  readonly lot: symbol;
   readonly state: { readonly kind: 'waiting' } | { readonly kind: 'sending'; readonly fraction: number } | { readonly kind: 'failed'; readonly problem: KernelProblem };
 };
 
@@ -56,7 +58,7 @@ export function createKernelAdding(vault: () => KernelVault | null, identity: ()
         update(id, { kind: 'sending', fraction: 0 });
         const stop = new AbortController();
         sending = { id, stop };
-        const outcome = await open.library.add(next.incoming, (fraction) => update(id, { kind: 'sending', fraction }), stop.signal);
+        const outcome = await open.library.add(next.incoming, (fraction) => update(id, { kind: 'sending', fraction }), stop.signal, next.lot);
         sending = null;
         if (outcome.kept) {
           ends.set(next.incoming, outcome.already === true ? 'already' : 'kept');
@@ -69,26 +71,32 @@ export function createKernelAdding(vault: () => KernelVault | null, identity: ()
     }
   };
 
+  const until = (holds: () => boolean): Promise<void> =>
+    new Promise((resolve) => {
+      if (holds()) return resolve();
+      const stop = store.subscribe(() => {
+        if (!holds()) return;
+        stop();
+        resolve();
+      });
+    });
+
   return {
     store,
     run,
     /** Comment il est sorti de la file ; `undefined` : il y est encore, ou il a été écarté. */
     endOf: (incoming: KernelIncoming): KernelAddingEnd | undefined => ends.get(incoming),
     /** Aucun d'eux n'attend ni ne part plus : rangé, écarté, ou en échec et l'écran le dit. */
-    over: (incoming: readonly KernelIncoming[]): Promise<void> =>
-      new Promise((resolve) => {
-        const isOver = (): boolean => !store.getState().some((adding) => adding.state.kind !== 'failed' && incoming.includes(adding.incoming));
-        if (isOver()) return resolve();
-        const stop = store.subscribe(() => {
-          if (!isOver()) return;
-          stop();
-          resolve();
-        });
-      }),
-    /** `owner` : le compte au moment du GESTE. Lire ou télécharger prend du temps ; un compte changé entre-temps ne reçoit rien. */
-    add(incoming: readonly KernelIncoming[], owner: string | null): void {
+    over: (incoming: readonly KernelIncoming[]): Promise<void> => until(() => !store.getState().some((adding) => adding.state.kind !== 'failed' && incoming.includes(adding.incoming))),
+    /** L'un d'eux, tous en échec, se reprend ou s'écarte. */
+    resumed: (incoming: readonly KernelIncoming[]): Promise<void> => until(() => store.getState().filter((adding) => adding.state.kind === 'failed' && incoming.includes(adding.incoming)).length < incoming.length),
+    /**
+     * `owner` : le compte au moment du GESTE. Lire ou télécharger prend du temps ; un compte changé entre-temps ne reçoit rien.
+     * `lot` : le geste, quand il remet ses éléments un à un.
+     */
+    add(incoming: readonly KernelIncoming[], owner: string | null, lot: symbol = Symbol('lot')): void {
       if (owner === null || owner !== identity()) return incoming.forEach((entry) => entry.release());
-      store.setState((list) => [...list, ...incoming.map((entry): KernelAdding => ({ incoming: entry, owner, state: { kind: 'waiting' } }))], true);
+      store.setState((list) => [...list, ...incoming.map((entry): KernelAdding => ({ incoming: entry, owner, lot, state: { kind: 'waiting' } }))], true);
       void run();
     },
     retry(id: string): void {

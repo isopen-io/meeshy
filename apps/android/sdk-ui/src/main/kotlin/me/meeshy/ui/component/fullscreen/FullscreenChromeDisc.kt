@@ -69,6 +69,9 @@ public object FullscreenChromeDimens {
     public val railSpacing: Dp = FullscreenChromeMetrics.RAIL_SPACING_DP.dp
     public val edgeInset: Dp = FullscreenChromeMetrics.EDGE_INSET_DP.dp
     public val topInset: Dp = FullscreenChromeMetrics.TOP_INSET_DP.dp
+
+    /** Ce qu'une colonne d'actions laisse à la barre haute, sous la barre d'état : couchée, elle défile dessous, jamais dessus. */
+    public val topBarReserve: Dp = topInset + tapTarget
     public val barSpacing: Dp = FullscreenChromeMetrics.BAR_SPACING_DP.dp
     public val dismissDragThreshold: Dp = FullscreenChromeMetrics.DISMISS_DRAG_THRESHOLD_DP.dp
     public val reactionStripLeadingOffset: Dp = FullscreenChromeMetrics.REACTION_STRIP_LEADING_OFFSET_DP.dp

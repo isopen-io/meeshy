@@ -25,7 +25,8 @@ miroir Swift `Sources/MeeshySDK/Appearance/AvatarAdornments.swift` est GÉNÉRÉ
 - **Une seule pose.** `avatarBadge(centeredAt:footprint:)` centre un badge sur un
   point de l'empreinte, `avatarBadge(in:of:)` le pose dans un coin avec le débord
   de la loi. Le miroir RTL se fait là, une fois.
-- **Les badges sont une couche AU-DESSUS de la décoration.** Un anneau de story,
+- **(REMPLACÉ le 2026-12-30 par #20532 : les badges se posent hors de la décoration.)**
+  **Les badges sont une couche AU-DESSUS de la décoration.** Un anneau de story,
   un contour ou un cadre illustré ne changent ni leur taille ni leur place. Seule
   l'orbite s'écarte de ce que la décoration peint : elle reçoit `outerRadius`
   (`AvatarBadgeLayout.decoratedOuterRadius`, `MeeshyAvatar.paintedOuterRadius`).

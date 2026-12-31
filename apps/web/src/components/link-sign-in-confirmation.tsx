@@ -95,7 +95,7 @@ export function LinkSignInConfirmation({
           data-answer="confirm"
           disabled={busy}
           onClick={() => answer(true)}
-          className="grid place-items-center rounded-field px-6 font-bold text-ios-on-brand focus-visible:outline-2"
+          className="btn-press grid place-items-center rounded-field px-6 font-bold text-ios-on-brand focus-visible:outline-2"
           style={{ minHeight: 52, background: 'linear-gradient(90deg, var(--ios-indigo-600), var(--ios-indigo-400))', outlineColor: 'var(--color-ios-brand)' }}
         >
           {busy ? translate(language, 'signInLink.switchAccount.busy') : translateSignInLink(language, claims ? 'signInLink.confirm.acceptClaim' : 'signInLink.confirm.accept')}
@@ -106,7 +106,7 @@ export function LinkSignInConfirmation({
           autoFocus
           disabled={busy}
           onClick={() => answer(false)}
-          className="grid place-items-center rounded-field px-6 font-semibold focus-visible:outline-2"
+          className="btn-press grid place-items-center rounded-field px-6 font-semibold focus-visible:outline-2"
           style={{
             minHeight: 44,
             border: '1px solid color-mix(in srgb, var(--color-ios-ink-3) 60%, transparent)',

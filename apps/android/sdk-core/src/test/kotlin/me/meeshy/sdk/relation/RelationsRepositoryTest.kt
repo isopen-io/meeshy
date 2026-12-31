@@ -2,6 +2,7 @@ package me.meeshy.sdk.relation
 
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import me.meeshy.sdk.model.relation.RelationsConfig
 import me.meeshy.sdk.model.ServedProfileDecorItem
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -114,6 +115,22 @@ class RelationsRepositoryTest {
         repository.refreshLinks()
 
         coVerify(exactly = 1) { api.links(any(), any()) }
+    }
+
+    @Test
+    fun `la grille des niveaux se lit une fois par minute, une panne se redemande (#26653)`() = runTest {
+        coEvery { api.config() } throws IOException("offline")
+        val repository = repository()
+        assertThat(repository.config()).isNull()
+        coEvery { api.config() } returns ApiResponse(success = true, data = RelationsConfig())
+
+        val read = List(3) { async { repository.config() } }.awaitAll() + repository.config()
+
+        assertThat(read.toSet()).containsExactly(RelationsConfig())
+        coVerify(exactly = 2) { api.config() }
+        nowMillis += 60_001
+        repository.config()
+        coVerify(exactly = 3) { api.config() }
     }
 
     @Test

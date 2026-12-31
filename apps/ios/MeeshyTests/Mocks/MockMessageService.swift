@@ -57,6 +57,10 @@ final class MockMessageService: MessageServiceProviding, @unchecked Sendable {
         {"success":true,"data":[],"pagination":null,"cursorPagination":null,"hasNewer":null}
         """)
     )
+    /// Les pages suivantes, servies dans l'ordre avant de retomber sur `searchWithCursorResult`.
+    var searchWithCursorResults: [Result<MessagesAPIResponse, Error>] = []
+    /// Joué pendant la requête, une fois ses compteurs notés.
+    var onSearchWithCursor: (@MainActor () async -> Void)?
     var searchWithCursorResult: Result<MessagesAPIResponse, Error> = .success(
         JSONStub.decode("""
         {"success":true,"data":[],"pagination":null,"cursorPagination":null,"hasNewer":null}
@@ -313,13 +317,16 @@ final class MockMessageService: MessageServiceProviding, @unchecked Sendable {
     }
 
     nonisolated func searchWithCursor(conversationId: String, query: String, cursor: String) async throws -> MessagesAPIResponse {
-        await MainActor.run {
+        let (result, during) = await MainActor.run {
             searchWithCursorCallCount += 1
             lastSearchWithCursorConversationId = conversationId
             lastSearchWithCursorQuery = query
             lastSearchWithCursorCursor = cursor
+            let result = searchWithCursorResults.isEmpty ? searchWithCursorResult : searchWithCursorResults.removeFirst()
+            return (result, onSearchWithCursor)
         }
-        return try searchWithCursorResult.get()
+        await during?()
+        return try result.get()
     }
 
     // MARK: - Reset
@@ -376,5 +383,7 @@ final class MockMessageService: MessageServiceProviding, @unchecked Sendable {
         lastSearchWithCursorConversationId = nil
         lastSearchWithCursorQuery = nil
         lastSearchWithCursorCursor = nil
+        searchWithCursorResults = []
+        onSearchWithCursor = nil
     }
 }

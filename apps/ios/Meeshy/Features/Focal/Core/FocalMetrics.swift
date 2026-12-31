@@ -248,6 +248,10 @@ nonisolated public enum FocalMetrics {
         /// les ticks de cette fenêtre animent depuis la valeur présentée,
         /// jamais un saut.
         public static let enterDuration: TimeInterval = 0.25
+        /// Le fond de la carte n'entre qu'une fois le passage ouvert : ses voisines s'écartent en `enterDuration`,
+        /// et un fond posé avant elles recouvrait leur texte pendant tout ce temps (#10843).
+        public static let cardRevealDelay: TimeInterval = enterDuration
+        public static let cardRevealDuration: TimeInterval = 0.12
     }
 
     nonisolated public enum Focus {

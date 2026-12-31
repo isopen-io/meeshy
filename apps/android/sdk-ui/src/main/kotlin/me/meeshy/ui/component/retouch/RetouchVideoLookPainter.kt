@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.composer.look.ComposerPhotoFrame
 import me.meeshy.sdk.model.composer.look.ComposerPhotoLook
 import me.meeshy.sdk.model.composer.look.ComposerVideoFrameMatte
 import me.meeshy.sdk.model.composer.look.ComposerVideoLook
+import me.meeshy.ui.component.media.frameWithin
 
 /**
  * **LE LOOK D'UNE VIDÉO, PRÊT POUR LE GPU** (#12736) — le filtre en matrice de couleur, le cadre peint par le
@@ -53,7 +54,7 @@ internal object RetouchVideoStill {
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(file.absolutePath)
-            retriever.getFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { scaledCopy(it, longSide) }
+            retriever.frameWithin(atMs * 1000, longSide)
         } finally {
             retriever.release()
         }

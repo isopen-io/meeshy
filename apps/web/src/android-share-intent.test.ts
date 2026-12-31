@@ -41,6 +41,35 @@ describe('la coque Android reçoit un partage (#8884)', () => {
     expect(plugin).toMatch(/@PluginMethod\s+public void release\(\s*PluginCall \w+\s*\)/);
   });
 
+  test('il annonce les fichiers AVANT leur copie, et dit chacun dès qu’il est copié (#26812)', () => {
+    const intake = plugin.slice(plugin.indexOf('protected void handleOnNewIntent('), plugin.indexOf('public void announce('));
+    expect(plugin).toMatch(/@PluginMethod\s+public void announce\(\s*PluginCall \w+\s*\)/);
+    expect(intake.indexOf('notifyListeners("shareReceived"')).toBeGreaterThan(intake.indexOf('batches.open('));
+    expect(intake).not.toMatch(/copied\([^}]*notifyListeners\("shareReceived"/);
+    for (const cle of ['batch', 'files', 'text', 'subject']) expect(plugin).toContain(`announcement.put("${cle}"`);
+    expect(plugin).toMatch(/notifyListeners\("sharePiece", \w+, true\)/);
+    for (const cle of ['batch', 'file']) expect(plugin).toContain(`event.put("${cle}"`);
+    expect(plugin).toContain('file.put("rank"');
+    expect(readFileSync(join(APP, 'src', 'lib', 'share-incoming', 'native-inbox.ts'), 'utf8')).toContain("const PIECE_COPIEE = 'sharePiece'");
+  });
+
+  test('aucun appel n’attend la copie sur le fil commun des ponts, qu’elle figerait tous (#26812)', () => {
+    for (const method of ['announce', 'consume']) {
+      const body = plugin.slice(plugin.indexOf(`public void ${method}(`)).split(/@PluginMethod|private void resolveWith/)[0] ?? '';
+      expect(body).toContain('resolveWith(');
+      expect(body).not.toContain('.get(');
+    }
+    expect(plugin).toMatch(/private void resolveWith\([^)]*\) \{\s*background\.execute\(/);
+  });
+
+  test('#26814 — chaque partage a son lot : `consume` rend celui qu’on lui nomme, `release` n’efface que celui-là, une copie ne supprime que les restes', () => {
+    expect(plugin).toContain('batches.consume(call.getString("batch"))');
+    expect(plugin).toContain('batches.release(call.getString("batch"))');
+    const suppression = plugin.slice(plugin.indexOf('private void deleteLeftovers()'), plugin.indexOf('private static void deleteTree('));
+    expect(suppression).toContain('batches.alive()');
+    expect(plugin.match(/deleteTree\(/g)).toHaveLength(3);
+  });
+
   test('il réveille le web par l’événement que le web écoute, retenu jusqu’à l’abonnement', () => {
     expect(plugin).toMatch(/notifyListeners\(\s*"shareReceived"\s*,\s*new JSObject\(\)\s*,\s*true\s*\)/);
     expect(readFileSync(join(APP, 'src', 'lib', 'share-incoming', 'native-inbox.ts'), 'utf8')).toContain("const EVENEMENT = 'shareReceived'");
@@ -70,8 +99,8 @@ describe('la coque Android reçoit un partage (#8884)', () => {
   });
 
   test('le partage en attente est publié AVANT que la copie ne réveille le web', () => {
-    expect(plugin.indexOf('pending = copy;')).toBeGreaterThan(-1);
-    expect(plugin.indexOf('pending = copy;')).toBeLessThan(plugin.indexOf('executor.execute(copy)'));
+    expect(plugin.indexOf('batches.open(')).toBeGreaterThan(-1);
+    expect(plugin.indexOf('batches.open(')).toBeLessThan(plugin.indexOf('executor.execute(copy)'));
   });
 
   test('la forme remise est celle que le web lit : files[{path,name,mimeType,size}], text, subject', () => {

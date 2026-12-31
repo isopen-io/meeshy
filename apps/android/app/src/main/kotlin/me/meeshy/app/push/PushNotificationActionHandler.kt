@@ -11,6 +11,7 @@ import me.meeshy.sdk.chat.ConversationDraftStore
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.KeptReplyDraft
 import me.meeshy.sdk.model.MeeshyUser
@@ -99,7 +100,7 @@ class PushNotificationActionHandler @Inject constructor(
         val user = signedInUser() ?: return Outcome.NOT_SIGNED_IN
         val gesture = fence?.ticket()
         if (!isAddressedTo(user, accountId, gesture)) return Outcome.ACCOUNT_CHANGED
-        if (lockStore.isLocked(conversationId)) return Outcome.LOCKED
+        if (lockStore.sealsContentOf(conversationId)) return Outcome.LOCKED
         return guarded(gesture) {
             when (boundedVerdict(conversationId)) {
                 OutboxAdmissionVerdict.ADMIT -> Unit
@@ -187,7 +188,7 @@ class PushNotificationActionHandler @Inject constructor(
         val user = signedInUser() ?: return Outcome.NOT_SIGNED_IN
         val gesture = fence?.ticket()
         if (!isAddressedTo(user, accountId, gesture)) return Outcome.ACCOUNT_CHANGED
-        if (lockStore.isLocked(conversationId)) return Outcome.LOCKED
+        if (lockStore.sealsContentOf(conversationId)) return Outcome.LOCKED
         return guarded(gesture) {
             conversationRepository.markReadOptimistic(conversationId)
             WorkManager.getInstance(context).enqueue(OutboxFlushWorker.buildRequest())

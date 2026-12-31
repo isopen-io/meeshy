@@ -34,13 +34,13 @@ struct WidgetPreviewView: View {
         ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message)
     }
 
-    private var recentConversations: [Conversation] {
-        Array(
-            conversationListViewModel.conversations
-                .filter { $0.isActive }
-                .sorted { $0.lastMessageAt > $1.lastMessageAt }
-                .prefix(3)
-        )
+    private var scope: ConversationListScope { conversationListViewModel.shelves.scope }
+
+    private var recentConversations: [Conversation] { Self.recent(conversationListViewModel.conversations, scope: scope) }
+
+    /// Les trois plus récentes que le widget publie : ni un chat protégé (#26791), ni un chat du Kernel (#26777).
+    static func recent(_ conversations: [Conversation], scope: ConversationListScope) -> [Conversation] {
+        Array(conversations.filter { $0.isActive && !scope.isPutAway($0.id) }.sorted { $0.lastMessageAt > $1.lastMessageAt }.prefix(3))
     }
 
     // MARK: - Body
@@ -251,10 +251,7 @@ struct WidgetPreviewView: View {
                     // `WidgetDataManager.publishConversations` publie dans
                     // l'App Group, donc la même résolution de langue.
                     // Un message qui disparaît n'y laisse que son libellé (#9622).
-                    if let preview = OutsidePreview.lastMessage(
-                        of: conv,
-                        preferredLanguages: preferredContentLanguages
-                    ), !preview.isEmpty {
+                    if let preview = OutsidePreview.lastMessage(of: conv, preferredLanguages: preferredContentLanguages), !preview.isEmpty {
                         Text(preview)
                             .font(MeeshyFont.relative(MeeshyFont.smallSize))
                             .foregroundStyle(theme.textMuted)

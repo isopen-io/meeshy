@@ -22,6 +22,7 @@
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
+import { activeMembers } from './community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityJoinRequestLifecycle' });
 
@@ -115,16 +116,16 @@ export async function sealVerifiedAcceptances(
   }
 }
 
-type MembershipTrace = { readonly userId: string; readonly isActive: boolean; readonly leftAt: Date | null };
+type MembershipTrace = { readonly userId: string; readonly leftAt: Date | null };
 
 /**
  * PREUVE que personne n'est entré depuis la décision : aucune ligne pour la
- * paire, ou seulement des lignes inactives dont le départ PRÉCÈDE la décision.
- * Une ligne active, un départ postérieur (entrée puis départ) ou un départ
- * sans date ne prouvent rien : la demande reste close.
+ * paire, ou seulement des départs qui PRÉCÈDENT la décision. Une ligne active
+ * ou un départ postérieur (entrée puis départ) ne prouvent rien : la demande
+ * reste close.
  */
 const nobodyEnteredSince = (decidedAt: Date, rows: readonly MembershipTrace[]): boolean =>
-  rows.every((row) => !row.isActive && row.leftAt !== null && row.leftAt < decidedAt);
+  rows.every((row) => row.leftAt !== null && row.leftAt < decidedAt);
 
 /** Une demande rouverte par la réparation, telle qu'elle s'annonce aux intendants. */
 export type ReopenedJoinRequest = {
@@ -190,7 +191,7 @@ export async function reopenOrphanedAcceptances(
     const [rows, requests] = await Promise.all([
       prisma.communityMember.findMany({
         where: { communityId, userId: { in: userIds } },
-        select: { userId: true, isActive: true, leftAt: true },
+        select: { userId: true, leftAt: true },
       }),
       prisma.communityJoinRequest.findMany({
         where: { communityId, userId: { in: userIds } },
@@ -241,7 +242,7 @@ export async function reopenOrphanedAcceptances(
     });
     // Entrée par une autre porte PENDANT la réparation : la demande rouverte se reclôt.
     const enteredMeanwhile = await prisma.communityMember.findMany({
-      where: { communityId, userId: { in: perPerson.map((a) => a.userId) }, isActive: true },
+      where: { communityId, userId: { in: perPerson.map((a) => a.userId) }, ...activeMembers },
       select: { userId: true },
     });
     const entered = new Set(enteredMeanwhile.map((m) => m.userId));

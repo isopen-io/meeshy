@@ -2,7 +2,7 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// Cibles de toucher posées sur les LIENS d'une story en lecture (#25072),
+/// Cibles de toucher posées sur les LIENS d'une scène en lecture (#25072),
 /// au-dessus de l'overlay gestuel — même règle que les pastilles de lieu
 /// (`StoryLocationReaderTapOverlay`) : sans elles, toucher un lien ferait
 /// avancer la story.
@@ -15,35 +15,15 @@ import MeeshyUI
 struct StorySceneLinkReaderTapOverlay: View {
     let links: [StorySceneLinkFrame.Posed]
     /// Ce que le lecteur fait AVANT d'ouvrir : suspendre la story.
-    let onOpen: () -> Void
+    let willOpen: () -> Void
     @Environment(\.openURL) private var openURL
-
-    private static let minimumTouchSide: CGFloat = 44
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
-
-    private var reduceMotion: Bool {
-        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
-    }
 
     var body: some View {
         GeometryReader { geo in
             ForEach(links) { link in
-                let frame = StorySceneLinkFrame.frame(for: link.sticker, canvasSize: geo.size)
-                Button {
-                    onOpen()
-                    StorySceneObjectTap.bounceThenOpen(objectId: link.id, reduceMotion: reduceMotion) {
-                        openURL(link.url)
-                    }
-                } label: {
-                    Color.clear
-                        .frame(width: max(frame.width, Self.minimumTouchSide),
-                               height: max(frame.height, Self.minimumTouchSide))
-                        .contentShape(Rectangle())
-                }
-                .position(x: frame.midX, y: frame.midY)
-                .accessibilityLabel(Self.label(for: link))
-                .accessibilityAddTraits(.isLink)
+                SceneObjectTapTarget(objectId: link.id,
+                                     frame: StorySceneLinkFrame.frame(for: link.sticker, canvasSize: geo.size),
+                                     label: Self.label(for: link), willOpen: willOpen) { openURL(link.url) }
             }
         }
     }

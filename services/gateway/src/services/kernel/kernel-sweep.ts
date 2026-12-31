@@ -5,7 +5,8 @@
  *
  * La ligne part d'abord, SOUS CONDITION, les fichiers ensuite : l'ordre inverse
  * détruirait le contenu d'un élément validé, ou d'un dépôt repris, entre la
- * lecture et l'effacement. Un arrêt entre les deux laisse du chiffré sans clé.
+ * lecture et l'effacement. Un arrêt entre les deux laisse du chiffré sans clé,
+ * que `sweepOrphanKernelFiles` retrouve (#26615).
  */
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { kernelPartKeys } from './kernel-erase';

@@ -42,7 +42,7 @@ afterEach(() => {
   });
 });
 
-async function mountPausedReel(mode: ReelPageMode): Promise<HTMLElement> {
+async function mountPausedReel(mode: ReelPageMode): Promise<{ readonly root: Root; readonly container: HTMLElement }> {
   const container = window.document.createElement('div');
   window.document.body.appendChild(container);
   const root = createRoot(container);
@@ -69,19 +69,46 @@ async function mountPausedReel(mode: ReelPageMode): Promise<HTMLElement> {
     video.dispatchEvent(new Event('play'));
     video.dispatchEvent(new Event('pause'));
   });
-  return container;
+  return { root, container };
 }
 
-const playDiscOf = (container: HTMLElement): Element | null => container.querySelector('[data-reel-surface] span');
+const playDiscOf = (container: HTMLElement): Element | null => container.querySelector('[data-reel-play-disc]');
 
 describe('ReelPage — le disque « Lire » n’appartient qu’au réel visible', () => {
   test('un voisin en pause (N±1) ne montre aucun disque', async () => {
-    const container = await mountPausedReel('near');
+    const { container } = await mountPausedReel('near');
     expect(playDiscOf(container)).toBeNull();
   });
 
   test('le réel visible en pause montre le disque', async () => {
-    const container = await mountPausedReel('active');
+    const { container } = await mountPausedReel('active');
+    const disc = playDiscOf(container);
+    expect(disc).not.toBeNull();
+    expect(disc?.hasAttribute('data-leaving')).toBe(false);
+  });
+
+  test('à la reprise, le disque sort en fondu puis disparaît', async () => {
+    const { container } = await mountPausedReel('active');
     expect(playDiscOf(container)).not.toBeNull();
+    const video = container.querySelector('video')!;
+    await act(async () => {
+      video.dispatchEvent(new Event('play'));
+    });
+    const leaving = playDiscOf(container);
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(playDiscOf(container)).toBeNull();
+  });
+
+  test('un voisin repris ne montre jamais de disque', async () => {
+    const { container } = await mountPausedReel('near');
+    const video = container.querySelector('video')!;
+    await act(async () => {
+      video.dispatchEvent(new Event('play'));
+    });
+    expect(playDiscOf(container)).toBeNull();
   });
 });

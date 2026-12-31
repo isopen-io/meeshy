@@ -32,7 +32,9 @@ final class SocialAudioSurfaceWiringGuardTests: XCTestCase {
             .deletingLastPathComponent()   // Unit
             .deletingLastPathComponent()   // MeeshyTests
             .deletingLastPathComponent()   // apps/ios
-        let companions = relativePath == Self.files[.reel] ? Self.reelPlayerCompanions : []
+        let pageCompanions = relativePath == Self.files[.audioFullscreen]
+            ? ["Meeshy/Features/Main/Views/AudioFullscreenPage+Actions.swift"] : []
+        let companions = relativePath == Self.files[.reel] ? Self.reelPlayerCompanions : pageCompanions
         return try ([relativePath] + companions)
             .map { try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")
@@ -92,6 +94,17 @@ final class SocialAudioSurfaceWiringGuardTests: XCTestCase {
             XCTAssertGreaterThan(code.count, 500, "\(chemin) est vide ou illisible")
             XCTAssertTrue(code.contains(fragment),
                           "\(surface.rawValue) : \(chemin) ne contient plus « \(fragment) » — la table est périmée")
+        }
+    }
+
+    /// #21810 — une note talkie publiée se joue comme dans une conversation : son avancement seul, son onde qui bat. Le
+    /// repost hérité ne porte qu'une adresse, sans nature ; le plein écran lit la nature de la pièce lui-même.
+    func test_unTalkiePublie_seJoueCommeDansUneConversation() throws {
+        for surface in [SocialAudioSurface.feedPostCard, .postDetail, .comment, .reel] {
+            let chemin = surface == .reel ? "Meeshy/Features/Main/Views/ReelAudioLayer.swift" : try XCTUnwrap(Self.files[surface])
+            let code = AppSourceGuard.stripComments(try source(chemin))
+            XCTAssertTrue(code.contains("progressOnly: media.audioKind == .talkie"), surface.rawValue)
+            XCTAssertTrue(code.contains("animatesWaveWithLevel: media.audioKind == .talkie"), surface.rawValue)
         }
     }
 

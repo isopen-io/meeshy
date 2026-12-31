@@ -16,6 +16,7 @@ import { unsetOrNull } from '../../utils/prisma-unset';
 import { emitServerEvent } from '../../socketio/serverEmit';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
+import { activeMembers } from '../community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'SalonWithdrawalReplay' });
 
@@ -56,7 +57,7 @@ async function stillRefused(prisma: ReplayPrisma, missed: PendingSalonWithdrawal
     const community = await loadSalonCommunity(prisma, { communityId: salon.communityId, actorId: missed.userId });
     if (!community || community.createdBy === missed.userId) return false;
     const member = await prisma.communityMember.findFirst({
-      where: { communityId: missed.communityId, userId: missed.userId, isActive: true },
+      where: { communityId: missed.communityId, userId: missed.userId, ...activeMembers },
       select: { id: true },
     });
     return member === null;
@@ -154,7 +155,7 @@ async function salonCommunityRefusesNow(prisma: ReplayPrisma, missed: PendingSal
     const community = await loadSalonCommunity(prisma, { communityId: salon.communityId, actorId: who });
     if (!community || community.createdBy === who) return false;
     const member = await prisma.communityMember.findFirst({
-      where: { communityId: salon.communityId, userId: who, isActive: true },
+      where: { communityId: salon.communityId, userId: who, ...activeMembers },
       select: { id: true },
     });
     return member === null;

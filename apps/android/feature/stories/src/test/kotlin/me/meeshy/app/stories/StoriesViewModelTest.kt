@@ -8,13 +8,16 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -23,7 +26,12 @@ import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.PostAuthorDecor
+import me.meeshy.sdk.model.PostServedRing
+import me.meeshy.sdk.model.ServedProfileDecor
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.net.MeeshyConfig
+import me.meeshy.sdk.net.runsWithoutReplay
 import me.meeshy.sdk.model.SocketPostRepostedData
 import me.meeshy.sdk.model.SocketStoryCreatedData
 import me.meeshy.sdk.model.SocketStoryDeletedData
@@ -151,6 +159,34 @@ class StoriesViewModelTest {
         session: SessionRepository = session(),
         social: SocialSocketManager = socialSocket(),
     ) = StoriesViewModel(repo, session, MeeshyConfig(), workManager, social, publications)
+
+    private fun wearing(item: String?) = MeeshyUser(
+        id = "me",
+        username = "self",
+        profileDecor = ServedProfileDecor(avatarRing = item?.let { ServedProfileDecorItem(pack = "contours", item = it) }),
+    )
+
+    private suspend fun TestScope.ownRing(user: MeeshyUser, served: String?): String? {
+        val mine = story("s1", "me", "self").let { post ->
+            post.copy(author = post.author?.copy(profileDecor = served?.let { PostAuthorDecor(PostServedRing(pack = "contours", item = it)) }))
+        }
+        val session = session().also { every { it.currentUser } returns MutableStateFlow(user) }
+        val vm = viewModel(repositoryReturning(flowOf(CacheResult.Fresh(listOf(mine), 0))), session)
+        advanceUntilIdle()
+        return requireNotNull(vm.state.value.tray.self).style.equipped?.item
+    }
+
+    @Test
+    fun `mon contour vient de mon compte, pas de la derniere story servie (#26878)`() = runTest(dispatcher) {
+        assertThat(ownRing(wearing("neuf"), served = "ancien")).isEqualTo("neuf")
+        assertThat(ownRing(wearing("neuf"), served = null)).isEqualTo("neuf")
+        assertThat(ownRing(wearing(null), served = "ancien")).isNull()
+    }
+
+    @Test
+    fun `sans decor lu, mes stories gardent le contour qu'elles servent`() = runTest(dispatcher) {
+        assertThat(ownRing(MeeshyUser(id = "me", username = "self"), served = "ancien")).isEqualTo("ancien")
+    }
 
     @Test
     fun `cold empty cache shows the skeleton with no tray`() = runTest(dispatcher) {
@@ -289,7 +325,9 @@ class StoriesViewModelTest {
             advanceUntilIdle()
 
             assertThat(vm.state.value.tray.isEmpty).isTrue()
-            coVerify(exactly = 1) { repo.refresh() }
+            // A read already under way does not carry the story: the hand-off asks for one that leaves after it.
+            coVerify(exactly = 1) { repo.refreshAfterPublish() }
+            coVerify(exactly = 0) { repo.refresh() }
         }
 
     @Test
@@ -304,6 +342,7 @@ class StoriesViewModelTest {
 
         assertThat(vm.state.value.tray.self?.storyCount).isEqualTo(1)
         coVerify(exactly = 0) { repo.refresh() }
+        coVerify(exactly = 0) { repo.refreshAfterPublish() }
     }
 
     @Test
@@ -325,6 +364,7 @@ class StoriesViewModelTest {
             assertThat(vm.state.value.tray.isEmpty).isTrue()
             // A failed publish is NOT a delivery: it must not provoke a hand-off refresh.
             coVerify(exactly = 0) { repo.refresh() }
+            coVerify(exactly = 0) { repo.refreshAfterPublish() }
         }
 
     @Test
@@ -572,7 +612,7 @@ class StoriesViewModelTest {
     }
 
     @Test
-    fun `a social reconnection catches the tray up by revalidating`() = runTest(dispatcher) {
+    fun `a social reconnection catches the tray up`() = runTest(dispatcher) {
         val repo = repositoryReturning(flowOf(CacheResult.Fresh(emptyList(), ageMillis = 0)))
         viewModel(repo)
         advanceUntilIdle()
@@ -580,7 +620,57 @@ class StoriesViewModelTest {
         reconnectedFlow.tryEmit(Unit)
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { repo.refresh() }
+        coVerify(exactly = 1) { repo.catchUp() }
+    }
+
+    @Test
+    fun `a reconnection replays its read only while the tray has nothing to show`() = runTest(dispatcher) {
+        val replayable = listOf(
+            flowOf(CacheResult.Fresh(emptyList(), ageMillis = 0)),
+            flow<CacheResult<List<ApiPost>>> { throw RuntimeException("offline") },
+        ).map { stream ->
+            var isReplayable: Boolean? = null
+            val repo = repositoryReturning(stream)
+            coEvery { repo.catchUp() } coAnswers { isReplayable = !runsWithoutReplay }
+            viewModel(repo)
+            advanceUntilIdle()
+            reconnectedFlow.tryEmit(Unit)
+            advanceUntilIdle()
+            isReplayable
+        }
+
+        assertThat(replayable).containsExactly(false, true).inOrder()
+    }
+
+    @Test
+    fun `a second reconnection is heard while the first outage is still being caught up`() = runTest(dispatcher) {
+        val repo = repositoryReturning(flowOf(CacheResult.Fresh(emptyList(), ageMillis = 0)))
+        val answer = CompletableDeferred<Unit>()
+        coEvery { repo.catchUp() } coAnswers { answer.await() }
+        viewModel(repo)
+        advanceUntilIdle()
+
+        repeat(2) {
+            reconnectedFlow.tryEmit(Unit)
+            advanceUntilIdle()
+        }
+
+        coVerify(exactly = 2) { repo.catchUp() }
+        answer.complete(Unit)
+    }
+
+    @Test
+    fun `a catch-up that fails keeps the tray without announcing a failure`() = runTest(dispatcher) {
+        val repo = repositoryReturning(flowOf(CacheResult.Fresh(listOf(story("s1", "u2", "nora")), ageMillis = 0)))
+        coEvery { repo.catchUp() } throws RuntimeException("offline")
+        val vm = viewModel(repo)
+        advanceUntilIdle()
+
+        reconnectedFlow.tryEmit(Unit)
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.tray.others).isNotEmpty()
+        assertThat(vm.state.value.loadFailed).isFalse()
     }
 
     @Test

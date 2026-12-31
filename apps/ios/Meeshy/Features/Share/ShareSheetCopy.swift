@@ -46,6 +46,17 @@ enum ShareSheetCopy {
     static func pieceNumber(_ index: Int) -> String {
         String(format: String(localized: "share.sheet.content.piece-number", defaultValue: "Pièce %d", bundle: .meeshyShare), index)
     }
+    /// Une pièce qui se copie, et la part déjà faite quand elle est connue (#26812).
+    static func copying(_ fraction: Double?) -> String {
+        let loading = String(localized: "attachment.stage.loading", defaultValue: "Chargement en cours", bundle: .meeshyShare)
+        guard let fraction else { return loading }
+        return "\(loading), \(fraction.formatted(.percent.precision(.fractionLength(0)).locale(.shareCatalog())))"
+    }
+    /// Ce qui a besoin des fichiers attend qu'ils soient tous là.
+    static var preparing: String { String(localized: "share.sheet.preparing", defaultValue: "Vos fichiers se préparent…", bundle: .meeshyShare) }
+    static var sendsWhenReady: String {
+        String(localized: "share.sheet.send.when-ready", defaultValue: "Vos fichiers se préparent. L’envoi partira tout seul.", bundle: .meeshyShare)
+    }
     static var moveForward: String { String(localized: "share.sheet.content.move-forward", defaultValue: "Avancer", bundle: .meeshyShare) }
     static var moveBackward: String { String(localized: "share.sheet.content.move-backward", defaultValue: "Reculer", bundle: .meeshyShare) }
     static var unprepared: String {
@@ -119,7 +130,7 @@ enum ShareSheetCopy {
         switch reason {
         case .singlePhotoNotAReel: return String(localized: "share.sheet.withheld.single-photo", defaultValue: "Une photo seule ne fait pas un réel.", bundle: .meeshyShare)
         case .notAReel: return String(localized: "share.sheet.withheld.not-a-reel", defaultValue: "Ce contenu ne fait pas un réel.", bundle: .meeshyShare)
-        case .tooManyForPublication: return String(localized: "share.sheet.withheld.too-many", defaultValue: "Une publication porte au plus 10 médias.", bundle: .meeshyShare)
+        case .tooManyForPublication: return String(localized: "share.sheet.withheld.too-many", defaultValue: "Trop de médias pour une publication.", bundle: .meeshyShare)
         case .flame: return String(localized: "share.sheet.withheld.flame", defaultValue: "Une flamme ne se publie pas, ne s’enregistre pas, ne se copie pas.", bundle: .meeshyShare)
         case .blurred: return String(localized: "share.sheet.withheld.blurred", defaultValue: "Un message flouté se transfère flouté ; rien d’autre ne sort.", bundle: .meeshyShare)
         case .encrypted: return String(localized: "share.sheet.withheld.encrypted", defaultValue: "Un message chiffré ne se publie pas. Il se transfère, se copie et s’enregistre sur cet appareil.", bundle: .meeshyShare)

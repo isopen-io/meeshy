@@ -6,10 +6,9 @@ import { apiDeps } from '@/lib/api/deps';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
-import { communityAccent } from '@/lib/communities/view';
+import { bannerBackground, communityAccent } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { bannerBackground } from '@/routes/communities-parts';
 import { Link } from '@/routes/route-table';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 

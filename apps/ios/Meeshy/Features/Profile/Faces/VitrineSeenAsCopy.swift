@@ -1,19 +1,20 @@
 import Foundation
 import MeeshySDK
+import MeeshyUI
 
 /// Les mots de « Voir comme » et des trois faces (#18869). Les cercles se nomment par `CircleLevelNames` ; ici vivent
 /// leur glyphe, le nom des rangées gardées et la phrase de chaque feature de l'échelle.
 nonisolated enum VitrineSeenAsCopy {
 
-    /// Le glyphe d'un cercle, sur l'échelle et les rangées verrouillées (planche `Sys-Icones`).
+    /// Le glyphe d'un cercle, sur l'échelle et les rangées verrouillées (planche `Sys-Icones`). La flamme et la goutte
+    /// sont celles de l'avatar et de l'audience (#20532).
     static func glyph(of level: RelationLevel) -> String {
         switch level {
         case .public: return "globe"
         case .community: return "person.3"
         case .acquaintance: return "hand.wave"
         case .friend: return "person.2"
-        case .close: return "flame"
-        case .blood: return "drop"
+        case .close, .blood: return AvatarCircleBadge.glyph(level)
         }
     }
 

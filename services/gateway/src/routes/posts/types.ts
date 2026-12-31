@@ -164,7 +164,7 @@ const StoryTextObjectSchema = z.object({
    * mention de texte à la première édition.
    *
    * `passthrough()` le laisserait déjà passer, mais NON BORNÉ : seul le
-   * garde-fou global de 256 KB l'arrêterait, et un champ que le serveur LIT
+   * garde-fou global de taille l'arrêterait, et un champ que le serveur LIT
    * mérite d'être validé comme les autres.
    */
   referenceUserId: z.string().regex(OBJECT_ID_REGEX).optional(),
@@ -213,11 +213,11 @@ export const StoryAudioObjectSchema = z.object({
   backgroundAudioVariants: z.array(z.unknown()).max(STORY_ARRAY_CAP).optional(),
 }).passthrough();
 
-/// Taille max sérialisée JSON acceptée pour `storyEffects` : 256 KB. Couvre
-/// largement le cas légitime (10 slides × 8 medias × thumbHash 100 chars +
-/// textes < 2KB) tout en empêchant qu'un attaquant farcisse un field inconnu
+/// Taille max sérialisée JSON acceptée pour `storyEffects` : 768 KB. Couvre
+/// largement le cas légitime (`CANVAS_SCENES_MAX` scènes d'un média et de
+/// quelques textes, #26893) tout en empêchant qu'un attaquant farcisse un field inconnu
 /// (allowed via passthrough) avec un blob géant.
-const STORY_EFFECTS_MAX_BYTES = 256 * 1024;
+export const STORY_EFFECTS_MAX_BYTES = 768 * 1024;
 
 export const StoryEffectsSchema = z.object({
   background: z.string().max(64).optional(),
@@ -383,10 +383,9 @@ export const CreatePostSchema = z.object({
   // ne part (`REEL_NOT_QUALIFIED`).
   alsoAsReel: z.boolean().optional(),
 }).refine((data) => {
-  // Une republication HÉRITE la liste de sa source (`PostService.createPost`,
-  // `repostVisibilityInheritsAudienceList`) : ce que le client envoie est
-  // remplacé, et il ne peut plus la lire — elle n'est servie qu'à l'auteur de
-  // la source (#7407). L'exiger refuserait la republication qu'on autorise.
+  // Une republication HÉRITE la liste de sa source (`repostAudienceList`), que
+  // son auteur ne peut pas lire (#7407) : l'exiger refuserait la republication
+  // qu'on autorise. Une source sans liste est jugée là, avec elle.
   if (data.repostOfId?.trim()) return true;
   if ((data.visibility === 'EXCEPT' || data.visibility === 'ONLY') && (!data.visibilityUserIds || data.visibilityUserIds.length === 0)) {
     return false;
@@ -496,12 +495,9 @@ export const UpdatePostSchema = z.object({
   // objet = remplacement (validé par parseSharedPlace côté route, comme à
   // la création). Écrit/effacé dans metadata.location par le service.
   location: z.unknown().optional(),
-}).refine((data) => {
-  if ((data.visibility === 'EXCEPT' || data.visibility === 'ONLY') && (!data.visibilityUserIds || data.visibilityUserIds.length === 0)) {
-    return false;
-  }
-  return true;
-}, { message: 'EXCEPT and ONLY visibility require at least one userId in visibilityUserIds' })
+})
+  // `EXCEPT`/`ONLY` sans liste se juge au service (`AUDIENCE_LIST_REQUIRED`) :
+  // l'auteur d'une republication ne peut pas lire la sienne (#7422).
   .superRefine(enforceMediaIdsOnUpdate);
 
 /// Surfaces d'où peut partir un « Enregistrer ». Volontairement plus courte que

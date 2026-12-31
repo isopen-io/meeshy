@@ -1,16 +1,20 @@
 import { forwardRef } from 'react';
 
+import { decoratedSpill, framedSpill, ringDecorSpill, useRingOuterRadius } from '@/components/avatar-ring';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { GlyphSvg } from '@/components/glyph';
 import { LIST_CHROME_GLYPHS } from '@/components/glyphs-list-chrome';
 import {
   MIN_TOUCH_TARGET,
+  RAIL_AIR,
   RAIL_TILE_COMPACT,
   RAIL_TILE_GRANDE,
+  railBlockReserve,
   railCellWidth,
   railHitPad,
   railMoodBadge,
   railRingBox,
+  railSideReserve,
   railStroke,
 } from '@/components/rail-tile';
 import { StoryRailSelfTile } from '@/components/story-rail-self-tile';
@@ -20,9 +24,12 @@ import { FLOATING_BUTTON, FLOATING_SIDE } from '@/lib/view/floating-corridor';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
+import { useRingDesign } from '@/lib/profile-decor/author-ring';
+import { useMyRing } from '@/lib/profile-decor/my-ring';
 import { servedRingOf } from '@/lib/profile-decor/served-ring';
 import { railGroupsWithoutSelf, type StoryRailSelfEntry } from '@/lib/view/story-rail-self';
 import { storyAuthorLabel, storyAuthorPresenceKey, type StoryTrayGroup } from '@/lib/view/story-tray';
+import { peekMood } from '@/lib/view/mood-peek';
 import { openLinkProps, useImpressionRef, useMergedRefs } from '@/lib/view/reading-telemetry';
 import { Link } from '@/routes/route-table';
 
@@ -108,12 +115,7 @@ import { Link } from '@/routes/route-table';
  */
 export type StoryRailVariant = 'grande' | 'pinned';
 
-const RAIL = {
-  gap: 8,
-  padding: 16,
-  /** L'air au-dessus et au-dessous des anneaux du grand plateau. */
-  paddingBlock: 8,
-} as const;
+const RAIL = { padding: 16 } as const;
 
 /**
  * LE BOUT DU GRAND RAIL RESTE HORS DU COULOIR DES DISQUES FLOTTANTS (#21704) — le disque du
@@ -123,6 +125,9 @@ const RAIL = {
  * mangé par le disque au repos.
  */
 const RAIL_END_RESERVE = FLOATING_BUTTON + FLOATING_SIDE + RAIL.padding;
+
+/** La réponse d'appui de la tuile, écrite sur chacune de ses trois formes : c'est là que le cliquet d'appui la lit. */
+const TILE_PRESS = 'btn-press flex flex-col items-center gap-1 rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2';
 
 /**
  * LA BANDE ÉPINGLÉE NE PORTE NI LÉGENDE NI BOUTONS — les trois absences sont
@@ -136,25 +141,32 @@ function StoryTile({
   group,
   size,
   showsLabel,
+  below,
   language,
 }: {
   readonly group: StoryTrayGroup;
   readonly size: number;
   readonly showsLabel: boolean;
+  /** Ce que le rail garde sous ses anneaux pour les badges de ses cadres : la même pour toutes les tuiles. */
+  readonly below: number;
   readonly language: InterfaceLanguage;
 }) {
   const label = storyAuthorLabel(group, language);
   const photo = participantAvatarOf(group.author);
   const combien = group.stories.length;
+  const mood = combien === 0 ? group.moodEmoji : undefined;
   const anneau = railRingBox(size);
   const cellule = railCellWidth(size, showsLabel);
-  const humeur = railMoodBadge(size);
+  const ringRef = servedRingOf(group.author);
+  const outerRadius = useRingOuterRadius(useRingDesign(ringRef), size);
+  const humeur = railMoodBadge(size, outerRadius);
+  const aside = railSideReserve(size, showsLabel, framedSpill(size, ringRef !== null));
   const hitPad = railHitPad(cellule);
   const trait = railStroke(size, group.hasUnseen);
   /* LA TUILE À L'ÉCRAN EST VUE (#10483) — la story d'entrée ET l'humeur
      qu'elle porte, chacune une impression par apparition (50 % pendant une
      seconde), jamais à la réception du corpus. Ma tuile ne compte rien. */
-  const storyRef = useImpressionRef(group.isMine ? undefined : group.entryStoryId, 'story', 'story_rail');
+  const storyRef = useImpressionRef(group.isMine || combien === 0 ? undefined : group.entryStoryId, 'story', 'story_rail');
   const moodRef = useImpressionRef(group.isMine || !group.moodEmoji ? undefined : group.moodPostId, 'status', 'story_rail');
   const impressionRef = useMergedRefs(storyRef, moodRef);
   const authorAriaLabel =
@@ -186,7 +198,6 @@ function StoryTile({
      élargissant la case que les gates mesurent. */
   const linkProps = {
     'data-story-author': group.authorId,
-    className: 'btn-press flex flex-col items-center gap-1 rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2',
     style: {
       width: cellule,
       minWidth: MIN_TOUCH_TARGET,
@@ -213,6 +224,7 @@ function StoryTile({
         style={{
           width: anneau,
           height: anneau,
+          ...(below === 0 ? {} : { marginBottom: below }),
           boxShadow: `inset 0 0 0 ${trait}px ${
             group.hasUnseen ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-ink-3) 40%, transparent)'
           }`,
@@ -233,7 +245,7 @@ function StoryTile({
           presenceKey={group.moodEmoji ? undefined : storyAuthorPresenceKey(group)}
           personKey={storyAuthorPresenceKey(group)}
           withMood={false}
-          ringRef={servedRingOf(group.author)}
+          ringRef={ringRef}
           initials={initialsOf(label)}
           color={'var(--color-ios-brand)'}
           size={size}
@@ -249,6 +261,7 @@ function StoryTile({
             aria-hidden="true"
             className="absolute right-0 bottom-0 grid place-items-center rounded-full leading-none"
             style={{
+              ...(outerRadius === undefined ? {} : { right: humeur.inset, bottom: humeur.inset }),
               width: humeur.side,
               height: humeur.side,
               fontSize: humeur.glyph,
@@ -285,7 +298,7 @@ function StoryTile({
       data-story-tile={size}
       data-rail-tile={size}
       className="flex shrink-0 flex-col items-center gap-1"
-      style={{ width: cellule }}
+      style={{ width: cellule, ...(aside === 0 ? {} : { marginInlineStart: aside, marginInlineEnd: aside }) }}
     >
       {/* **MON ANNEAU OUVRE LE LISTING, JAMAIS MA STORY** (revue-correction
           #6149) — la bande épinglée porte ma story parmi les anneaux
@@ -294,11 +307,22 @@ function StoryTile({
           (`StoryTrayActionResolver.avatarTap`) : « Mes stories », annoncé comme
           tel. Une tuile D'AUTRUI ouvre sa story. */}
       {group.isMine ? (
-        <Link to="storiesMine" aria-label={translate(language, 'storiesMine.manage')} {...linkProps}>
+        <Link to="storiesMine" aria-label={translate(language, 'storiesMine.manage')} {...linkProps} className={TILE_PRESS}>
           {body}
         </Link>
+      ) : mood ? (
+        /* Sans story, la pastille ouvre ce qu'elle montre : l'humeur (#6182). */
+        <button
+          type="button"
+          onClick={() => peekMood({ authorId: group.authorId, emoji: mood, name: label })}
+          aria-label={label}
+          {...linkProps}
+          className={TILE_PRESS}
+        >
+          {body}
+        </button>
       ) : (
-        <Link to="story" params={{ post: group.entryStoryId }} {...openLinkProps(group.entryStoryId, 'story_rail')} aria-label={authorAriaLabel} {...linkProps}>
+        <Link to="story" params={{ post: group.entryStoryId }} {...openLinkProps(group.entryStoryId, 'story_rail')} aria-label={authorAriaLabel} {...linkProps} className={TILE_PRESS}>
           {body}
         </Link>
       )}
@@ -375,6 +399,9 @@ export const StoryRail = forwardRef<
 >(function StoryRail({ groups, loading, language, variant, self, inert = false }, ref) {
   const grande = variant === 'grande';
   const size = grande ? RAIL_TILE_GRANDE : RAIL_TILE_COMPACT;
+  const myRing = useMyRing();
+  const myRoom = ringDecorSpill(myRing, size);
+  const myRadius = useRingOuterRadius(myRing, size, { room: myRoom });
 
   /**
    * **MA CELLULE N'EXISTE QUE SUR LE GRAND PLATEAU** (#6150) — et son retrait
@@ -411,6 +438,12 @@ export const StoryRail = forwardRef<
     moi === undefined && (grande ? !chargement && autres.length === 0 : autres.length === 0);
   if (rienÀMontrer) return null;
 
+  /* LA PLACE DES CADRES (#20532) — le plus grand débord du rail en fixe le haut et le bas pour toutes les tuiles : les
+     visages et les noms restent alignés. La bande épinglée, elle, prend la sienne dans sa hauteur (`pinnedBandHeight`). */
+  const block = railBlockReserve(
+    grande ? Math.max(moi === undefined ? 0 : decoratedSpill(size, myRadius), ...autres.map((g) => framedSpill(size, servedRingOf(g.author) !== null)), 0) : 0,
+  );
+
   /**
    * LA GARDE D'ACCESSIBILITÉ, portée de #6103 — tant que la bande épinglée le
    * relaie, le grand rail ne quitte pas le DOM (il défile simplement hors du
@@ -445,9 +478,9 @@ export const StoryRail = forwardRef<
          du plateau des deux côtés, et rien d'autre. La réserve et le voile
          restent au grand rail, qui croise, lui, le couloir des disques. */
       style={{
-        gap: RAIL.gap,
+        gap: RAIL_AIR.gap,
         paddingInline: RAIL.padding,
-        ...(grande ? { paddingInlineEnd: RAIL_END_RESERVE, paddingBlock: RAIL.paddingBlock } : {}),
+        ...(grande ? { paddingInlineEnd: RAIL_END_RESERVE, paddingBlockStart: RAIL_AIR.block + block.top, paddingBlockEnd: RAIL_AIR.block } : {}),
       }}
     >
       {/* MA CELLULE OUVRE LE RAIL, et elle survit au squelette : c'est l'ordre
@@ -455,7 +488,7 @@ export const StoryRail = forwardRef<
           seule chose du rail qui ne dépend d'aucune requête — la montrer
           pendant que le corpus charge, c'est offrir les deux portes au premier
           pixel plutôt qu'après le réseau (Cache-First, dimension 2). */}
-      {moi === undefined ? null : <StoryRailSelfTile entry={moi} size={size} language={language} />}
+      {moi === undefined ? null : <StoryRailSelfTile entry={moi} size={size} language={language} ring={myRing} ringRoom={myRoom} outerRadius={myRadius} below={block.bottom} />}
       {chargement
         ? [0, 1, 2, 3].map((i) => (
             <li
@@ -467,7 +500,7 @@ export const StoryRail = forwardRef<
               <MeeshySkeleton shape={{ kind: 'circle', diameter: railRingBox(size) }} />
             </li>
           ))
-        : autres.map((g) => <StoryTile key={g.authorId} group={g} size={size} showsLabel={grande} language={language} />)}
+        : autres.map((g) => <StoryTile key={g.authorId} group={g} size={size} showsLabel={grande} below={block.bottom} language={language} />)}
       {grande && !chargement ? <RailSeeAll size={size} language={language} /> : null}
     </ul>
   );

@@ -9,10 +9,15 @@ import { MY_PROFILE_QUERY_KEY, MY_STATS_QUERY_KEY } from '@/lib/api/profile';
 import { STATUS_MOODS_QUERY_KEY, type StatusMoodPost } from '@/lib/api/stories';
 import { appQueryClient } from '@/lib/api/query-client';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { appProfileEditQueue } from '@/lib/api/app-profile-edit-queue';
+import { sessionStore } from '@/lib/api/session';
+import { isolateSessionStore } from '@/test-support/session-isolation';
 import { gamePrefs } from '@/lib/game/preferences';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import ProfileScreen from './profile';
+
+isolateSessionStore();
 
 /**
  * **SA PROPRE FICHE, MÊMES RÈGLES** (#10092) — `/me` : les statistiques en
@@ -158,5 +163,36 @@ describe('mon humeur', () => {
     await settle();
 
     expect(el.querySelector('[data-profile-hero] [data-mood]')).toBeNull();
+  });
+});
+
+/** #6325 — une édition faite hors ligne s'applique, se garde et le dit ; la photo, elle, attend le réseau. */
+describe('ma fiche hors ligne', () => {
+  test('une langue retirée hors ligne l’est aussitôt, attend dans la file du compte, et l’écran le dit', async () => {
+    const online = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    sessionStore.getState().establish({
+      user: { id: 'u-hors-ligne', username: 'ada', displayName: 'Ada', systemLanguage: 'fr', regionalLanguage: '' },
+      token: 'jeton-de-test',
+      sessionToken: 'session-de-test',
+      expiresIn: 3600,
+    });
+    try {
+      withImages();
+      const el = mountNow();
+      await settle();
+      expect(el.querySelector('[data-profile-edit]')?.getAttribute('aria-disabled')).not.toBe('true');
+      act(() => el.querySelector<HTMLButtonElement>('[data-prism-clear="regionalLanguage"]')?.click());
+      await settle();
+
+      expect(el.querySelector('[data-prism-clear="regionalLanguage"]')).toBeNull();
+      expect(text(el)).toContain('partira au retour du réseau');
+      expect(appProfileEditQueue()?.pending()).toEqual([{ field: 'regionalLanguage', value: '', previous: 'en' }]);
+    } finally {
+      appProfileEditQueue()?.clear();
+      act(() => sessionStore.getState().clearSession());
+      if (online === undefined) Reflect.deleteProperty(navigator, 'onLine');
+      else Object.defineProperty(navigator, 'onLine', online);
+    }
   });
 });

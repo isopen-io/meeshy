@@ -75,7 +75,8 @@ enum PostEditMediaUpload {
         let televerseur = TusUploadManager(baseURL: base)
         return { fichier, mime in
             try await televerseur.uploadFile(fileURL: fichier, mimeType: mime, credential: .bearer(jeton),
-                                             uploadContext: "post")
+                                             uploadContext: "post",
+                                             provenance: .published(fileURL: fichier, mimeType: mime))
         }
     }
 

@@ -15,6 +15,15 @@ import type { Message } from './types';
  */
 export const mediaHubConversationKey = (conversationId: string) => ['conversation-media-hub', conversationId] as const;
 
+/** Le jumeau de `findCachedThreadMessage` : un message que seul l'écran des médias a remonté. */
+export function findCachedMediaHubMessage(queryClient: QueryClient, conversationId: string, messageId: string): Message | undefined {
+  return queryClient
+    .getQueriesData<InfiniteData<MessagesPage, MessagesPageParam>>({ queryKey: mediaHubConversationKey(conversationId) })
+    .flatMap(([, data]) => (Array.isArray(data?.pages) ? data.pages : []))
+    .flatMap((page) => page.messages)
+    .find((message) => message.id === messageId);
+}
+
 /**
  * Le jumeau de `patchThreadMessages` pour l'écran des médias : un geste posé
  * depuis la visionneuse de l'écran (réagir à une pièce) se relit dans l'index
@@ -29,7 +38,11 @@ export function patchMediaHubMessages(
     { queryKey: mediaHubConversationKey(conversationId) },
     (data) => {
       if (data === undefined || !Array.isArray(data.pages)) return data;
-      return { ...data, pages: data.pages.map((page) => ({ ...page, messages: updater(page.messages) })) };
+      const pages = data.pages.map((page) => {
+        const messages = updater(page.messages);
+        return messages === page.messages ? page : { ...page, messages };
+      });
+      return pages.every((page, index) => page === data.pages[index]) ? data : { ...data, pages };
     },
   );
 }

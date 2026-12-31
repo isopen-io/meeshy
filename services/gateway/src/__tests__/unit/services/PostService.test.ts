@@ -54,7 +54,6 @@ function makePost(overrides: Record<string, unknown> = {}) {
     expiresAt: null,
     isEdited: false,
     isPinned: false,
-    reactions: [],
     metadata: null,
     media: [],
     ...overrides,
@@ -598,13 +597,10 @@ describe('getPostById', () => {
   });
 
   it('enriches with personal state when viewerUserId is provided', async () => {
-    const reaction = { postId: 'post-1', emoji: '🔥' };
-    const prisma = makePrisma({
-      reactionFindMany: [reaction],
-      postCount: 1,
-    });
-    // postBookmark.findFirst returns a bookmark object
-    (prisma.postBookmark.findFirst as jest.Mock<any>).mockResolvedValue({ postId: 'post-1' });
+    const prisma = makePrisma({ reactionFindMany: [{ postId: 'post-1', emoji: '🔥' }] });
+    // Les favoris et republications du lecteur se lisent par `findMany` groupé (#7408).
+    (prisma.postBookmark.findMany as jest.Mock<any>).mockResolvedValue([{ postId: 'post-1' }]);
+    (prisma.post.findMany as jest.Mock<any>).mockImplementation(async (args: any) => (args?.where?.repostOfId?.in?.includes('post-1') ? [{ repostOfId: 'post-1' }] : []));
     const { sut } = makeSut(prisma);
 
     const result = await sut.getPostById('post-1', 'viewer-1') as any;

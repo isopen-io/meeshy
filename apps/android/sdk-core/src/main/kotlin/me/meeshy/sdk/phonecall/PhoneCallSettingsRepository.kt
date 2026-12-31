@@ -67,7 +67,7 @@ class PhoneCallSettingsRepository internal constructor(
             person = { userId ->
                 settings.read(userId, PersonSettingsDomain.PHONE_CALL, PhoneCallPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
+            setPerson = { userId, body -> settings.writing(userId) { apiCall { api.setPersonSettings(userId, body) } } },
         ),
     )
 

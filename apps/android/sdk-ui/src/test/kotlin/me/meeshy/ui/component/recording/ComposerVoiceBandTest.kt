@@ -131,10 +131,38 @@ class ComposerVoiceBandTest {
         compose.onNodeWithText("8 s left").assertIsDisplayed()
     }
 
-    private fun plate(session: VoiceRecordingSession) {
+    @Test
+    fun `#26781 sous le plafond, l'anneau du temps qui reste entoure le carre, qui se touche toujours`() {
+        val said = band(recordedFor(37.5), limitSeconds = CaptureLimits.VOICE_RECORDING_MAX_SECONDS)
+
+        compose.onNodeWithTag(COMPOSER_COUNTDOWN_RING_TAG).assertExists()
+        compose.onNodeWithContentDescription("Stop and attach the voice message").performClick()
+
+        assertThat(said).containsExactly("stop")
+    }
+
+    @Test
+    fun `#26781 sans plafond, aucun anneau`() {
+        band(recordedFor(37.5))
+
+        compose.onNodeWithTag(COMPOSER_COUNTDOWN_RING_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `#26781 la plaque du maintien porte l'anneau autour du point rouge`() {
+        plate(recordedFor(37.5), limitSeconds = CaptureLimits.VOICE_RECORDING_MAX_SECONDS)
+
+        compose.onNodeWithTag(COMPOSER_COUNTDOWN_RING_TAG).assertExists()
+        compose.onNodeWithTag(COMPOSER_RECORDING_DOT_TAG).assertExists()
+        compose.onNodeWithContentDescription("Stop and attach the voice message").assertDoesNotExist()
+    }
+
+    private fun plate(session: VoiceRecordingSession, limitSeconds: Double? = null) {
         val hold = RecordingGestureTrack().press(startX = 300f, rowStart = 0f, rowEnd = 400f).track
         compose.setContent {
-            MeeshyTheme(darkTheme = false) { ComposerHoldCapsule(hold = hold, session = session, accentColor = Color.Blue) }
+            MeeshyTheme(darkTheme = false) {
+                ComposerHoldCapsule(hold = hold, session = session, accentColor = Color.Blue, limitSeconds = limitSeconds)
+            }
         }
         compose.waitForIdle()
     }

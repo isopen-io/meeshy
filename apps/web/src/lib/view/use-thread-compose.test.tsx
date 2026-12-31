@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { composeLanguageMemory, type ComposeLanguageMemory } from '@/lib/send/compose-language-memory';
 import { createDraftStore, type StorageLike } from '@/lib/send/draft-store';
 import { VIEWER_ID, message } from '@/lib/api/fixtures-base';
 import type { Message } from '@/lib/api/types';
@@ -78,6 +79,7 @@ function mount(initial: {
   readonly replyable?: (message: Message) => boolean;
   readonly stickerReplyTarget?: (sticker: MessageSticker) => string | null;
   readonly storedDraft?: { readonly text: string; readonly language: string; readonly protection: object; readonly replyToId?: string };
+  readonly composeMemory?: ComposeLanguageMemory;
 }): {
   readonly state: () => ThreadComposeState;
   readonly rerender: () => void;
@@ -101,6 +103,7 @@ function mount(initial: {
       send: initial.send,
       replyable: initial.replyable ?? (() => true),
       ...(initial.stickerReplyTarget === undefined ? {} : { stickerReplyTarget: initial.stickerReplyTarget }),
+      ...(initial.composeMemory === undefined ? {} : { composeMemory: initial.composeMemory }),
     });
     return null;
   }
@@ -341,5 +344,30 @@ describe('useThreadCompose — une citation ne s’arme que là où le web sait 
   test('en clair, le même brouillon réarme sa citation', () => {
     const { state } = mount({ messages: [QUOTED], send: () => {}, replyable: lawIn(null), storedDraft });
     expect(state().replyTo).toBeDefined();
+  });
+});
+
+describe('useThreadCompose — la langue que la conversation retient (#26727)', () => {
+  test('le port lit et écrit sous le compte et la conversation OUVERTE, jamais une autre', () => {
+    const memory = composeLanguageMemory(fakeStorage());
+    memory.remember('u_v1', 'c-1', 'en');
+    memory.remember('u_v1', 'c-2', 'de');
+    memory.remember('u_other', 'c-1', 'es');
+    const { state } = mount({ messages: [], send: () => {}, composeMemory: memory });
+
+    expect(state().ports.composeMemory?.read()).toBe('en');
+    state().ports.composeMemory?.write('pt');
+
+    expect(memory.languageOf('u_v1', 'c-1')).toBe('pt');
+    expect(memory.languageOf('u_v1', 'c-2')).toBe('de');
+    expect(memory.languageOf('u_other', 'c-1')).toBe('es');
+  });
+
+  test('le port garde son identité d’un rendu à l’autre', () => {
+    const { state, rerender } = mount({ messages: [], send: () => {}, composeMemory: composeLanguageMemory(fakeStorage()) });
+    const first = state().ports.composeMemory;
+    rerender();
+    expect(first).toBeDefined();
+    expect(state().ports.composeMemory).toBe(first);
   });
 });

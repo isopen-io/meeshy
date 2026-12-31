@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { maskedAttachment as servedMasked } from '@meeshy/shared/utils/attachment-protection';
 import { isContactCardAttachment } from '@meeshy/shared/utils/vcard';
@@ -24,36 +24,35 @@ import { partitionAttachments, type MediaGridFrame } from '@/lib/view/media-grid
 import { waveformOf } from '@/lib/view/message';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { handOffVideoPosition } from '@/lib/view/video-handoff';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useCarriedPlayback } from '@/lib/view/audio-carry';
 import { useAudioFullscreenRequest } from '@/lib/view/audio-fullscreen-request';
 import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
 import { AUDIO_TRACK_MIN_WIDTH, audioPresentationOf, formatAudioTime } from '@/lib/view/audio-kind-presentation';
-import {
-  karaokeSegments,
-  KARAOKE_TONE_MS,
-  karaokeTone,
-  segmentSeekTarget,
-} from '@/lib/view/transcript-karaoke';
-import { KARAOKE_STYLE } from '@/lib/view/karaoke-style';
+import { karaokeSegments } from '@/lib/view/transcript-karaoke';
 import { ThreadMediaContext } from '@/lib/view/thread-media-context';
 import { useKaraokeIndex } from '@/lib/view/use-karaoke';
 import { transcriptionOffered } from '@/lib/view/audio-on-demand';
+import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
 import { useAudioOnDemand } from '@/lib/view/use-audio-on-demand';
 import { useVoiceNowPlaying } from '@/lib/view/use-voice-now-playing';
+import { useVoiceVersions } from '@/lib/view/use-voice-versions';
 import { translate } from '@/lib/i18n-catalog';
+import { loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { fileWeightLabel } from '@/lib/view/file-weight';
-import { TRANSCRIPT_TEXT_OPACITY } from '@/lib/reading-mode/metrics';
+import { startsAlone } from '@/lib/view/voice-starts-alone';
 
 import { MaskedAttachment } from './masked-attachment';
 import { MediaGrid } from './media-grid';
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
 import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
 import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
-import { AudioWaveCounter, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { AudioWaveCounter, MeeshyAudioPlayRing, fullscreenDoor, meeshyAudioPlayRingPhaseOf } from './kit/meeshy-audio-play-ring';
 import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 import { VoiceFileName, VoiceKindHeading, VoiceTranscribeZone, VoiceOriginLine } from './voice-bubble-parts';
 import { VoiceConsentNotice } from './voice-consent-notice';
+import { VoiceTranscript } from './voice-transcript';
 import { VeilRevealContext, revealedAttachment, useAttachmentMasked } from './view-once-opened';
 import { PieceTransfer } from './transfer-badge';
 
@@ -272,6 +271,9 @@ function VoiceAttachment({
     onExpand();
   };
   useAudioFullscreenRequest(attachment.id, expand);
+  /* UNE SEULE PORTE (#25404) : au repos, un fichier son s'ouvre par son titre ; dès qu'il avance, par son pourcentage. Un vocal n'a pas de titre. */
+  const titleCanOpen = presentation.heading === 'file';
+  const door = fullscreenDoor({ titleCanOpen, percentIsWritten: !titleCanOpen || isPlaying || progress > 0, hasFullscreen: true, inFullscreen: false });
   /**
    * LA LANGUE SERVIE EST TOUJOURS ANNONCÉE (revue-correction #7017).
    *
@@ -295,6 +297,7 @@ function VoiceAttachment({
    */
   const lang = transcript.language !== '' ? transcript.language : undefined;
   const transcriptShown = transcript.text !== '' && transcript.text !== attachment.originalName;
+  const versions = useVoiceVersions({ attachment, fallbackLanguage, message, carried });
 
   return (
     /* LE VOCAL EN CARTE TEINTÉE PAR L'ACCENT (#10004, `styles/conversation-look.css`). */
@@ -342,7 +345,7 @@ function VoiceAttachment({
         {...(trackSrc === '' ? {} : { src: trackSrc })}
       />
       {presentation.heading === null ? null : (
-        <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={attachment.originalName ?? ''} language={uiLanguage} />
+        <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={attachment.originalName ?? ''} language={uiLanguage} {...(door === 'title' ? { onOpen: expand } : {})} />
       )}
       <div className="flex items-end gap-2.5">
         <MeeshyAudioPlayRing
@@ -351,12 +354,12 @@ function VoiceAttachment({
           progress={progress}
           restingFraction={restingFraction}
           fallbackDuration={seconds}
-          phase={isError ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+          phase={meeshyAudioPlayRingPhaseOf({ failed: isError, waiting, isPlaying })}
           toggleLabel={translate(uiLanguage, isError ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
           progressLabel={translate(uiLanguage, 'media.audio.position')}
           expandLabel={translate(uiLanguage, 'media.viewer.open_fullscreen')}
           onToggle={playToggle}
-          onExpand={expand}
+          {...(door === 'percent' ? { onExpand: expand } : {})}
           toggleData={VOICE_PLAY_DATA}
           percentData={VOICE_EXPAND_DATA}
           {...(consumptionPercent >= 1 ? { data: { 'data-consumption': String(consumptionPercent) } } : {})}
@@ -435,41 +438,19 @@ function VoiceAttachment({
       <VoiceOriginLine track={heard} author={carrier?.sender?.displayName} isPlaying={isPlaying} language={uiLanguage} />
       {/* LES RÉACTIONS DE LA PISTE (#10745) — la pastille partagée, au coin bas-gauche de la carte, comme sur une photo (`FocalAttachmentBlock.reactionsBadge`, toutes natures). */}
       <AttachmentReactionBadge attachment={attachment} />
-      {transcriptShown ? (
-        <p
-          data-transcript
-          className="text-title"
-          /* `TRANSCRIPT_TEXT_OPACITY`, jamais `META_TEXT_OPACITY` (revue
-             #5805) : la transcription est le CONTENU servi par le Prisme, et
-             l'opacité de l'heure la faisait tomber à 3,74:1 en schéma clair.
-             Segmentée, l'opacité descend sur CHAQUE mot (#7911) : posée sur
-             le bloc, elle plafonnait le segment actif — une opacité se
-             multiplie, un enfant ne peut pas être plus opaque que son parent. */
-          {...(segments === undefined ? { style: { opacity: TRANSCRIPT_TEXT_OPACITY } } : {})}
-          {...(lang !== undefined ? { lang } : {})}
-        >
-          {segments === undefined
-            ? transcript.text
-            : segments.map((segment, i) => {
-                const tone = karaokeTone(i, activeSegment);
-                return (
-                  <Fragment key={`${segment.startMs}-${i}`}>
-                    <span
-                      data-karaoke={tone}
-                      onClick={() => {
-                        const target = segmentSeekTarget(segments, i);
-                        if (target !== null) seek(target);
-                      }}
-                      className="cursor-pointer rounded-[4px] transition-[color,background-color,opacity]"
-                      style={{ ...KARAOKE_STYLE[tone], transitionDuration: `${KARAOKE_TONE_MS}ms` }}
-                    >
-                      {segment.text}
-                    </span>{' '}
-                  </Fragment>
-                );
-              })}
-        </p>
-      ) : null}
+      <VoiceTranscript
+        attachmentId={attachment.id}
+        rowKey={message === undefined ? undefined : threadRowKeyOf(message)}
+        text={transcriptShown ? transcript.text : null}
+        lang={lang}
+        segments={segments}
+        active={activeSegment}
+        seek={seek}
+        languages={versions.languages}
+        heard={heard.language}
+        onListen={versions.listenIn}
+        language={uiLanguage}
+      />
 
       {isError ? (
         <div data-audio-status="error" className="flex items-center">
@@ -528,29 +509,37 @@ function FileAttachmentRow({
   const name = attachment.originalName;
   const opensInPlace = inShell() && attachment.fileUrl.startsWith('blob:');
   const badge = fileBadgeOf({ originalName: name, mimeType: attachment.mimeType });
+  const { text: announced, announce } = useLiveAnnouncer();
 
   return (
-    <a
-      {...(opensInPlace ? {} : { href: attachmentSrc(attachment.fileUrl), target: '_blank', rel: 'noopener noreferrer' })}
-      aria-label={translate(lang, 'message-detail.attachment.open', { name })}
-      data-attachment-file={attachment.id}
-      /* LE FICHIER EN CARTE, SON FORMAT EN BADGE (#10004) — « TXT » pour le
-         texte que World Wide accepte de ses invités (#10001). */
-      className="file-card flex items-center gap-2.5"
-      style={{ minHeight: 44 }}
-      onClick={() => {
-        const report = attachmentOpenReport({ isMine });
-        if (report === null) return;
-        void reportAttachmentStatus({ ...(deps ?? apiDeps), attachmentId: attachment.id, report });
-      }}
-    >
-      <span aria-hidden data-file-badge={badge} className="file-card-badge">
-        {badge}
+    <>
+      <a
+        {...(opensInPlace ? {} : { href: attachmentSrc(attachment.fileUrl), target: '_blank', rel: 'noopener noreferrer' })}
+        aria-label={translate(lang, 'message-detail.attachment.open', { name })}
+        data-attachment-file={attachment.id}
+        /* LE FICHIER EN CARTE, SON FORMAT EN BADGE (#10004) — « TXT » pour le
+           texte que World Wide accepte de ses invités (#10001). */
+        className="file-card flex items-center gap-2.5"
+        style={{ minHeight: 44 }}
+        onClick={() => {
+          if (!opensInPlace) void loadMessagePiecesCatalog(lang).then(() => announce(translateMessagePieces(lang, 'message.piece.opensTab', { name })), () => undefined);
+          const report = attachmentOpenReport({ isMine });
+          if (report === null) return;
+          void reportAttachmentStatus({ ...(deps ?? apiDeps), attachmentId: attachment.id, report });
+        }}
+      >
+        <span aria-hidden data-file-badge={badge} className="file-card-badge">
+          {badge}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-title font-semibold">{name}</span>
+        <PieceTransfer attachmentId={attachment.id} placement="inline" />
+        {attachment.fileSize > 0 ? <span className="text-time opacity-70">{fileWeightLabel(attachment.fileSize, currentInterfaceLanguage())}</span> : null}
+      </a>
+      {/* LE CHANGEMENT D'ONGLET SE DIT (#7483) : la région existe avant la phrase, sans quoi elle ne s'annonce pas. */}
+      <span role="status" aria-live="polite" className="sr-only" data-attachment-open-announce="">
+        {announced}
       </span>
-      <span className="min-w-0 flex-1 truncate text-title font-semibold">{name}</span>
-      <PieceTransfer attachmentId={attachment.id} placement="inline" />
-      {attachment.fileSize > 0 ? <span className="text-time opacity-70">{fileWeightLabel(attachment.fileSize, currentInterfaceLanguage())}</span> : null}
-    </a>
+    </>
   );
 }
 
@@ -704,6 +693,7 @@ export function Attachments({
           <MediaViewer
             items={audio}
             startIndex={openAudioIndex}
+            {...(message !== undefined ? { startsAloneAt: (at: number) => audio[at] !== undefined && startsAlone({ message, attachment: audio[at] }) } : {})}
             onClose={() => setOpenAudioIndex(null)}
             languages={languages}
             fallbackLanguage={fallbackLanguage}

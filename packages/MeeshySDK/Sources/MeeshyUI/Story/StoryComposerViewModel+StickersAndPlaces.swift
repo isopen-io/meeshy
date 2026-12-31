@@ -83,7 +83,7 @@ extension StoryComposerViewModel {
     /// Deux choses lui sont propres :
     /// - **l'échelle vient du GABARIT**, jamais de `StorySticker.posedScale` —
     ///   ce 2,2 agrandit un glyphe nu, et ferait déborder un cartouche qui
-    ///   mesure déjà son contenu ;
+    ///   mesure déjà son contenu ; un LIEN se réduit aussi (`SceneLink.posedScale`) ;
     /// - **l'emoji de repli est écrit ICI**, pas à la publication : un brouillon
     ///   relu par une version antérieure — qui ne sait rien du gabarit — doit
     ///   déjà montrer un glyphe. Même règle que le sticker image juste en
@@ -97,7 +97,7 @@ extension StoryComposerViewModel {
                                    slots: slots,
                                    sourceLanguage: declaredContentLanguage,
                                    x: StoryObjectPlacement.center.x, y: StoryObjectPlacement.center.y)
-        sticker.scale = template.posedScale
+        sticker.scale = template.posedScale * (template.family == .link ? SceneLink.posedScale(slots) : 1)
         sticker.animation = template.animation
         return place(sticker)
     }

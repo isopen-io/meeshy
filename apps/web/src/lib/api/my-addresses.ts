@@ -44,7 +44,10 @@ export function decodeMyAddress(raw: unknown): MyAddress | null {
 }
 
 export async function loadMyAddresses(params: MyAddressesDeps & { readonly signal?: AbortSignal }): Promise<ApiResult<readonly MyAddress[]>> {
-  if (params.source === 'fixtures') return { ok: true, data: [] };
+  if (__FIXTURES__ && params.source === 'fixtures') {
+    const { fixtureMyAddresses } = await import('./fixtures-link-families');
+    return { ok: true, data: fixtureMyAddresses() };
+  }
   const result = await params.transport.request<unknown>({ method: 'GET', path: usersEndpoints.meAddresses, ...(params.signal === undefined ? {} : { signal: params.signal }) });
   if (!result.ok) return result.status === 404 ? { ok: true, data: [] } : result;
   const rows = (result.data as { readonly addresses?: unknown } | null)?.addresses;

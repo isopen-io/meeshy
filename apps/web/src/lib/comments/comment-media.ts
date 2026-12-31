@@ -1,6 +1,7 @@
 import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
 
 import type { ApiResult } from '@/lib/api/http';
+import { holdAccount } from '@/lib/api/account-hold';
 import type { PostMediaUploadResult } from '@/lib/api/post-media-upload';
 import { prepareImageForUpload } from '@/lib/media/prepare-image-upload';
 import { fileSignature, pendingAttachmentOf, type PendingAttachment } from '@/lib/send/attachments';
@@ -59,8 +60,8 @@ export function withCommentPiece(list: readonly PendingAttachment[], piece: Pend
   return list.length >= MAX_POST_MEDIA ? list : [...list, piece];
 }
 
-/** `onProgress` — la part montée de CE fichier, de 0 à 1 (#9736). */
-export type CommentMediaUpload = (file: File, onProgress?: (fraction: number) => void) => Promise<ApiResult<PostMediaUploadResult>>;
+/** `onProgress` — la part montée de CE fichier, de 0 à 1 (#9736) ; `null` tant qu'il se prépare (#26812). */
+export type CommentMediaUpload = (file: File, onProgress?: (fraction: number | null) => void) => Promise<ApiResult<PostMediaUploadResult>>;
 
 export type CommentMediaUploaded = { readonly ok: true; readonly media: readonly PostMediaUploadResult[] } | { readonly ok: false };
 
@@ -86,7 +87,7 @@ export function forgetUploadedCommentMedia(pieces: readonly PendingAttachment[])
 
 export type CommentUploadOptions = {
   /** La montée de CHAQUE pièce, par son `localId` (#9736). */
-  readonly report?: (localId: string, fraction: number) => void;
+  readonly report?: (localId: string, fraction: number | null) => void;
   /** Le lecteur qui téléverse (`u_<id>`) — une pièce montée n'est reprise que pour lui. */
   readonly owner?: string;
   readonly now?: () => number;
@@ -116,17 +117,23 @@ export async function uploadCommentMedia(
  * sous le jeton de `owner` ; un autre compte connecté entre-temps l'arrête.
  */
 export const browserCommentUploadFor =
-  (owner: string): CommentMediaUpload =>
+  (owner: string, prepare: (file: File) => Promise<File> = (file) => prepareImageForUpload(file)): CommentMediaUpload =>
   async (file, onProgress) => {
+    const hold = holdAccount();
+    onProgress?.(null);
+    const prepared = prepare(file);
     const [{ uploadPostMedia }, { postMediaUploadDeps }, { currentOwnerCredential }] = await Promise.all([
       import('@/lib/api/post-media-upload'),
       import('@/lib/api/deps'),
       import('@/lib/api/client'),
     ]);
+    const ready = await prepared;
+    onProgress?.(0);
     return uploadPostMedia({
       ...postMediaUploadDeps,
+      owner: hold,
       credential: () => currentOwnerCredential(owner),
-      file: await prepareImageForUpload(file),
+      file: ready,
       uploadContext: 'comment',
       ...(onProgress === undefined ? {} : { onProgress }),
     });

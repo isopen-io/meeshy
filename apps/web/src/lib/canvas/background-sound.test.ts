@@ -4,7 +4,7 @@ import { attachmentSrc } from '@/lib/api/media-url';
 import type { SceneCarrier } from '@/lib/canvas/carrier';
 import { parseCanvasDocument, type CanvasDocument } from '@/lib/canvas/document';
 
-import { electBackgroundTrack, sceneHasControllableSound } from './background-sound';
+import { electBackgroundTrack, libraryBackgroundSound, sceneHasControllableSound, sceneLibrarySound } from './background-sound';
 
 /**
  * `electBackgroundTrack` (T7, #6899) — LE SON DE FOND D'UNE SCÈNE, miroir de
@@ -156,6 +156,21 @@ describe('electBackgroundTrack — le son du DOCUMENT (`document.sound`), sans o
  * `StoryAudioAvailability.hasAudibleSound` (`StoryViewerView.swift:1796`),
  * réduit à ce que le lecteur web JOUE réellement.
  */
+describe('electBackgroundTrack — les fondus de l’auteur (#6923)', () => {
+  const audio = (payload: Record<string, unknown>) =>
+    documentWith({ id: 's1', objects: [{ id: 'a', kind: 'audio', anchor: { t: 'free', x: 0.5, y: 0.5 }, plane: 'bg', z: 0, transform: { scale: 1, rotation: 0, opacity: 1 }, payload: { isBackground: true, mediaURL: 'https://cdn.test/a.m4a', ...payload } }] });
+
+  test('`fadeIn`/`fadeOut`/`duration` en secondes ⇒ fondus en millisecondes', () => {
+    const track = electBackgroundTrack({ document: audio({ fadeIn: 2, fadeOut: 0.5, duration: 6 }), sceneIndex: 0, carrier: carrier([]) });
+    expect(track?.fades).toEqual({ inMs: 2000, outMs: 500, clipMs: 6000 });
+  });
+
+  test('aucun fondu, nul ou négatif ⇒ rien de déclaré : l’enveloppe par défaut s’applique', () => {
+    expect(electBackgroundTrack({ document: audio({}), sceneIndex: 0, carrier: carrier([]) })?.fades).toBeUndefined();
+    expect(electBackgroundTrack({ document: audio({ fadeIn: 0, fadeOut: -1 }), sceneIndex: 0, carrier: carrier([]) })?.fades).toBeUndefined();
+  });
+});
+
 describe('sceneHasControllableSound — un bouton son qui a un effet', () => {
   const media = (id: string, payload: Record<string, unknown>, plane = 'content') => ({
     id,
@@ -190,5 +205,66 @@ describe('sceneHasControllableSound — un bouton son qui a un effet', () => {
       objects: [media('bg', { background: '#000000' }, 'bg'), media('v', { postMediaId: 'm', mediaType: 'video/mp4' })],
     });
     expect(sceneHasControllableSound({ document, sceneIndex: 0, carrier: carrier([]) })).toBe(false);
+  });
+});
+
+/**
+ * `libraryBackgroundSound` (#6924) — la déclaration de BIBLIOTHÈQUE que
+ * `electBackgroundTrack` ne sait pas servir synchroniquement : l'hôte la lit
+ * pour charger `GET /sounds/:id`, puis joue le fichier comme une piste
+ * embarquée. L'élection synchrone, elle, ne change pas (le témoin
+ * `library ⇒ null` ci-dessus est conservé).
+ */
+describe('libraryBackgroundSound — le son de BIBLIOTHÈQUE déclaré au document', () => {
+  test('`library` + `soundId` ⇒ identifiant, volume et `bounds` convertis en millisecondes', () => {
+    const document = documentWith({ id: 's1', objects: [] }, { source: { t: 'library', soundId: 'lib-1' }, volume: 0.5, bounds: { start: 2, end: 6 } });
+    expect(libraryBackgroundSound(document)).toEqual({ soundId: 'lib-1', volume: 0.5, bounds: { startMs: 2000, endMs: 6000 } });
+  });
+
+  test('le volume vaut 1 par défaut et est borné [0,1]', () => {
+    const absent = documentWith({ id: 's1', objects: [] }, { source: { t: 'library', soundId: 'lib-1' } });
+    const overshoot = documentWith({ id: 's1', objects: [] }, { source: { t: 'library', soundId: 'lib-1' }, volume: 4 });
+    const negative = documentWith({ id: 's1', objects: [] }, { source: { t: 'library', soundId: 'lib-1' }, volume: -1 });
+    expect(libraryBackgroundSound(absent)?.volume).toBe(1);
+    expect(libraryBackgroundSound(overshoot)?.volume).toBe(1);
+    expect(libraryBackgroundSound(negative)?.volume).toBe(0);
+  });
+
+  test('`bounds` avec `end < start` ⇒ aucune borne recopiée', () => {
+    const document = documentWith({ id: 's1', objects: [] }, { source: { t: 'library', soundId: 'lib-1' }, bounds: { start: 6, end: 2 } });
+    const declared = libraryBackgroundSound(document);
+    expect(declared?.soundId).toBe('lib-1');
+    expect(declared?.bounds).toBeUndefined();
+  });
+
+  test('`soundId` vide ou absent ⇒ `null` (aucune piste inventée)', () => {
+    const empty = documentWith({ id: 's1', objects: [] }, { source: { t: 'library', soundId: '' } });
+    const absent = documentWith({ id: 's1', objects: [] }, { source: { t: 'library' } });
+    expect(libraryBackgroundSound(empty)).toBeNull();
+    expect(libraryBackgroundSound(absent)).toBeNull();
+  });
+
+  test('`original`, pas de `sound`, ou `source` absente ⇒ `null`', () => {
+    const original = documentWith({ id: 's1', objects: [] }, { source: { t: 'original' }, volume: 1 });
+    const none = documentWith({ id: 's1', objects: [] });
+    const noSource = documentWith({ id: 's1', objects: [] }, { volume: 1 });
+    expect(libraryBackgroundSound(original)).toBeNull();
+    expect(libraryBackgroundSound(none)).toBeNull();
+    expect(libraryBackgroundSound(noSource)).toBeNull();
+  });
+});
+
+describe('sceneLibrarySound — le son de bibliothèque que joue CETTE scène', () => {
+  const library = { source: { t: 'library', soundId: 'lib-1' }, volume: 0.5 };
+
+  test('celui du document, tant que la scène n’a pas posé le sien en fond', () => {
+    expect(sceneLibrarySound({ document: documentWith({ id: 's1', objects: [] }, library), sceneIndex: 0 })?.soundId).toBe('lib-1');
+  });
+
+  test('un objet audio posé en fond prime ; une scène absente ne joue rien', () => {
+    const audio = { id: 'a', kind: 'audio', anchor: { t: 'free', x: 0.5, y: 0.5 }, plane: 'content', z: 0, transform: { scale: 1, rotation: 0, opacity: 1 }, payload: { isBackground: true, mediaURL: 'blob:x' } };
+    const document = documentWith({ id: 's1', objects: [audio] }, library);
+    expect(sceneLibrarySound({ document, sceneIndex: 0 })).toBeNull();
+    expect(sceneLibrarySound({ document, sceneIndex: 4 })).toBeNull();
   });
 });

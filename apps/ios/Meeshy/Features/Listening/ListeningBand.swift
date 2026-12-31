@@ -90,11 +90,12 @@ struct HeaderPeerListening: ViewModifier {
     let door: HeaderAvatarDoorAccessibility
     let userId: String?
     let avatarSize: CGFloat
+    let ring: ServedProfileDecorItem?
 
     func body(content: Content) -> some View {
         content
             .modifier(door)
-            .modifier(PeerLiveOverlays(userId: userId, avatarSize: avatarSize))
+            .modifier(PeerLiveOverlays(userId: userId, avatarSize: avatarSize, ring: ring))
     }
 }
 
@@ -103,28 +104,29 @@ struct HeaderPeerListening: ViewModifier {
 struct PeerLiveOverlays: ViewModifier {
     let userId: String?
     let avatarSize: CGFloat
-    /// Le contour équipé que porte cet avatar : l'orbite d'écoute s'écarte de ce qu'il peint au-delà de l'empreinte.
+    /// Le contour équipé que porte cet avatar : l'orbite et chaque badge se posent hors de ce qu'il peint (#20532).
     var ring: ServedProfileDecorItem? = nil
 
     func body(content: Content) -> some View {
+        let outerRadius = MeeshyAvatar.paintedOuterRadius(ring: ring, footprint: avatarSize)
         content
             .overlay {
                 if let userId, AvatarListeningOverlay.mounts(userId: userId) {
                     AvatarListeningLive(userId: userId, avatarSize: avatarSize,
-                                        outerRadius: MeeshyAvatar.paintedOuterRadius(ring: ring, footprint: avatarSize),
+                                        outerRadius: outerRadius,
                                         source: ListeningCenter.shared.source)
                 }
             }
             // La batterie du pair (#14147), dans l'en-tête comme sur la ligne de liste.
-            .modifier(AvatarBatteryOverlay(userId: userId, avatarSize: avatarSize))
+            .modifier(AvatarBatteryOverlay(userId: userId, avatarSize: avatarSize, outerRadius: outerRadius))
             // Le téléphone injoignable du pair (#18737), dans l'en-tête comme sur la ligne de liste.
-            .modifier(AvatarPhoneReachabilityOverlay(userId: userId, avatarSize: avatarSize))
+            .modifier(AvatarPhoneReachabilityOverlay(userId: userId, avatarSize: avatarSize, outerRadius: outerRadius))
             // L'alerte d'inactivité du pair (#18738) : le glyphe tant qu'il n'a pas répondu à « Tout va bien ? ».
-            .modifier(AvatarInactivityOverlay(userId: userId, avatarSize: avatarSize))
+            .modifier(AvatarInactivityOverlay(userId: userId, avatarSize: avatarSize, outerRadius: outerRadius))
             // « En appel » du pair (#18753) : le glyphe et « En appel depuis… », jamais avec qui.
-            .modifier(AvatarPhoneCallOverlay(userId: userId, avatarSize: avatarSize))
+            .modifier(AvatarPhoneCallOverlay(userId: userId, avatarSize: avatarSize, outerRadius: outerRadius))
             // La chute détectée du pair (#18748) : le glyphe tant que l'épisode court et n'a pas expiré.
-            .modifier(AvatarFallOverlay(userId: userId, avatarSize: avatarSize))
+            .modifier(AvatarFallOverlay(userId: userId, avatarSize: avatarSize, outerRadius: outerRadius))
     }
 }
 

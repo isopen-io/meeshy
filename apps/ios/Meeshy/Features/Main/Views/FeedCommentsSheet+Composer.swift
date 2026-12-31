@@ -9,7 +9,7 @@ extension CommentsSheetView {
     // MARK: - Comment Reply Banner
 
     func commentReplyBanner(_ reply: FeedComment) -> some View {
-        CommentReplyBanner(reply: reply, accentColor: accentColor) {
+        CommentReplyBanner(reply: reply, ground: .sheet(tint: accentColor)) {
             meeshyWithMotion(.morph, reduceMotion: reduceMotion) { replyingTo = nil }
         }
     }
@@ -104,9 +104,7 @@ extension CommentsSheetView {
             }
         }
         CommentComposerIngestion.stageFiles(
-            CommentComposerIngestion.files(from: ingests),
-            accentColor: accentColor
-        ) { staged in stageCommentAttachments(staged) }
+            CommentComposerIngestion.files(from: ingests), into: $commentAttachments, accentColor: accentColor)
     }
 
     // MARK: - Comment Voice Recording (real capture — parity with conversations)

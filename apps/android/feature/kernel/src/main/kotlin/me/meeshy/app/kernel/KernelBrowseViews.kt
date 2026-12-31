@@ -257,7 +257,7 @@ private fun KernelTile(
     val selected = entry.id in selection
     val selecting = selection.isActive
     val duration = entry.manifest.durationMs?.takeIf { entry.row.category == KernelCategory.VIDEO }
-    val label = entry.manifest.name
+    val label = shownName(entry.manifest)
     Box(
         modifier = Modifier
             .alpha(if (selecting && !selected) UNPICKED_ALPHA else 1f)
@@ -313,10 +313,15 @@ internal fun KernelEntryList(
 }
 
 /** Le balayage ne supprime rien : la ligne revient en place et la question se pose. */
+@Composable
+internal fun SweptToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) =
+    SweptRow(MeeshyIcons.DeleteFilled, MeeshyPalette.Error, onDelete, content)
+
+/** Une ligne balayée vers la fin demande [onSwept] et revient en place : ce qu'il en advient se lit dans la liste. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SweptToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
-    val ask by rememberUpdatedState(onDelete)
+internal fun SweptRow(icon: ImageVector, tint: Color, onSwept: () -> Unit, content: @Composable () -> Unit) {
+    val ask by rememberUpdatedState(onSwept)
     val swipe = rememberSwipeToDismissBoxState(
         confirmValueChange = { target ->
             if (target == SwipeToDismissBoxValue.EndToStart) ask()
@@ -330,9 +335,9 @@ internal fun SweptToDelete(onDelete: () -> Unit, content: @Composable () -> Unit
             if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
                 Box(
                     contentAlignment = Alignment.CenterEnd,
-                    modifier = Modifier.fillMaxSize().background(MeeshyPalette.Error).padding(horizontal = MeeshySpacing.xl),
+                    modifier = Modifier.fillMaxSize().background(tint).padding(horizontal = MeeshySpacing.xl),
                 ) {
-                    Icon(MeeshyIcons.DeleteFilled, contentDescription = null, tint = Color.White)
+                    Icon(icon, contentDescription = null, tint = Color.White)
                 }
             }
         },
@@ -366,7 +371,7 @@ private fun KernelEntryRow(
         Icon(categoryIcon(entry.row.category), contentDescription = null, tint = MeeshyPalette.Indigo500)
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = entry.manifest.name,
+                text = shownName(entry.manifest),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MeeshyTheme.tokens.textPrimary,
                 maxLines = 1,

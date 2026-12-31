@@ -149,6 +149,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   'conversations/messages-after-read.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-list-views.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-list-translated-term.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
+  'conversations/messages-list-at-rest-term.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-read-status.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-view-once.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/polls.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -276,6 +277,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // est-elle enveloppée ? ». Elle l'est : les trois partagent le même
   // `Promise.all` sous l'unique `withOrphanedSenderRepair`, donc une seule
   // application pour trois lectures.
+  // Une QUATRIÈME depuis #14367, la relecture des messages chiffrés au repos, sous la même réparation.
+  // TROIS depuis #26907 : un seul lecteur de lots pour les traductions et les transcriptions.
   'search/globalMessageSearch.ts': { kind: 'applies', reads: 3, applications: 1 },
   // #19200 — « En commun », rubrique Liens : le curseur (`createdAt` seul) puis la fenêtre de compte
   // et la page, toutes deux sous `LINK_MESSAGE_SELECT` (id, conversation, contenu, date, colonnes de
@@ -358,6 +361,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // nominal) passe, elle, par `messageDedupProjection.ts`, qui répare.
   'messaging/clientMessageIdOwnership.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #11381 — le texte à retraduire (colonnes au repos seules, jamais `sender`).
+  'messaging/atRestSearch.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/atRestTranslationSource.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'translation-requests/requestedContent.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/translationReadGate.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -381,6 +385,23 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'posts/directContactVisibility.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #19378 — « Notre histoire » : `select: { createdAt: true }` seul (premier message, jalons). Aucun expéditeur servi.
   'relations/pairHistory.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
+  // #14033 — rattrapage historique par SET sur 84 jours, paginé par curseur sur
+  // TOUTES les conversations : aucune liste de `conversationIds` bornable ne
+  // peut être donnée à la réparation sans une lecture aussi large que le
+  // balayage lui-même (même forme que `ExpiredMessagesCleanupService`). La
+  // lecture charge `sender: { userId }` et `replyTo.sender` ; le gestionnaire
+  // de ligne tolère un expéditeur absent (`row.sender?.userId`), donc un
+  // orphelin n'y ouvre aucune branche — il ne bloque que la page, comme sur
+  // le balayage de rétention, dont le balayage nocturne répare avant.
+  'relations/pairInteractionBackfill.ts': {
+    kind: 'exempt',
+    reads: 1,
+    why:
+      'Balayage global de rattrapage historique (#14033), paginé sur 84 jours ' +
+      'et toutes les conversations : aucune liste de `conversationIds` bornable ' +
+      'ne peut être donnée à la réparation sans lire aussi large que le ' +
+      'balayage lui-même. Le gestionnaire tolère un expéditeur absent.',
+  },
   // #7578 — purge serveur du contenu d'une vue unique : ni expéditeur ni contenu servi.
   'messaging/purgeViewOnceContent.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #11269 — rattrapage des médias à vue unique lus par tous : `senderId` (colonne) seul, la relation n'est jamais chargée.

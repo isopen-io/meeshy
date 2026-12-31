@@ -14,7 +14,7 @@ export type RetouchSeries = {
 
 /** Le plafond de scènes du studio (`STUDIO_PAGE_MAX`), recopié pour que le
  * plateau du fil n'embarque pas le module du studio — un témoin les tient égaux. */
-export const RETOUCH_SCENE_CAP = 10;
+export const RETOUCH_SCENE_CAP = 199;
 
 /** La fenêtre de pièces montées quand le message en porte plus que le studio
  * n'a de scènes — elle contient TOUJOURS la pièce touchée. */

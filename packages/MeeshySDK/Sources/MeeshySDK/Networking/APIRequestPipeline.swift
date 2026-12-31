@@ -150,13 +150,33 @@ enum APIRetryPolicy {
     }
 }
 
+// MARK: - Qui a répondu
+
+/// #26629 — la passerelle signe tous ses refus d'un objet JSON, sa route
+/// inconnue comprise. Pendant qu'elle redémarre, le proxy répond à sa place en
+/// texte : 404 quand il a perdu sa route, 503 quand il n'a aucun serveur. Lu comme
+/// un refus, ce 404 abandonnait l'écriture en attente et supprimait son vocal ;
+/// c'est une panne de transport, que la file diffère sans compter d'essai.
+/// 502 et 504 restent des pannes comptées : la passerelle a pu recevoir la demande.
+enum APIGatewayAbsence {
+    private static let absentStatuses: Set<Int> = [404, 503]
+
+    static func isAnswered(statusCode: Int, data: Data) -> Bool {
+        absentStatuses.contains(statusCode) && !isSigned(data)
+    }
+
+    static func isSigned(_ data: Data) -> Bool {
+        (try? JSONSerialization.jsonObject(with: data)) is [String: Any]
+    }
+}
+
 // MARK: - Ce que l'on lève
 
 enum APIFailureVerdict {
     case unauthorized
     case thrown(MeeshyError)
 
-    /// L'ORDRE est le contrat : 426 (le gateway refuse ce BINAIRE) → refus
+    /// L'ORDRE est le contrat : passerelle absente (rien n'a été décidé) → 426 (le gateway refuse ce BINAIRE) → refus
     /// chiffrés et plafond d'ajouts d'une communauté, gardés sur toute adresse →
     /// refus structuré, réservé aux adresses qui le déclarent et fermé aux trois codes
     /// que d'autres mécanismes consomment (401, 403, 429) → 401 → 403 → mode
@@ -170,6 +190,9 @@ enum APIFailureVerdict {
         slowMode: NewcomerSlowMode?,
         decoder: JSONDecoder
     ) -> APIFailureVerdict {
+        if APIGatewayAbsence.isAnswered(statusCode: statusCode, data: data) {
+            return .thrown(.network(.serverUnreachable))
+        }
         let message = (try? decoder.decode(APIErrorBody.self, from: data))?.served
         if statusCode == 426 {
             return .thrown(.server(statusCode: 426, message: message ?? "Mise a jour requise"))
@@ -300,6 +323,18 @@ enum APIFailureVerdict {
 
 // MARK: - Ce que l'on fait d'un 401
 
+/// Le 401 d'une porte qui admet aussi un visiteur (`POST /social/events`, #26654). Elle n'en rend jamais : le compte dont
+/// elle n'admet plus la session y passe pour un visiteur sans clé, refusé en 400. Sous un jeton de compte, ce refus parle
+/// donc de la session ; pris pour un lot invalide, il faisait jeter tout ce qui avait été vu.
+enum UnadmittedSession {
+    static let servedReason = "Missing or invalid session key"
+
+    static func isServed(statusCode: Int, data: Data, decoder: JSONDecoder) -> Bool {
+        guard statusCode == 400 else { return false }
+        return (try? decoder.decode(APIErrorBody.self, from: data))?.error == servedReason
+    }
+}
+
 enum UnauthorizedStep: Equatable {
     /// Aucun jeton de compte présenté : aucune session à rafraîchir, surtout pas
     /// celle du compte actif au moment de la réponse (#10904).
@@ -322,6 +357,9 @@ enum APIRefreshedVerdict {
     static func classify(statusCode: Int, data: Data, decoder: JSONDecoder) -> APIRefreshedVerdict {
         if (200...299).contains(statusCode) { return .success }
         if statusCode == 401 { return .sessionExpired }
+        if APIGatewayAbsence.isAnswered(statusCode: statusCode, data: data) { return .thrown(.network(.serverUnreachable)) }
+        // Rejouée une fois, pas davantage. La session reste ouverte : seul un vrai 401 la ferme.
+        if UnadmittedSession.isServed(statusCode: statusCode, data: data, decoder: decoder) { return .thrown(.auth(.sessionExpired)) }
         let message = (try? decoder.decode(APIErrorBody.self, from: data))?.served
         return .thrown(.server(statusCode: statusCode, message: message ?? "Erreur après rafraichissement"))
     }

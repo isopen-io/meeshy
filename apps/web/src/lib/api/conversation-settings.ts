@@ -1,7 +1,7 @@
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 import type { ConversationWriteRole } from '@meeshy/shared/types/conversation';
 
-import type { ProfileImageUploadDeps } from '@/lib/profile/image-upload';
+import type { ImageUploadProgress, ProfileImageUploadDeps } from '@/lib/profile/image-upload';
 
 import { managementFailureOf, type MemberActionDeps, type MemberActionOutcome } from './conversation-member-actions';
 import { conversationQueryKey, findCachedConversation, patchConversation, patchConversationDetail } from './conversations';
@@ -95,7 +95,7 @@ export async function updateConversationSettings(params: {
 export type GroupPhotoOutcome =
   | { readonly status: 'cancelled' }
   | { readonly status: 'upload-failed' }
-  | { readonly status: 'applied'; readonly outcome: MemberActionOutcome };
+  | { readonly status: 'applied'; readonly url: string; readonly outcome: MemberActionOutcome };
 
 /**
  * **CHANGER LA PHOTO DU GROUPE** — recompresser et téléverser par le chemin du
@@ -109,6 +109,7 @@ export async function performGroupPhotoUpdate(params: {
   readonly file: Blob;
   readonly isOnline: () => boolean;
   readonly recompress?: ProfileImageUploadDeps['recompress'];
+  readonly onProgress?: ImageUploadProgress;
 }): Promise<GroupPhotoOutcome> {
   const transport = boundToIdentity(params.deps.transport);
   const deps = { ...params.deps, transport };
@@ -116,9 +117,11 @@ export async function performGroupPhotoUpdate(params: {
   const upload = await uploadProfileImage({
     kind: 'avatar',
     file: params.file,
+    ...(params.onProgress === undefined ? {} : { onProgress: params.onProgress }),
     deps: { source: deps.source, transport, isOnline: params.isOnline, ...(params.recompress === undefined ? {} : { recompress: params.recompress }) },
   });
   if (upload.status === 'cancelled' || !transport.held()) return { status: 'cancelled' };
   if (upload.status !== 'uploaded') return { status: 'upload-failed' };
-  return { status: 'applied', outcome: await updateConversationSettings({ deps, conversationId: params.conversationId, patch: { avatar: upload.url } }) };
+  const { url } = upload;
+  return { status: 'applied', url, outcome: await updateConversationSettings({ deps, conversationId: params.conversationId, patch: { avatar: url } }) };
 }

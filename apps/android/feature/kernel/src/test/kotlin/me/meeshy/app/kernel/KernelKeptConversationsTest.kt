@@ -125,10 +125,10 @@ class KernelKeptConversationsTest {
         compose.onAllNodes(hasText("Awa") and hasClickAction()).onFirst().performClick()
         compose.waitUntil { shows("Unreadable message") }
 
-        compose.onNodeWithContentDescription("Delete").performClick()
+        compose.onNodeWithContentDescription("Remove from Kernel").performClick()
         compose.waitForIdle()
         assertThat(deleted).isEmpty()
-        compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText("Remove from Kernel").performClick()
         compose.waitForIdle()
 
         assertThat(deleted).containsExactly("m1")
@@ -146,7 +146,7 @@ class KernelKeptConversationsTest {
     private val sealed = KernelKeptEntry("m4", KEPT_AT, KernelKeptSummary.Unreadable, "client-m4", isDeposit = true)
 
     private fun offersDeletion() = compose.onAllNodes(
-        SemanticsMatcher("offers Delete") { node -> node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == "Delete" } },
+        SemanticsMatcher("offers Remove from Kernel") { node -> node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == "Remove from Kernel" } },
     ).fetchSemanticsNodes().isNotEmpty()
 
     @Test

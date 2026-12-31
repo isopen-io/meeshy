@@ -213,8 +213,8 @@ public struct TranscriptionDisplaySegment: Identifiable {
     }
 
     /// Le même segment, texte remplacé — timings, locuteur et couleur
-    /// conservés. Sert à la coupe « trentaine de mots » : le segment tronqué
-    /// doit garder son ancre temporelle pour rester surlignable et seekable.
+    /// conservés. Sert au repli d'une transcription longue (#26780) : le segment
+    /// coupé garde son ancre temporelle pour rester surlignable et seekable.
     /// L'`id` est neuf par construction (`UUID()`), ce qui est correct : c'est
     /// un AUTRE segment affiché, pas une mutation du premier.
     public nonisolated func replacingText(_ text: String) -> TranscriptionDisplaySegment {

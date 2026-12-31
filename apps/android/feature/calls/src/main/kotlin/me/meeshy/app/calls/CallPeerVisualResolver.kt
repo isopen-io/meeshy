@@ -6,8 +6,12 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import me.meeshy.sdk.appearance.AppearanceCatalogLoader
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.ApiConversation
@@ -42,20 +46,29 @@ class CallPeerVisualResolver @Inject constructor(
     private val catalog: AppearanceCatalogLoader,
     private val session: SessionRepository,
     private val meeshyConfig: MeeshyConfig,
+    private val names: CallNamePrivacy = CallNamePrivacy.None,
 ) : CallPeerVisualSource {
 
-    override fun visualFor(config: CallConfig): Flow<CallPeerVisual> = flow {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun visualFor(config: CallConfig): Flow<CallPeerVisual> = names.changes
+        .map { names.isInKernel(config.conversationId) }
+        .distinctUntilChanged()
+        .flatMapLatest { inKernel -> visualFor(config, inKernel) }
+
+    /** [inKernel] : le groupe rangé ne prête plus sa photo ni sa bannière (#26800), et ce qui les montrait s'efface. */
+    private fun visualFor(config: CallConfig, inKernel: Boolean): Flow<CallPeerVisual> = flow {
         val me = session.currentUser.value
         val selfId = me?.id
         val conversation = conversationOf(config.conversationId)
         val interlocutor = conversation?.interlocutor(selfId)
+        val group = conversation?.takeUnless { it.isDirect || inKernel }
         val cached = CallPeerVisual(
-            avatarUrl = safe(config.peerAvatarUrl) ?: safe(interlocutor?.avatarUrl) ?: safe(groupAvatar(conversation)),
-            bannerUrl = safe(config.peerBannerUrl) ?: safe(groupBanner(conversation)),
+            avatarUrl = safe(config.peerAvatarUrl) ?: safe(interlocutor?.avatarUrl) ?: safe(group?.avatar),
+            bannerUrl = safe(config.peerBannerUrl) ?: safe(group?.banner),
             selfName = me?.effectiveDisplayName?.takeIf { it.isNotBlank() },
             selfAvatarUrl = safe(me?.avatar),
         )
-        if (cached != CallPeerVisual.EMPTY) emit(cached)
+        if (inKernel || cached != CallPeerVisual.EMPTY) emit(cached)
         val peerId = config.peerId.ifBlank { interlocutor?.userId.orEmpty() }
         if (peerId.isBlank() || peerId == selfId) return@flow
         val profile = attempt { users.getProfile(peerId).getOrNull() } ?: return@flow
@@ -76,12 +89,6 @@ class CallPeerVisualResolver @Inject constructor(
             ring = ring,
         )
     }
-
-    private fun groupAvatar(conversation: ApiConversation?): String? =
-        conversation?.takeUnless { it.isDirect }?.avatar
-
-    private fun groupBanner(conversation: ApiConversation?): String? =
-        conversation?.takeUnless { it.isDirect }?.banner
 
     private fun safe(url: String?): String? =
         url?.takeIf { it.isNotBlank() }?.let { resolveSafeMediaUrl(it, meeshyConfig.apiBaseUrl) }

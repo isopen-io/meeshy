@@ -1,0 +1,19 @@
+{
+  "$format": "{ _label, input: { action: TranslationAction, heard: string | null, languages: string[] }, expected: boolean } — un drapeau du lecteur d'un vocal fait-il déjà ce que ferait la marque de traduction du message ? `action` = ce que la marque propose, `heard` = la langue qu'on entend, `languages` = la rangée de drapeaux (`voiceLanguages` : la langue parlée d'abord). Vrai : la marque s'efface. Loi : `voiceFlagsOffer` (`utils/voice-transcript.ts`). Écrits à la main.",
+  "vectors": [
+    {"_label": "la-piste-voulue-a-son-drapeau", "input": {"action": {"action": "translate", "language": "fr", "state": "ready"}, "heard": "es", "languages": ["es", "en", "fr"]}, "expected": true},
+    {"_label": "une-langue-sans-piste-n-a-pas-de-drapeau", "input": {"action": {"action": "translate", "language": "fr", "state": "request"}, "heard": "es", "languages": ["es", "en"]}, "expected": false},
+    {"_label": "aucun-drapeau-au-lecteur", "input": {"action": {"action": "translate", "language": "fr", "state": "request"}, "heard": "es", "languages": []}, "expected": false},
+    {"_label": "une-transcription-traduite-sans-piste-garde-la-marque", "input": {"action": {"action": "translate", "language": "fr", "state": "ready"}, "heard": "es", "languages": ["es", "en"]}, "expected": false},
+    {"_label": "une-demande-qui-court-se-dit-encore", "input": {"action": {"action": "translate", "language": "fr", "state": "pending"}, "heard": "es", "languages": ["es", "en"]}, "expected": false},
+    {"_label": "un-echec-se-relance-encore", "input": {"action": {"action": "translate", "language": "fr", "state": "failed"}, "heard": "es", "languages": ["es", "en"]}, "expected": false},
+    {"_label": "la-region-ne-fait-pas-une-autre-langue", "input": {"action": {"action": "translate", "language": "pt-BR", "state": "ready"}, "heard": "es", "languages": ["es", "pt"]}, "expected": true},
+    {"_label": "la-langue-parlee-a-son-drapeau", "input": {"action": {"action": "translate", "language": "es", "state": "ready"}, "heard": "fr", "languages": ["es", "fr"]}, "expected": true},
+    {"_label": "d-une-piste-traduite-on-revient-par-le-drapeau", "input": {"action": {"action": "show-original"}, "heard": "fr", "languages": ["es", "fr"]}, "expected": true},
+    {"_label": "de-la-seule-transcription-traduite-on-revient-par-la-marque", "input": {"action": {"action": "show-original"}, "heard": "fr", "languages": ["es", "en"]}, "expected": false},
+    {"_label": "on-entend-deja-la-langue-parlee", "input": {"action": {"action": "show-original"}, "heard": "es", "languages": ["es", "fr"]}, "expected": false},
+    {"_label": "on-ne-sait-pas-ce-qu-on-entend", "input": {"action": {"action": "show-original"}, "heard": null, "languages": ["es", "fr"]}, "expected": false},
+    {"_label": "sans-drapeau-on-revient-par-la-marque", "input": {"action": {"action": "show-original"}, "heard": "fr", "languages": []}, "expected": false},
+    {"_label": "rien-a-offrir", "input": {"action": {"action": "none"}, "heard": "es", "languages": ["es", "fr"]}, "expected": false}
+  ]
+}

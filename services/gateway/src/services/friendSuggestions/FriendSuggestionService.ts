@@ -31,6 +31,7 @@ import {
   type DailyViewer,
   type SuggestionSignals,
 } from './dailySelection';
+import { activeMembers, openCommunities } from '../community-activity-reads';
 
 /**
  * Les suggestions d'amis du jour (#21314) : la collecte BORNÉE des candidats,
@@ -548,7 +549,7 @@ export class FriendSuggestionService {
 
   private async coMembers(viewerId: string): Promise<Map<string, { count: number; name: string | null }>> {
     const memberships = await this.prisma.communityMember.findMany({
-      where: { userId: viewerId, isActive: true },
+      where: { userId: viewerId, ...activeMembers },
       select: { communityId: true },
       take: COMMUNITIES_SCAN,
     });
@@ -556,9 +557,9 @@ export class FriendSuggestionService {
     if (communityIds.length === 0) return new Map();
 
     const [communities, members] = await Promise.all([
-      this.prisma.community.findMany({ where: { id: { in: communityIds }, isActive: true }, select: { id: true, name: true } }),
+      this.prisma.community.findMany({ where: { id: { in: communityIds }, ...openCommunities }, select: { id: true, name: true } }),
       this.prisma.communityMember.findMany({
-        where: { communityId: { in: communityIds }, isActive: true, userId: { not: viewerId } },
+        where: { communityId: { in: communityIds }, ...activeMembers, userId: { not: viewerId } },
         select: { userId: true, communityId: true },
         take: COMMUNITY_MEMBER_ROWS_SCAN,
       }),

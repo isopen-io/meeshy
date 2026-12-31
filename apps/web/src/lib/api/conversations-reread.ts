@@ -13,6 +13,9 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
  *
  * La demande reste DUE jusqu'à la réussite d'une lecture entière partie après
  * elle : une relecture annulée, en échec ou partie avant ne la consomme pas.
+ *
+ * Une lecture entière vaut pour la liste qu'elle a rendue : retirée du cache (un
+ * autre compte arrive avec la sienne, rangée depuis des jours), elle ne vaut plus.
  */
 export const CONVERSATIONS_QUERY_KEY = ['conversations'] as const;
 
@@ -60,7 +63,12 @@ function watchConversationList(queryClient: QueryClient): void {
   if (watched.has(queryClient)) return;
   watched.add(queryClient);
   queryClient.getQueryCache().subscribe((event) => {
-    if (event.type !== 'updated' || !isList(event.query.queryKey)) return;
+    if (!isList(event.query.queryKey)) return;
+    if (event.type === 'removed') {
+      reading.delete(queryClient);
+      lastFullReadAt.delete(queryClient);
+    }
+    if (event.type !== 'updated') return;
     const { action } = event;
     if (action.type === 'fetch' || action.type === 'error') reading.delete(queryClient);
     if (action.type !== 'success' || action.manual === true) return;

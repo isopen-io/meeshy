@@ -221,3 +221,40 @@ describe('AudioWaveCounter — posé après le spectre, le compteur n’a plus d
     expect(inline).toMatch(/^[^}]*-webkit-text-stroke:\s*0/);
   });
 });
+
+describe('MeeshyAudioPlayRing — la porte plein écran et les visages (#25404)', () => {
+  test('en plein écran, le pourcentage est un texte aria-hidden : aucun bouton, aucun clic, une seule porte absente', () => {
+    const opened: number[] = [];
+    const container = mount(
+      <MeeshyAudioPlayRing {...common} media={clock(21, 50)} progress={0.42} inFullscreen onToggle={() => undefined} onExpand={() => opened.push(1)} expandLabel="Ouvrir en plein écran" />,
+    );
+    const value = percent(container);
+    expect(value.tagName).toBe('SPAN');
+    expect(value.getAttribute('aria-hidden')).toBe('true');
+    expect(value.hasAttribute('aria-label')).toBe(false);
+    expect(container.querySelectorAll('button')).toHaveLength(1);
+    act(() => value.click());
+    expect(opened).toEqual([]);
+  });
+
+  test('hors plein écran, explicite, le pourcentage reste le bouton qui ouvre', () => {
+    const opened: number[] = [];
+    const container = mount(
+      <MeeshyAudioPlayRing {...common} media={clock(21, 50)} progress={0.42} inFullscreen={false} onToggle={() => undefined} onExpand={() => opened.push(1)} expandLabel="Ouvrir en plein écran" />,
+    );
+    const button = percent(container);
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.getAttribute('aria-label')).toBe('Ouvrir en plein écran');
+    act(() => button.click());
+    expect(opened).toEqual([1]);
+  });
+
+  test('visage réessayer : un seul contrôle, le glyphe de reprise, le pourcentage en texte', () => {
+    const container = mount(
+      <MeeshyAudioPlayRing {...common} toggleLabel="Lecture impossible — Réessayer" media={clock(0, 50)} phase="failed" onToggle={() => undefined} onExpand={() => undefined} expandLabel="Ouvrir en plein écran" />,
+    );
+    expect(container.querySelectorAll('button')).toHaveLength(1);
+    expect(container.querySelector('[data-kit-play-ring-glyph]')?.getAttribute('data-kit-play-ring-glyph')).toBe('retry');
+    expect(percent(container).tagName).toBe('SPAN');
+  });
+});

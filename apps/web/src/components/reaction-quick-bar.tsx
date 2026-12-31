@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { leaveAsCopy } from '@/lib/view/layer-copy';
 import { RAIL_GAP, RAIL_HEIGHT, RAIL_TILE_GAP, RAIL_WIDTH, SIDE_PADDING } from '@/lib/view/message-menu-metrics';
 import { placePopoverVertical } from '@/lib/view/popover';
 import { useRovingMenu } from '@/lib/view/roving-menu';
@@ -169,6 +170,8 @@ function QuickBarRail({
   readonly onExpand: () => void;
 }) {
   const language = currentInterfaceLanguage();
+  /* Le nettoyage de mise en page court AVANT que le moteur retire la barre : elle est encore à mesurer. */
+  useLayoutEffect(() => () => leaveAsCopy(roving.menuRef.current), [roving.menuRef]);
   const onBarKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Tab') {
       event.preventDefault();

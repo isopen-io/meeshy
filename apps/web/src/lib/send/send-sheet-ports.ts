@@ -1,19 +1,26 @@
+import type { StoreApi } from 'zustand/vanilla';
+
+import { holdAccount, type AccountHold } from '@/lib/api/account-hold';
 import { forwardMessages } from '@/lib/api/forward';
 import { apiDeps, postMediaUploadDeps } from '@/lib/api/deps';
 import { createDirectConversation, createGroupConversation, type ConversationsDeps } from '@/lib/api/conversations';
-import { uploadAttachments, uploadShortfall } from '@/lib/api/attachments';
 import { newClientMessageId } from '@/lib/api/client-message-id';
 import { endToEndRegimeLedger, isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
 import { browserImagePreparer, type ImagePreparer } from '@/lib/media/prepare-image-upload';
 import { servedMediaFile } from '@/lib/media/served-media';
-import type { ApiResult } from '@/lib/api/http';
+import type { ApiFailure, ApiResult } from '@/lib/api/http';
 import { sendMessage } from '@/lib/api/messages';
 import type { PostMediaUploadDeps } from '@/lib/api/post-media-upload';
 import { createTextPost, publishFromAttachment, repostWithCaption } from '@/lib/api/share-publish';
 import type { TusCheckpointStore } from '@/lib/api/tus-checkpoint';
 
-import type { SendSheetPorts } from './send-sheet-run';
-import { DIRECT_UPLOAD_LIMITS, uploadBatchesOf, type UploadBatch, type UploadBatchLimits } from './upload-batches';
+import { createMountedPieces } from './mounted-pieces';
+import { sendProgressStore, trackPreparation, type SendProgressState } from './send-progress';
+import type { ReadyMedia, SendSheetPorts } from './send-sheet-run';
+import { sharedPieceId } from './shared-piece-id';
+import { DIRECT_UPLOAD_LIMITS, type UploadBatchLimits } from './upload-batches';
+import { uploadAsReady, type UploadedFiles, type UploadRoutes } from './upload-as-ready';
+import { UPLOAD_ABORTED } from './upload-pending';
 
 /**
  * LES VRAIS PORTS DU MOTEUR D'ENVOI (#8884) — le branchement de
@@ -27,6 +34,8 @@ import { DIRECT_UPLOAD_LIMITS, uploadBatchesOf, type UploadBatch, type UploadBat
 export type SendSheetPortsParams = {
   /** La langue d'origine des publications que le moteur compose. */
   readonly language: string;
+  /** Le compte pour qui la feuille s'est ouverte (#8682) — celui tenu à sa création par défaut. */
+  readonly owner?: AccountHold;
   readonly deps?: ConversationsDeps;
   readonly media?: PostMediaUploadDeps;
   readonly fetchImpl?: typeof fetch;
@@ -37,6 +46,8 @@ export type SendSheetPortsParams = {
   readonly uploadLimits?: UploadBatchLimits;
   /** Les checkpoints de la reprise — IndexedDB par défaut, `null` pour les témoins. */
   readonly resumableCheckpoints?: TusCheckpointStore | null;
+  /** Où la feuille lit le cercle de chaque fichier (#26812) — le magasin des envois par défaut. */
+  readonly progress?: StoreApi<SendProgressState>;
 };
 
 /**
@@ -49,58 +60,48 @@ const learnServedRegime = (conversation: { readonly id: string; readonly encrypt
   return { id: conversation.id };
 };
 
+const keyed = (mutationId: string | undefined): { readonly mutationId?: string } => (mutationId === undefined ? {} : { mutationId });
+
 const browserOnline = (): boolean => typeof navigator === 'undefined' || navigator.onLine !== false;
 
-type UploadRoutes = {
-  readonly deps: ConversationsDeps;
-  readonly media: PostMediaUploadDeps;
-  readonly prepare: ImagePreparer;
-  readonly limits: UploadBatchLimits;
-  readonly checkpoints?: TusCheckpointStore | null;
-};
+let shares = 0;
 
-type Uploaded = ApiResult<{ readonly attachmentIds: readonly string[] }>;
-
-/**
- * `POST attachments.upload` ne rend pas d'erreur par fichier : un fichier
- * refusé (MIME) disparaît de la réponse SOUS `success: true`. Moins de pièces
- * que de fichiers est un ÉCHEC d'envoi (`UPLOAD_PARTIAL`), jamais un message
- * amputé (même réconciliation que `perform-send.ts`).
- */
-async function uploadBatch(routes: UploadRoutes, files: readonly File[], batch: UploadBatch): Promise<Uploaded> {
-  if (batch.kind === 'resumable') {
-    const file = files[batch.index];
-    if (file === undefined) return { ok: false, status: 0, error: 'Fichier introuvable' };
-    const { uploadMessageAttachment } = await import('@/lib/api/post-media-upload');
-    const sent = await uploadMessageAttachment({ ...routes.media, file, ...(routes.checkpoints === undefined ? {} : { checkpoints: routes.checkpoints }) });
-    return sent.ok ? { ok: true, data: { attachmentIds: [sent.data.attachmentId] } } : sent;
+/** Ouvre la progression d'UN téléversement de la feuille, et l'efface à sa fin, réussie ou non. */
+async function tracked<T>(progress: StoreApi<SendProgressState>, work: (shareId: string) => Promise<T>): Promise<T> {
+  shares += 1;
+  const shareId = `share-${shares}`;
+  try {
+    return await work(shareId);
+  } finally {
+    progress.getState().clear(shareId);
   }
-  const pending = batch.indexes.flatMap((index) => (files[index] === undefined ? [] : [{ file: files[index] }]));
-  const result = await uploadAttachments({ ...routes.deps, pending });
-  const failure = uploadShortfall(pending.map((piece) => piece.file), result);
-  if (failure !== null) return failure;
-  if (!result.ok) return result;
-  return { ok: true, data: { attachmentIds: result.data.attachments.map((attachment) => attachment.id) } };
 }
 
 /**
  * UN PARTAGE PART EN LOTS (#12974) — jusqu'à 100 fichiers et 5 Go
- * (`SHARE_LIMITS`), qu'aucune requête unique de la passerelle n'accepte : des
- * requêtes directes de 30 fichiers et 50 Mo au plus, et la reprise (TUS) pour
- * chaque fichier plus lourd (`uploadBatchesOf`). Les lots partent l'un après
- * l'autre, et le premier refus arrête tout : un message ne part jamais amputé.
+ * (`SHARE_LIMITS`), qu'aucune requête unique de la passerelle n'accepte. Chaque
+ * tuile de la feuille montre sa progression (#26812).
  */
-async function uploadFiles(routes: UploadRoutes, files: readonly File[]): Promise<Uploaded> {
-  const pending = await routes.prepare.prepareUploads(files.map((file) => ({ file })));
-  const prepared = pending.map((piece) => piece.file);
-  const batches = uploadBatchesOf(prepared.map((file) => file.size), routes.limits);
-  const ids: string[] = [];
-  for (const batch of batches) {
-    const sent = await uploadBatch(routes, prepared, batch);
-    if (!sent.ok) return sent;
-    ids.push(...sent.data.attachmentIds);
-  }
-  return { ok: true, data: { attachmentIds: ids } };
+const uploadFiles = (routes: UploadRoutes, files: readonly File[], signals: readonly AbortSignal[] | undefined): Promise<UploadedFiles> =>
+  tracked(routes.progress, (shareId) => uploadAsReady({ routes, files, shareId, ...(signals === undefined ? {} : { signals }) }));
+
+/** Le média d'une publication : la même tuile, le même cercle, par la reprise. */
+function uploadMedia(routes: Pick<UploadRoutes, 'media' | 'prepare' | 'progress' | 'owner'>, file: File, signal: AbortSignal | undefined): Promise<ApiResult<ReadyMedia>> {
+  return tracked(routes.progress, async (shareId) => {
+    const localId = sharedPieceId(file);
+    const onPrepared = trackPreparation(routes.progress, shareId, [{ file, localId }]);
+    const [{ uploadPostMedia }, prepared] = await Promise.all([import('@/lib/api/post-media-upload'), routes.prepare.prepare(file)]);
+    if (signal?.aborted === true) return UPLOAD_ABORTED;
+    onPrepared({ file: prepared, localId });
+    return uploadPostMedia({
+      ...routes.media,
+      owner: routes.owner,
+      file: prepared,
+      uploadContext: 'story',
+      ...(signal === undefined ? {} : { signal }),
+      onProgress: (fraction) => routes.progress.getState().reportPiece(shareId, localId, fraction * prepared.size, prepared.size),
+    });
+  });
 }
 
 async function downloadFile(
@@ -117,39 +118,53 @@ async function downloadFile(
   }
 }
 
+/**
+ * Chaque étape vérifie que le compte de la feuille est toujours là : la suivante ne part jamais sous un autre (#8682).
+ * L'échec est celui d'une coupure, donc la file de l'auteur garde la cible.
+ */
+const ownedBy =
+  (owner: AccountHold) =>
+  <A extends readonly unknown[], R>(port: (...args: A) => Promise<R>) =>
+  (...args: A): Promise<R | ApiFailure> =>
+    owner.held() ? port(...args) : Promise.resolve(UPLOAD_ABORTED);
+
 export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPorts {
+  const owner = params.owner ?? holdAccount();
+  const owned = ownedBy(owner);
   const deps = params.deps ?? apiDeps;
   const mediaDeps = params.media ?? postMediaUploadDeps;
   const fetchImpl = params.fetchImpl ?? fetch;
   const prepare = params.prepare ?? browserImagePreparer;
+  const progress = params.progress ?? sendProgressStore;
+  const mounted = createMountedPieces();
 
   return {
+    owner,
     online: params.online ?? browserOnline,
-    openDirect: async (userId) => {
+    openDirect: owned(async (userId: string) => {
       const result = await createDirectConversation(deps, userId);
       return result.ok ? { ok: true, data: learnServedRegime(result.data) } : result;
-    },
-    openGroup: async ({ userIds, title }) => {
-      const result = await createGroupConversation(deps, { title, participantIds: userIds });
+    }),
+    openGroup: owned(async ({ userIds, title, mutationId }: Parameters<SendSheetPorts['openGroup']>[0]) => {
+      const result = await createGroupConversation(deps, { title, participantIds: userIds, ...keyed(mutationId) });
       return result.ok ? { ok: true, data: learnServedRegime(result.data) } : result;
-    },
-    forward: (forward) => forwardMessages({ ...deps, ...forward }),
-    sendMessage: (message) => sendMessage({ ...deps, ...message }),
-    uploadFiles: (files) =>
+    }),
+    forward: owned((forward: Parameters<SendSheetPorts['forward']>[0]) => forwardMessages({ ...deps, ...forward })),
+    sendMessage: owned((message: Parameters<SendSheetPorts['sendMessage']>[0]) => sendMessage({ ...deps, ...message })),
+    uploadFiles: (files, signals) =>
       uploadFiles({
+        owner,
         deps,
         media: mediaDeps,
         prepare,
+        mounted,
+        progress,
         limits: params.uploadLimits ?? DIRECT_UPLOAD_LIMITS,
         ...(params.resumableCheckpoints === undefined ? {} : { checkpoints: params.resumableCheckpoints }),
-      }, files),
+      }, files, signals),
     fetchFile: (media) => downloadFile(fetchImpl, media),
-    uploadMedia: async (file) => {
-      const { uploadPostMedia } = await import('@/lib/api/post-media-upload');
-      const result = await uploadPostMedia({ ...mediaDeps, file: await prepare.prepare(file), uploadContext: 'story' });
-      return result.ok ? { ok: true, data: result.data } : result;
-    },
-    publishMedia: async ({ format, media, caption }) => {
+    uploadMedia: (file, signal) => uploadMedia({ media: mediaDeps, prepare, progress, owner }, file, signal),
+    publishMedia: owned(async ({ format, media, caption, mutationId }: Parameters<SendSheetPorts['publishMedia']>[0]) => {
       const [{ buildStoryCanvasEffects, studioMediaKindOf }, { publishStory }, { storyMediaCaptionPayload }] = await Promise.all([
         import('@/lib/stories/story-document'),
         import('@/lib/api/stories-publish'),
@@ -162,6 +177,7 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
           mediaType: studioMediaKindOf(media.mimeType),
         },
       });
+      if (!owner.held()) return UPLOAD_ABORTED;
       if (canvas === null) return { ok: false, status: 0, error: 'Média illisible' };
       /* LA LÉGENDE SUIT LE FORMAT COMME AU STUDIO (`studioPublicationContent`) :
          le corps n'existe que sous un POST ; une story et un réel portent la
@@ -173,15 +189,18 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
         type: format,
         storyEffects: canvas,
         mediaIds: [media.postMediaId],
+        ...(mutationId === undefined ? {} : { clientMutationId: mutationId }),
         ...(onBody ? { content: caption, originalLanguage: params.language } : {}),
         ...(mediaCaption === undefined ? {} : { mediaCaption, originalLanguage: params.language }),
       });
-    },
-    publishFromAttachment: ({ attachmentId, target, content }) =>
-      publishFromAttachment({ ...deps, attachmentId, target, ...(content === undefined ? {} : { content }) }),
-    repost: ({ postId, targetType, content, isQuote }) =>
-      repostWithCaption({ ...deps, postId, targetType, ...(content === undefined ? {} : { content }), isQuote }),
-    createTextPost: ({ type, content }) => createTextPost({ ...deps, type, content }),
+    }),
+    publishFromAttachment: owned(({ attachmentId, target, content, mutationId }: Parameters<SendSheetPorts['publishFromAttachment']>[0]) =>
+      publishFromAttachment({ ...deps, attachmentId, target, ...keyed(mutationId), ...(content === undefined ? {} : { content }) }),
+    ),
+    repost: owned(({ postId, targetType, content, isQuote, mutationId }: Parameters<SendSheetPorts['repost']>[0]) =>
+      repostWithCaption({ ...deps, postId, targetType, ...(content === undefined ? {} : { content }), isQuote, ...keyed(mutationId) }),
+    ),
+    createTextPost: owned(({ type, content, mutationId }: Parameters<SendSheetPorts['createTextPost']>[0]) => createTextPost({ ...deps, type, content, ...keyed(mutationId) })),
     newClientMessageId,
   };
 }

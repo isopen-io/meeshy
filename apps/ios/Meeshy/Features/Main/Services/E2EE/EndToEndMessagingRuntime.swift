@@ -29,6 +29,9 @@ nonisolated protocol EndToEndMessagingProviding: Sendable {
     /// le dit parce que la session se ferme derrière une file : une interface
     /// déjà basculée vers un autre compte ne lit jamais le coffre du précédent.
     func plaintexts(for messageIds: [String], as account: String) async -> [String: E2EEPlaintextEntry]
+    /// Les pièces que désignent les clairs de ces messages, pour `account`. Une
+    /// lecture impossible se dit : « aucune pièce » n'est jamais une supposition.
+    func pieces(of messageIds: [String], as account: String) async throws -> [E2EEAttachmentPointer]
     /// Retire du coffre de `account` le clair de ces messages, effacés sur cet
     /// appareil (#13001). `false` quand le coffre n'est pas le sien ou que sa
     /// session n'est pas ouverte : rien n'est retiré, l'effacement attend.
@@ -294,6 +297,12 @@ actor EndToEndMessagingRuntime: EndToEndMessagingProviding, EndToEndDeviceManagi
             Logger.e2ee.error("e2ee plaintexts unreadable count=\(messageIds.count, privacy: .public): \(String(describing: type(of: error)), privacy: .public)")
             return [:]
         }
+    }
+
+    func pieces(of messageIds: [String], as account: String) async throws -> [E2EEAttachmentPointer] {
+        guard !messageIds.isEmpty else { return [] }
+        guard let owner = session.account, owner == account else { throw CancellationError() }
+        return try provisioning.plaintexts(owner: owner).entries(for: messageIds).values.flatMap(\.pieces)
     }
 
     func erase(_ messageIds: [String], as account: String) async -> Bool {

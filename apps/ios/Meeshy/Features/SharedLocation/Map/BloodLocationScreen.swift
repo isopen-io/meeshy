@@ -96,7 +96,7 @@ struct BloodLocationScreen: View {
                                   action: { dismiss() })
             } title: {
                 MeeshyCollapsingHeroCapsule(BloodLocationCopy.title(name: displayName)) {
-                    Image(systemName: "drop.fill").foregroundStyle(tint)
+                    CircleLevelGlyph(level: .blood)
                 }
             } trailing: {
                 MeeshyGlassButton(systemImage: "theatermasks", label: BloodLocationCopy.ghostTitle,

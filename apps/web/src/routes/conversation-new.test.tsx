@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { notifyManager, QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { directConversationWith } from '@/lib/api/fixtures';
 import { appQueryClient } from '@/lib/api/query-client';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { typeInto } from '@/test-support/act-mount';
@@ -411,6 +412,20 @@ describe('cocher une personne confirme le geste (#21704)', () => {
 });
 
 describe('en direct, la rangée qui s’ouvre le dit (#21704)', () => {
+  test('la conversation ouverte prend la place de la feuille : « ‹ » ne ramène pas au formulaire déjà servi (#18317)', async () => {
+    window.history.replaceState(null, '', '/new');
+    const el = await mount();
+    typeInto(el.querySelector<HTMLInputElement>('input[aria-label="Rechercher un contact"]'), 'Amina');
+    const reachable = () => people(el).find((row) => directConversationWith(row.dataset.person ?? '') !== undefined);
+    const limit = Date.now() + 3000;
+    while (reachable() === undefined && Date.now() < limit) await settle();
+    const before = window.history.length;
+    await click(reachable());
+    expect(window.location.pathname).toMatch(/^\/c\//);
+    expect(window.history.length).toBe(before);
+    window.history.replaceState(null, '', '/new');
+  });
+
   test('la rangée touchée porte l’attente ; les autres seules s’estompent', async () => {
     const el = await mount();
     const row = firstPerson(el) as HTMLButtonElement;
@@ -444,6 +459,57 @@ describe('la feuille confirme ses gestes de groupe (#21704)', () => {
     const el = await mount();
     await click(groupToggle(el));
     expect(composer(el)?.classList.contains('new-group-composer')).toBe(true);
+  });
+
+  test('repassé en direct, le composeur s’efface où il était, inerte, et la liste remonte en glissant (#18324)', async () => {
+    const el = await mount();
+    await click(groupToggle(el));
+    const list = el.querySelector<HTMLElement>('[data-new-list]');
+    const block = composer(el)?.parentElement;
+    if (list === null || block === null || block === undefined) throw new Error('écran incomplet');
+    const slides: Keyframe[][] = [];
+    list.getBoundingClientRect = () => new DOMRect(0, composer(el) === null ? 200 : 290, 390, 500);
+    list.animate = ((frames: Keyframe[]) => (slides.push(frames), { cancel: () => {} })) as unknown as typeof list.animate;
+    block.getBoundingClientRect = () => new DOMRect(0, 200, 390, 90);
+
+    await click(groupToggle(el));
+
+    expect(composer(el)).toBeNull();
+    const copies = [...document.querySelectorAll<HTMLElement>('.layer-leaving-copy')];
+    expect(copies.map((copy) => [copy.style.top, copy.hasAttribute('inert')])).toEqual([['200px', true]]);
+    expect(slides).toHaveLength(1);
+    expect(String(slides[0]?.[0]?.transform)).toContain('90px');
+    copies.forEach((copy) => copy.remove());
+  });
+
+  test('un échec d’ouverture paraît en fondu, puis s’efface où il était pendant que la liste remonte (#18324)', async () => {
+    const el = await mount();
+    const alert = () => el.querySelector<HTMLElement>('[role="alert"]');
+    await click(people(el).find((row) => directConversationWith(row.dataset.person ?? '') === undefined));
+    const block = alert()?.closest<HTMLElement>('[data-new-failure]');
+    const list = el.querySelector<HTMLElement>('[data-new-list]');
+    if (block === null || block === undefined || list === null) throw new Error('échec non dit');
+    expect(alert()?.hasAttribute('data-layer-motion')).toBe(true);
+
+    const slides: Keyframe[][] = [];
+    list.getBoundingClientRect = () => new DOMRect(0, alert() === null ? 200 : 228, 390, 500);
+    list.animate = ((frames: Keyframe[]) => (slides.push(frames), { cancel: () => {} })) as unknown as typeof list.animate;
+    block.getBoundingClientRect = () => new DOMRect(0, 200, 390, 28);
+
+    await click(groupToggle(el));
+
+    expect(alert()).toBeNull();
+    const copies = [...document.querySelectorAll<HTMLElement>('.layer-leaving-copy')];
+    expect(copies.map((copy) => [copy.style.top, copy.hasAttribute('inert')])).toEqual([['200px', true]]);
+    expect(slides).toHaveLength(1);
+    copies.forEach((copy) => copy.remove());
+  });
+
+  test('quitter l’écran en groupe ne laisse rien derrière lui', async () => {
+    const el = await mount();
+    await click(groupToggle(el));
+    act(() => mounted?.root.unmount());
+    expect(document.querySelector('.layer-leaving-copy')).toBeNull();
   });
 
   test('une pastille choisie paraît en rebond, et part en fondu avec un retour haptique léger', async () => {

@@ -1,16 +1,21 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { BackgroundTrackAudio } from './background-track-audio';
+import { CoveredFocusRing } from './covered-focus-ring';
 import { Glyph } from './glyph';
 import { PlaybackStallIndicator } from './playback-stall-indicator';
 import { ReelPoster } from './reel-poster';
 import type { SceneClockHandle } from './scene-clock';
 import { SceneScrubBar, type SceneScrubPainter } from './scene-scrub-bar';
 import { VIEWER_GLASS } from './viewer-chrome';
-import { electBackgroundTrack } from '@/lib/canvas/background-sound';
+import { apiDeps } from '@/lib/api/deps';
+import type { MySoundsDeps } from '@/lib/api/my-sounds';
+import { electBackgroundTrack, sceneLibrarySound } from '@/lib/canvas/background-sound';
 import type { ProtectedMediaDeps, ProtectedMediaUnavailableReason } from '@/lib/api/protected-media';
 import { fitScene, SCENE_RATIO } from '@/lib/canvas/fit';
+import { sceneHasOpenings } from '@/lib/canvas/scene-openings';
 import { sceneDurationSeconds } from '@/lib/canvas/timeline';
+import { useLibraryTrack } from '@/lib/canvas/use-library-sound';
 import type { FeedCardScene } from '@/lib/feed/card-model';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -83,6 +88,10 @@ export type ReelSceneStageProps = {
   /** Injectable pour les témoins UNIQUEMENT — la production prend les
    * dépendances de `BackgroundTrackAudio`. */
   readonly mediaDeps?: ProtectedMediaDeps;
+  /** Le transport de `GET /sounds/:id` (son de bibliothèque) — injectable pour les témoins. */
+  readonly soundDeps?: MySoundsDeps;
+  /** Le son de bibliothèque a-t-il une adresse ? Son bouton n'existe qu'à partir de là. Stable, à la charge de l'hôte. */
+  readonly onLibrarySound?: (addressed: boolean) => void;
   /** Retenu sous la feuille de commentaires (#11307) : la scène s'arrête,
    * et reprend à sa fermeture — la pause du lecteur, elle, reste la sienne. */
   readonly held?: boolean;
@@ -103,6 +112,8 @@ export default function ReelSceneStage({
   onSoundBlocked,
   onSoundUnavailable,
   mediaDeps,
+  soundDeps = apiDeps,
+  onLibrarySound,
   held = false,
 }: ReelSceneStageProps) {
   // `far` ne charge ni le moteur ni la piste — même discipline que
@@ -123,7 +134,12 @@ export default function ReelSceneStage({
    * #7015, défaut 2) — même dégradation dessinée que `story-scene-layer.tsx`,
    * pour la MÊME piste résolue par le MÊME `BackgroundTrackAudio`. */
   const [soundUnavailable, setSoundUnavailable] = useState<ProtectedMediaUnavailableReason | null>(null);
-  const track = electBackgroundTrack({ document: scene.document, sceneIndex: 0, carrier: scene.carrier });
+  /* Le son de BIBLIOTHÈQUE du document se lit comme dans une story (#6924) ; `far` ne demande rien. */
+  const far = mode === 'far';
+  const librarySound = useMemo(() => (far ? null : sceneLibrarySound({ document: scene.document, sceneIndex: 0 })), [far, scene.document]);
+  const library = useLibraryTrack(librarySound, soundDeps);
+  const track = electBackgroundTrack({ document: scene.document, sceneIndex: 0, carrier: scene.carrier }) ?? library.track;
+  const unavailable = soundUnavailable ?? library.reason;
 
   // Quitter la page OUBLIE la pause (miroir `ReelsPlayerView+Scene.swift:111-115`) :
   // un retour ultérieur en `active` rejoue SANS tap.
@@ -144,11 +160,20 @@ export default function ReelSceneStage({
     setSoundUnavailable(null);
   }, [track?.src]);
 
+  const addressed = library.track !== null;
+  useEffect(() => {
+    onLibrarySound?.(addressed);
+    return () => onLibrarySound?.(false);
+  }, [addressed, onLibrarySound]);
+  useEffect(() => {
+    if (library.reason !== null) onSoundUnavailable?.(library.reason);
+  }, [library.reason]);
+
   const noteDuration = useCallback((ms: number) => {
     setKnownMaxMs((current) => (current === null || ms > current ? ms : current));
   }, []);
 
-  if (mode === 'far') return <ReelPoster src={poster} />;
+  if (far) return <ReelPoster src={poster} />;
 
   const scene0 = scene.document.scenes[0];
   const declared = scene0 !== undefined ? sceneDurationSeconds(scene0) : null;
@@ -164,17 +189,48 @@ export default function ReelSceneStage({
     painterRef.current?.(reelSceneProgress({ elapsed: t, duration }));
   };
 
+  /* Un lien posé s'ouvre au toucher (#25082) : la scène passe alors AU-DESSUS
+     de la surface de pause et laisse passer tout le reste. */
+  const opensLinks = mode === 'active' && scene0 !== undefined && sceneHasOpenings(scene0);
+  const disc =
+    !playing && !scrubbing ? (
+      <span aria-hidden="true" data-reel-play-disc {...VIEWER_GLASS.attributes} className={`${VIEWER_GLASS.className} grid size-18 place-items-center rounded-full`}>
+        <Glyph name="fillPlay" size={34} className="text-on-media" />
+      </span>
+    ) : null;
+  /* LE TAP COUVRE LA PAGE, jamais la seule boîte 9:16
+     (revue-correction #6903) : une scène 9:16 ajustée dans un écran plus
+     long laisse des BANDES (mesuré : 75 px en haut et en bas d'un
+     390×844), et un tap y restait sans effet — alors que le réel VIDÉO
+     du même écran prend la page entière (`ReelPlayable`,
+     `reel-page.tsx`, `inset-0` de l'`<article>`) et qu'iOS met en pause
+     au tap de CONTENU (`ReelsPlayerView.swift:891-894`). Même geste,
+     même effet, partout sur l'écran. */
+  const surface = (
+    <button
+      type="button"
+      data-reel-surface
+      aria-label={translate(language, playing ? 'reels.pause' : 'reels.play')}
+      onClick={() => setPaused((p) => !p)}
+      className="peer absolute inset-0 grid place-items-center focus-visible:outline-2 focus-visible:-outline-offset-4"
+      style={{ outlineColor: 'var(--color-on-media)', WebkitTapHighlightColor: 'transparent' }}
+    >
+      {opensLinks ? null : disc}
+    </button>
+  );
+
   return (
     <div
       ref={observeOuter}
       data-reel-scene
       data-reel-scene-playing={playing ? 'true' : 'false'}
       className="absolute inset-0"
-      {...(soundUnavailable !== null ? { 'data-scene-sound-unavailable': soundUnavailable } : {})}
+      {...(unavailable !== null ? { 'data-scene-sound-unavailable': unavailable } : {})}
     >
+      {opensLinks ? surface : null}
       <div
         data-reel-scene-stage
-        className="absolute overflow-hidden bg-media-backdrop"
+        className={`absolute overflow-hidden bg-media-backdrop ${opensLinks ? 'pointer-events-none' : ''}`}
         style={placed ? { left: box.offsetX, top: box.offsetY, width: box.width, height: box.height } : { inset: 0 }}
       >
         <Suspense fallback={<ReelPoster src={poster} />}>
@@ -194,6 +250,7 @@ export default function ReelSceneStage({
             onLoop={() => setPass((p) => p + 1)}
             onClock={setClock}
             onPlaybackProgressing={(progressing) => setStalled(!progressing)}
+            reach={mode === 'active' ? 'open' : 'none'}
           />
         </Suspense>
         {mode === 'active' && track !== null ? (
@@ -205,6 +262,7 @@ export default function ReelSceneStage({
             onDurationKnown={noteDuration}
             onPlaybackBlocked={onSoundBlocked}
             clock={clock}
+            {...(duration !== null ? { slideDurationMs: duration * 1000 } : {})}
             onUnavailable={(reason) => {
               setSoundUnavailable(reason);
               onSoundUnavailable?.(reason);
@@ -213,28 +271,14 @@ export default function ReelSceneStage({
           />
         ) : null}
       </div>
-      {/* LE TAP COUVRE LA PAGE, jamais la seule boîte 9:16
-          (revue-correction #6903) : une scène 9:16 ajustée dans un écran plus
-          long laisse des BANDES (mesuré : 75 px en haut et en bas d'un
-          390×844), et un tap y restait sans effet — alors que le réel VIDÉO
-          du même écran prend la page entière (`ReelPlayable`,
-          `reel-page.tsx`, `inset-0` de l'`<article>`) et qu'iOS met en pause
-          au tap de CONTENU (`ReelsPlayerView.swift:891-894`). Même geste,
-          même effet, partout sur l'écran. */}
-      <button
-        type="button"
-        data-reel-surface
-        aria-label={translate(language, playing ? 'reels.pause' : 'reels.play')}
-        onClick={() => setPaused((p) => !p)}
-        className="absolute inset-0 grid place-items-center focus-visible:outline-2 focus-visible:-outline-offset-4"
-        style={{ outlineColor: 'var(--color-on-media)', WebkitTapHighlightColor: 'transparent' }}
-      >
-        {!playing && !scrubbing ? (
-          <span aria-hidden="true" {...VIEWER_GLASS.attributes} className={`${VIEWER_GLASS.className} grid size-18 place-items-center rounded-full`}>
-            <Glyph name="fillPlay" size={34} className="text-on-media" />
-          </span>
-        ) : null}
-      </button>
+      {opensLinks ? (
+        <>
+          <div className="pointer-events-none absolute inset-0 grid place-items-center">{disc}</div>
+          <CoveredFocusRing />
+        </>
+      ) : (
+        surface
+      )}
       {/* LA BARRE VIT EN BAS DE PAGE, pas en bas de la boîte de scène
           (revue-correction #6903) : iOS la pose à la place de `ReelScrubBar`,
           sous la rangée auteur et le rail (`ReelsPlayerView.swift:656-664`),

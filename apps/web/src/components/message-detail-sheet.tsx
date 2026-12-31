@@ -1,20 +1,31 @@
+import { useRef, useState } from 'react';
+
 import { translate } from '@/lib/i18n-catalog';
 import { translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { Attachment } from '@/lib/api/types';
+import { MEDIA_ACTIONS } from '@/lib/view/media-actions';
 import type { MessagePinEntry } from '@/lib/view/use-message-pin';
 import type { MessageStarEntry } from '@/lib/view/use-message-star';
 
 import { useSpeaksAsGuest } from '@/lib/view/guest-focus';
 import { hasServerMessageId } from '@/lib/view/message-receipts';
 
+import { useMounted } from '@/lib/view/use-mounted-state';
+
 import { Glyph, GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
+import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import { MessageReactors } from './message-reactors';
 import { MessageReceiptsSheet } from './message-receipts-sheet';
 import { statusLabel } from './message-blocks';
 import type { Delivery } from '@/lib/view/message';
 import { Sheet } from './sheet';
+
+type CreationEntry = {
+  readonly id: 'compose' | 'image';
+  readonly run: ((stillWanted: () => boolean) => void | Promise<void>) | null;
+} & (typeof MEDIA_ACTIONS)['postIt' | 'imager'];
 
 /**
  * « PLUS… » — LA FEUILLE « DÉTAILS DU MESSAGE » (#5814, § 1.3 tableau,
@@ -93,11 +104,15 @@ export function MessageDetailSheet({
   /** Le favori du message, CONNU — `null` quand rien ne peut être offert sans mentir. */
   readonly star: MessageStarEntry | null;
   /**
-   * « CRÉER » (#8693) — le (>) de « Plus… » déplie « Composer » ET « Imager ».
+   * « CRÉER » (#8693) — le (>) de « Plus… » déplie « Post it » ET « Imager ».
    * `null` : l'entrée n'a pas d'effet sur CE message (pas de photo ni de vidéo
    * à composer ; rien à imager, ou message protégé) et ne s'offre pas.
+   *
+   * « Post it » télécharge sa pièce avant de partir (#18317) : s'il rend une
+   * promesse, la feuille l'attend, ouverte. `stillWanted` lui dit si le lecteur
+   * l'a refermée entre-temps.
    */
-  readonly create?: { readonly onCompose: (() => void) | null; readonly onImage: (() => void) | null };
+  readonly create?: { readonly onCompose: ((stillWanted: () => boolean) => void | Promise<void>) | null; readonly onImage: (() => void) | null };
   /** CE QUE LE LECTEUR PEUT FAIRE DU MESSAGE (#10581) — `null` ou absent : le geste ne s'offre pas. */
   readonly act?: {
     readonly onEdit?: (() => void) | null;
@@ -114,10 +129,26 @@ export function MessageDetailSheet({
   const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeStyle: 'short' }).format(sentAt);
   const language = currentInterfaceLanguage();
 
-  const creations = [
-    { id: 'compose', run: create.onCompose, labelKey: 'message.menu.compose', glyph: THREAD_MENU_GLYPHS.notePencil },
-    { id: 'image', run: create.onImage, labelKey: 'message.menu.export', glyph: THREAD_MENU_GLYPHS.imageSquare },
-  ] as const;
+  const mounted = useMounted();
+  const started = useRef(false);
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const creations: readonly CreationEntry[] = [
+    { id: 'compose', run: create.onCompose, ...MEDIA_ACTIONS.postIt },
+    { id: 'image', run: create.onImage, ...MEDIA_ACTIONS.imager },
+  ];
+  const runCreation = ({ id, run }: CreationEntry): void => {
+    if (run === null || started.current) return;
+    started.current = true;
+    const pending = run(mounted);
+    if (!(pending instanceof Promise)) {
+      onClose();
+      return;
+    }
+    setWaiting(id);
+    void pending.finally(() => {
+      if (mounted()) onClose();
+    });
+  };
 
   return (
     <Sheet title={translate(language, 'message.detail.title')} onClose={onClose}>
@@ -161,15 +192,14 @@ export function MessageDetailSheet({
             <button
               type="button"
               data-message-create={entry.id}
-              onClick={() => {
-                entry.run?.();
-                onClose();
-              }}
-              className="flex w-full items-center gap-2.5 px-4 text-start text-body"
+              aria-busy={waiting === entry.id}
+              onClick={() => runCreation(entry)}
+              className="flex w-full items-center gap-2.5 px-4 text-start text-body active:opacity-70"
               style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
             >
-              <GlyphSvg glyph={entry.glyph} size={18} style={{ color: 'var(--accent)' }} />
+              <GlyphSvg glyph={THREAD_MENU_GLYPHS[entry.glyph]} size={18} style={{ color: 'var(--accent)' }} />
               <span className="flex-1">{translate(language, entry.labelKey)}</span>
+              {waiting === entry.id ? <MeeshyProgressRing progress={null} label={null} diameter={18} tint={{ solid: 'var(--accent)' }} /> : null}
             </button>
           </li>
         ),

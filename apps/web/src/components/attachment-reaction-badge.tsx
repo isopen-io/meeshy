@@ -32,7 +32,7 @@ export function AttachmentReactionBadge({ attachment, placement = 'tile' }: { re
       data-mine={badge.mine ? 'true' : 'false'}
       role="img"
       aria-label={`${label} : ${badge.total}`}
-      className={`pointer-events-none flex items-center gap-px rounded-full px-[5px] py-[2px] leading-none ${placement === 'tile' ? 'absolute bottom-[5px] start-[5px] z-[1]' : 'relative'}`}
+      className={`pointer-events-none flex items-center gap-px rounded-full px-[5px] py-0.5 leading-none ${placement === 'tile' ? 'absolute bottom-[5px] start-[5px] z-[1]' : 'relative'}`}
       style={
         badge.mine
           ? {

@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +57,7 @@ import me.meeshy.app.chat.share.ShareRecipientRow
 import me.meeshy.app.chat.share.peekerName
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.ForwardDurationChoice
+import me.meeshy.sdk.model.ForwardRefusalReason
 import me.meeshy.sdk.model.share.ShareDelivery
 
 import me.meeshy.sdk.model.share.ShareRecipient
@@ -98,9 +100,10 @@ internal data class ShareSheetActions(
     val onOpenConversation: ((conversationId: String) -> Unit)? = null,
     /** « Modifier dans le studio » (partage entrant) : la pièce reçue s'ouvre dans le composeur au lieu de partir. */
     val onEditInStudio: (() -> Unit)? = null,
-    /** « Copier le lien » et « Partager hors de Meeshy » : l'hôte sait copier et ouvrir le partage système. */
+    /** « Copier le lien » : l'hôte sait copier. */
     val onCopyLink: ((String) -> Unit)? = null,
-    val onShareOut: ((String) -> Unit)? = null,
+    /** « Partager » hors de Meeshy (#25206, #25346) : l'hôte ne le fournit que quand ce qui part peut en sortir. */
+    val onShareOut: (() -> Unit)? = null,
     /** « Imager la discussion » (#14331) : l'hôte ne le fournit que quand la discussion qui mène au message a de quoi se peindre. */
     val onImageDiscussion: (() -> Unit)? = null,
     /** « Ajouter au Kernel » (#26192) : l'hôte ne le fournit que quand ce qui part peut s'y garder. */
@@ -116,12 +119,16 @@ internal fun ShareSheet(
     accentColor: Color,
     actions: ShareSheetActions,
     modifier: Modifier = Modifier,
+    /** Ce que « Partager » emporte : la feuille le montre quand elle n'a que lui à offrir. */
+    leaving: SendSheetShareOut? = null,
 ) {
-    if (forward.refusal != null) {
-        ForwardRefusalCard(forward.refusal, accentColor, actions.onDismiss, modifier.padding(bottom = MeeshySpacing.lg))
+    // Un message qui ne pouvait que sortir et ne le peut plus (retiré entre-temps) se dit indisponible, jamais une feuille vide.
+    val refusal = forward.refusal ?: ForwardRefusalReason.SOURCE_UNAVAILABLE.takeIf { !forward.sendsInMeeshy && leaving == null }
+    if (refusal != null) {
+        ForwardRefusalCard(refusal, accentColor, actions.onDismiss, modifier.padding(bottom = MeeshySpacing.lg))
         return
     }
-    val model = remember(forward) { forward.toSheetModel() }
+    val model = remember(forward, leaving) { forward.toSheetModel(leaving) }
     ShareSheetBody(model, accentColor, actions, modifier)
 }
 
@@ -170,24 +177,24 @@ internal fun ShareSheetBody(
         plan?.flameMaxDurationSeconds?.let { bound ->
             FlameDurationRow(bound, model.chosenDurationSeconds ?: bound, accentColor, actions.onDurationChange)
         }
+        if (!model.sendsInMeeshy) return@Column
         ShareRecipients(model, accentColor, actions, Modifier.weight(1f, fill = false))
         ShareConfirmation(model, accentColor, actions)
         ShareSendBar(model, accentColor, actions.onDismiss, actions.onSend)
     }
 }
 
-/** Ce qu'on peut faire du contenu sans l'envoyer : l'ouvrir au studio, copier son lien, le partager hors de Meeshy, imager la discussion. */
+/** Ce qu'on peut faire du contenu sans l'envoyer : le partager hors de Meeshy, le garder, l'ouvrir au studio, copier son lien, imager. */
 @Composable
 private fun ShareToolsRow(model: ShareSheetModel, actions: ShareSheetActions) {
     val haptics = rememberMeeshyHaptics()
     val link = model.copyableLink
-    val outText = model.shareOutText
     val copy = actions.onCopyLink
     val out = actions.onShareOut
     val studio = actions.onEditInStudio
     val discussion = actions.onImageDiscussion
     val keep = actions.onKeepInKernel
-    if (studio == null && discussion == null && keep == null && (link == null || copy == null) && (outText == null || out == null)) return
+    if (listOfNotNull(out, keep, studio, discussion).isEmpty() && (link == null || copy == null)) return
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
@@ -199,20 +206,24 @@ private fun ShareToolsRow(model: ShareSheetModel, actions: ShareSheetActions) {
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = MeeshySpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
     ) {
-        if (keep != null) {
-            TextButton(onClick = keep) {
-                Icon(MeeshyIcons.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(stringResource(R.string.chat_action_keep_in_kernel), modifier = Modifier.padding(start = MeeshySpacing.xs))
-            }
-        }
+        // « Partager » garde la tête (#21306) ; le Kernel suit, visible sans défiler (#26192).
+        if (out != null) ShareToolButton(MeeshyIcons.Share, stringResource(R.string.share_action_share_out), out)
+        if (keep != null) ShareToolButton(MeeshyIcons.Lock, stringResource(R.string.chat_action_keep_in_kernel), keep)
         if (studio != null) TextButton(onClick = studio) { Text(stringResource(R.string.share_target_studio)) }
         if (link != null && copy != null) {
             TextButton(onClick = { copy(link); copied = true; haptics.success() }) {
                 Text(stringResource(if (copied) R.string.share_copied else R.string.share_action_copy_link))
             }
         }
-        if (outText != null && out != null) TextButton(onClick = { out(outText) }) { Text(stringResource(R.string.share_action_share_out)) }
         if (discussion != null) TextButton(onClick = discussion) { Text(stringResource(R.string.forward_image_discussion)) }
+    }
+}
+
+@Composable
+private fun ShareToolButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(label, modifier = Modifier.padding(start = MeeshySpacing.xs))
     }
 }
 
@@ -252,10 +263,11 @@ private fun ShareSpinner(accentColor: Color) {
 /** « Ce qui part » : the content (text, link, card, files) or how many messages leave and why the others stay. */
 @Composable
 private fun ShareContentZone(model: ShareSheetModel) {
-    val plan = model.plan ?: return
+    val plan = model.plan
+    if (plan == null && model.contentLines.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs)) {
         Text(
-            text = if (model.sourceMessageCount > 0 && plan.kept.size < model.sourceMessageCount) {
+            text = if (plan != null && model.sourceMessageCount > 0 && plan.kept.size < model.sourceMessageCount) {
                 stringResource(R.string.share_content_messages_kept, plan.kept.size, model.sourceMessageCount)
             } else {
                 stringResource(R.string.share_zone_content)
@@ -278,7 +290,7 @@ private fun ShareContentZone(model: ShareSheetModel) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        plan.withdrawn.map { it.reason }.distinct().forEach { reason ->
+        plan?.withdrawn.orEmpty().map { it.reason }.distinct().forEach { reason ->
             Text(
                 text = stringResource(
                     when (reason) {

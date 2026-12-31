@@ -100,14 +100,14 @@ nonisolated enum ComposerDocumentCopy {
                bundle: .main)
     }
 
-    /// **Le onzième média n'a nulle part où aller** (#4059).
+    /// **Le média de trop n'a nulle part où aller** (#4059).
     ///
-    /// Un post plafonne à dix slides (`StoryComposerViewModel.canAddSlide`) ;
+    /// Un post a une borne de slides (`StoryComposerViewModel.canAddSlide`) ;
     /// au-delà, `addSlide()` est un no-op et le média refusé doit se VOIR —
     /// jamais se poser en silence sur la dernière slide créée.
     static var mediaCapReached: String {
         String(localized: "composer.document.media.capReached",
-               defaultValue: "Dix médias au maximum par post — celui-ci n'a pas été ajouté",
+               defaultValue: "Ce post ne prend plus de médias — celui-ci n'a pas été ajouté",
                bundle: .main)
     }
 

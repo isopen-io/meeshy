@@ -65,4 +65,29 @@ describeWithMongod('un parrainage converti deux fois en même temps, sur un Mong
     await expect(AffiliateTrackingService.convertAffiliateVisit(prisma, `aff-${OLDER_PAIR}`, referredId)).resolves.toEqual({ success: true, data: { id: relationId, status: 'completed' } });
     expect(await prisma.affiliateRelation.count({ where: { referredUserId: referredId, affiliateTokenId: tokenId } })).toBe(1);
   });
+
+  const tracesOf = async (n: number) => ({
+    relations: await prisma.affiliateRelation.count({ where: { affiliateTokenId: tokenOf(n) } }),
+    requests: await prisma.friendRequest.count({ where: { senderId: sponsorOf(n) } }),
+    uses: (await prisma.affiliateToken.findUniqueOrThrow({ where: { id: tokenOf(n) }, select: { currentUses: true } })).currentUses,
+  });
+
+  it.each([
+    ['désactivé', PAIRS + 1, { isActive: false }],
+    ['supprimé', PAIRS + 2, { deletedAt: new Date() }],
+  ] as const)('le lien d’un parrain %s ne parraine plus personne', async (_state, n, data) => {
+    await settle([n]);
+    await prisma.user.update({ where: { id: sponsorOf(n) }, data });
+
+    await expect(AffiliateTrackingService.convertAffiliateVisit(prisma, `aff-${n}`, referredOf(n))).resolves.toEqual({ success: false, error: 'Token invalide' });
+    expect(await tracesOf(n)).toEqual({ relations: 0, requests: 0, uses: 0 });
+  });
+
+  it('personne ne se parraine soi-même', async () => {
+    const n = PAIRS + 3;
+    await settle([n]);
+
+    await expect(AffiliateTrackingService.convertAffiliateVisit(prisma, `aff-${n}`, sponsorOf(n))).resolves.toEqual({ success: false, error: 'Token invalide' });
+    expect(await tracesOf(n)).toEqual({ relations: 0, requests: 0, uses: 0 });
+  });
 });

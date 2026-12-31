@@ -35,14 +35,13 @@ import type { CacheStore } from '../CacheStore';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { creditContactProof, type ContactProofRecorder } from './contact-proof-engagement';
+import { numberHeldElsewhere, takePhoneNumberLock } from './phone-number-lock';
 
 const logger = enhancedLogger.child({ module: 'WhatsAppVerification' });
 
 export const WHATSAPP_CHALLENGE_TTL_SECONDS = 600;
 /** Défis qu'un compte peut ouvrir par fenêtre de dix minutes : chacun pose deux clés partagées. */
 export const WHATSAPP_CHALLENGES_PER_WINDOW = 5;
-/** Le verrou d'un numéro le temps d'UNE confirmation : bien plus que ses trois lectures, bien moins qu'une relivraison. */
-const NUMBER_LOCK_SECONDS = 30;
 
 /** Sans I ni O, sans 0 ni 1 : rien à confondre si l'utilisateur retouche le texte. */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -62,7 +61,7 @@ export type WhatsAppVerificationConfig = {
   readonly verifyToken: string;
 };
 
-export type ChallengeStore = Pick<CacheStore, 'getStrict' | 'setStrict' | 'setnxStrict' | 'advanceStrict' | 'del'>;
+export type ChallengeStore = Pick<CacheStore, 'getStrict' | 'setStrict' | 'setnxStrict' | 'advanceStrict' | 'delIfStrict'>;
 export type WhatsAppVerificationStore = Pick<PrismaClient, 'user'>;
 
 export type ChallengeCreation =
@@ -102,7 +101,6 @@ const digitsOf = (value: string | null | undefined): string => (value ?? '').rep
 
 const codeKey = (code: string) => `whatsapp-verification:code:${code}`;
 const issuedKey = (userId: string) => `whatsapp-verification:issued:${userId}`;
-const numberLockKey = (phoneNumber: string) => `whatsapp-verification:lock:${phoneNumber}`;
 const challengeKey = (challengeId: string) => `whatsapp-verification:challenge:${challengeId}`;
 
 const pendingChallengeSchema = z.object({
@@ -130,13 +128,6 @@ const randomCode = (): string => {
 const verificationLink = (businessNumber: string, code: string): string =>
   `https://wa.me/${businessNumber}?text=${encodeURIComponent(`MEESHY-${code} ✅`)}`;
 
-/** Un AUTRE compte actif porte-t-il déjà ce numéro vérifié ? Deux titulaires vérifiés rendraient le transfert et la réinitialisation arbitraires. */
-const verifiedElsewhere = async (prisma: WhatsAppVerificationStore, userId: string, phoneNumber: string) =>
-  (await prisma.user.findFirst({
-    where: { phoneNumber, phoneVerifiedAt: { not: null }, isActive: true, id: { not: userId } },
-    select: { id: true },
-  })) !== null;
-
 export async function createWhatsAppChallenge(
   deps: {
     readonly prisma: WhatsAppVerificationStore;
@@ -153,7 +144,7 @@ export async function createWhatsAppChallenge(
   if (!user || !user.isActive || !user.phoneNumber) return { kind: 'refused', reason: 'no-phone' };
   if (!E164.test(user.phoneNumber)) return { kind: 'refused', reason: 'not-e164' };
   if (user.phoneVerifiedAt) return { kind: 'refused', reason: 'already-verified' };
-  if (await verifiedElsewhere(deps.prisma, user.id, user.phoneNumber)) {
+  if (await numberHeldElsewhere(deps.prisma, user.phoneNumber, user.id)) {
     return { kind: 'refused', reason: 'verified-elsewhere' };
   }
 
@@ -307,10 +298,7 @@ export async function confirmWhatsAppChallenge(
   // Deux comptes peuvent porter le même numéro non vérifié : « vérifié ailleurs ? »
   // puis l'écriture ne sont pas atomiques. Le verrou du NUMÉRO les sérialise ; une
   // confirmation qui ne l'obtient pas lève, et Meta la relivre.
-  const locked = await unavailable(() =>
-    deps.store.setnxStrict(numberLockKey(pending.phoneNumber), '1', NUMBER_LOCK_SECONDS),
-  );
-  if (!locked) throw new WhatsAppChallengeStoreUnavailable();
+  const lock = await unavailable(() => takePhoneNumberLock(pending.phoneNumber, { store: deps.store, attempts: 1 }));
 
   try {
     // Meta relivre un webhook resté sans 200 : deux livraisons du même message
@@ -334,9 +322,7 @@ export async function confirmWhatsAppChallenge(
       throw error;
     }
   } finally {
-    await deps.store
-      .del(numberLockKey(pending.phoneNumber))
-      .catch((error: unknown) => logger.warn('verrou de numéro non levé', { error: errorSummary(error) }));
+    await lock.release();
   }
 }
 
@@ -350,7 +336,7 @@ async function applyVerification(
       .catch((error: unknown) => logger.warn('état du défi WhatsApp non écrit', { error: errorSummary(error) }));
   const markVerified = () => settle('verified');
 
-  if (await verifiedElsewhere(deps.prisma, pending.userId, pending.phoneNumber)) {
+  if (await numberHeldElsewhere(deps.prisma, pending.phoneNumber, pending.userId)) {
     await settle('failed');
     return { kind: 'ignored', reason: 'verified-elsewhere' };
   }

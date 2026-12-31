@@ -11,6 +11,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { communityIdOfPost, communityPostAudienceIds, communityPostAudienceIdsOf, type CommunityPostRef } from '../../services/posts/communityVisibility';
 import { emitServerEvent, type ServerEventName, type ServerEventPayload } from '../serverEmit';
 import { withAudienceListFor, withoutAudienceList } from '../../services/posts/audienceList';
+import { withoutAudienceVerdict } from '../../services/posts/copyMarker';
 import { withServedPostMedia } from '../../services/posts/servedPostMedia';
 import { withoutBlockedRecipients } from '../../utils/blocking';
 import { createSeparatedRoomsResolver, type SeparatedRoomsResolver, type SeparationPairs } from '../separatedRooms';
@@ -392,7 +393,7 @@ export class SocialEmissionCore {
        pas cette fabrique servirait donc la colonne au client ; son témoin de
        non-fuite tient les trois chemins ensemble. */
     const served = (shaped: Post, hidden: ReadonlySet<string> | undefined) =>
-      payloadFor(withoutSeparatedCompanions(shaped, hidden));
+      payloadFor(withoutAudienceVerdict(withoutSeparatedCompanions(shaped, hidden)));
     /* Un destinataire NOMMÉ deux fois ne reçoit qu'une charge : `case 'ONLY'`
        rend la liste brute de `visibilityUserIds`, doublons compris, et la
        boucle par lecteur émettrait une fois par OCCURRENCE là où l'émission

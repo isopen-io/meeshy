@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Meeshy
 
@@ -178,6 +179,34 @@ final class FocalElectionClearanceTests: XCTestCase {
         XCTAssertTrue(CATransform3DEqualToTransform(cell.contentView.layer.transform, pose), "la pose reste posée")
         XCTAssertEqual(cell.contentView.center.y, 48, accuracy: 0.001, "le contenu reste centré : la translation n'est pas annulée")
         XCTAssertEqual(cell.contentView.bounds.height, 96, accuracy: 0.001)
+    }
+
+    /// #10843 — filmé au simulateur : le fil se pose, la cellule est re-mesurée et la voisine reprend sa place SOUS la
+    /// carte jusqu'à l'aplatissement. Toute passe d'UIKit qui recale le contenu par son `frame` doit garder la pose.
+    @MainActor
+    func test_theFocalPose_survivesEveryPassThatResizesTheCell() {
+        let pose = CATransform3DMakeTranslation(0, -30, 0)
+        let attributes = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: 0, section: 0))
+        attributes.frame = CGRect(x: 0, y: 0, width: 390, height: 96)
+        let passes: [(String, (MessageListCell) -> Void)] = [
+            ("mesure de la hauteur", { _ = $0.preferredLayoutAttributesFitting(attributes) }),
+            ("attributs du layout", { $0.apply(attributes) }),
+            ("nouvelles bornes", { $0.bounds.size.height = 96 }),
+            ("nouveau cadre", { $0.frame = attributes.frame }),
+            ("contenu reconfiguré", { $0.contentConfiguration = UIHostingConfiguration { Text(verbatim: "Autre") }.margins(.all, 0) }),
+            ("taille invalidée", { $0.contentView.invalidateIntrinsicContentSize() }),
+        ]
+        for (name, pass) in passes {
+            let cell = MessageListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 80))
+            cell.contentConfiguration = UIHostingConfiguration { Text(verbatim: "Bonjour") }.margins(.all, 0)
+            cell.layoutIfNeeded()
+            cell.contentView.layer.transform = pose
+            pass(cell)
+            XCTAssertTrue(CATransform3DEqualToTransform(cell.contentView.layer.transform, pose), "\(name) : la pose reste posée")
+            XCTAssertEqual(cell.contentView.center.y, cell.contentView.bounds.midY, accuracy: 0.001, "\(name) : rien ne l'annule")
+            cell.layoutIfNeeded()
+            XCTAssertEqual(cell.contentView.center.y, cell.bounds.midY, accuracy: 0.001, "\(name), puis mise en page")
+        }
     }
 
     /// Le passage se pose dans le repère RENVERSÉ du fil — sans échelle

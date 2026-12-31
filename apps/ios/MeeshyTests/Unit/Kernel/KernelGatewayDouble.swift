@@ -13,13 +13,19 @@ final class KernelGatewayDouble: @unchecked Sendable {
         let status: Int?
         let code: String
         let isDone: Bool
+        /// En secondes : la passerelle garde l'essai et dit quand refaire la même demande.
+        var retryAfter: Int?
+        /// La panne est venue après la preuve du code : la place de l'essai est rendue.
+        var dropsTry = false
+        /// Sans statut : ce qui a coupé.
+        var breakdown = URLError.Code.networkConnectionLost
     }
 
     struct Item {
         let id: String
         let rank: Int
         let clientItemId: String
-        let folder: String
+        var folder: String
         let isDeposit: Bool
         var state = "PENDING"
         var manifest: String
@@ -47,6 +53,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private(set) var masterKey = KernelCrypto.randomKey()
     private(set) var folderKeys = Dictionary(uniqueKeysWithValues: KernelCategory.allCases.map { ($0.rawValue, KernelCrypto.randomKey()) })
     private var wrappedKeptKey: String?
+    /// Les genres gardés à part (#26896) : leur clé enveloppée, et s'ils ont leur code. `nil` : cette passerelle n'en sert pas.
+    private var apart: [String: (wrappedKey: String, isOwnCode: Bool)]?
     private var pairs: [String: KernelDepositPair] = [:]
     private var exports = [KernelGatewayDouble.code: Data((0..<64).map { UInt8($0) }), KernelGatewayDouble.ownCode: Data(repeating: 9, count: 64)]
     private var ownCodes: Set<KernelCategory>
@@ -60,6 +68,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private let givesObjectIds: Bool
     /// Les codes faux de suite, comptés pour TOUS les appareils, et ce qu'ils ont déclenché.
     private var ledger: (failures: Int, lockedUntil: Date?, isErased: Bool) = (0, nil, false)
+    /// L'essai en cours : un seul à la fois, deux minutes au plus, et tout autre attend sa fin.
+    private var heldTry: (loginId: String, target: String, until: Date)?
 
     /// `isCreated: false` : aucun Kernel encore, un appareil le crée. `givesObjectIds` : des identifiants comme les vrais, que la loi des
     /// doublons exige.
@@ -80,11 +90,12 @@ final class KernelGatewayDouble: @unchecked Sendable {
     func forgetTape() { lock.withLock { recorded = [] } }
     /// Les fichiers partent, les lignes restent servies.
     func dropParts() { lock.withLock { for index in stored.indices { stored[index].parts = [:] } } }
+    func dropPart(_ part: Int) { lock.withLock { for index in stored.indices { stored[index].parts[part] = nil } } }
 
     /// `after` : les premiers appels passent.
-    func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1, after: Int = 0) {
+    func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1, after: Int = 0, retryAfter: Int? = nil, dropsTry: Bool = false) {
         lock.withLock { faults[call, default: []] += Array(repeating: nil, count: after) }
-        add(Fault(status: status, code: code, isDone: false), to: call, times: times)
+        add(Fault(status: status, code: code, isDone: false, retryAfter: retryAfter, dropsTry: dropsTry), to: call, times: times)
     }
 
     /// La liste d'un dossier, `size` lignes à la fois. `turning` : la dernière page renvoie à la première, `turning` fois.
@@ -95,12 +106,26 @@ final class KernelGatewayDouble: @unchecked Sendable {
         add(Fault(status: nil, code: "", isDone: afterActing), to: call, times: times)
     }
 
+    /// La requête est partie, aucune réponse n'est venue.
+    func stall(_ call: String, times: Int = 1) {
+        add(Fault(status: nil, code: "", isDone: false, breakdown: .timedOut), to: call, times: times)
+    }
+
     /// Une fois, pendant cet appel.
     func during(_ call: String, _ act: @escaping @Sendable () -> Void) { lock.withLock { acts[call] = act } }
 
     private func add(_ fault: Fault, to call: String, times: Int) {
         lock.withLock { faults[call, default: []] += Array(repeating: fault, count: times) }
     }
+
+    /// Une passerelle qui sait garder un genre à part.
+    func serveSeparateFolders() { lock.withLock { apart = [:] } }
+    /// La clé de chaque élément de ce dossier s'abîme.
+    func spoilKeys(in folder: String) {
+        lock.withLock { for index in stored.indices where stored[index].folder == folder { stored[index].wrappedDek = String(repeating: "A", count: 80) } }
+    }
+    /// Où est rangé chaque élément, dans l'ordre d'arrivée.
+    var places: [String] { lock.withLock { stored.map(\.folder) } }
 
     func turnOff() { lock.withLock { available = false } }
     func turnOn() { lock.withLock { available = true } }
@@ -141,6 +166,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
     }
     var failures: Int { lock.withLock { ledger.failures } }
     var isErased: Bool { lock.withLock { ledger.isErased } }
+    /// La place de l'essai est rendue sans que personne l'ait fini, comme au bout des deux minutes.
+    func dropTry() { lock.withLock { heldTry = nil } }
 
     // MARK: - Se brancher
 
@@ -158,7 +185,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     // MARK: - Répondre
 
-    fileprivate func answer(_ request: URLRequest, body: Data) throws -> (status: Int, data: Data) {
+    fileprivate func answer(_ request: URLRequest, body: Data) throws -> (status: Int, data: Data, retryAfter: Int?) {
         let url = try XCTUnwrap(request.url)
         let path = url.path.components(separatedBy: "/api/v1").last ?? url.path
         let method = request.httpMethod ?? "GET"
@@ -171,11 +198,12 @@ final class KernelGatewayDouble: @unchecked Sendable {
             return (fault, acts.removeValue(forKey: call))
         }
         act?()
+        if fault?.dropsTry == true { dropTry() }
         if let fault, !fault.isDone { return try Self.reply(to: fault) }
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
-        let reply = try lock.withLock { try route(method, path, url.query ?? "", json, body, request.value(forHTTPHeaderField: "X-Kernel-Deposit")) }
+        let (status, data) = try lock.withLock { try route(method, path, url.query ?? "", json, body, request.value(forHTTPHeaderField: "X-Kernel-Deposit")) }
         if let fault { return try Self.reply(to: fault) }
-        return reply
+        return (status, data, nil)
     }
 
     /// `/me/kernel/items/i1/parts/0` → `/me/kernel/items/:id/parts/:n`.
@@ -184,9 +212,10 @@ final class KernelGatewayDouble: @unchecked Sendable {
             .replacingOccurrences(of: "/parts/[0-9]+", with: "/parts/:n", options: .regularExpression)
     }
 
-    private static func reply(to fault: Fault) throws -> (Int, Data) {
-        guard let status = fault.status else { throw URLError(.networkConnectionLost) }
-        return refusal(status, fault.code)
+    private static func reply(to fault: Fault) throws -> (status: Int, data: Data, retryAfter: Int?) {
+        guard let status = fault.status else { throw URLError(fault.breakdown) }
+        let refused = refusal(status, fault.code)
+        return (refused.0, refused.1, fault.retryAfter)
     }
 
     private static func refusal(_ status: Int, _ code: String) -> (Int, Data) {
@@ -200,8 +229,12 @@ final class KernelGatewayDouble: @unchecked Sendable {
         switch (method, steps.dropFirst(2).first, steps.count) {
         case ("GET", nil, _): return Self.ok(status)
         case ("POST", "setup", _) where steps[3] == "trial": return Self.trial(json["wrappedMasterKey"], folders: json["categories"])
+        case ("POST", "code", _) where steps[3] == "start": return Self.ok(#"{"registrationResponse":"r"}"#)
         case ("POST", "code", _) where steps[3] == "trial": return Self.trial(json["wrappedKey"])
         case ("POST", "code", _) where steps[3] == "finish":
+            if let target = json["target"] as? String, apart?[target] != nil {
+                apart?[target] = (json["wrappedKey"] as? String ?? "", json["mode"] as? String == "OWN_CODE")
+            }
             if json["mode"] as? String == "INHERITED", let folder = (json["target"] as? String).flatMap(KernelCategory.init(rawValue:)) { ownCodes.remove(folder) }
             return Self.ok(status)
         case ("POST", "setup", _): return try setUp(steps[3], json)
@@ -209,14 +242,41 @@ final class KernelGatewayDouble: @unchecked Sendable {
         case ("PUT", "alert-position", _):
             alertPosition = json["enabled"] as? Bool
             return Self.ok(status)
+        case ("POST", "folders", _) where json["folder"] as? String != KernelKept.folder: return separateFolder(json)
         case ("POST", "folders", _):
             wrappedKeptKey = wrappedKeptKey ?? (json["wrappedKey"] as? String)
             return Self.ok(#"{"wrappedKey":"\#(wrappedKeptKey ?? "")"}"#)
         case ("POST", "deposit-keys", _): return try keepPair(json)
         case (_, "deposits", _): return try deposit(method, steps, json, body, token)
+        case ("POST", "items", 4) where steps[3] == "move": return move(json)
         case (_, "items", _): return try item(method, steps, query, json, body)
         default: return Self.ok("{}")
         }
+    }
+
+    // MARK: - Un genre à part
+
+    private func separateFolder(_ json: [String: Any]) -> (Int, Data) {
+        guard let folder = json["folder"] as? String, apart != nil else { return Self.refusal(400, "KERNEL_INVALID_INPUT") }
+        let held = apart?[folder] ?? (json["wrappedKey"] as? String ?? "", false)
+        apart?[folder] = held
+        return Self.ok(#"{"folder":"\#(folder)","wrappedKey":\#(held.isOwnCode ? "null" : "\"\(held.wrappedKey)\"")}"#)
+    }
+
+    private func move(_ json: [String: Any]) -> (Int, Data) {
+        var moved: [String] = [], already: [String] = []
+        for item in json["items"] as? [[String: String]] ?? [] {
+            guard let id = item["id"], let index = stored.firstIndex(where: { $0.id == id }), let to = json["to"] as? String else { continue }
+            guard stored[index].folder != to else { already.append(id); continue }
+            (stored[index].folder, stored[index].wrappedDek) = (to, item["wrappedDek"])
+            moved.append(id)
+        }
+        let named = { (ids: [String]) in ids.map { "\"\($0)\"" }.joined(separator: ",") }
+        return Self.ok(#"{"moved":[\#(named(moved))],"already":[\#(named(already))]}"#)
+    }
+
+    private var supported: String {
+        ([KernelKept.folder] + (apart == nil ? [] : KernelSeparateFolder.allCases.map(\.rawValue))).map { "\"\($0)\"" }.joined(separator: ",")
     }
 
     // MARK: - L'état et l'ouverture
@@ -228,12 +288,15 @@ final class KernelGatewayDouble: @unchecked Sendable {
             #"{"category":"\#($0.rawValue)","mode":"\#(ownCodes.contains($0) ? "OWN_CODE" : "INHERITED")","itemCount":\#(count(in: $0.rawValue))}"#
         }
         let folders = pairs.values.map { #"{"folder":"\#($0.folder)","keyId":"\#($0.keyId)"}"# }
+        let separated = (apart ?? [:]).map {
+            #",{"folder":"\#($0.key)","ready":true,"itemCount":\#(count(in: $0.key)),"mode":"\#($0.value.isOwnCode ? "OWN_CODE" : "INHERITED")"}"#
+        }.joined()
         let unconverted = stored.filter { $0.state == "DEPOSITED" && $0.depositKeyId != nil }.count
         let plan = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: ledger.failures)
         return """
         {"state":"ACTIVE",\(alertPosition.map { "\"alertPosition\":\($0)," } ?? "")"vaultId":"\(vaultId)","epoch":\(epoch),"ready":true,\(tries),
-         "nextConsequence":"\(plan.consequence.rawValue)","nextPauseMs":\(plan.lockFor * 1_000),"supportedFolders":["KEPT"],
-         "folders":[{"folder":"KEPT","ready":\(wrappedKeptKey != nil),"itemCount":\(count(in: "KEPT"))}],
+         "nextConsequence":"\(plan.consequence.rawValue)","nextPauseMs":\(plan.lockFor * 1_000),"supportedFolders":[\(supported)],
+         "folders":[{"folder":"KEPT","ready":\(wrappedKeptKey != nil),"itemCount":\(count(in: "KEPT"))}\(separated)],
          "categories":[\(categories.joined(separator: ","))],
          "deposit":{"available":\(available),"requiresCode":\(setting.requiresCode),"settingVersion":\(setting.version),
                     "unconverted":\(unconverted),"folders":[\(folders.joined(separator: ","))]}}
@@ -269,15 +332,23 @@ final class KernelGatewayDouble: @unchecked Sendable {
     }
 
     private func unlock(_ step: String, _ json: [String: Any]) throws -> (Int, Data) {
-        let target = json["target"] as? String ?? json["loginId"] as? String ?? ""
-        if step != "start" { attempts.append(json) }
-        switch step {
-        case "start": return Self.ok(#"{"loginId":"\#(target)","loginResponse":"r","expiresAt":"2099-01-01T00:00:00.000Z"}"#)
-        case "finish":
-            ledger = (0, nil, false)
-            return Self.ok(try grant(for: target))
-        default: return wrongCode()
+        guard step != "start" else { return startTry(for: json["target"] as? String ?? "") }
+        attempts.append(json)
+        guard let held = heldTry, held.until > Date(), held.loginId == json["loginId"] as? String else { return Self.refusal(409, "KERNEL_NO_ATTEMPT") }
+        heldTry = nil
+        guard step == "finish" else { return wrongCode() }
+        ledger = (0, nil, false)
+        return Self.ok(try grant(for: held.target))
+    }
+
+    private func startTry(for target: String) -> (Int, Data) {
+        if let held = heldTry, held.until > Date() {
+            let body = #"{"success":false,"error":"non","code":"KERNEL_ATTEMPT_IN_PROGRESS","retryAt":"\#(held.until.ISO8601Format())"}"#
+            return (409, Data(body.utf8))
         }
+        let started = (loginId: UUID().uuidString, target: target, until: Date().addingTimeInterval(120))
+        heldTry = started
+        return Self.ok(#"{"loginId":"\#(started.loginId)","loginResponse":"r","expiresAt":"\#(started.until.ISO8601Format())"}"#)
     }
 
     private func wrongCode() -> (Int, Data) {
@@ -296,6 +367,9 @@ final class KernelGatewayDouble: @unchecked Sendable {
          "settingSeal":\(setting.seal.map { "\"\($0)\"" } ?? "null"),"settingVersion":\(setting.version),"keys":\(served)}
         """
         let head = #""sessionToken":"session-1","expiresAt":"2099-01-01T00:00:00.000Z","epoch":\#(epoch),"target":"\#(target)""#
+        if let own = apart?[target] {
+            return #"{\#(head),"categories":[],"folders":[{"folder":"\#(target)","wrappedKey":"\#(own.wrappedKey)"}],"deposit":\#(deposit)}"#
+        }
         guard target == "VAULT" else {
             let export = try XCTUnwrap(exports[Self.ownCode])
             let wrapping = KernelCrypto.ownCategoryWrappingKey(masterKey: masterKey, categoryExportKey: export, category: target)
@@ -470,10 +544,11 @@ final class KernelDoubleProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         do {
-            let (status, data) = try XCTUnwrap(Self.gateway).answer(request, body: Self.body(of: request))
+            let (status, data, retryAfter) = try XCTUnwrap(Self.gateway).answer(request, body: Self.body(of: request))
             let url = try XCTUnwrap(request.url)
-            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
-                                                         headerFields: ["Content-Type": "application/json"]))
+            var headers = ["Content-Type": "application/json"]
+            headers["Retry-After"] = retryAfter.map(String.init)
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers))
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: data)
             client?.urlProtocolDidFinishLoading(self)

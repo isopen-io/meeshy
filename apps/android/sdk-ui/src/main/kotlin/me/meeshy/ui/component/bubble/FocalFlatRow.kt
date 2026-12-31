@@ -62,6 +62,7 @@ import me.meeshy.sdk.model.reading.focal.FocalOwnStripe
 import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.accessibility.ProvideSpokenLanguage
 import me.meeshy.ui.component.kit.TranslationActionMark
+import me.meeshy.ui.component.kit.TranslationMarkFace
 import me.meeshy.ui.component.focal.ElectedMetrics
 import me.meeshy.ui.component.focal.FocalElectedFrame
 import me.meeshy.ui.component.focal.FocalGlassBlock
@@ -463,7 +464,7 @@ private fun FlatContentSections(
 @Composable
 private fun FlatQuote(content: BubbleContent, accentColor: Color, callbacks: BubbleCallbacks, mentionDisplayNames: Map<String, String>?) {
     if (content.replyToText == null && !content.replyToDeleted) return
-    val mediaLabel = replyMediaLabel(content.replyToMediaKind)
+    val mediaLabel = quotedMediaLabel(content)
     val deletedLabel = stringResource(R.string.bubble_message_deleted)
     val reply = remember(content.replyToText, content.replyToDeleted, content.replyToSenderName, content.replyToIsMe, content.replyToThumbnailUrl, mediaLabel, deletedLabel) {
         FocalQuotedReply(
@@ -565,7 +566,7 @@ private class FlatBottomLineContent(
 
     companion object {
         fun of(content: BubbleContent): FlatBottomLineContent {
-            val translation = if (content.bearsGroupTranslation) content.suiteMark?.action ?: content.translation else TranslationAction.None
+            val translation = if (content.bearsGroupTranslation) content.suiteMark?.action ?: content.markedTranslation else TranslationAction.None
             val showsAdd = !content.isOutgoing && content.isLastReceivedMessage
             val mountsReactions = content.reactions.isNotEmpty() || showsAdd
             return FlatBottomLineContent(content, translation, showsAdd, mountsReactions)
@@ -587,7 +588,7 @@ private fun FlatBottomLine(
     val onShowLanguage = callbacks.onShowGroupLanguage ?: callbacks.onShowLanguage
     val mark: @Composable () -> Unit = {
         if (!groupTranslation.isGone && onShowLanguage != null) {
-            GroupTranslation(groupTranslation, content.listensToTranslation, onShowLanguage, callbacks.onTranslateGroup ?: callbacks.onTranslate)
+            GroupTranslation(groupTranslation, content, onShowLanguage, callbacks.onTranslateGroup ?: callbacks.onTranslate)
         }
     }
     val reactions: @Composable () -> Unit = {
@@ -629,7 +630,7 @@ private fun FlatBottomLine(
 @Composable
 private fun GroupTranslation(
     presence: HeldPresence<TranslationAction>,
-    listens: Boolean,
+    content: BubbleContent,
     onShowLanguage: (String?) -> Unit,
     onExplore: (() -> Unit)?,
 ) {
@@ -654,7 +655,8 @@ private fun GroupTranslation(
             onToggle = onShowLanguage,
             tint = MeeshyTheme.tokens.textSecondary,
             onExplore = onExplore,
-            listens = listens,
+            listens = content.listensToTranslation,
+            face = TranslationMarkFace.Flag(content.originalLanguage),
         )
     }
 }

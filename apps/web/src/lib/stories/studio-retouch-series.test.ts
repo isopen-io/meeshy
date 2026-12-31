@@ -30,10 +30,10 @@ describe('les pièces qui s’ouvrent en scènes', () => {
   });
 
   test('plus de pièces que de scènes : la fenêtre garde TOUJOURS la touchée', () => {
-    const pending = Array.from({ length: 14 }, (_, index) => pendingAttachmentOf(file(`p${index}.png`, 'image/png')));
+    const pending = Array.from({ length: RETOUCH_SCENE_CAP + 4 }, (_, index) => pendingAttachmentOf(file(`p${index}.png`, 'image/png')));
     for (const [index, touched] of pending.entries()) {
       const serie = retouchSeriesOf(pending, touched.localId);
-      expect(serie?.pieces).toHaveLength(10);
+      expect(serie?.pieces).toHaveLength(RETOUCH_SCENE_CAP);
       expect(serie?.pieces[serie.focus]?.localId).toBe(touched.localId);
       expect(serie?.pieces.map((piece) => piece.name)).toContain(`p${index}.png`);
     }

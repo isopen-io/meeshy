@@ -37,7 +37,7 @@ async function reading(body: Partial<KernelKeptMessageBody>, files: readonly Kep
   if (entry === undefined || message === null) throw new Error('le message gardé ne se relit pas');
   const host = await mounter.mount(
     <KernelTextProvider value={kernelTextOf('fr')}>
-      <KernelKeptReader library={reader.library} entry={entry} message={message} onClose={() => undefined} />
+      <KernelKeptReader library={reader.library} entry={entry} message={message} chats={{ answer: async () => 'unreachable' }} onOpenConversation={() => undefined} onClose={() => undefined} />
     </KernelTextProvider>,
   );
   const links = (selector: string) => [...host.querySelectorAll<HTMLAnchorElement>(`${selector} a`)].map((link) => [link.getAttribute('href'), link.target, link.rel]);

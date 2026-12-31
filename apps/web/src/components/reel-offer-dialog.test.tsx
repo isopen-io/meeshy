@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { DIALOG_MOTION_STYLE } from '@/lib/view/dialog-exit';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -39,6 +40,16 @@ const mountOffer = async (calls: string[], lang: 'fr' | 'en' = 'fr') =>
   );
 
 describe('ReelOfferDialog — une modale nommée, trois issues', () => {
+  test('la modale entre en fondu : data-dialog-fade et les variables de mouvement', async () => {
+    const host = await mountOffer([]);
+    const dialog = host.querySelector<HTMLDialogElement>('dialog[data-reel-offer]');
+    expect(dialog?.hasAttribute('data-dialog-fade')).toBe(true);
+    const motion = DIALOG_MOTION_STYLE as Readonly<Record<string, string | undefined>>;
+    expect(dialog?.style.getPropertyValue('--dialog-fade-ms')).toBe(motion['--dialog-fade-ms']);
+    expect(dialog?.style.getPropertyValue('--dialog-rise-ms')).toBe(motion['--dialog-rise-ms']);
+    expect(dialog?.style.getPropertyValue('--dialog-motion-curve')).toBe(motion['--dialog-motion-curve']);
+  });
+
   test('la modale porte son titre et sa description par leurs identifiants', async () => {
     const host = await mountOffer([]);
     const dialog = host.querySelector<HTMLDialogElement>('dialog[data-reel-offer]');
@@ -74,13 +85,11 @@ describe('ReelOfferDialog — une modale nommée, trois issues', () => {
     expect(calls).toEqual(['post']);
   });
 
-  test('Annuler ne publie rien', async () => {
+  test('Annuler ne publie rien, une seule fois', async () => {
     const calls: string[] = [];
     const host = await mountOffer(calls);
     host.querySelector<HTMLButtonElement>('[data-reel-offer-choice="cancel"]')?.click();
-    expect(calls[0]).toBe('cancel');
-    expect(calls).not.toContain('reel');
-    expect(calls).not.toContain('post');
+    expect(calls).toEqual(['cancel']);
   });
 
   test('Échap (l’événement close du dialogue) ne publie rien', async () => {

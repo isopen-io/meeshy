@@ -12,15 +12,18 @@ import { COMPOSER_GLYPHS } from './glyphs-composer';
 import { SETTINGS_GLYPHS } from './glyphs-settings';
 import { InfoHintButton, InfoHintText, useInfoHint } from './info-hint';
 import { MeeshyButton } from './kit/meeshy-button';
+import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import { Sheet } from './sheet';
 import { FavoriteStar } from './sticker-favorite-star';
+import type { PickedGif } from './composer-gif-panel';
+import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
+import { gifSource, type GifSource } from '@/lib/api/gif-source';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { DEFAULT_INSTALLED_PACKS, INSTALLED_PACKS_QUERY_KEY, PACKS_STALE_TIME, loadInstalledPacks } from '@/lib/api/sticker-packs';
 import {
   STICKERS_QUERY_KEY,
   STICKERS_STALE_TIME,
-  createSticker,
   deleteSticker,
   loadMyStickers,
   markStickerUsed,
@@ -36,8 +39,9 @@ import type { StickerFavorite } from '@/lib/stickers/favorites';
 import type { CatalogueFileDeps } from '@/lib/stickers/catalogue-file';
 import { copiedStickerPick, type CopiedStickerPick } from '@/lib/stickers/copied-sticker';
 import { stickerFileOf, stickerRefusalKey } from '@/lib/stickers/library-file';
-import { imageFilesOf, prepareStickerSource, readClipboardImages } from '@/lib/stickers/prepare';
+import { imageFilesOf, readClipboardImages } from '@/lib/stickers/prepare';
 import { useAwaitedStickerTemplates } from '@/lib/stickers/use-sticker-duos';
+import { useStickerCreations } from '@/lib/stickers/use-sticker-creations';
 
 /**
  * **« MES STICKERS »** (#7938) — la palette de la tuile « Sticker » du tiroir,
@@ -97,7 +101,7 @@ const CATALOGUE_TAB = 'meeshy:catalogue';
  * La puce « GIF » (#23058, décision du porteur du 2026-12-09) : le GIF n'a ni
  * tuile ni feuille à lui, il vit ici, après « Personnalisés » et avant la
  * boutique, comme sur iOS. Elle n'existe que si l'hôte sait envoyer un GIF
- * (`onPickGif`, loi 4) ; son id porte un deux-points, comme le catalogue.
+ * (`onPickGif`, loi 4) et si la passerelle sert KLIPY au web (#26642) ; son id porte un deux-points, comme le catalogue.
  */
 const GIF_TAB = 'meeshy:gif';
 const NO_TEMPLATES: readonly string[] = [];
@@ -111,6 +115,20 @@ const tabsOf = (packs: readonly StickerPackDetail[], gifs: boolean): readonly St
   'shop',
 ];
 
+/** Sans verdict encore, pas de puce : elle paraît une fois servie, jamais l'inverse. */
+function useGifsOffered(gifs: GifSource, wanted: boolean): boolean {
+  const [offered, setOffered] = useState(false);
+  useEffect(() => {
+    if (!wanted) return undefined;
+    let live = true;
+    void gifs.offered().then((served) => live && setOffered(served));
+    return () => {
+      live = false;
+    };
+  }, [gifs, wanted]);
+  return wanted && offered;
+}
+
 /** Ce que la feuille rend à l'hôte : l'image à joindre et le descripteur du champ `sticker`. */
 export type PickedSticker = { readonly file: File; readonly sticker: MessageSticker };
 
@@ -123,6 +141,7 @@ export function ComposerStickerSheet({
   draft = '',
   onPick,
   onPickGif,
+  gifs = gifSource,
   onClose,
   fileDeps,
 }: {
@@ -133,7 +152,9 @@ export function ComposerStickerSheet({
   /** Le sticker CHOISI et son image — l'hôte l'envoie tel quel. */
   readonly onPick: (picked: PickedSticker) => void;
   /** Le GIF CHOISI dans la puce « GIF » (#23058) — ABSENT ⇒ PAS DE PUCE (loi 4). */
-  readonly onPickGif?: (file: File) => void;
+  readonly onPickGif?: (picked: PickedGif) => void;
+  /** TÉMOIN : d'où viennent les GIF ; un service non servi au web retire la puce (#26642). */
+  readonly gifs?: GifSource;
   readonly onClose: () => void;
 }) {
   const language = currentInterfaceLanguage();
@@ -159,27 +180,20 @@ export function ComposerStickerSheet({
 
   const library = useQuery({
     queryKey: STICKERS_QUERY_KEY,
-    queryFn: async ({ signal }) => {
-      const result = await loadMyStickers({ ...apiDeps, signal });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadMyStickers({ ...apiDeps, signal })),
     staleTime: STICKERS_STALE_TIME,
   });
   const stickers = library.data ?? [];
 
   const installed = useQuery({
     queryKey: INSTALLED_PACKS_QUERY_KEY,
-    queryFn: async ({ signal }) => {
-      const result = await loadInstalledPacks({ ...apiDeps, signal });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadInstalledPacks({ ...apiDeps, signal })),
     staleTime: PACKS_STALE_TIME,
     placeholderData: DEFAULT_INSTALLED_PACKS,
   });
   const packs = installed.data ?? DEFAULT_INSTALLED_PACKS;
-  const tabs = tabsOf(packs, onPickGif !== undefined);
+  const gifsOffered = useGifsOffered(gifs, onPickGif !== undefined);
+  const tabs = tabsOf(packs, gifsOffered);
   const tab = tabs.includes(chosenTab) ? chosenTab : 'mine';
   const pack = packs.find((candidate) => candidate.slug === tab);
   /* Les packs des tiers qui ont un sticker épinglé ; ceux de Mee et Meo passent par leurs favoris `mee`. */
@@ -193,22 +207,14 @@ export function ComposerStickerSheet({
   const writeLibrary = (update: (list: readonly StickerDefinition[]) => readonly StickerDefinition[]) =>
     queryClient.setQueryData<readonly StickerDefinition[]>(STICKERS_QUERY_KEY, (list) => update(list ?? []));
 
+  const { creations, add } = useStickerCreations({
+    onCreated: (created) => void writeLibrary((list) => withStickerFirst(list, created)),
+    onRefused: (code) => setNotice((current) => current ?? translate(language, stickerRefusalKey(code))),
+  });
   const create = async (sources: readonly Blob[], origin: StickerOrigin) => {
-    if (sources.length === 0 || busy) return;
-    setBusy(true);
+    if (sources.length === 0) return;
     setNotice(null);
-    const refusals = await sources.reduce<Promise<readonly string[]>>(async (previous, source) => {
-      const done = await previous;
-      const file = await prepareStickerSource(source);
-      const result = await createSticker(apiDeps, { file, origin });
-      if (result.ok) {
-        writeLibrary((list) => withStickerFirst(list, result.data));
-        return done;
-      }
-      return [...done, translate(language, stickerRefusalKey(result.code))];
-    }, Promise.resolve([]));
-    setNotice(refusals[0] ?? null);
-    setBusy(false);
+    await add(sources, origin);
   };
 
   /** Un sticker COPIÉ (#22809) — le lien `meeshy-sticker:` refait l'image et repart avec son gabarit (`copiedStickerPick`). */
@@ -357,7 +363,7 @@ export function ComposerStickerSheet({
           </div>
         ) : tab === GIF_TAB && onPickGif !== undefined ? (
           <Suspense fallback={MEE_FALLBACK}>
-            <GifPanel onPick={onPickGif} />
+            <GifPanel onPick={onPickGif} load={gifs.page} reportShare={gifs.reportShare} />
           </Suspense>
         ) : tab === 'shop' ? (
           <div className="px-4 pb-4">
@@ -424,16 +430,19 @@ export function ComposerStickerSheet({
             </div>
 
             <p className="text-caption" style={{ color: notice === null ? 'var(--color-ios-ink-3)' : 'var(--ios-error)' }} role="status" aria-live="polite">
-              {busy ? translate(language, 'composer.sticker.creating') : (notice ?? '')}
+              {notice ?? (busy || creations.length > 0 ? translate(language, 'composer.sticker.creating') : '')}
             </p>
             <InfoHintText hint={pasteHint} state={pasteHintState} />
 
-            {library.isSuccess && stickers.length === 0 ? (
+            {library.isSuccess && stickers.length === 0 && creations.length === 0 ? (
               <p data-sticker-empty className="py-6 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
                 {translate(language, 'composer.sticker.empty')}
               </p>
             ) : (
-              <ul className="grid grid-cols-4 gap-2" aria-busy={library.isPending}>
+              <ul className="grid grid-cols-4 gap-2" aria-busy={library.isPending || creations.length > 0}>
+                {creations.map((creation) => (
+                  <CreatingCell key={`creating-${creation.id}`} url={creation.url} progress={creation.progress} />
+                ))}
                 {stickers.map((sticker) => (
                   <LibraryCell
                     key={sticker.id}
@@ -471,6 +480,19 @@ const favoriteLibrary = (favorites: readonly StickerFavorite[], stickers: readon
     const found = entry.kind === 'library' ? stickers.find((sticker) => sticker.id === entry.value) : undefined;
     return found === undefined ? [] : [found];
   });
+
+/** La case d'une image qui devient un sticker (#26812) — l'image choisie sous un cercle, à la place que prendra son sticker. */
+function CreatingCell({ url, progress }: { readonly url: string; readonly progress: number | null }) {
+  const [unreadable, setUnreadable] = useState(false);
+  return (
+    <li data-sticker-creating="" className="relative grid aspect-square place-items-center rounded-xl p-1" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+      {unreadable ? null : <img src={url} alt="" decoding="async" className="h-full w-full object-contain" onError={() => setUnreadable(true)} />}
+      <span className="absolute inset-0 grid place-items-center">
+        <MeeshyProgressRing progress={progress} label={null} diameter={40} tone="deep" scrim />
+      </span>
+    </li>
+  );
+}
 
 /** Une case de « Mes stickers » — toucher la choisit (ou la retire en gestion), l'appui long l'épingle. */
 function LibraryCell({

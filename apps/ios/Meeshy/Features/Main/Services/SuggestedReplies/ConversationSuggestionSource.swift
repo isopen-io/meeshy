@@ -1,9 +1,27 @@
+import Combine
 import Foundation
 import MeeshySDK
 
-/// Le seul endroit où les réponses suggérées s'allument ou s'éteignent pour toute l'application (#22908).
-enum SuggestedRepliesSetting {
-    static let isEnabled = true
+/// **Le réglage « Réponses suggérées » de la personne (D4, #22886, #22911)**, le seul endroit où elles s'allument ou
+/// s'éteignent pour toute l'application.
+///
+/// Il vit dans le bloc `message` des préférences du compte, synchronisé entre ses appareils, et vaut « activé » tant
+/// qu'aucun document ne dit le contraire. Le fil d'une conversation ouverte s'y abonne : coupé, les puces partent à
+/// l'instant ; rallumé, elles reviennent à la relecture qui suit.
+@MainActor
+protocol SuggestedRepliesSettingProviding: AnyObject {
+    var isSuggestedRepliesEnabled: Bool { get }
+    /// Chaque valeur qui SUIT la valeur présente, sans doublon. Elle peut partir avant que `isSuggestedRepliesEnabled`
+    /// ne change (`@Published`) : c'est la valeur publiée qui fait foi.
+    var suggestedRepliesEnabledChanges: AnyPublisher<Bool, Never> { get }
+}
+
+extension UserPreferencesManager: SuggestedRepliesSettingProviding {
+    var isSuggestedRepliesEnabled: Bool { message.suggestedRepliesEnabled }
+
+    var suggestedRepliesEnabledChanges: AnyPublisher<Bool, Never> {
+        $message.map(\.suggestedRepliesEnabled).removeDuplicates().dropFirst().eraseToAnyPublisher()
+    }
 }
 
 /// Le texte que la bulle a servi au lecteur, et la langue où il l'a lu.
@@ -18,7 +36,8 @@ nonisolated struct ConversationSuggestionVisit: Equatable, Sendable {
     var displayedFlames: Set<String> = []
 }
 
-/// Le cadre de la conversation au moment de la demande : qui lit, dans quelle langue, ce que l'écran montre.
+/// Le cadre de la conversation au moment de la demande : qui lit, dans quelle langue, ce que l'écran montre, et si la
+/// personne veut des suggestions.
 nonisolated struct ConversationSuggestionFrame: Equatable, Sendable {
     let viewerId: String
     let readerLanguage: String?
@@ -26,6 +45,7 @@ nonisolated struct ConversationSuggestionFrame: Equatable, Sendable {
     let anchorDisplayed: Bool
     let isGroup: Bool
     let activeMembers: Int?
+    let suggestedRepliesEnabled: Bool
     let now: Date
 }
 
@@ -36,6 +56,7 @@ nonisolated struct ConversationSuggestionFrame: Equatable, Sendable {
 /// consommée, un message chiffré de bout en bout dont cet appareil n'a pas le clair, un message supprimé. Le
 /// reste — flou, flamme — est remis avec sa nature, et c'est la loi qui l'admet ou non selon le témoin de la
 /// visite, tiré de l'état réel : vues uniques ouvertes, clairs posés sur l'appareil, flous levés, flammes vues.
+/// Quand la personne a coupé le réglage, rien du fil ne se lit : la loi reçoit un fil vide et se tait.
 enum ConversationSuggestionSource {
     /// Les derniers messages du fil que l'adaptateur lit : la loi n'en retient qu'une poignée.
     static let windowSize = 64
@@ -46,13 +67,13 @@ enum ConversationSuggestionSource {
         visit: ConversationSuggestionVisit,
         frame: ConversationSuggestionFrame
     ) -> SuggestedRepliesPlanInput {
-        let window = Array(messages.suffix(windowSize))
+        let window = frame.suggestedRepliesEnabled ? Array(messages.suffix(windowSize)) : []
         return SuggestedRepliesPlanInput(
             items: window.map { item(for: $0, viewerId: frame.viewerId, served: served) },
             witness: witness(of: window, visit: visit),
             now: milliseconds(frame.now),
             readerLanguage: frame.readerLanguage,
-            enabled: SuggestedRepliesSetting.isEnabled,
+            enabled: frame.suggestedRepliesEnabled,
             composerEmpty: frame.composerEmpty,
             anchorDisplayed: frame.anchorDisplayed,
             readOnly: false,

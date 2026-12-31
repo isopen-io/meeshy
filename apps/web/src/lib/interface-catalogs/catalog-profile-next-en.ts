@@ -11,6 +11,15 @@ const enProfileNext = {
   'profileNext.how.question': '{title}: how?',
   'profileNext.opens': 'Unlocks: {list}',
   'profileNext.BLOOD.opens': 'Unlocks: live location, its history and proximity',
+  'profileReach.addresses.title': 'Their links',
+  'profileReach.communities.title': 'Their open communities',
+  'profileReach.communities.member': 'You’re a member',
+  'profileReach.communities.join': 'Join',
+  'profileReach.communities.requested': 'Request sent',
+  'profileReach.leave.title': 'You’re leaving Meeshy',
+  'profileReach.leave.body': '{host} is not run by Meeshy. It opens in your browser.',
+  'profileReach.leave.continue': 'Continue',
+  'profile.edit.undone': '“{field}”: change refused, the previous value is back.',
 } satisfies ProfileNextCatalog;
 
 export default enProfileNext;

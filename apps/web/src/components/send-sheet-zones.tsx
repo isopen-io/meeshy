@@ -1,12 +1,17 @@
-import { useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
+import { firstFrameSrc } from '@/lib/media/local-media';
+import { isArriving, type ShownFile } from '@/lib/send/arriving-file';
 import type { PublishFormat } from '@/lib/send/send-sheet-plan';
+import { sharedPieceId } from '@/lib/send/shared-piece-id';
 import { layerMotion, LAYER_MOTION_MS } from '@/lib/view/dialog-exit';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { SEND_SHEET_GLYPHS } from './glyphs-send-sheet';
+import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import type { CommunityRow, RecipientRow } from './send-sheet-model';
 import { PUBLISH_GLYPH, RecentTile, RecipientLine, SectionTitle, SelectedChip } from './send-sheet-parts';
+import { PieceTransfer } from './transfer-badge';
 import { BUTTON, GLYPH_SIZE } from './ui-chrome';
 
 /**
@@ -41,20 +46,39 @@ export type PieceLabels = {
   readonly later: string;
 };
 
-/** Les vignettes locales des fichiers, rendues au démontage. */
-function useObjectUrls(files: readonly File[]): readonly (string | undefined)[] {
-  const [urls, setUrls] = useState<readonly (string | undefined)[]>([]);
-  useEffect(() => {
-    if (typeof URL.createObjectURL !== 'function') return;
-    const made = files.map((file) => (file.type.startsWith('image/') || file.type.startsWith('video/') ? URL.createObjectURL(file) : undefined));
-    setUrls(made);
-    return () => made.forEach((url) => (url === undefined ? undefined : URL.revokeObjectURL(url)));
+const hasPicture = (file: ShownFile): file is File => !isArriving(file) && (file.type.startsWith('image/') || file.type.startsWith('video/'));
+
+/** L'adresse locale de chaque image et vidéo : elle suit son fichier, et ne se rend qu'à son départ ou au démontage. */
+function useObjectUrls(files: readonly ShownFile[]): ReadonlyMap<ShownFile, string> {
+  const held = useRef<ReadonlyMap<File, string>>(new Map());
+  const urls = useMemo(() => {
+    if (typeof URL.createObjectURL !== 'function') return held.current;
+    const next = new Map(files.filter(hasPicture).map((file) => [file, held.current.get(file) ?? URL.createObjectURL(file)]));
+    held.current.forEach((url, file) => {
+      if (!next.has(file)) URL.revokeObjectURL(url);
+    });
+    held.current = next;
+    return next;
   }, [files]);
+  useEffect(() => () => held.current.forEach((url) => URL.revokeObjectURL(url)), []);
   return urls;
 }
 
+const always = (): boolean => true;
+
+/** Ce qu'une pièce traverse : ses octets arrivent, puis se compressent, puis partent (#26812). */
+const PieceProgressMark = ({ file }: { readonly file: ShownFile }) =>
+  isArriving(file) ? (
+    <span className="absolute bottom-1.5 end-1.5">
+      <MeeshyProgressRing progress={null} label={null} diameter={32} scrim />
+    </span>
+  ) : (
+    <PieceTransfer attachmentId={sharedPieceId(file)} placement="corner" isCancellable={false} />
+  );
+
 /**
- * LES PIÈCES, DANS L'ORDRE D'ENVOI — la croix retire, « Avancer » / « Reculer »
+ * LES PIÈCES, DANS L'ORDRE D'ENVOI — la croix retire, et pendant l'envoi annule
+ * CE fichier ; « Avancer » / « Reculer »
  * réordonnent sans glisser (accessibilité). En RTL, la rangée se lit de droite
  * à gauche d'elle-même. Les pièces au-delà des plafonds sont MARQUÉES (V9).
  */
@@ -64,16 +88,19 @@ export function PieceStrip({
   overflowFrom,
   labels,
   disabled,
+  isRemovable = always,
   onRemove,
   onMove,
 }: {
-  readonly files: readonly File[];
+  readonly files: readonly ShownFile[];
   /** Le poids d'une pièce, dans la langue du lecteur. */
   readonly sizeLabel: (bytes: number) => string;
   /** Index de la première pièce qui dépasse les plafonds ; `files.length` si tout tient. */
   readonly overflowFrom: number;
   readonly labels: PieceLabels;
   readonly disabled: boolean;
+  /** La croix disparaît quand elle ne peut plus rien : le fichier est arrivé (#26814). */
+  readonly isRemovable?: (file: ShownFile) => boolean;
   readonly onRemove: (index: number) => void;
   readonly onMove: (index: number, by: -1 | 1) => void;
 }) {
@@ -83,32 +110,34 @@ export function PieceStrip({
       {files.map((file, index) => {
         const name = labels.name(index + 1, files.length);
         const over = index >= overflowFrom;
-        const url = urls[index];
+        const url = urls.get(file);
         return (
-          <li key={`${file.name}-${file.size}-${index}`} className="relative shrink-0" data-send-piece={index} data-over={over ? '' : undefined} aria-label={`${name} — ${file.name}`}>
+          <li key={`${file.name}-${file.size}-${index}`} className="relative shrink-0" data-send-piece={index} data-over={over ? '' : undefined} aria-label={`${name} — ${file.name}`} aria-busy={isArriving(file) ? true : undefined}>
             <span
               className="grid size-16 place-items-center overflow-hidden rounded-tile"
               style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink-3)', outline: over ? '2px solid var(--color-error)' : undefined }}
             >
               {url !== undefined && file.type.startsWith('image/') ? <img src={url} alt="" className="size-full object-cover" /> : null}
-              {url !== undefined && file.type.startsWith('video/') ? <video src={url} muted playsInline preload="metadata" className="size-full object-cover" aria-hidden="true" /> : null}
+              {url !== undefined && file.type.startsWith('video/') ? <video src={firstFrameSrc(url)} muted playsInline preload="metadata" className="size-full object-cover" aria-hidden="true" /> : null}
               {url === undefined ? <Glyph name={file.type.startsWith('audio/') ? 'microphone' : 'file'} size={GLYPH_SIZE.lg} /> : null}
             </span>
             <span className="absolute bottom-0.5 start-1 rounded-chip px-1 text-chip font-semibold" style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }} aria-hidden="true">
               {over ? sizeLabel(file.size) : index + 1}
             </span>
-            <button
-              type="button"
-              disabled={disabled}
-              aria-label={labels.remove(name)}
-              data-send-piece-remove={index}
-              onClick={() => onRemove(index)}
-              className="absolute -end-2 -top-2 grid size-11 place-items-center"
-            >
-              <span className="grid size-6 place-items-center rounded-full" style={{ backgroundColor: 'var(--color-ios-ink)', color: 'var(--color-ios-card)' }}>
-                <Glyph name="x" size={GLYPH_SIZE.xs} />
-              </span>
-            </button>
+            <PieceProgressMark file={file} />
+            {isRemovable(file) ? (
+              <button
+                type="button"
+                aria-label={labels.remove(name)}
+                data-send-piece-remove={index}
+                onClick={() => onRemove(index)}
+                className="absolute -end-2 -top-2 grid size-11 place-items-center"
+              >
+                <span className="grid size-6 place-items-center rounded-full" style={{ backgroundColor: 'var(--color-ios-ink)', color: 'var(--color-ios-card)' }}>
+                  <Glyph name="x" size={GLYPH_SIZE.xs} />
+                </span>
+              </button>
+            ) : null}
             {files.length > 1 ? (
               <span className="send-sheet-piece-moves">
                 <button type="button" disabled={disabled || index === 0} aria-label={`${labels.earlier} — ${name}`} onClick={() => onMove(index, -1)} className="sr-only focus:not-sr-only">
@@ -123,6 +152,16 @@ export function PieceStrip({
         );
       })}
     </ol>
+  );
+}
+
+/** Les fichiers partagés qui ne sont pas arrivés (#26812) — les autres partent quand même. */
+export function LostLine({ text }: { readonly text: string }) {
+  return (
+    <p role="alert" data-send-lost="" className="flex items-start gap-1.5 px-4 pt-2 text-caption" style={{ color: 'var(--color-ios-ink)' }}>
+      <Glyph name="warningCircle" size={GLYPH_SIZE.sm} style={{ color: 'var(--color-error)' }} />
+      <span className="min-w-0 break-words">{text}</span>
+    </p>
   );
 }
 
@@ -144,8 +183,9 @@ export function OverLimitBanner({ text, trimLabel, onTrim }: { readonly text: st
 export type ActionButton = {
   readonly id: string;
   readonly label: string;
-  readonly glyph: 'copy' | 'share' | 'studio' | 'save';
+  readonly glyph: 'copy' | 'share' | 'studio' | 'save' | 'keep';
   readonly onPress: () => void;
+  readonly busy?: boolean;
   /** « Partager » hors Meeshy (#21307) : un bouton PLEIN, bien visible, en tête. */
   readonly prominent?: boolean;
 };
@@ -155,6 +195,7 @@ const ACTION_GLYPH = {
   share: SEND_SHEET_GLYPHS.shareNetwork,
   studio: SEND_SHEET_GLYPHS.article,
   save: SEND_SHEET_GLYPHS.downloadSimple,
+  keep: SEND_SHEET_GLYPHS.lockSimple,
 } as const;
 
 /**
@@ -208,7 +249,7 @@ export function ActionsZone({
             );
           })}
           {actions.map((action) => (
-            <button key={action.id} type="button" disabled={disabled} data-send-action={action.id} onClick={action.onPress} className={action.prominent === true ? BUTTON.primary : BUTTON.secondary}>
+            <button key={action.id} type="button" disabled={disabled || action.busy === true} aria-busy={action.busy === true ? true : undefined} data-send-action={action.id} onClick={action.onPress} className={action.prominent === true ? BUTTON.primary : BUTTON.secondary} style={{ paddingInline: 16 }}>
               <GlyphSvg glyph={ACTION_GLYPH[action.glyph]} size={GLYPH_SIZE.md} />
               {action.label}
             </button>

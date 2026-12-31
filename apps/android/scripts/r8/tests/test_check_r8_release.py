@@ -138,6 +138,12 @@ class Command(unittest.TestCase):
     def test_a_removed_model_fails(self):
         self.assertEqual(self.run_check(HEALTHY_DUMP, USAGE_REMOVED, MAPPING).returncode, 1)
 
+    def test_a_bundled_copy_of_an_android_class_fails(self):
+        copied = MAPPING + "org.json.JSONObject -> n30.c:\n"
+        result = self.run_check(HEALTHY_DUMP, USAGE_CLEAN, copied)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("org.json.JSONObject", result.stdout)
+
     def test_a_dump_with_bytes_that_are_not_utf8_is_still_read(self):
         with tempfile.TemporaryDirectory() as tmp:
             dump = os.path.join(tmp, "dump.txt")

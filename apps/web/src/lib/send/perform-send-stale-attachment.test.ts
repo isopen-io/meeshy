@@ -8,7 +8,8 @@ import type { ImagePreparer } from '@/lib/media/prepare-image-upload';
 
 import { pendingAttachmentOf } from './attachments';
 import { memoryDeviceRecords } from './device-records';
-import { createOutboxDurability, outboxRecordKey } from './outbox-durability';
+import { createOutboxDurability } from './outbox-durability';
+import { readStoredOutbox } from './outbox-records';
 import { createOutboxStore, entriesOf, type OutboxEntry, type OutboxState } from './outbox-store';
 import { performSend, retrySend, type SendDeps } from './perform-send';
 import type { StoreApi } from 'zustand/vanilla';
@@ -171,7 +172,7 @@ describe('performSend — la pièce jointe que la passerelle ne trouve plus (#19
     await durability.settled();
 
     /* L'onglet se ferme et revient : la file se relit depuis l'appareil. */
-    const stored = await records.load(outboxRecordKey('u-viewer'));
+    const stored = await readStoredOutbox(records, 'u-viewer');
     expect(stored).toBeDefined();
     const second = createOutboxStore();
     const secondDeps = depsOf(impl, second);
@@ -287,7 +288,7 @@ describe('performSend — la pièce jointe que la passerelle ne trouve plus (#19
     expect(published.filter((state) => state.failed)).not.toHaveLength(0);
     expect(published.filter((state) => state.failed && state.ids !== undefined)).toEqual([]);
     /* Et ce que la file a écrit sur l'appareil — ce qu'un redémarrage relira. */
-    const stored = (await records.load(outboxRecordKey('u-viewer'))) as Record<string, readonly OutboxEntry[]>;
+    const stored = (await readStoredOutbox(records, 'u-viewer')) ?? {};
     expect(stored['c-a']?.[0]?.delivery).toBe('failed');
     expect(stored['c-a']?.[0]?.upload?.attachmentIds).toBeUndefined();
   });

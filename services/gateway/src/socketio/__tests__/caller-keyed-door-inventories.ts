@@ -121,6 +121,11 @@ export const PORTES_DELIBEREMENT_LARGES: ReadonlyMap<string, string> = new Map([
     'routes/conversation-encryption.ts#prédicat:(participant) => participant.userId === userId',
     "DÉJÀ INSTRUIT par l'inventaire FRÈRE, qui nomme `memberOf`. `audience-law-inventories.ts` porte `routes/conversation-encryption.ts#0` en `DELIBERATELY_WIDE` : « la lecture UNIQUE des trois routes de régime porte TROIS questions : une PORTE (`memberOf`), un REFUS par égalité exacte (`pairOfMembers` — un tête-à-tête chiffré reste à DEUX, #16188) et une AUDIENCE (`participantUserRooms`). Resserrer servirait la troisième et casserait la deuxième — sur le chemin que rien ne ramène en clair (#12949). C'est la famille de convergence #20093, et elle se tranche là, pas ici. » La CLAUSE doit donc rester large ; le correctif de la PORTE est la loi EN CODE dans `memberOf` (`participationEstVivante(p)`, le patron de `communities/core.ts:780`), jamais un resserrement de `REGIME_SELECT`. Suivi : #20254 pour le prédicat, #20093 pour la convergence de la clause. Reclasser cette ligne en « pas encore instruit » — ce que la première version de cet inventaire faisait — est exactement la confusion que ce fichier existe pour empêcher, prise par l'autre bout.",
   ],
+  [
+    'services/posts/postVisibility.ts#clause:userId: authorId, isActive: true, ...NOT_YET_ACCEPTED, conversation: ...',
+    'INSTRUIT (#26885) : une ligne trouvée REFUSE. La clause cherche la demande de message que l’auteur n’a pas acceptée, ' +
+      'et sa présence ferme la réaction à une story ; la restreindre à la participation vivante rouvrirait ce qu’elle ferme.',
+  ],
 ]);
 
 /**
@@ -200,7 +205,6 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['routes/conversation-encryption.ts#clause:userId: actorUserId, conversationId: conversation.id, isActive: true', 'clause-d-appartenance'],
   ['routes/conversations/core-lifecycle.ts#clause:conversationId: conversationId, userId: userId, isActive: true [0]', 'clause-d-appartenance'],
   ['routes/conversations/core-lifecycle.ts#clause:conversationId: conversationId, userId: userId, isActive: true [1]', 'clause-d-appartenance'],
-  ['routes/conversations/core-lifecycle.ts#prédicat:(p: any) => p.userId === userId', 'predicat-d-identite-en-code'],
   ['routes/conversations/delete-for-me.ts#clause:conversationId, userId, isActive: true', 'clause-d-appartenance'],
   ['routes/conversations/leave.ts#clause:conversationId: id, userId, isActive: true', 'clause-d-appartenance'],
   ['routes/conversations/link-admission-registered.ts#clause:id: entry.participantId', 'clause-par-cle-primaire'],
@@ -220,6 +224,7 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['routes/conversations/participants-reads.ts#clause:id: participantId, conversationId', 'clause-d-appartenance'],
   ['routes/conversations/participants-writes.ts#clause:conversationId: conversationId, userId: currentUserId, isActive: true', 'clause-d-appartenance'],
   ['routes/conversations/readerParticipant.ts#clause:conversationId, userId: authContext.userId, isActive: true', 'clause-d-appartenance'],
+  ['routes/conversations/reopen-direct.ts#prédicat:(p: any) => p.userId === userId', 'predicat-d-identite-en-code'],
   ['routes/conversations/restore-for-me.ts#clause:conversationId, userId', 'clause-d-appartenance'],
   ['routes/conversations/restore-for-me.ts#clause:id: participant.id', 'clause-par-cle-primaire'],
   ['routes/conversations/shared-translations.ts#clause:id: caller.id', 'clause-par-cle-primaire'],

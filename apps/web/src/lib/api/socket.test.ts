@@ -587,7 +587,7 @@ describe('createRealtimeConnection (#5793) — la connexion, sans réseau', () =
 
     socket.fire(SERVER_EVENTS.TYPING_START, {
       userId: 'u-amina',
-      username: 'amina.diallo',
+      username: 'amina_diallo',
       displayName: 'Amina Diallo',
       conversationId: 'c-a',
       isTyping: true,

@@ -93,7 +93,7 @@ function compteAvecCodes(secret = 'SECRET', id = 'u1') {
       },
     },
     passwordHistory: { findMany: async () => [{ passwordHash: `hash:${MOT_DE_PASSE}` }], create: async () => ({}) },
-    securityEvent: { create: async () => ({}) },
+    securityEvent: { create: async () => ({}), findFirst: async () => null },
     userSession: { updateMany: async () => ({ count: 0 }) },
   };
   const prisma = { user, ...reinitialisation, $runCommandRaw: loginAttemptCommands([ligne]) };

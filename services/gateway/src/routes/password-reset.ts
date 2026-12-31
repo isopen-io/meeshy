@@ -174,7 +174,8 @@ export async function passwordResetRoutes(fastify: FastifyInstance) {
     fastify.prisma,
     cacheStore,
     smsService,
-    geoIPService
+    geoIPService,
+    () => fastify.notificationService
   );
 
   /**

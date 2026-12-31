@@ -167,6 +167,8 @@ type PrismaOpts = {
   // ci-dessous, conservé pour `clear-history` mais plus consulté par cette
   // liste).
   participantFindMany?: Array<typeof DELETED_PARTICIPANT> | Error;
+  /** Conversations effacées alors qu'une appartenance les désigne encore (#26888). */
+  goneConversations?: readonly string[];
   convPrefFindUnique?: PrismaConvPref | null | Error;
   convPrefUpsert?: PrismaConvPref | Error;
   messageFindUnique?: PrismaMessage | null | Error;
@@ -203,7 +205,20 @@ function makePrisma(opts: PrismaOpts = {}) {
     participant: {
       findFirst: resolve(opt(opts.participantFindFirst, ACTIVE_PARTICIPANT)),
       update: resolve(opt(opts.participantUpdate, { ...ACTIVE_PARTICIPANT, isActive: false })),
-      findMany: resolve(opt(opts.participantFindMany, [DELETED_PARTICIPANT])),
+      findMany: jest.fn(async (args: any) => {
+        const rows = opt<Array<typeof DELETED_PARTICIPANT> | Error>(opts.participantFindMany, [DELETED_PARTICIPANT]);
+        if (rows instanceof Error) throw rows;
+        if (args.select?.conversation && rows.some((row) => opts.goneConversations?.includes(row.conversationId))) {
+          throw new Error('Inconsistent query result: Field conversation is required to return data, got `null` instead.');
+        }
+        return rows.map(({ conversation: _conversation, ...row }) => row);
+      }),
+    },
+    conversation: {
+      findMany: jest.fn(async (args: any) =>
+        (Array.isArray(opts.participantFindMany) ? opts.participantFindMany : [DELETED_PARTICIPANT])
+          .map((row) => row.conversation)
+          .filter((row) => args.where.id.in.includes(row.id) && !opts.goneConversations?.includes(row.id))),
     },
     userConversationPreferences: {
       findUnique: resolve(opt(opts.convPrefFindUnique, DELETED_PREF)),
@@ -821,6 +836,18 @@ describe('GET /api/user/deleted-conversations', () => {
     expect(body.data[0].conversationId).toBe(CONV_ID);
     expect(body.data[0].deletedAt).toBeDefined();
     expect(body.data[0].conversation).toBeDefined();
+  });
+
+  it("sert les autres conversations supprimées quand l'une d'elles n'existe plus (#26888)", async () => {
+    const GONE = '507f1f77bcf86cd799439abc';
+    const appGone = await buildApp({
+      participantFindMany: [{ ...DELETED_PARTICIPANT, conversationId: GONE, conversation: { ...DELETED_PARTICIPANT.conversation, id: GONE } }, DELETED_PARTICIPANT],
+      goneConversations: [GONE],
+    });
+    const res = await appGone.inject({ method: 'GET', url: '/api/user/deleted-conversations', headers: AUTH });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.map((row: { conversationId: string }) => row.conversationId)).toEqual([CONV_ID]);
+    await appGone.close();
   });
 
   it('returns 200 with empty array when no conversations deleted', async () => {

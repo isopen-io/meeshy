@@ -21,7 +21,9 @@
  *     en est le contre-exemple à ne jamais écrire : il nourrit les réponses
  *     d'écriture ET la charge diffusée à l'audience d'une publication
  *     (`broadcastPayload`), qui porterait alors les points de l'auteur à ses
- *     abonnés ;
+ *     abonnés. Depuis #7408, il ne NOMME le jeton qu'en opt-out
+ *     (`{ viewerPoints: false }` sur `withViewerPostState`) — jamais pour le
+ *     poser, et le témoin ci-dessous le prouve ;
  *   - le lecteur passé à ces appels : chaque site de route le tire de
  *     l'identité authentifiée, jamais d'un champ du post ;
  *   - une relation ajoutée au modèle, qui ouvrirait la porte d'un `include`.
@@ -45,6 +47,8 @@ const SCHEMA_PATH = join(SRC_DIR, '../../../packages/shared/prisma/schema.prisma
 const READ_LAW = 'services/engagement/viewerPostPoints.ts';
 const ONLY_WRITER = 'services/engagement/PostPointsRecorder.ts';
 const LIST_STATE = 'services/posts/viewerPostState.ts';
+/** Ne nomme le jeton qu'en opt-out (#7408) — jamais pour le poser. */
+const DETAIL_SERVICE = 'services/PostService.ts';
 /** La suppression d'un compte retire SES lignes — par `userId`, jamais une lecture. */
 const ACCOUNT_PURGE = 'services/game/GamePurge.ts';
 
@@ -88,7 +92,16 @@ describe('viewerPoints — qui lit la table, qui pose le champ (#9569)', () => {
   });
 
   it('le jeton `viewerPoints` n’est écrit que par la loi de lecture, l’écrivain et l’état de liste', () => {
-    expect(filesNaming(/\bviewerPoints\b/)).toEqual([ONLY_WRITER, READ_LAW, LIST_STATE].sort());
+    // `PostService` y figure depuis #7408, pour son opt-out seul (témoin
+    // suivant) : nommer le jeton pour le SUPPRIMER n’est pas l’écrire.
+    expect(filesNaming(/\bviewerPoints\b/)).toEqual([ONLY_WRITER, READ_LAW, LIST_STATE, DETAIL_SERVICE].sort());
+  });
+
+  it('`PostService` ne nomme `viewerPoints` qu’une fois, en opt-out à `false` — jamais pour le poser', () => {
+    const code = productionSources().find((file) => file.path === DETAIL_SERVICE)?.code ?? '';
+
+    expect([...code.matchAll(/\bviewerPoints\b/g)]).toHaveLength(1);
+    expect(code).toMatch(/\bviewerPoints: false\b/);
   });
 
   it('la loi de lecture n’a que ses appelants déclarés — un nouveau site rougit ici', () => {

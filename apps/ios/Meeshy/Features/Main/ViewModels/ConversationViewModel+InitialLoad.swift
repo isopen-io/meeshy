@@ -163,7 +163,7 @@ extension ConversationViewModel {
         let freshMessages = await processAPIMessages(page)
         seedMediaConsumption(from: freshMessages)
         scheduleTranscriptionRetry(for: page)
-        await historyLoader.mergeIntoMessageCache(freshMessages, placement: .authoritative)
+        await historyLoader.mergeIntoMessageCache(freshMessages, placement: .refreshed(by: page))
     }
 
     /// Accès annoncé retiré : le fil se ferme ; seule une conversation en clair est oubliée (#24409, `RevokedAccessStore`).
@@ -183,10 +183,14 @@ extension ConversationViewModel {
     /// sans quoi une remontée unique téléchargerait tout l'historique.
     func loadOlderMessages(anticipated: Bool) async {
         if isProgrammaticScroll { isProgrammaticScroll = false }
-        guard hasOlderMessages, !isLoadingOlder, !isLoadingInitial, !isOpening else { return }
-        guard let oldestMsg = messages.first else { return }
         let now = Date()
         guard now.timeIntervalSince(lastOlderPaginationTime) >= Self.paginationDebounceInterval else { return }
+        if case .search = messageStore.windowMode { // le fil filtré pagine ses résultats, jamais l'historique (#26913)
+            lastOlderPaginationTime = now
+            return await loadMoreSearchResults()
+        }
+        guard hasOlderMessages, !isLoadingOlder, !isLoadingInitial, !isOpening else { return }
+        guard let oldestMsg = messages.first else { return }
         lastOlderPaginationTime = now
 
         isLoadingOlder = true

@@ -6,13 +6,15 @@
  *   rayon = avatar/2 + 3 + 2,5 + 1,5 + police/2   police = max(8, arrondi(avatar × 0,17))
  *
  * Les valeurs sont celles de la loi partagée (`resolveAvatarAdornments`, #22621), lues sur l'EMPREINTE de l'avatar :
- * une décoration posée dans l'empreinte ne rapetisse ni n'éteint l'orbite.
+ * une décoration posée dans l'empreinte ne rapetisse ni n'éteint l'orbite. `outerRadius`, le rayon que peint un cadre
+ * qui en déborde, l'écarte d'autant (#20532).
  *   12 % du tour restent vides entre la fin et le début ; un texte trop long se termine par « … ».
  *
  * Sous 40 px, le texte ne se lirait plus : l'orbite ne se pose pas, et l'avatar dit l'écoute quand même.
  */
 
 import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
+import { ringRadius } from '@/components/rail-tile';
 
 export const LISTENING_ORBIT_MIN_SIZE = AVATAR_ADORNMENT_LAW.orbit.minAvatar;
 
@@ -27,21 +29,21 @@ export const LISTENING_ORBIT_ELLIPSIS = '…';
 /** Le bord extérieur de l'anneau de story d'un avatar (anneau = taille + 6, trait doublé jusqu'à 5). */
 export const storyRingOuterRadius = (avatarSize: number): number => avatarSize / 2 + AVATAR_ADORNMENT_LAW.orbit.storyRingOutset;
 
-const orbitOf = (avatarSize: number) => resolveAvatarAdornments({ nominal: avatarSize }).orbit;
+const orbitOf = (avatarSize: number, outerRadius?: number) => resolveAvatarAdornments({ nominal: avatarSize, ...ringRadius(outerRadius) }).orbit;
 
 /** La taille des lettres : 17 % du diamètre, arrondie, jamais sous 8. */
 export const orbitFontSize = (avatarSize: number): number => orbitOf(avatarSize).fontSize;
 
 /** Le rayon où se centrent les lettres : leur pied passe au-delà de l'anneau de story. */
-export const orbitRadius = (avatarSize: number): number => orbitOf(avatarSize).radius;
+export const orbitRadius = (avatarSize: number, outerRadius?: number): number => orbitOf(avatarSize, outerRadius).radius;
 
 /** Le côté du carré qui contient l'orbite et le haut de ses lettres. */
-export const orbitSide = (avatarSize: number): number => orbitOf(avatarSize).side;
+export const orbitSide = (avatarSize: number, outerRadius?: number): number => orbitOf(avatarSize, outerRadius).side;
 
 /** Ce que l'orbite déborde du cercle de l'avatar jusqu'au haut de ses lettres : la marge qu'une ligne lui réserve. */
-export const orbitReach = (avatarSize: number): number => orbitOf(avatarSize).reach;
+export const orbitReach = (avatarSize: number, outerRadius?: number): number => orbitOf(avatarSize, outerRadius).reach;
 
-export const orbitCircumference = (avatarSize: number): number => 2 * Math.PI * orbitRadius(avatarSize);
+export const orbitCircumference = (avatarSize: number, outerRadius?: number): number => 2 * Math.PI * orbitRadius(avatarSize, outerRadius);
 
 export const showsListeningOrbit = (avatarSize: number): boolean => orbitOf(avatarSize).drawn;
 
@@ -89,9 +91,9 @@ export function estimatedGraphemeWidth(grapheme: string, fontSize: number): numb
 }
 
 /** Le chemin du cercle, au centre du carré, qui commence en HAUT et tourne dans le sens horaire. */
-export function orbitPath(avatarSize: number): string {
-  const center = orbitSide(avatarSize) / 2;
-  const radius = orbitRadius(avatarSize);
+export function orbitPath(avatarSize: number, outerRadius?: number): string {
+  const center = orbitSide(avatarSize, outerRadius) / 2;
+  const radius = orbitRadius(avatarSize, outerRadius);
   const round = (value: number): number => Math.round(value * 100) / 100;
   const top = round(center - radius);
   const diameter = round(2 * radius);

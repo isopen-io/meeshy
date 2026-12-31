@@ -22,6 +22,7 @@ const itShellLabels = {
   'thread.state.backToList': 'Torna alle conversazioni',
   'thread.state.error.title': 'Impossibile caricare la conversazione',
   'thread.state.loading': 'Caricamento della conversazione',
+  'thread.state.loaded': 'Conversazione caricata',
   'thread.empty.title': 'Ancora nessun messaggio',
   'thread.empty.body': 'Scrivi il primo: sarà tradotto nella lingua di ciascuno.',
   'thread.select.message': 'Seleziona questo messaggio',

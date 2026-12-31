@@ -14,11 +14,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import me.meeshy.app.chat.audio.AudioFullscreenAuthorVisual
 import me.meeshy.sdk.model.QueuedAudio
+import me.meeshy.sdk.model.fullscreen.AudioFullscreenAutoplay
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenStart
 import me.meeshy.sdk.model.media.PlaybackSpeed
 import me.meeshy.sdk.model.playback.VoiceVariant
 import me.meeshy.sdk.model.playback.AudioPlaybackState
 import me.meeshy.sdk.model.profile.ProfileSheetUser
+import me.meeshy.sdk.playback.AudioFullscreenAutoplayStore
+import me.meeshy.sdk.playback.AudioTrackEndRule
 import me.meeshy.sdk.playback.ConversationAudioCoordinator
 import me.meeshy.ui.component.audio.AudioFullscreenPlayer
 import me.meeshy.ui.component.audio.AudioFullscreenScreen
@@ -91,6 +94,7 @@ internal class CoordinatorAudioFullscreenPlayer(
     private val accentHex: () -> String?,
     private val samplesOf: (AudioFullscreenSource) -> StateFlow<List<Float>>,
     private val restingOf: (String) -> Long?,
+    private val autoplayChoice: AudioFullscreenAutoplayStore,
     scope: CoroutineScope,
 ) : AudioFullscreenPlayer {
 
@@ -145,6 +149,23 @@ internal class CoordinatorAudioFullscreenPlayer(
         coordinator.switchVariant(served)
         return true
     }
+
+    override val autoplay: StateFlow<Boolean> get() = autoplayChoice.isOn
+
+    override fun setAutoplay(on: Boolean) = autoplayChoice.set(on)
+
+    private val trackEndRule = AudioTrackEndRule { queue -> AudioFullscreenAutoplay.afterTrackEnd(queue, isOn = autoplayChoice.isOn.value) }
+
+    /** Un plein écran qui se ferme ne retire que SA règle : celle d'un autre, ouvert entre-temps, reste. */
+    override fun decideTrackEnd(held: Boolean) {
+        if (held) {
+            coordinator.trackEndRule = trackEndRule
+        } else if (coordinator.trackEndRule === trackEndRule) {
+            coordinator.trackEndRule = null
+        }
+    }
+
+    override fun needsRestart(attachmentId: String): Boolean = !coordinator.isActive(attachmentId)
 }
 
 /**

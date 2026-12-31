@@ -101,11 +101,11 @@ async function acceptRequestByReply(prisma: unknown, conversationId: string, use
   if (answer.requesterParticipantId) invalidateParticipantLookup(answer.requesterParticipantId, conversationId);
 }
 
-const isVoiceMessage = (interaction: MessageInteraction): boolean =>
+export const isVoiceMessage = (interaction: MessageInteraction): boolean =>
   interaction.messageType === 'audio' &&
   (isEndToEndMode(interaction.encryptionMode) || interaction.attachmentMimeTypes.some((mime) => mime?.startsWith('audio/') === true));
 
-const recipients = (
+export const recipients = (
   interaction: MessageInteraction,
   conversation: InteractionConversation,
   sender: string,

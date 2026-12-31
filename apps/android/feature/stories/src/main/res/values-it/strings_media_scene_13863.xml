@@ -9,4 +9,6 @@
     <string name="story_composer_incoming_failed">Impossibile aggiungere il contenuto.</string>
     <string name="story_composer_incoming_retry">Riprova</string>
     <string name="story_composer_incoming_waiting">In attesa</string>
+    <string name="story_composer_incoming_busy">Un altro contenuto era ancora in fase di aggiunta. Scegli di nuovo questo.</string>
+    <string name="story_composer_incoming_some_lost">Impossibile aggiungere alcuni contenuti.</string>
 </resources>

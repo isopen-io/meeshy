@@ -1,20 +1,24 @@
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { contentPrismsFor, electForRecipient, type ContentPrism } from '../notifications/recipient-prism';
 import { generateDefaultConversationTitle } from '@meeshy/shared/utils/conversation-helpers';
 import { resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 import type { GlobalSearchPagination, MessageSearchHit } from '@meeshy/shared/types/global-search';
-import { contentExitLaw } from '@meeshy/shared/utils/content-exit-law';
+import { contentExitLaw, type ContentExitProjection } from '@meeshy/shared/utils/content-exit-law';
 
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
+import { withExistingConversations } from '../conversations/existingConversations';
 import { buildLastMessagePreviewTranslations } from '../conversations/last-message-preview';
 import { applyHistoryFloor, HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloorsOrFail } from '../historyFloor';
 import { applyPersonalHistoryHiding, loadPersonalHistoryHidingByConversation, NO_PERSONAL_HIDING } from '../personalHistoryFilter';
 import { withoutCaptureNotices } from '../messaging/captureNoticeVisibility';
 import { withOrphanedSenderRepair } from '../messaging/withOrphanedSenderRepair';
 import { keepAliveForReader } from '../messaging/quoteCascade';
-import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../messaging/searchExitLaw';
-import { decodeCursor, encodeCursor, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
+import { appearsInSearch, SEARCH_EXIT_LAW_SELECT, onlyDiscoverable } from '../messaging/searchExitLaw';
+import { newestPlace, readVisibleRows } from '../messaging/searchVisibleRows';
+import { AT_REST_EMPTY_SCAN_LIMIT, AT_REST_SCAN_LIMIT, openForSearch, scanAtRest, searchKeyring } from '../messaging/atRestSearch';
+import type { AtRestKeyring } from '../messaging/serverAtRest';
+import { decodeCursor, encodeCursor, isAtOrNewerThan, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
 import {
   answeringPiece,
   SEARCH_HIT_ATTACHMENT_SELECT,
@@ -40,6 +44,9 @@ import {
  *
  * Le texte SERVI est celui du Prisme du lecteur (`resolvePrismTranslation`).
  *
+ * #14367 — un message `server`/`hybrid` se cherche ouvert (`atRestSearch.ts`),
+ * et se sert ouvert, quelle que soit la lecture qui l'a trouvé.
+ *
  * #16957 — LE FLOU VOYAGE AVEC LE RÉSULTAT. Un flouté paraît (ce n'est pas une
  * disparition), mais porte `isBlurred` pour que le client le VOILE. Un client
  * qui ne déclare pas `protectionCaps` ne sait pas voiler : il ne reçoit aucun
@@ -53,6 +60,8 @@ export type GlobalMessageSearchParams = {
   readonly limit: number;
   readonly cursor?: string;
   readonly protectionCaps?: boolean;
+  /** Demandé avant d'ouvrir plus de messages qu'à l'ordinaire pour une page vide. */
+  readonly mayGoLong?: () => Promise<boolean>;
 };
 
 export type GlobalMessageSearchPage = {
@@ -60,8 +69,15 @@ export type GlobalMessageSearchPage = {
   readonly pagination: GlobalSearchPagination;
 };
 
-const TRANSLATION_SCAN_SIZE = 200;
-const MAX_SCAN_ROUNDS = 5;
+/** Messages traduits (et transcrits) lus par requête, au plus, tour après tour. */
+const ORDINARY_LOTS = [200, 800];
+/** Les mêmes, tant que la page est VIDE : un client livré affiche « aucun résultat » (#26907). */
+const LOTS = [...ORDINARY_LOTS, ...Array.from({ length: 9 }, () => 1000)];
+const total = (lots: readonly number[]): number => lots.reduce((sum, lot) => sum + lot, 0);
+export const TRANSLATED_SCAN_LIMIT = total(ORDINARY_LOTS);
+export const TRANSLATED_EMPTY_SCAN_LIMIT = total(LOTS);
+/** Identifiants relus à la fois : au-delà, une liste `in` coûte comme son carré. */
+const READ_TOGETHER = 100;
 const TITLE_MEMBER_SAMPLE = 5;
 
 type Scope = {
@@ -73,17 +89,15 @@ type Scope = {
 const EMPTY_PAGE = (limit: number): GlobalMessageSearchPage => ({ data: [], pagination: { limit, hasMore: false, nextCursor: null } });
 
 async function readerScope(prisma: PrismaClient, userId: string): Promise<Scope | null> {
-  const memberships = await prisma.participant.findMany({
-    where: { userId, ...PARTICIPATION_VIVANTE },
-    select: {
-      id: true,
-      conversationId: true,
-      ...HISTORY_FLOOR_PARTICIPANT_SELECT,
-      conversation: { select: { isActive: true, encryptionMode: true } },
-    },
-  });
+  const memberships = await withExistingConversations(
+    await prisma.participant.findMany({
+      where: { userId, ...PARTICIPATION_VIVANTE },
+      select: { id: true, conversationId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
+    }),
+    (ids) => prisma.conversation.findMany({ where: { id: { in: ids } }, take: ids.length, select: { id: true, isActive: true, encryptionMode: true } }),
+  );
   const readable = memberships.filter((m) => {
-    if (m.conversation?.isActive !== true) return false;
+    if (m.conversation.isActive !== true) return false;
     return sharedTranslationServerReadsMessage({ conversationEncryptionMode: m.conversation.encryptionMode, messageIsEncrypted: false, messageEncryptionMode: null });
   });
   if (readable.length === 0) return null;
@@ -103,7 +117,7 @@ async function readerScope(prisma: PrismaClient, userId: string): Promise<Scope 
   ];
   return {
     participantByConversation: new Map(served.map((m) => [m.conversationId, m.id])),
-    modeByConversation: new Map(served.map((m) => [m.conversationId, m.conversation?.encryptionMode ?? null])),
+    modeByConversation: new Map(served.map((m) => [m.conversationId, m.conversation.encryptionMode ?? null])),
     clauses,
   };
 }
@@ -120,6 +134,8 @@ const HIT_SELECT = {
   replyToId: true,
   isEncrypted: true,
   encryptionMode: true,
+  encryptedContent: true,
+  encryptionMetadata: true,
   ...SEARCH_EXIT_LAW_SELECT,
   attachments: SEARCH_HIT_ATTACHMENT_SELECT,
   sender: {
@@ -133,7 +149,7 @@ const HIT_SELECT = {
   },
 } as const;
 
-type HitRow = {
+type HitRow = ContentExitProjection & {
   readonly id: string;
   readonly conversationId: string;
   readonly content: string | null;
@@ -166,79 +182,122 @@ const translationMatches = (translations: unknown, needle: string): boolean => {
   });
 };
 
-const isNewerOrEqual = (row: { createdAt: Date; id: string }, bound: CursorData): boolean => {
-  const at = row.createdAt.getTime();
-  const boundAt = new Date(bound.createdAt).getTime();
-  return at > boundAt || (at === boundAt && row.id >= bound.id);
-};
-
 const byRecency = (a: { createdAt: Date; id: string }, b: { createdAt: Date; id: string }): number =>
   b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
-const boundOf = (rows: readonly HitRow[], take: number): CursorData | null => {
-  if (rows.length < take) return null;
-  const oldest = rows[rows.length - 1];
-  return { createdAt: oldest.createdAt.toISOString(), id: oldest.id };
+const placeOf = ({ createdAt, id }: { readonly createdAt: Date; readonly id: string }): CursorData => ({ createdAt: createdAt.toISOString(), id });
+
+/** Ce qu'une des moitiés de la recherche a lu : ce qu'elle a trouvé, et où elle s'est arrêtée (`null` : tout est lu). */
+type Reading = { readonly rows: readonly HitRow[]; readonly bound: CursorData | null };
+type Readings = { readonly content: Reading; readonly translations: Reading; readonly transcripts: Reading };
+
+const NOTHING: Reading = { rows: [], bound: null };
+
+type ScanOptions = {
+  readonly needle: string;
+  readonly limit: number;
+  readonly cursor: CursorData | null;
+  readonly transcripts: boolean;
+  readonly keyring: AtRestKeyring;
+  /** Les messages traduits, et les transcrits, lus à ce tour. */
+  readonly lot: number;
+  /** Les messages chiffrés au repos déjà ouverts par les tours précédents. */
+  readonly opened: number;
+  /** Les tours précédents ont déjà trouvé : inutile d'ouvrir plus qu'à l'ordinaire. */
+  readonly answered: boolean;
+  /** Ce que le tour précédent a lu : une moitié qui a lu plus loin que son arrêt n'est pas relue. */
+  readonly before?: Readings;
+  readonly mayGoLong?: () => Promise<boolean>;
 };
 
-const newestBound = (bounds: ReadonlyArray<CursorData | null>): CursorData | null =>
-  bounds
-    .filter((bound): bound is CursorData => bound !== null)
-    .reduce<CursorData | null>((best, bound) => (best === null || !isNewerOrEqual({ createdAt: new Date(best.createdAt), id: best.id }, bound) ? bound : best), null);
+/** Ses traductions sont en clair ; celles d'un message `server`/`hybrid` se cherchent ouvertes. */
+const NOT_AT_REST = { OR: [{ encryptionMode: { isSet: false } }, { encryptionMode: null }] };
 
-type ScanOptions = { readonly needle: string; readonly limit: number; readonly cursor: CursorData | null; readonly transcripts: boolean };
-
-const textAnswers = (row: HitRow, needle: string): boolean =>
+const textAnswers = (row: Pick<HitRow, 'content' | 'translations'>, needle: string): boolean =>
   (row.content ?? '').toLowerCase().includes(needle) || translationMatches(row.translations, needle);
 
-async function scanCandidates(prisma: PrismaClient, scope: Scope, { needle, limit, cursor, transcripts }: ScanOptions) {
-  const base = withoutCaptureNotices({
+async function scanCandidates(prisma: PrismaClient, scope: Scope, options: ScanOptions) {
+  const { needle, limit, cursor, transcripts, keyring, lot, opened, answered, before, mayGoLong } = options;
+  const base = withoutCaptureNotices(onlyDiscoverable({
     deletedAt: null,
     AND: [{ OR: scope.clauses }, ...(cursor ? [keysetBeforeClause(cursor)] : [])],
-  });
+  }));
   const contentTake = limit * 3 + 1;
-  const [contentRows, translationRows, transcriptRows] = (await withOrphanedSenderRepair(
-    { prisma, conversationIds: [...scope.participantByConversation.keys()] },
-    () =>
-      Promise.all([
-        prisma.message.findMany({
-          where: { ...base, content: { contains: needle, mode: 'insensitive' } },
-          select: HIT_SELECT,
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          take: contentTake,
-        }),
-        prisma.message.findMany({
-          where: { ...base, translations: { not: { equals: null } } },
-          select: HIT_SELECT,
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          take: TRANSLATION_SCAN_SIZE,
-        }),
-        transcripts
-          ? prisma.message.findMany({
-              where: { ...base, attachments: { some: { transcription: { not: { equals: null } } } } },
-              select: HIT_SELECT,
-              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-              take: TRANSLATION_SCAN_SIZE,
-            })
-          : Promise.resolve([]),
-      ])
-  )) as unknown as [HitRow[], HitRow[], HitRow[]];
-  const bound = newestBound([
-    boundOf(contentRows, contentTake),
-    boundOf(translationRows, TRANSLATION_SCAN_SIZE),
-    boundOf(transcriptRows, TRANSLATION_SCAN_SIZE),
-  ]);
-  const seen = new Set<string>();
-  const merged = [
-    ...contentRows,
-    ...translationRows.filter((row) => translationMatches(row.translations, needle)),
-    ...transcriptRows.filter((row) => answeringPiece(row.attachments, row, needle) !== null),
-  ]
-    .filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)))
-    .filter((row) => bound === null || isNewerOrEqual(row, bound))
+  const repaired = <T>(read: () => Promise<T>): Promise<T> =>
+    withOrphanedSenderRepair({ prisma, conversationIds: [...scope.participantByConversation.keys()] }, read);
+  // Ce que le lecteur RECEVRA, compté à la place de ce que la base a trouvé : une réponse morte ne remplit pas la page, et ne la fait pas finir.
+  const served = async (rows: readonly HitRow[]) => servableForReader(prisma, scope, await openForSearch(rows, keyring), options);
+  const readByIds = async (ids: readonly string[]) => served((await repaired(() => prisma.message.findMany({
+    where: { AND: [base, { id: { in: [...ids] } }] },
+    select: HIT_SELECT,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: ids.length,
+  }))) as unknown as HitRow[]);
+
+  const stillAhead = (reading: Reading | undefined): Reading | null => {
+    if (!reading || !cursor || (reading.bound !== null && isAtOrNewerThan({ createdAt: new Date(reading.bound.createdAt), id: reading.bound.id }, cursor))) return null;
+    return { rows: reading.rows.filter((row) => !isAtOrNewerThan(row, cursor)), bound: reading.bound };
+  };
+
+  /** Lit un lot sans ses résultats, y cherche le mot, et ne relit que ce qui répond, jusqu'à remplir la page. */
+  const searchLot = async (where: Prisma.MessageWhereInput, select: Prisma.MessageSelect, answers: (row: HitRow) => boolean): Promise<Reading> => {
+    const rows = (await prisma.message.findMany({
+      where: { AND: [base, where] },
+      select: { id: true, createdAt: true, ...select },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: lot,
+    })) as unknown as HitRow[];
+    const answering = rows.filter(answers).map(({ id }) => id);
+    const collect = async (ids: readonly string[], found: readonly HitRow[]): Promise<readonly HitRow[]> =>
+      ids.length === 0 || found.length >= contentTake ? found : collect(ids.slice(READ_TOGETHER), [...found, ...(await readByIds(ids.slice(0, READ_TOGETHER)))]);
+    const found = await collect(answering, []);
+    if (found.length >= contentTake) return { rows: found.slice(0, contentTake), bound: placeOf(found[contentTake - 1]) };
+    return { rows: found, bound: rows.length < lot ? null : placeOf(rows[rows.length - 1]) };
+  };
+
+  const [content, translated, transcribed] = await repaired(() => Promise.all([
+    stillAhead(before?.content) ?? readVisibleRows(contentTake, async (after, take) => (await prisma.message.findMany({
+      where: { ...base, AND: [...base.AND, ...(after ? [keysetBeforeClause(after)] : [])], content: { contains: needle, mode: 'insensitive' } },
+      select: HIT_SELECT,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
+    })) as unknown as HitRow[], served),
+    stillAhead(before?.translations) ?? searchLot(
+      { ...NOT_AT_REST, translations: { not: { equals: null } } },
+      { translations: true },
+      (row) => translationMatches(row.translations, needle),
+    ),
+    !transcripts ? NOTHING : stillAhead(before?.transcripts) ?? searchLot(
+      { attachments: { some: { transcription: { not: { equals: null } } } } },
+      { ...SEARCH_EXIT_LAW_SELECT, attachments: SEARCH_HIT_ATTACHMENT_SELECT },
+      (row) => answeringPiece(row.attachments, row, needle) !== null,
+    ),
+  ]));
+  const readBound = newestPlace([content.bound, translated.bound, transcribed.bound]);
+  const inClear = [...content.rows, ...translated.rows, ...transcribed.rows];
+  const sealed = await scanAtRest<HitRow>(prisma, {
+    where: readBound ? { AND: [base, { createdAt: { gte: new Date(readBound.createdAt) } }] } : base,
+    keyring,
+    answers: (row) => textAnswers(row as Pick<HitRow, 'content' | 'translations'>, needle),
+    read: readByIds,
+    wanted: contentTake,
+    budget: Math.max(0, AT_REST_SCAN_LIMIT - opened),
+    emptyBudget: AT_REST_EMPTY_SCAN_LIMIT - opened,
+    answeredDownTo: async (reached) => answered || inClear.some((row) => isAtOrNewerThan(row, reached)),
+    mayGoLong,
+  });
+  const bound = newestPlace([readBound, sealed.stoppedAt]);
+  const servable = [...new Map([...inClear, ...sealed.found].map((row) => [row.id, row] as const)).values()]
+    .filter((row) => bound === null || isAtOrNewerThan(row, bound))
     .sort(byRecency);
-  return { merged, bound };
+  return { servable, bound, opened: opened + sealed.scanned, readings: { content, translations: translated, transcripts: transcribed } };
 }
+
+/** Une recherche ne débite qu'un long balayage, quel que soit le nombre de ses tours. */
+const askedOnce = (ask: () => Promise<boolean>): (() => Promise<boolean>) => {
+  const answers: Promise<boolean>[] = [];
+  return () => answers[0] ?? (answers.push(ask()), answers[0]);
+};
 
 const messageIsBlurred = (row: HitRow): boolean => !contentExitLaw(row).exportable;
 
@@ -254,7 +313,7 @@ async function servableForReader(prisma: PrismaClient, scope: Scope, rows: reado
       messageEncryptionMode: row.encryptionMode,
     }))
     .filter((row) => answersFor(row, options))
-    .filter((row) => appearsInSearch(row as never))
+    .filter(appearsInSearch)
     .filter((row) => options.transcripts || !messageIsBlurred(row));
   const groups = [...new Set(readable.map((row) => row.conversationId))];
   const alive = await Promise.all(
@@ -267,17 +326,28 @@ async function servableForReader(prisma: PrismaClient, scope: Scope, rows: reado
   return readable.filter((row) => kept.has(row.id));
 }
 
+/**
+ * Les tours d'une page. Les premiers lisent ce que coûte une recherche
+ * ordinaire ; les suivants ne se paient que si RIEN n'a répondu, avec le droit
+ * aux longs balayages : une page vide dit alors qu'il n'y a rien dans
+ * {@link TRANSLATED_EMPTY_SCAN_LIMIT} messages traduits (autant de transcrits)
+ * et {@link AT_REST_EMPTY_SCAN_LIMIT} chiffrés au repos, ou qu'il en reste.
+ */
 async function collectServable(
   prisma: PrismaClient,
   scope: Scope,
   options: ScanOptions,
   round = 1,
   gathered: readonly HitRow[] = []
-): Promise<{ servable: HitRow[]; bound: CursorData | null }> {
-  const { merged, bound } = await scanCandidates(prisma, scope, options);
-  const servable = [...gathered, ...(await servableForReader(prisma, scope, merged, options))];
-  const settled = servable.length > options.limit || bound === null || round >= MAX_SCAN_ROUNDS;
-  return settled ? { servable, bound } : collectServable(prisma, scope, { ...options, cursor: bound }, round + 1, servable);
+): Promise<{ servable: readonly HitRow[]; bound: CursorData | null }> {
+  const { servable: found, bound, opened, readings } = await scanCandidates(prisma, scope, options);
+  const servable = [...gathered, ...found];
+  if (servable.length > options.limit || bound === null) return { servable, bound };
+  const goesOn = round < ORDINARY_LOTS.length && opened < AT_REST_SCAN_LIMIT
+    || (servable.length === 0 && round < LOTS.length && opened < AT_REST_EMPTY_SCAN_LIMIT && (await options.mayGoLong?.() ?? true));
+  return goesOn
+    ? collectServable(prisma, scope, { ...options, cursor: bound, lot: LOTS[round], opened, answered: servable.length > 0, before: readings }, round + 1, servable)
+    : { servable, bound };
 }
 
 type ConversationCard = MessageSearchHit['conversation'];
@@ -363,13 +433,16 @@ function toHit(row: HitRow, card: ConversationCard, prism: ContentPrism, options
 }
 
 export async function searchMessagesForReader(prisma: PrismaClient, params: GlobalMessageSearchParams): Promise<GlobalMessageSearchPage> {
-  const { userId, languages, query, limit, protectionCaps = false } = params;
+  const { userId, languages, query, limit, protectionCaps = false, mayGoLong } = params;
   const needle = query.trim().toLowerCase();
   const scope = await readerScope(prisma, userId);
   if (!scope) return EMPTY_PAGE(limit);
 
   const cursor = params.cursor ? decodeCursor(params.cursor) : null;
-  const options: ScanOptions = { needle, limit, cursor, transcripts: protectionCaps };
+  const options: ScanOptions = {
+    needle, limit, cursor, transcripts: protectionCaps, keyring: searchKeyring(prisma), lot: LOTS[0], opened: 0, answered: false,
+    mayGoLong: mayGoLong && askedOnce(mayGoLong),
+  };
   const { servable, bound } = await collectServable(prisma, scope, options);
   const pageFull = servable.length > limit;
   const rows = servable.slice(0, limit);

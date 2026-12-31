@@ -1,4 +1,5 @@
 import { pausedChronology } from './paused-chronology.mjs';
+import { auRepos } from './reach-at-rest.mjs';
 import { rememberReadingMode } from './reading-mode-choice.mjs';
 
 /**
@@ -78,6 +79,17 @@ const DELETED_WITNESS_ID = 'prot-6';
 const DELETED_CONTENT = 'Ce texte ne doit jamais être rendu.';
 const BURNED_WITNESS_ID = 'prot-7';
 export const TRANSLATED_UNVEILED_WITNESS_ID = 'prot-1';
+/**
+ * LE FLOUTÉ AVEC UNE PHOTO (#5779). Ce qui ne doit pas partir À CÔTÉ du texte
+ * masqué : la légende, l'adresse de l'image (reconnue par une couleur que seule
+ * cette image porte) et le nom de son fichier.
+ */
+const BLURRED_PHOTO_WITNESS_ID = 'prot-9';
+const BLURRED_PHOTO_SECRETS = {
+  'la légende': 'La photo du nouveau badge',
+  "l'adresse de l'image": '134e4a',
+  'le nom du fichier': 'photo-protegee',
+};
 
 const INSTANT = new Date('2026-09-08T12:00:00.000Z').getTime();
 
@@ -86,8 +98,55 @@ const INSTANT = new Date('2026-09-08T12:00:00.000Z').getTime();
  *  consomme ce budget que si le fil ne monte pas du tout. */
 const PROTECTION_BOOT_BUDGET_MS = 15_000;
 
-const runProtectionSuite = async ({ browser, BASE, expect, skin }) => {
+/** Le schéma est CHOISI (la clé que l'app relit), pas seulement suggéré par le système. */
+const chooseScheme = (context, scheme) =>
+  context.addInitScript((chosen) => localStorage.setItem('meeshy.scheme', chosen), scheme);
+
+/**
+ * LA PHOTO FLOUTÉE (#5779) — au repos, RIEN d'elle n'est dans la page entière
+ * (`body`, attributs compris), et sa place est pourtant peinte. La révélation
+ * prouve que la recherche porte sur la bonne chaîne : sans elle, une donnée
+ * d'essai renommée ferait passer ce témoin pour de bon.
+ */
+const checkBlurredPhoto = async ({ page, row, chrono, expect, label }) => {
+  const rest = row.locator('[data-protected-media][data-protected="hidden"]');
+  const bodyHtml = () => page.evaluate(() => document.body.innerHTML);
+  const expectNothingServed = async (moment) => {
+    const html = await bodyHtml();
+    for (const [name, secret] of Object.entries(BLURRED_PHOTO_SECRETS)) {
+      expect(!html.includes(secret), `${label} photo floutée, ${moment} : ${name} n'est nulle part dans la page`);
+    }
+    const [veils, media] = [await rest.count(), await rest.locator('img, picture, video, a[href]').count()];
+    expect(veils === 1 && media === 0, `${label} photo floutée, ${moment} : son voile ne porte ni image ni lien (${veils}, ${media})`);
+  };
+
+  const mounted = (await rest.count()) === 1;
+  expect(mounted, `${label} la photo floutée est là, sous son voile`);
+  if (!mounted) return;
+  await expectNothingServed('au repos');
+
+  const tile = rest.locator('button').last();
+  await auRepos(page);
+  const box = await tile.boundingBox();
+  expect(
+    box !== null && box.width >= 44 && box.height >= 44,
+    `${label} la photo floutée garde sa place et se touche (${JSON.stringify(box)})`,
+  );
+
+  await tile.click();
+  await chrono.advanceBy(250);
+  const revealed = await bodyHtml();
+  expect(
+    revealed.includes(BLURRED_PHOTO_SECRETS["l'adresse de l'image"]),
+    `${label} touchée, la photo se montre à sa place : la recherche ci-dessus porte sur la bonne adresse`,
+  );
+  await chrono.advanceBy(5600);
+  await expectNothingServed('refermée');
+};
+
+const runProtectionSuite = async ({ browser, BASE, expect, skin, scheme }) => {
   const protectionContext = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
+  await chooseScheme(protectionContext, scheme);
   if (skin === 'bulles') await rememberReadingMode(protectionContext, 'c-protection', 'bubbles');
   const protectionPage = await protectionContext.newPage();
   const chrono = await pausedChronology(protectionPage, { time: INSTANT });
@@ -97,6 +156,8 @@ const runProtectionSuite = async ({ browser, BASE, expect, skin }) => {
   );
   expect(booted, `[${skin}] le fil protégé est monté sous horloge en pause (${chrono.now()} ms simulées)`);
   await chrono.advanceBy(300);
+  const painted = await protectionPage.evaluate(() => document.documentElement.classList.contains('light') ? 'light' : 'dark');
+  expect(painted === scheme, `[${skin}] la page est peinte dans le schéma demandé (${painted}, attendu ${scheme})`);
 
   const mainInnerText = () => protectionPage.locator('main').innerText();
   /**
@@ -212,6 +273,15 @@ const runProtectionSuite = async ({ browser, BASE, expect, skin }) => {
       `[${skin}] la rangée ne saute pas au re-voilement (avant ${heightBefore}px, après ${heightAfter}px)`,
     );
   }
+
+  // 4ter — la photo floutée : ce qui part À CÔTÉ du texte.
+  await checkBlurredPhoto({
+    page: protectionPage,
+    row: rowOf(BLURRED_PHOTO_WITNESS_ID),
+    chrono,
+    expect,
+    label: `[${skin}, ${scheme}]`,
+  });
 
   // 5 — vue unique (#7580) : UNE puce « (1) · Touchez pour afficher » ; le
   // toucher ouvre le texte À SA PLACE, sans horloge ; un second toucher le
@@ -438,6 +508,6 @@ const runProtectionSuite = async ({ browser, BASE, expect, skin }) => {
 };
 
 export async function checkProtectionStates({ browser, BASE, expect }) {
-  await runProtectionSuite({ browser, BASE, expect, skin: 'focal' });
-  await runProtectionSuite({ browser, BASE, expect, skin: 'bulles' });
+  await runProtectionSuite({ browser, BASE, expect, skin: 'focal', scheme: 'light' });
+  await runProtectionSuite({ browser, BASE, expect, skin: 'bulles', scheme: 'dark' });
 }

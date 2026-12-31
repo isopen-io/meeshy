@@ -1,9 +1,11 @@
-Meeshy 1.3.1 — avatars lead to stories and profiles, and comments are easier to read.
+Meeshy 1.3.3 — Your connection drops, your downloads pick up again.
 
-• Avatars: tap an avatar to see the story you haven't watched yet, or their profile otherwise. A long press, anywhere in the app, opens their photo, their stories (even ones you've seen), their profile or "Write", without offering what's already on screen. The avatar keeps its decoration, presence, mood and your circle.
-• Profiles: a profile opens instantly from what the app has kept, and updates live when the person changes their bio, photo or city. A meeshy.me/@username link opens the profile right in the app.
-• Comments: the text reads right under its author, reactions and "Reply" fit on a single line, and the translate icon lets you pick the comment's language.
-• Stories: the stories bar moves the ones you've seen to the end and shows every frame in full.
-• Conversations: a more compact thread; while you scroll, a wand next to the author's name offers "Picture it", "Reply" and "Forward".
-• Add panel: contacts, stickers, emoji, location and polls are all picked in one place. Expand it to search; a cross closes it.
-• Fixes: showing posts in the feed no longer crashes the app, and other bugs are fixed.
+• Downloads: a photo, video, voice message or file cut off along the way picks up where it stopped, even weeks later, as long as you haven't cleared the app's cache.
+• Documents: when you open one, you see how the download is going. You can cancel it, then resume it.
+• Stories: react to the stories you see with any emoji you like.
+• Replies: a reply to a voice message shows what it says when it has been transcribed, and a reply to a file shows its name.
+• My Kernel: an interrupted addition waits, encrypted, on your device. It resumes when you reopen the Kernel with your code. You can now keep your own stories there too.
+• Conversations protected by a code: a new message is announced as “Protected conversation”, with no name and no text. Signing out no longer clears these codes: keep them safe, a forgotten code can't be recovered.
+• Sounds: a sound file you post keeps its name and is no longer shown as a voice message.
+• iCloud photos: a circle shows how a photo or video stored in iCloud is coming along.
+• Fixes: other bugs are fixed.

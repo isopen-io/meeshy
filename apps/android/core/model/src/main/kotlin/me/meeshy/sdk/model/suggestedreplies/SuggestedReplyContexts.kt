@@ -10,6 +10,11 @@ import kotlin.math.floor
  * totale). La fenêtre part du plus récent : au plus [SuggestedReplyCatalog.CONTEXT_RECEIVED] messages reçus et
  * [SuggestedReplyCatalog.CONTEXT_ENTRIES] entrées, chaque texte coupé à [SuggestedReplyCatalog.CONTEXT_WORDS] mots.
  * L'auteur devient `Me`, les autres `A`, `B`… dans l'ordre d'apparition.
+ *
+ * Les exemples de ton (D11, #26783) viennent du SEUL fil reçu ici : mes messages texte, admis, de un à
+ * [SuggestedReplyCatalog.STYLE_WORDS] mots, sans doublon, du plus récent au plus ancien, au plus
+ * [SuggestedReplyCatalog.STYLE_EXAMPLES], et aucun en dessous de [SuggestedReplyCatalog.STYLE_EXAMPLES_MIN]. Un contenu qui
+ * meurt ne sert jamais d'ancre ; un message chiffré déchiffré ici en sert, et rejoint les protégés.
  */
 public object SuggestedReplyContexts {
 
@@ -65,11 +70,40 @@ public object SuggestedReplyContexts {
             val speaker = if (item.role == SuggestedReplyRole.Me) ME else labels.getOrPut(item.speaker) { label(labels.size) }
             SuggestedReplyContextEntry(speaker = speaker, text = text, language = item.language)
         }
+        val examples = styleExamples(items, witness, now)
+        val windowProtected = window.map { it.first }.filter { isProtected(it) }.map { it.id }
+        val examplesProtected = examples.map { it.first }
+            .filter { isProtected(it) && it.id !in windowProtected }
+            .map { it.id }
         return SuggestedReplyContext(
             entries = entries,
-            protectedIds = window.map { it.first }.filter { isProtected(it) }.map { it.id },
+            protectedIds = windowProtected + examplesProtected,
             expiresAt = window.mapNotNull { it.first.expiresAt }.minOrNull(),
+            styleExamples = examples.map { it.second },
         )
+    }
+
+    private fun styleExampleText(item: SuggestedReplyThreadItem, witness: SuggestedReplyWitness, now: Long): String? {
+        if (item.role != SuggestedReplyRole.Me || item.kind != SuggestedReplyItemKind.Text) return null
+        if (item.nature != SuggestedReplyNature.Ordinary || item.blurred || item.expiresAt != null) return null
+        if (!isAdmitted(item, witness, now)) return null
+        val words = SuggestedReplyText.words(item.text.orEmpty())
+        if (words.isEmpty() || words.size > SuggestedReplyCatalog.STYLE_WORDS) return null
+        return words.joinToString(" ")
+    }
+
+    private fun styleExamples(
+        items: List<SuggestedReplyThreadItem>,
+        witness: SuggestedReplyWitness,
+        now: Long,
+    ): List<Pair<SuggestedReplyThreadItem, String>> {
+        val picked = mutableListOf<Pair<SuggestedReplyThreadItem, String>>()
+        for (item in items.asReversed()) {
+            if (picked.size >= SuggestedReplyCatalog.STYLE_EXAMPLES) break
+            val text = styleExampleText(item, witness, now) ?: continue
+            if (picked.none { it.second == text }) picked.add(item to text)
+        }
+        return if (picked.size >= SuggestedReplyCatalog.STYLE_EXAMPLES_MIN) picked else emptyList()
     }
 
     private const val ME = "Me"

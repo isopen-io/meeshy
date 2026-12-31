@@ -62,8 +62,8 @@ describe('la règle générale lit sa durée dans une propriété que l’appel 
 describe('ce que l’appel fond sous « Réduire les animations » garde un fondu court', () => {
   const short = `${STOW_REDUCED_MS}ms`;
 
-  test('le texte de la pilule, l’image dans l’image, les rangées, le réseau et la feuille (call-motion.css)', () => {
-    const reduced = reducedBlocks(sheet('call-motion.css'));
+  test('le texte de la pilule, l’image dans l’image, les rangées, le réseau (call-motion.css) et la feuille (call-sheet.css)', () => {
+    const reduced = `${reducedBlocks(sheet('call-motion.css'))}\n${reducedBlocks(sheet('call-sheet.css'))}`;
     for (const selector of ['[data-call-pill-text]', '[data-call-pip]', "[data-call-deck-content='rows']", '[data-call-signal]', '[data-call-sheet-panel]', '[data-call-sheet-scrim]']) expect({ selector, fade: fadeOf(reduced, selector) }).toEqual({ selector, fade: short });
   });
 
@@ -77,7 +77,7 @@ describe('ce que l’appel fond sous « Réduire les animations » garde un fond
   });
 
   test('ces fondus réduits n’animent que l’opacité : aucun déplacement', () => {
-    for (const name of ['call-motion.css', 'call-captions.css', 'call-unfolded-original.css']) expect({ name, moves: /transform:(?!\s*none)/.test(reducedBlocks(sheet(name)).replace(/--reduced-fade[^;]*;/g, '')) }).toEqual({ name, moves: false });
+    for (const name of ['call-motion.css', 'call-sheet.css', 'call-captions.css', 'call-unfolded-original.css']) expect({ name, moves: /transform:(?!\s*none)/.test(reducedBlocks(sheet(name)).replace(/--reduced-fade[^;]*;/g, '')) }).toEqual({ name, moves: false });
   });
 
   test('la réaction s’efface sur place le temps de sa vie, au lieu de disparaître en 0,01 ms', () => {

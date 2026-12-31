@@ -16,7 +16,7 @@ final class FeedViewStoryPullToRefreshGuardTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent(relativePath)
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.slimmedText(at: url)
     }
 
     func test_feedPullToRefresh_alsoReloadsStories() throws {

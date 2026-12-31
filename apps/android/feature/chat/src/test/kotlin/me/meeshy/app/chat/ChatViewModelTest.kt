@@ -31,6 +31,8 @@ import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.call.ActiveCallRepository
+import me.meeshy.sdk.chat.ComposeLanguageMemoryStore
+import me.meeshy.sdk.chat.InMemoryComposeLanguageMemoryStore
 import me.meeshy.sdk.chat.InMemoryConversationDraftStore
 import me.meeshy.sdk.chat.InMemoryLocallyHiddenMessagesStore
 import me.meeshy.sdk.chat.InMemoryStarredMessagesStore
@@ -226,6 +228,7 @@ class ChatViewModelTest {
         offline: Boolean = false,
         initialDraftArg: String? = null,
         socket: MessageSocketManager = socketManager(),
+        languageMemory: ComposeLanguageMemoryStore = InMemoryComposeLanguageMemoryStore(),
     ): Harness {
         val repo = mockk<MessageRepository>(relaxed = true)
         every { repo.messagesStream(any(), any(), any()) } returns stream
@@ -294,6 +297,7 @@ class ChatViewModelTest {
                 outOfThreadSendGate = OutOfThreadSendGate { OutOfThreadAdmission.SEND },
                 openConversations = io.mockk.mockk(relaxed = true),
                 mentionContacts = mentionContacts,
+                languageMemoryStore = languageMemory,
             ),
             repo,
             workManager,
@@ -1234,6 +1238,30 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         assertThat(vm.state.value.composerLanguageCode).isEqualTo("de")
+    }
+
+    @Test
+    fun opening_a_conversation_puts_the_last_language_written_there_on_the_pill() = runTest(dispatcher) {
+        val h = harness(flowOf(CacheResult.Empty), languageMemory = InMemoryComposeLanguageMemoryStore(mapOf("c1" to "en")))
+        advanceUntilIdle()
+
+        assertThat(h.vm.state.value.composerLanguageCode).isEqualTo("en")
+    }
+
+    @Test
+    fun a_text_sent_leaves_its_language_to_the_conversation() = runTest(dispatcher) {
+        val memory = InMemoryComposeLanguageMemoryStore()
+        val user = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr")
+        val h = harness(flowOf(CacheResult.Empty), currentUser = user, languageMemory = memory)
+        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
+        advanceUntilIdle()
+        h.vm.onDraftChange("Hallo zusammen, wie geht es euch")
+        h.vm.onComposerLanguagePicked("de")
+
+        h.vm.send()
+        advanceUntilIdle()
+
+        assertThat(memory.load("c1")).isEqualTo("de")
     }
 
     @Test
@@ -3103,7 +3131,7 @@ class ChatViewModelTest {
         }
 
     @Test
-    fun reopening_an_already_downloaded_file_attachment_reuses_it_instead_of_downloading_again() =
+    fun reopening_a_file_attachment_asks_the_downloader_again_which_serves_the_kept_copy() =
         runTest(dispatcher) {
             val h = harness(fileConversation(), currentUser = me)
             every { h.fileDownloader.download(any(), any(), any()) } returns flowOf(
@@ -3116,7 +3144,7 @@ class ChatViewModelTest {
             h.vm.onFileAttachmentOpen("m1")
             advanceUntilIdle()
 
-            verify(exactly = 1) { h.fileDownloader.download(any(), any(), any()) }
+            verify(exactly = 2) { h.fileDownloader.download(any(), any(), any()) }
             assertThat(h.vm.state.value.fileDownload?.state).isEqualTo(
                 FileAttachmentDownloadState.Completed(localUri = "content://downloads/1", mimeType = "application/pdf"),
             )

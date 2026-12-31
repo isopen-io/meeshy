@@ -10,6 +10,7 @@ import { searchTermOf, type CommunityConversation, type CommunityPage, type Comm
  */
 
 export { compactCount } from '@/lib/view/compact-count';
+export { bannerBackground } from '@/lib/view/entity-banner';
 
 /**
  * La teinte d'une communauté — miroir `APICommunity.toCommunity()`, qui la

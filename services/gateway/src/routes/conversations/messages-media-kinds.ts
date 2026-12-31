@@ -38,6 +38,7 @@
  */
 
 import type { Prisma } from '@meeshy/shared/prisma/client';
+import { onlyDiscoverable } from '../../services/messaging/searchExitLaw';
 import { prefixRange } from '../../utils/prefix-range';
 import { differsOrUnset } from '../../utils/prisma-unset';
 
@@ -80,7 +81,12 @@ const FORMES_DE_CONVERSATION = ['chat/', 'join/', 'c/', 'conversation/'].flatMap
   `meeshy://${forme}`,
 ]);
 
-const contient = (fragment: string): Prisma.MessageWhereInput => ({
+const ADRESSES_WEB = ['http://', 'https://'] as const;
+
+/** Les messages dont le TEXTE contient ce fragment. */
+type TexteContenant = (fragment: string) => Prisma.MessageWhereInput;
+
+const contient: TexteContenant = (fragment) => ({
   content: { contains: fragment, mode: 'insensitive' },
 });
 
@@ -122,15 +128,15 @@ const pieceDuGenre = (genre: GenreDePiece): Prisma.MessageWhereInput => ({
   },
 });
 
-const CLAUSES: Readonly<Record<GenreDeMedia, Prisma.MessageWhereInput>> = {
+const clausesSelon = (texte: TexteContenant): Readonly<Record<GenreDeMedia, Prisma.MessageWhereInput>> => ({
   visual: pieceDuGenre('visual'),
   audio: pieceDuGenre('audio'),
   contact: pieceDuGenre('contact'),
   document: pieceDuGenre('document'),
-  link: { OR: [contient('http://'), contient('https://')] },
-  conversation: { OR: FORMES_DE_CONVERSATION.map(contient) },
+  link: { OR: ADRESSES_WEB.map(texte) },
+  conversation: { OR: FORMES_DE_CONVERSATION.map(texte) },
   location: { messageType: 'location' },
-};
+});
 
 /** Un refus de validation, que la route sert en 400 `INVALID_VIEW`. */
 type Refus = { readonly genre: 'refus'; readonly message: string };
@@ -160,13 +166,17 @@ export function lireGenres(kinds: string | undefined): readonly GenreDeMedia[] |
  */
 export function predicatDeMedia(
   genres: readonly GenreDeMedia[],
-  terme: string | undefined
+  terme: string | undefined,
+  texte: TexteContenant = contient
 ): Prisma.MessageWhereInput {
+  const clauses = clausesSelon(texte);
   const recherche: Prisma.MessageWhereInput[] = terme
     ? [
+        // #14367 — un index qu'on interroge par un MOT est une recherche : un message qui disparaît n'y répond pas.
+        onlyDiscoverable({}),
         {
           OR: [
-            { content: { contains: terme, mode: 'insensitive' } },
+            texte(terme),
             {
               attachments: {
                 some: { ...NON_VUE_UNIQUE, originalName: { contains: terme, mode: 'insensitive' } },
@@ -178,6 +188,36 @@ export function predicatDeMedia(
     : [];
   return {
     NOT: { isViewOnce: true },
-    AND: [{ OR: genres.map((genre) => CLAUSES[genre]) }, ...recherche],
+    AND: [{ OR: genres.map((genre) => clauses[genre]) }, ...recherche],
+  };
+}
+
+/**
+ * Ce que l'index doit OUVRIR pour répondre (#14367) : la base ne lit pas le
+ * texte d'un message chiffré au repos, donc ni ses adresses, ni le terme.
+ */
+export type OuvertureDeMedia = {
+  readonly fragments: readonly string[];
+  /** Les messages qu'il vaut la peine d'ouvrir. */
+  readonly candidats: Prisma.MessageWhereInput;
+  /** Le prédicat de l'index, chaque fragment étant aussi porté par les messages ouverts qu'on lui donne. */
+  readonly predicat: (ouverts: (fragment: string) => readonly string[]) => Prisma.MessageWhereInput;
+};
+
+/** `undefined` : la demande ne porte pas sur le texte, la base y répond seule. */
+export function ouvertureDeMedia(genres: readonly GenreDeMedia[], terme: string | undefined): OuvertureDeMedia | undefined {
+  const adresses = [...(genres.includes('link') ? ADRESSES_WEB : []), ...(genres.includes('conversation') ? FORMES_DE_CONVERSATION : [])];
+  const fragments = [...new Set([...adresses, ...(terme ? [terme] : [])].map((fragment) => fragment.toLowerCase()))];
+  if (fragments.length === 0) return undefined;
+  return {
+    fragments,
+    candidats: {
+      ...(terme ? onlyDiscoverable({}) : {}),
+      NOT: { isViewOnce: true },
+      ...(adresses.length > 0 ? {} : { OR: genres.map((genre) => clausesSelon(contient)[genre]) }),
+    },
+    predicat: (ouverts) => predicatDeMedia(genres, terme, (fragment) => ({
+      OR: [contient(fragment), { id: { in: [...ouverts(fragment.toLowerCase())] } }],
+    })),
   };
 }

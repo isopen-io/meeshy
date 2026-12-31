@@ -5,6 +5,7 @@ import { useStore } from 'zustand/react';
 import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
 
 import { apiDeps } from '@/lib/api/deps';
+import { staleWhileLive } from '@/lib/api/return-rereads';
 import { createDirectConversation } from '@/lib/api/conversations';
 import {
   performBlock,
@@ -214,7 +215,7 @@ export function useProfileController(username: string, language: InterfaceLangua
      (même clé, même fraîcheur que `useStatusMoods`) : le serveur décide qui la
      voit, la fiche ne demande rien de plus. Un visiteur sans compte n'a pas de
      corpus ; une fiche bloquée n'en montre rien, comme la présence. */
-  const moods = useQuery({ ...statusMoodsQueryOptions(apiDeps), staleTime: 60_000, enabled: signedIn }, appQueryClient);
+  const moods = useQuery({ ...statusMoodsQueryOptions(apiDeps), staleTime: staleWhileLive(appQueryClient, 60_000), enabled: signedIn }, appQueryClient);
   const servedMood = useMemo(() => (person === undefined ? undefined : moodsByAuthor(moods.data ?? []).get(person.id)), [moods.data, person]);
   const mood = relation.kind === 'blocked' ? undefined : servedMood;
 

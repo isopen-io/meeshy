@@ -14,6 +14,7 @@ import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.SystemCacheClock
 import me.meeshy.sdk.cache.cacheFirstFlow
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.PostType
@@ -63,6 +64,7 @@ class StoryRepository @Inject constructor(
     private val session: me.meeshy.sdk.session.SessionRepository? = null,
     /** La ville d'où part la story (`originPosition`), jointe à la mise en file ; absente, rien n'est joint. */
     private val origin: me.meeshy.sdk.location.PublicationOriginSource? = null,
+    private val identities: SurfaceIdentities = SurfaceIdentities.None,
 ) {
     private val cacheSource = StoryCacheSource(
         database = database,
@@ -72,6 +74,8 @@ class StoryRepository @Inject constructor(
         clock = SystemCacheClock,
         fence = fence,
         viewerId = { session?.currentUserId },
+        onGone = { postCache.invalidate(it) },
+        identities = identities,
     )
 
     /**
@@ -89,6 +93,19 @@ class StoryRepository @Inject constructor(
     /** Explicit refresh (pull-to-refresh / retry). Throws on failure. */
     suspend fun refresh() {
         cacheSource.revalidate()
+    }
+
+    /**
+     * This device just published: reads the tray with a request that leaves AFTER the publication, since a read already
+     * under way does not carry it. Throws on failure.
+     */
+    suspend fun refreshAfterPublish() {
+        cacheSource.revalidateAnew()
+    }
+
+    /** The link is back: reads what the outage may have hidden, once for every screen that heard it (#26655). Throws on failure. */
+    suspend fun catchUp() {
+        cacheSource.catchUp()
     }
 
     /**
@@ -208,7 +225,7 @@ class StoryRepository @Inject constructor(
     suspend fun cachedStories(): List<ApiPost> = cacheSource.readLocal()
 
     suspend fun list(cursor: String? = null, limit: Int = 50): NetworkResult<List<ApiPost>> =
-        apiCall { storyApi.list(cursor, limit) }.alsoCaching()
+        apiCall { identities.posts { storyApi.list(cursor, limit) } }.alsoCaching()
 
     /**
      * Synchronisation par delta (iOS `StoryService.list(updatedSince:)`) : [updatedSince] est un instant
@@ -216,7 +233,7 @@ class StoryRepository @Inject constructor(
      * porte les disparitions. Les stories annoncées supprimées sont évincées du cache par id.
      */
     suspend fun listDelta(updatedSince: String, cursor: String? = null, limit: Int = 50): NetworkResult<StoryDelta> =
-        when (val result = pagedApiCall { storyApi.list(cursor, limit, updatedSince) }) {
+        when (val result = pagedApiCall { identities.posts { storyApi.list(cursor, limit, updatedSince) } }) {
             is NetworkResult.Failure -> result
             is NetworkResult.Success -> {
                 val page = result.data
@@ -250,7 +267,7 @@ class StoryRepository @Inject constructor(
 
     /** One cursor page of the caller's own stories (`GET posts/stories/mine`), pagination kept. */
     suspend fun listMine(cursor: String? = null, limit: Int = 50): NetworkResult<PagedResult<List<ApiPost>>> =
-        pagedApiCall { storyApi.listMine(cursor, limit) }.also { result ->
+        pagedApiCall { identities.posts { storyApi.listMine(cursor, limit) } }.also { result ->
             if (result is NetworkResult.Success) postCache.putAll(result.data.data)
         }
 
@@ -368,7 +385,7 @@ class StoryRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = 50,
     ): NetworkResult<List<ApiPostComment>> =
-        apiCall { storyApi.comments(storyId, cursor, limit) }
+        apiCall { identities.comments { storyApi.comments(storyId, cursor, limit) } }
 
     /**
      * Republie la story EN STORY (iOS `StoryDirectRepost`) : sans `targetType`, la passerelle en ferait un post. La story

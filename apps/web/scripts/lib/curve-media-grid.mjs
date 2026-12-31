@@ -8,7 +8,7 @@ import { readSwiftDesignTokens, SWIFT_VALUE } from './swift-design-tokens.mjs';
  * (même raison que le reste du fichier — Prisma/zod hors d'une application
  * de 40 Ko) : la largeur de la boîte et le plafond de la vidéo SEULE
  * (`FocalAttachmentBlock.swift`), la hauteur d'une image seule sans dimensions
- * (`BubbleSoloImageFrame`, `BubbleStandardLayout+Media.swift`), la pellicule
+ * (`BubbleSoloImageFrame`, `BubbleStandardLayout+Media+TileParts.swift`), la pellicule
  * (`ConversationMediaFilmstrip.swift`), le chrome de la visionneuse
  * (`ConversationMediaGalleryView+Geometry.swift`) et le zoom/seuil de
  * fermeture (`ConversationMediaGalleryView+Pages.swift`).
@@ -65,6 +65,10 @@ export function mediaGridCurveFailures({ root, count }) {
     `${root}apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift`,
     'utf8',
   );
+  const bubbleTilePartsSwift = readFileSync(
+    `${root}apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media+TileParts.swift`,
+    'utf8',
+  );
   const downloadBadgeSwift = readFileSync(
     `${root}apps/ios/Meeshy/Features/Main/Views/DownloadBadgeView.swift`,
     'utf8',
@@ -116,7 +120,7 @@ export function mediaGridCurveFailures({ root, count }) {
   );
 
   /* BORNÉE À SON `enum` : `fallbackHeight` est un nom courant, et un enum voisin du fichier pourrait en déclarer un autre. */
-  const soloImageFrameSwift = /enum BubbleSoloImageFrame\s*\{[\s\S]*?\n\}/.exec(bubbleMediaSwift)?.[0] ?? '';
+  const soloImageFrameSwift = /enum BubbleSoloImageFrame\s*\{[\s\S]*?\n\}/.exec(bubbleTilePartsSwift)?.[0] ?? '';
   check(
     "grille de médias : hauteur d'une image SEULE sans dimensions (BubbleSoloImageFrame.fallbackHeight)",
     swiftNumber(soloImageFrameSwift, 'fallbackHeight'),

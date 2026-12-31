@@ -9,7 +9,7 @@ import type { MosaicLayoutMode } from '@/lib/feed/mosaic-layout';
 
 import type { StudioMediaTrim } from './studio-page';
 import type { StudioPose } from './studio-pose';
-import { textLayerPayload, type StudioTextLayer, type StudioTiming } from './studio-text';
+import { textLayerPayload, type StudioLink, type StudioTextLayer, type StudioTiming } from './studio-text';
 
 /**
  * LE DOCUMENT D'UNE STORY COMPOSÉE (#6900, élargi au PLATEAU par #6943) — le
@@ -191,6 +191,13 @@ function storyTextObject(layer: StudioTextLayer, z: number): ObjectV3 {
   };
 }
 
+/** UN LIEN POSÉ (#26804) — un sticker à gabarit ; 🔗 est ce qu'un lecteur qui
+ * ne connaît pas la forme montre à sa place. */
+const storyLinkObject = (layer: StudioTextLayer, link: StudioLink, z: number): ObjectV3 => {
+  const { locale: _locale, ...object } = storyTextObject(layer, z);
+  return { ...object, kind: 'sticker', payload: { emoji: '🔗', templateId: link.templateId, slots: link.slots } };
+};
+
 function composeObjects(input: StoryComposition): ObjectV3[] {
   const { background, overlay, sound } = input;
   const texts = input.texts.filter((layer) => layer.text.trim() !== '');
@@ -274,7 +281,7 @@ function composeObjects(input: StoryComposition): ObjectV3[] {
         ]
       : []),
     // Les textes PAR-DESSUS tout le reste, dans leur ordre de pose.
-    ...texts.map((layer, index) => storyTextObject(layer, 3 + index)),
+    ...texts.map((layer, index) => (layer.link === undefined ? storyTextObject(layer, 3 + index) : storyLinkObject(layer, layer.link, 3 + index))),
   ];
   if (content.length === 0 || background !== undefined) return content;
   const plain: ObjectV3 = {
@@ -309,15 +316,15 @@ export function composeStoryCanvas(input: StoryComposition): CanvasV3 | null {
 type VisualSlot<A> = {
   readonly source: A;
   readonly mediaType: StudioMediaKind;
-  readonly aspectRatio?: number;
+  readonly aspectRatio?: number | undefined;
   readonly frame?: StoryFrame;
-  readonly filter?: StoryFilterId;
+  readonly filter?: StoryFilterId | undefined;
   readonly trim?: StudioMediaTrim;
   readonly muted?: true;
   readonly crop?: MediaCropRect;
   readonly rotation?: number;
 };
-type OverlaySlot<A> = VisualSlot<A> & { readonly pose: StudioPose; readonly timing?: StudioTiming };
+type OverlaySlot<A> = VisualSlot<A> & { readonly pose: StudioPose; readonly timing?: StudioTiming | undefined };
 type SoundSlot<A> = { readonly source: A; readonly plane: StudioPlane };
 
 /** Un emplacement du studio CONVERTI en `StoryComposition` — l'ADRESSE

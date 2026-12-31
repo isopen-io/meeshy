@@ -111,10 +111,10 @@ struct BubbleStandardLayout: View {
     let onShowTranslationDetail: ((String) -> Void)?
     /// Phase 5 wiring (audio playback persistence): a tap on the play button
     /// of an audio bubble forwards the attachmentId here so the parent VM
-    /// can build the queue and ask the shared `ConversationAudioCoordinator`
-    /// to start. Optional so non-audio bubbles and preview call sites stay
-    /// unchanged.
+    /// can build the queue and ask the shared `ConversationAudioCoordinator` to start.
     let onPlayAudio: ((String) -> Void)?
+    /// Un drapeau touché au pied d'un vocal : la langue vaut pour CE message (#26780).
+    let onChooseAudioLanguage: ((String) -> Void)?
     let onScrollToMessage: ((String) -> Void)?
     /// Cold-open (F1) : nom de conversation / file "à suivre" — forwardés
     /// tels quels jusqu'à `AudioMediaView.conversationName` /
@@ -717,7 +717,7 @@ struct BubbleStandardLayout: View {
                         showShareSheet = true
                     },
                     onShowTranslationDetail: onShowTranslationDetail,
-                    onPlayAudio: onPlayAudio,
+                    onPlayAudio: onPlayAudio, onChooseAudioLanguage: onChooseAudioLanguage,
                     conversationName: conversationName,
                     audioQueueTailProvider: audioQueueTailProvider,
                     parentIsMe: content.isMe,

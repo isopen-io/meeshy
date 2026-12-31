@@ -8,6 +8,8 @@ import {
   purgeAccountLocalData,
   type PreservedSession,
 } from './accounts';
+import { profileEditsStorageKey } from './profile-edits';
+import { reactionReplayStorageKey } from './reaction-replay';
 import { rowGesturesStorageKey } from './row-gestures';
 import { createAppQueryClient } from './query-client';
 import { createSessionStore, type SessionStorage, type SessionUser } from './session';
@@ -302,13 +304,19 @@ describe('les données locales d’un compte déconnecté', () => {
       'meeshy.composer-wand.u_b2.c1': '[]',
       'meeshy.translation-offer.u_a1': '[]',
       'meeshy.translation-offer.u_b2': '[]',
+      'meeshy.compose-language.u_a1': '[["c1","en"]]',
+      'meeshy.compose-language.u_b2': '[["c1","de"]]',
+      'meeshy.audio-autoplay.u_a1': '1',
+      'meeshy.audio-autoplay.u_b2': '1',
       'meeshy.scheme': 'dark',
     });
 
     purgeAccountLocalData({ storage, userId: 'a1', keys: [...storage.raw.keys()] });
 
     expect([...storage.raw.keys()].sort()).toEqual([
+      'meeshy.audio-autoplay.u_b2',
       'meeshy.call-journal.u_b2',
+      'meeshy.compose-language.u_b2',
       'meeshy.composer-wand.u_b2.c1',
       'meeshy.draft.story.b2',
       'meeshy.draft.u_b2.c1',
@@ -326,6 +334,28 @@ describe('les données locales d’un compte déconnecté', () => {
     purgeAccountLocalData({ storage, userId: 'a1', keys: [...storage.raw.keys()] });
 
     expect([...storage.raw.keys()]).toEqual([rowGesturesStorageKey('b2')]);
+  });
+
+  test('ses réactions en attente partent avec lui (#5868), jamais celles d’un autre compte', () => {
+    const storage = memoryStorage({
+      [reactionReplayStorageKey('a1')]: '[]',
+      [reactionReplayStorageKey('b2')]: '[]',
+    });
+
+    purgeAccountLocalData({ storage, userId: 'a1', keys: [...storage.raw.keys()] });
+
+    expect([...storage.raw.keys()]).toEqual([reactionReplayStorageKey('b2')]);
+  });
+
+  test('ses éditions de profil en attente partent avec lui (#6325), jamais celles d’un autre compte', () => {
+    const storage = memoryStorage({
+      [profileEditsStorageKey('a1')]: '[]',
+      [profileEditsStorageKey('b2')]: '[]',
+    });
+
+    purgeAccountLocalData({ storage, userId: 'a1', keys: [...storage.raw.keys()] });
+
+    expect([...storage.raw.keys()]).toEqual([profileEditsStorageKey('b2')]);
   });
 
   test('ses identités anonymes tenues partent avec lui (#8816), jamais celles d’un autre compte', () => {

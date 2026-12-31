@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.call.ActiveCallIdentity
+import me.meeshy.ui.component.kit.MeeshyKitColor
 import me.meeshy.ui.motion.bounceOnAppear
 import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshyPalette
@@ -55,6 +56,9 @@ internal object ConversationRowJoinCall {
 
     /** Le vert de succès dit un état (informatif) ; la couleur primaire dit une action (iOS `brandPrimary`, #24305). */
     fun chipColor(inTheCall: Boolean): Color = if (inTheCall) MeeshyPalette.Success else MeeshyPalette.Indigo500
+
+    /** L'encre du mot, tirée de son fond (#26823) : indigo950 sur le vert (8,3:1, l'encre des boutons d'appel verts), blanche sur l'indigo. */
+    fun chipInk(inTheCall: Boolean): Color = MeeshyKitColor.inkOn(chipColor(inTheCall), darkInk = MeeshyPalette.Indigo950)
 }
 
 /** La pastille « Joindre » / « Dedans » au bord droit de la ligne d'appel (iOS `ConversationPreviewLine`, #24314). */
@@ -80,7 +84,7 @@ internal fun ConversationRowJoinButton(onClick: () -> Unit, inTheCall: Boolean =
             text = stringResource(ConversationRowJoinCall.chipLabel(inTheCall)),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MeeshyPalette.White,
+            color = ConversationRowJoinCall.chipInk(inTheCall),
             modifier = Modifier
                 .clip(CircleShape)
                 .background(ConversationRowJoinCall.chipColor(inTheCall))

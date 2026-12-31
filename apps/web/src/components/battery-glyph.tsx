@@ -1,5 +1,6 @@
 import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
 import { BATTERY_TONE_COLOR as TONE_INK, type BatteryTone } from '@/lib/battery/battery-tone';
+import { ringRadius } from './rail-tile';
 
 /**
  * **LE DESSIN D'UNE BATTERIE** (#14147) — pur, sans hook : `Avatar` est appelé comme une fonction par des témoins
@@ -23,11 +24,13 @@ export const BATTERY_LEVEL_MIN_WIDTH = 22;
 export function AvatarBatteryBadge({
   badge,
   size,
+  outerRadius,
 }: {
   readonly badge: { readonly tone: BatteryTone; readonly level: number; readonly charging: boolean };
   readonly size: number;
+  readonly outerRadius?: number | undefined;
 }) {
-  const { battery } = resolveAvatarAdornments({ nominal: size });
+  const { battery } = resolveAvatarAdornments({ nominal: size, ...ringRadius(outerRadius) });
   if (!battery.drawn) return null;
   return (
     <span

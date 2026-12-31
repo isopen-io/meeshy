@@ -155,7 +155,7 @@ final class FeedViewModelTests: XCTestCase {
         let (sut, api, _, _) = makeSUT()
         let post1 = Self.makeAPIPost(id: "p1", content: "First post")
         let post2 = Self.makeAPIPost(id: "p2", content: "Second post")
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [post1, post2]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [post1, post2]))
 
         await sut.loadFeed(forceRefresh: true)
 
@@ -169,7 +169,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_didReconnect_backfillsFeedFromNetwork() async {
         let (sut, api, socket, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", content: "Backfilled")]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", content: "Backfilled")]))
         sut.subscribeToSocketEvents()
 
         // Un reconnect du socket social doit declencher un refresh du feed
@@ -198,7 +198,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_loadFeed_whenAlreadyLoading_guardsAgainstDoubleLoad() async {
         let (sut, api, _, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse())
+        api.stub("/social/posts", result: Self.makePaginatedResponse())
 
         let task1 = Task { await sut.loadFeed(forceRefresh: true) }
         let task2 = Task { await sut.loadFeed(forceRefresh: true) }
@@ -214,7 +214,7 @@ final class FeedViewModelTests: XCTestCase {
         let failResponse: PaginatedAPIResponse<[APIPost]> = JSONStub.decode("""
         {"success":false,"data":[],"pagination":null,"error":"Feed unavailable"}
         """)
-        api.stub("/posts/feed", result: failResponse)
+        api.stub("/social/posts", result: failResponse)
 
         await sut.loadFeed(forceRefresh: true)
 
@@ -225,7 +225,7 @@ final class FeedViewModelTests: XCTestCase {
     func test_loadFeed_storesNextCursorAndHasMore() async {
         let (sut, api, _, _) = makeSUT()
         let post = Self.makeAPIPost(id: "paginated-1")
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [post], hasMore: true, nextCursor: "abc123"))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [post], hasMore: true, nextCursor: "abc123"))
 
         await sut.loadFeed()
 
@@ -243,7 +243,7 @@ final class FeedViewModelTests: XCTestCase {
         for i in 0..<10 {
             initialPosts.append(Self.makeAPIPost(id: "post-\(i)", content: "Post \(i)"))
         }
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: initialPosts, hasMore: true, nextCursor: "cursor-page2"))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: initialPosts, hasMore: true, nextCursor: "cursor-page2"))
 
         await sut.loadFeed(forceRefresh: true)
         XCTAssertEqual(sut.posts.count, 10)
@@ -253,7 +253,7 @@ final class FeedViewModelTests: XCTestCase {
             Self.makeAPIPost(id: "post-10", content: "Post 10"),
             Self.makeAPIPost(id: "post-11", content: "Post 11")
         ]
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: morePosts, hasMore: false))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: morePosts, hasMore: false))
 
         // Trigger loadMore from near the end (index 5 with 10 posts, threshold = 10-5 = 5)
         let triggerPost = sut.posts[5]
@@ -273,7 +273,7 @@ final class FeedViewModelTests: XCTestCase {
         for i in 0..<10 {
             initialPosts.append(Self.makeAPIPost(id: "post-\(i)"))
         }
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: initialPosts, hasMore: true, nextCursor: "c2"))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: initialPosts, hasMore: true, nextCursor: "c2"))
 
         await sut.loadFeed(forceRefresh: true)
 
@@ -282,7 +282,7 @@ final class FeedViewModelTests: XCTestCase {
             Self.makeAPIPost(id: "post-9", content: "Duplicate"),
             Self.makeAPIPost(id: "post-10", content: "New")
         ]
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: dupeAndNew))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: dupeAndNew))
 
         let triggerPost = sut.posts[5]
         await sut.loadMoreIfNeeded(currentPost: triggerPost)
@@ -297,7 +297,7 @@ final class FeedViewModelTests: XCTestCase {
         for i in 0..<20 {
             initialPosts.append(Self.makeAPIPost(id: "post-\(i)"))
         }
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: initialPosts, hasMore: true, nextCursor: "c2"))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: initialPosts, hasMore: true, nextCursor: "c2"))
 
         await sut.loadFeed(forceRefresh: true)
         let initialRequestCount = api.requestCount
@@ -313,7 +313,7 @@ final class FeedViewModelTests: XCTestCase {
         let (sut, api, _, _) = makeSUT()
 
         let posts = (0..<6).map { Self.makeAPIPost(id: "p\($0)") }
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: posts, hasMore: false))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: posts, hasMore: false))
 
         await sut.loadFeed(forceRefresh: true)
         let initialRequestCount = api.requestCount
@@ -346,7 +346,7 @@ final class FeedViewModelTests: XCTestCase {
         let requestCountAfterCacheLoad = api.requestCount
 
         let morePosts = [Self.makeAPIPost(id: "post-10", content: "Post 10")]
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: morePosts, hasMore: true, nextCursor: "cursor-page2"))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: morePosts, hasMore: true, nextCursor: "cursor-page2"))
 
         let triggerPost = sut.posts[5] // index 5 of 10, threshold = 10-5 = 5
         await sut.loadMoreIfNeeded(currentPost: triggerPost)
@@ -377,7 +377,7 @@ final class FeedViewModelTests: XCTestCase {
     func test_loadFeed_forceRefresh_doesNotReturnBeforeTheFetchedPageIsPersisted() async {
         let store = GatedFeedCacheStore()
         let (sut, api, _, _) = makeSUT(feedCache: store)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(
+        api.stub("/social/posts", result: Self.makePaginatedResponse(
             posts: [Self.makeAPIPost(id: "net-0", content: "Net 0")], hasMore: false, nextCursor: nil
         ))
 
@@ -428,7 +428,7 @@ final class FeedViewModelTests: XCTestCase {
         for i in 0..<10 {
             initialPosts.append(Self.makeAPIPost(id: "post-\(i)"))
         }
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(
+        api.stub("/social/posts", result: Self.makePaginatedResponse(
             posts: initialPosts, hasMore: true, nextCursor: "cursor-page2"
         ))
 
@@ -438,7 +438,7 @@ final class FeedViewModelTests: XCTestCase {
         // Stub a different response for the second page so we'd notice if
         // multiple page-2 fetches actually completed.
         let morePosts = [Self.makeAPIPost(id: "post-10")]
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: morePosts))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: morePosts))
 
         // Five cells near the threshold all fire concurrently. With
         // structured concurrency on @MainActor, they all suspend at the
@@ -465,7 +465,7 @@ final class FeedViewModelTests: XCTestCase {
     func test_likePost_optimisticSuccess_togglesIsLikedAndIncrementsCount() async {
         let (sut, api, _, _) = makeSUT()
         let post = Self.makeAPIPost(id: "like-test", likeCount: 10)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [post]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [post]))
         await sut.loadFeed(forceRefresh: true)
 
         XCTAssertEqual(sut.posts[0].likes, 10)
@@ -491,7 +491,7 @@ final class FeedViewModelTests: XCTestCase {
 
         let (sut, api, _, _) = makeSUT()
         let post = Self.makeAPIPost(id: "like-detail-test", likeCount: 7)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [post]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [post]))
         await sut.loadFeed(forceRefresh: true)
         try? await CacheCoordinator.shared.feed.save([sut.posts[0]], for: "like-detail-test")
 
@@ -517,7 +517,7 @@ final class FeedViewModelTests: XCTestCase {
         let store = RecordingFeedCacheStore()
         let (sut, api, _, _) = makeSUT(feedCache: store)
         let post = Self.makeAPIPost(id: "order-test", likeCount: 4)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [post]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [post]))
         await sut.loadFeed(forceRefresh: true)
         try? await store.save([sut.posts[0]], for: "order-test")
 
@@ -537,7 +537,7 @@ final class FeedViewModelTests: XCTestCase {
         queue.enqueueResult = .failure(APIError.networkError(URLError(.timedOut)))
         let (sut, api, _, _) = makeSUT(offlineQueue: queue)
         let post = Self.makeAPIPost(id: "rollback-test", likeCount: 5)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [post]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [post]))
         await sut.loadFeed(forceRefresh: true)
 
         await sut.likePost("rollback-test")
@@ -549,7 +549,7 @@ final class FeedViewModelTests: XCTestCase {
     func test_likePost_unlikeAlreadyLiked_decrementsCount() async {
         let (sut, api, _, _) = makeSUT()
         let post = Self.makeAPIPost(id: "unlike-test", likeCount: 8)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [post]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [post]))
         await sut.loadFeed(forceRefresh: true)
 
         // First like
@@ -577,7 +577,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_likePost_withInvalidPostId_doesNothing() async {
         let (sut, api, _, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1")]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1")]))
         await sut.loadFeed(forceRefresh: true)
         let initialRequestCount = api.requestCount
 
@@ -593,7 +593,7 @@ final class FeedViewModelTests: XCTestCase {
         // instead of calling postService directly.
         let queue = MockOfflineQueue()
         let (sut, api, _, _) = makeSUT(offlineQueue: queue)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", commentCount: 3)]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", commentCount: 3)]))
         await sut.loadFeed(forceRefresh: true)
 
         await sut.sendComment(postId: "p1", content: "Nice post!", originalLanguage: "en")
@@ -611,7 +611,7 @@ final class FeedViewModelTests: XCTestCase {
     func test_sendComment_withParentId_passesParentId() async {
         let queue = MockOfflineQueue()
         let (sut, api, _, _) = makeSUT(offlineQueue: queue)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1")]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1")]))
         await sut.loadFeed(forceRefresh: true)
 
         await sut.sendComment(postId: "p1", content: "reply", originalLanguage: "en", parentId: "c1")
@@ -624,7 +624,7 @@ final class FeedViewModelTests: XCTestCase {
         let queue = MockOfflineQueue()
         queue.enqueueResult = .failure(APIError.networkError(URLError(.timedOut)))
         let (sut, api, _, _) = makeSUT(offlineQueue: queue)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", commentCount: 3)]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", commentCount: 3)]))
         await sut.loadFeed(forceRefresh: true)
 
         await sut.sendComment(postId: "p1", content: "failing comment", originalLanguage: "en")
@@ -642,7 +642,7 @@ final class FeedViewModelTests: XCTestCase {
     func test_sendComment_stampsTheAuthoredLanguageOnTheOptimisticRow() async {
         let queue = MockOfflineQueue()
         let (sut, api, _, _) = makeSUT(offlineQueue: queue)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1")]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1")]))
         await sut.loadFeed(forceRefresh: true)
 
         await sut.sendComment(postId: "p1", content: "Ceci a tout l'air d'être du français", originalLanguage: "de")
@@ -663,7 +663,7 @@ final class FeedViewModelTests: XCTestCase {
         // stuck "liked" forever even though the server never accepted it.
         let queue = MockOfflineQueue()
         let (sut, api, _, _) = makeSUT(offlineQueue: queue)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", likeCount: 5)]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", likeCount: 5)]))
         await sut.loadFeed(forceRefresh: true)
 
         await sut.likePost("p1")
@@ -689,7 +689,7 @@ final class FeedViewModelTests: XCTestCase {
     func test_likePost_doesNotRollBack_whenOutcomeApplied() async {
         let queue = MockOfflineQueue()
         let (sut, api, _, _) = makeSUT(offlineQueue: queue)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", likeCount: 5)]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", likeCount: 5)]))
         await sut.loadFeed(forceRefresh: true)
 
         await sut.likePost("p1")
@@ -707,7 +707,7 @@ final class FeedViewModelTests: XCTestCase {
     func test_sendComment_rollsBack_whenOutcomeExhausted() async {
         let queue = MockOfflineQueue()
         let (sut, api, _, _) = makeSUT(offlineQueue: queue)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", commentCount: 3)]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", commentCount: 3)]))
         await sut.loadFeed(forceRefresh: true)
 
         await sut.sendComment(postId: "p1", content: "doomed comment", originalLanguage: "en")
@@ -749,7 +749,7 @@ final class FeedViewModelTests: XCTestCase {
     func test_deletePost_success_removesPostFromList() async {
         let (sut, api, _, _) = makeSUT()
         let posts = [Self.makeAPIPost(id: "p1"), Self.makeAPIPost(id: "p2")]
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: posts))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: posts))
         await sut.loadFeed(forceRefresh: true)
 
         XCTAssertEqual(sut.posts.count, 2)
@@ -762,7 +762,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_deletePost_failure_restoresPost() async {
         let (sut, api, _, postService) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1")]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1")]))
         await sut.loadFeed(forceRefresh: true)
 
         postService.deleteResult = .failure(APIError.networkError(URLError(.timedOut)))
@@ -777,7 +777,7 @@ final class FeedViewModelTests: XCTestCase {
     /// et un refus du serveur ne glisse rien dans le fil.
     func test_deletePost_outsideTheLoadedFeed_stillDeletes_andAFailureLeavesTheFeedAlone() async {
         let (sut, api, _, postService) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1")]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1")]))
         await sut.loadFeed(forceRefresh: true)
 
         await sut.deletePost("p-elsewhere")
@@ -971,6 +971,17 @@ final class FeedViewModelTests: XCTestCase {
             "optimistic post must be keyed by the cmid for ST2 reconcile")
     }
 
+    /// #21810 — la publication qui part montre déjà son fichier son comme un fichier, avec son nom ; une prise, son onde.
+    func test_publishMedia_optimisticPost_keepsWhatASoundIs() async {
+        let (sut, _, _, _) = makeSUT(offlineQueue: MockOfflineQueue())
+        let song = URL(fileURLWithPath: "/tmp/" + ImportedCopyName.copyName(of: "Podcast.mp3", through: .composerSound))
+
+        await sut.publish(mediaIntent([song, URL(fileURLWithPath: "/tmp/voice_1.m4a")], content: "Écoutez", originalLanguage: "fr"))
+
+        XCTAssertEqual(sut.posts.first?.media.map(\.audioKind), [.file, nil])
+        XCTAssertEqual(sut.posts.first?.media.map(\.fileName), ["Podcast.mp3", nil])
+    }
+
     func test_publishMedia_reelType_enqueuesReelAndInsertsReelOptimisticPost() async {
         let queue = MockOfflineQueue()
         let (sut, _, _, _) = makeSUT(offlineQueue: queue)
@@ -1024,7 +1035,7 @@ final class FeedViewModelTests: XCTestCase {
     ) -> PublishIntent {
         PublishIntent.document(
             localMedia: urls.map {
-                ComposerDocumentMedia(url: $0, mimeType: $0.pathExtension == "mp4" ? "video/mp4" : "image/jpeg",
+                ComposerDocumentMedia(url: $0, mimeType: MimeTypeResolver.mimeType(forExtension: $0.pathExtension),
                                       durationMs: $0.pathExtension == "mp4" ? 8000 : nil)
             },
             declaredType: type, forcePlainPost: false, content: content, visibility: "PUBLIC",
@@ -1342,7 +1353,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_refresh_resetsNewPostsCountAndReloads() async {
         let (sut, api, _, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse())
+        api.stub("/social/posts", result: Self.makePaginatedResponse())
 
         // Initial load to prime state
         await sut.loadFeed(forceRefresh: true)
@@ -1388,13 +1399,14 @@ final class FeedViewModelTests: XCTestCase {
         sut.unsubscribeFromSocketEvents()
     }
 
-    func test_unsubscribeFromSocketEvents_callsUnsubscribeFeed() {
+    /// #26655 — la salle du fil reste tenue : une publication retirée ou modifiée se dit quel que soit l'écran.
+    func test_unsubscribeFromSocketEvents_keepsTheFeedRoom() {
         let (sut, _, socket, _) = makeSUT()
 
         sut.subscribeToSocketEvents()
         sut.unsubscribeFromSocketEvents()
 
-        XCTAssertEqual(socket.unsubscribeFeedCallCount, 1)
+        XCTAssertEqual(socket.unsubscribeFeedCallCount, 0)
     }
 
     func test_subscribeToSocketEvents_calledTwice_doesNotDoubleSubscribe() {
@@ -1446,7 +1458,7 @@ final class FeedViewModelTests: XCTestCase {
     /// (didReconnect ne couvre que le flap réseau, jamais ce chemin).
     func test_subscribeToSocketEvents_rearmAfterUnsubscribe_backfillsFeedFromNetwork() async {
         let (sut, api, _, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p-rearm", content: "Backfilled")]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p-rearm", content: "Backfilled")]))
 
         sut.subscribeToSocketEvents()
         sut.unsubscribeFromSocketEvents()
@@ -1466,7 +1478,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_socketPostCreated_insertsAtIndexZeroAndIncrementsNewPostsCount() async {
         let (sut, api, socket, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "existing-1")]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "existing-1")]))
         await sut.loadFeed(forceRefresh: true)
 
         XCTAssertEqual(sut.posts.count, 1)
@@ -1488,7 +1500,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_socketPostCreated_deduplicatesExistingPost() async {
         let (sut, api, socket, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "dup-1")]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "dup-1")]))
         await sut.loadFeed(forceRefresh: true)
 
         sut.subscribeToSocketEvents()
@@ -1550,7 +1562,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_socketPostDeleted_removesPostFromList() async {
         let (sut, api, socket, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "delete-me")]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "delete-me")]))
         await sut.loadFeed(forceRefresh: true)
 
         sut.subscribeToSocketEvents()
@@ -1569,7 +1581,7 @@ final class FeedViewModelTests: XCTestCase {
     func test_socketPostUpdated_updatesExistingPostAndPreservesIsLiked() async {
         let (sut, api, socket, _) = makeSUT()
         let post = Self.makeAPIPost(id: "update-me", content: "Original", likeCount: 5)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [post]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [post]))
         await sut.loadFeed(forceRefresh: true)
 
         // Simulate the user having liked this post locally
@@ -1593,7 +1605,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_socketPostLiked_updatesLikeCount() async {
         let (sut, api, socket, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "liked-post", likeCount: 5)]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "liked-post", likeCount: 5)]))
         await sut.loadFeed(forceRefresh: true)
 
         sut.subscribeToSocketEvents()
@@ -1612,7 +1624,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_socketPostUnliked_updatesLikeCount() async {
         let (sut, api, socket, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "unliked-post", likeCount: 10)]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "unliked-post", likeCount: 10)]))
         await sut.loadFeed(forceRefresh: true)
 
         sut.subscribeToSocketEvents()
@@ -1633,7 +1645,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_socketCommentAdded_updatesCommentCount() async {
         let (sut, api, socket, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "commented-post", commentCount: 3)]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "commented-post", commentCount: 3)]))
         await sut.loadFeed(forceRefresh: true)
 
         sut.subscribeToSocketEvents()
@@ -1658,7 +1670,7 @@ final class FeedViewModelTests: XCTestCase {
         // and currentUserReactions (heart state lost for an already-reacted
         // comment landing via socket).
         let (sut, api, socket, _) = makeSUT(preferredLanguages: ["fr"])
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "commented-post", commentCount: 3)]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "commented-post", commentCount: 3)]))
         await sut.loadFeed(forceRefresh: true)
 
         sut.subscribeToSocketEvents()
@@ -1685,7 +1697,7 @@ final class FeedViewModelTests: XCTestCase {
     func test_socketCommentAdded_withCmid_reconcilesOptimisticRowInsteadOfDuplicating() async {
         let queue = MockOfflineQueue()
         let (sut, api, socket, _) = makeSUT(offlineQueue: queue)
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", commentCount: 0)]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "p1", commentCount: 0)]))
         await sut.loadFeed(forceRefresh: true)
         sut.subscribeToSocketEvents()
 
@@ -1711,7 +1723,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_socketCommentDeleted_updatesCommentCount() async {
         let (sut, api, socket, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "comment-del-post", commentCount: 5)]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "comment-del-post", commentCount: 5)]))
         await sut.loadFeed(forceRefresh: true)
 
         sut.subscribeToSocketEvents()
@@ -1774,7 +1786,7 @@ final class FeedViewModelTests: XCTestCase {
 
     func test_socketPostReposted_insertsRepostAndIncrementsNewPostsCount() async {
         let (sut, api, socket, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "existing")]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "existing")]))
         await sut.loadFeed(forceRefresh: true)
 
         sut.subscribeToSocketEvents()
@@ -1801,7 +1813,7 @@ final class FeedViewModelTests: XCTestCase {
     /// fil. Le fil applique ici le partage que fait déjà sa lecture REST.
     func test_socketPostReposted_ofATrayType_doesNotEnterTheFeed() async {
         let (sut, api, socket, _) = makeSUT()
-        api.stub("/posts/feed", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "existing")]))
+        api.stub("/social/posts", result: Self.makePaginatedResponse(posts: [Self.makeAPIPost(id: "existing")]))
         await sut.loadFeed(forceRefresh: true)
 
         sut.subscribeToSocketEvents()

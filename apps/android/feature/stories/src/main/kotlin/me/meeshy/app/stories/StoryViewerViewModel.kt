@@ -41,6 +41,7 @@ import me.meeshy.sdk.model.story.StoryReaderPause
 import me.meeshy.sdk.model.story.StoryRepostDestination
 import me.meeshy.sdk.model.story.StoryRepostFailure
 import me.meeshy.sdk.model.story.StoryViewerContentRules
+import me.meeshy.sdk.model.story.sizedForScreen
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.PostCommentSettingsRepository
@@ -53,6 +54,7 @@ import me.meeshy.sdk.story.InMemoryStoryViewedLedger
 import me.meeshy.sdk.story.StoryDirectRepostOutcome
 import me.meeshy.sdk.story.StoryReactionDelivery
 import me.meeshy.sdk.story.StoryReactionPublisher
+import me.meeshy.sdk.story.StoryReactionRefusals
 import me.meeshy.sdk.story.StoryRepository
 import me.meeshy.sdk.story.StoryRepostPublisher
 import me.meeshy.sdk.story.StorySlideImpressions
@@ -84,6 +86,8 @@ class StoryViewerViewModel @Inject constructor(
     private val viewedLedger: StoryViewedLedger = InMemoryStoryViewedLedger(),
     private val commentSettings: PostCommentSettingsRepository? = null,
     translations: SocialTranslations? = null,
+    private val screenWidth: StoryScreenWidth = StoryScreenWidth.Unknown,
+    private val reactionRefusals: StoryReactionRefusals = StoryReactionRefusals(),
 ) : ViewModel() {
 
     private val userId: String = savedStateHandle.get<String>(USER_ID_ARG).orEmpty()
@@ -192,12 +196,20 @@ class StoryViewerViewModel @Inject constructor(
     init {
         load()
         observeReactionDeltas()
+        observeReactionRefusals()
         observeTranslationUpdates()
         observeTranslationChoice()
         observeStoryDeletions()
         observeStoryUpdates()
         observeGameMoment()
         bookmarks.follow(socialSocket.postBookmarked)
+    }
+
+    /** Une réaction posée hors ligne, refusée au retour du réseau (#26885) : éteinte et dite comme un refus reçu au toucher. */
+    private fun observeReactionRefusals() {
+        viewModelScope.launch {
+            reactionRefusals.events.collect { settle(it.storyId, it.emoji, it.refusal) }
+        }
     }
 
     private fun observeGameMoment() {
@@ -224,7 +236,7 @@ class StoryViewerViewModel @Inject constructor(
                 val storyId = event.story.id
                 val existingSlide = slideNamed(storyId) ?: return@collectEachSafely
                 val prefs = sessionRepository.currentUser.value ?: EmptyContentPreferences
-                val newSlide = event.story.toStoryItem().let { item -> rawItems[item.id] = item; projector.project(item, existingSlide.accentHex, prefs) }
+                val newSlide = event.story.toStoryItem().let { item -> rawItems[item.id] = item; projector.project(item.sizedForScreen(screenWidth.px()), existingSlide.accentHex, prefs) }
                 playback = playback.replacingSlide(newSlide)
                 if (event.engagementReset == true) reactionStates.forget(storyId)
                 emit()
@@ -516,10 +528,21 @@ class StoryViewerViewModel @Inject constructor(
 
     fun markCurrentViewed() {
         val slideId = playback.currentSlide?.id ?: return
-        slideImpressions.record(slideId)
+        val uncounted = isUncountedView(slideId)
+        if (!uncounted) slideImpressions.record(slideId)
         viewModelScope.launch {
-            runCatching { viewReporter.report(slideId) }
+            runCatching { if (uncounted) viewReporter.seenHereOnly(slideId) else viewReporter.report(slideId) }
         }
+    }
+
+    /**
+     * Ma propre story : la passerelle n'en compte ni la vue, ni l'impression, ni la durée (#26654). Une REPUBLICATION à moi
+     * reste comptée : la regarder crédite l'original.
+     */
+    private fun isUncountedView(storyId: String): Boolean {
+        val me = sessionRepository.currentUserId ?: return false
+        val isMine = playback.groups.any { group -> group.userId == me && group.slides.any { it.id == storyId } }
+        return isMine && rawItems[storyId]?.let { it.repostOfId == null && it.originalRepostOfId == null } == true
     }
 
     /**
@@ -565,6 +588,7 @@ class StoryViewerViewModel @Inject constructor(
      * Fire-and-forget, matching the impression: a failure is analytics the viewer should never see fail.
      */
     private fun recordDwellView(view: QualifiedView) {
+        if (isUncountedView(view.postId)) return
         viewModelScope.launch {
             try {
                 postRepository.viewPost(view.postId, view.dwellMs.toInt())
@@ -597,11 +621,16 @@ class StoryViewerViewModel @Inject constructor(
             } catch (_: Exception) {
                 StoryReactionDelivery.Refused(httpStatus = null, limitReached = false)
             }
-            val recovery = StoryReactionRecovery.decide(delivery) as? StoryReactionRecovery.Rollback ?: return@launch
-            if (reactionStates.withdraw(slideId, emoji)) emit()
-            if (playback.currentSlide?.id == slideId) {
-                toastChannel.trySend(FeedbackToastRequest(recovery.messageRes, FeedbackKind.Error))
-            }
+            settle(slideId, emoji, delivery)
+        }
+    }
+
+    /** Un refus reprend CE toucher sur SA story, et se dit si elle est encore à l'écran ; tout le reste garde l'emoji allumé. */
+    private fun settle(storyId: String, emoji: String, delivery: StoryReactionDelivery) {
+        val recovery = StoryReactionRecovery.decide(delivery) as? StoryReactionRecovery.Rollback ?: return
+        if (reactionStates.withdraw(storyId, emoji)) emit()
+        if (recovery.messageRes != null && playback.currentSlide?.id == storyId) {
+            toastChannel.trySend(FeedbackToastRequest(recovery.messageRes, FeedbackKind.Error))
         }
     }
 
@@ -726,7 +755,7 @@ class StoryViewerViewModel @Inject constructor(
         return StoryGroupSlides(
             userId = id,
             authorName = username,
-            slides = stories.map { projector.project(it.also { item -> rawItems[item.id] = item }, avatarColor, prefs) },
+            slides = stories.map { projector.project(it.also { item -> rawItems[item.id] = item }.sizedForScreen(screenWidth.px()), avatarColor, prefs) },
             avatarUrl = resolveServedImageUrl(avatarURL, config.apiBaseUrl),
             authorPresence = authorPresence,
         )

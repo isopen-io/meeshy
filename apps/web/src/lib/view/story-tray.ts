@@ -22,7 +22,8 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 export type StoryTrayGroup = {
   readonly authorId: string;
   readonly author: StoryTrayAuthor | undefined;
-  /** Les stories de cet auteur, la plus récente d'abord. */
+  /** Les stories de cet auteur, la plus récente d'abord — VIDE pour un auteur
+   * qui n'a qu'une humeur (#6182). */
   readonly stories: readonly StoryTrayPost[];
   /** La plus récente, pour le tri et pour la miniature. */
   readonly latestAt: number;
@@ -113,12 +114,14 @@ export function groupStoriesByAuthor(
     });
   }
 
-  // Trois rangs, jamais une date seule : moi, puis le non-vu, puis le vu.
-  return groupes.sort((a, b) => {
-    if (a.isMine !== b.isMine) return a.isMine ? -1 : 1;
-    if (a.hasUnseen !== b.hasUnseen) return a.hasUnseen ? -1 : 1;
-    return b.latestAt - a.latestAt;
-  });
+  return groupes.sort(byRailRank);
+}
+
+/** Trois rangs, jamais une date seule : moi, puis le non-vu, puis le vu. */
+function byRailRank(a: StoryTrayGroup, b: StoryTrayGroup): number {
+  if (a.isMine !== b.isMine) return a.isMine ? -1 : 1;
+  if (a.hasUnseen !== b.hasUnseen) return a.hasUnseen ? -1 : 1;
+  return b.latestAt - a.latestAt;
 }
 
 /**
@@ -134,46 +137,59 @@ export function moodsByAuthor(moods: readonly StatusMoodPost[]): ReadonlyMap<str
 /** Le POST de l'humeur courante de chaque auteur — la même élection que
  * {@link moodsByAuthor}, dont il est la source : c'est lui que l'écran affiche,
  * donc lui qui reçoit l'impression `status` (#10401). */
-export function currentMoodPosts(moods: readonly StatusMoodPost[]): ReadonlyMap<string, StatusMoodPost> {
+export function currentMoodPosts(moods: readonly StatusMoodPost[], now: number = Date.now()): ReadonlyMap<string, StatusMoodPost> {
   const byAuthor = new Map<string, StatusMoodPost>();
   for (const post of moods) {
     const authorId = post.author?.id ?? post.authorId;
     if (authorId === undefined || byAuthor.has(authorId)) continue;
     if (post.moodEmoji === null || post.moodEmoji === undefined || post.moodEmoji === '') continue;
+    /* UNE HUMEUR ÉCHUE NE S'ANNONCE PAS (#26647) : elle se juge ici, sans relecture. */
+    if (post.expiresAt != null && instantOf(post.expiresAt) <= now) continue;
     byAuthor.set(authorId, post);
   }
   return byAuthor;
 }
 
 /**
- * **FUSIONNE LE CORPUS DES HUMEURS DANS LES GROUPES DE STORIES** (#5652).
+ * **FUSIONNE LE CORPUS DES HUMEURS DANS LES GROUPES DE STORIES** (#5652, #6182).
  *
- * Le rail « vivants » d'iOS peint UNE pastille par auteur, portant à la fois
- * l'anneau de story ET le badge d'humeur (`LentilleRailEntry.moodEmoji`,
- * `StoriesVivantsRail.swift`) — deux corpus, une seule vue. Ici, seuls les
- * auteurs qui ont DÉJÀ une entrée (au moins une story) reçoivent leur humeur :
- * un auteur qui n'a QU'un statut, sans story, n'a pas encore de pastille dans
- * ce rail — écart assumé de ce premier jet, la fusion complète (créer une
- * pastille pour un statut seul) est un travail de plus grande ampleur que ce
- * lot ne couvre pas.
+ * Une pastille par auteur, anneau de story ET badge d'humeur. Un auteur qui n'a
+ * qu'une humeur reçoit la sienne, sans story : anneau éteint, rangée parmi les
+ * vus à la date de l'humeur. Le lecteur n'en reçoit pas — sa cellule
+ * (`selfRailEntry`) porte déjà la sienne.
  *
- * `Post.moodEmoji` (schema.prisma) — la PLUS RÉCENTE humeur de chaque auteur,
- * le corpus étant déjà trié `createdAt desc` par `PostFeedService.getStatuses`.
+ * `Post.moodEmoji` — la PLUS RÉCENTE humeur de chaque auteur, le corpus étant
+ * déjà trié `createdAt desc` par `PostFeedService.getStatuses`.
  */
 export function withMoods(
   groups: readonly StoryTrayGroup[],
   moods: readonly StatusMoodPost[],
+  viewerId?: string,
 ): readonly StoryTrayGroup[] {
-  const moodByAuthor = moodsByAuthor(moods);
-  if (moodByAuthor.size === 0) return groups;
-  const postByAuthor = currentMoodPosts(moods);
-  return groups.map((g) => {
-    const mood = moodByAuthor.get(g.authorId);
-    if (mood === undefined) return g;
-    const postId = postByAuthor.get(g.authorId)?.id;
-    return postId === undefined ? { ...g, moodEmoji: mood } : { ...g, moodEmoji: mood, moodPostId: postId };
+  const moodPosts = currentMoodPosts(moods);
+  if (moodPosts.size === 0) return groups;
+  const withStories = groups.map((g) => {
+    const post = moodPosts.get(g.authorId);
+    return post === undefined ? g : { ...g, moodEmoji: post.moodEmoji ?? '', moodPostId: post.id };
   });
+  const grouped = new Set(groups.map((g) => g.authorId));
+  const moodOnly = [...moodPosts].flatMap(([authorId, post]): StoryTrayGroup[] =>
+    grouped.has(authorId) || authorId === viewerId ? [] : [moodOnlyGroup(authorId, post)],
+  );
+  return moodOnly.length === 0 ? withStories : [...withStories, ...moodOnly].sort(byRailRank);
 }
+
+const moodOnlyGroup = (authorId: string, post: StatusMoodPost): StoryTrayGroup => ({
+  authorId,
+  author: post.author,
+  stories: [],
+  latestAt: instantOf(post.createdAt),
+  hasUnseen: false,
+  isMine: false,
+  entryStoryId: '',
+  moodEmoji: post.moodEmoji ?? '',
+  moodPostId: post.id,
+});
 
 /**
  * Le nom affiché, dans l'ordre de repli d'iOS — jamais un identifiant brut.

@@ -1,6 +1,7 @@
 import { usePlaybackTelemetry } from '@/lib/telemetry/playback-session';
 import { useElectedVideoSrc } from '@/lib/media/served-video';
 import { useRememberSeenMedia } from '@/lib/media/use-remember-seen-media';
+import type { MySoundsDeps } from '@/lib/api/my-sounds';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Glyph, GlyphSvg } from './glyph';
@@ -27,6 +28,7 @@ import { publicationImageable } from '@/lib/feed/publication-imageable';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { reelStageOf } from '@/lib/reels/scene';
+import { MEDIA_ACTIONS, PUBLICATION_ACTIONS } from '@/lib/view/media-actions';
 import { useInterrupted } from '@/lib/view/use-interrupted';
 import type { ReelImagerOptions } from '@/lib/reels/reel-imager';
 import { reelPreloadOf, type ReelPageMode } from '@/lib/reels/thread';
@@ -38,6 +40,7 @@ import { contentTapOf } from '@/lib/telemetry/content-taps';
 import { useReelPlayback } from '@/lib/view/use-reel-playback';
 import { reelUnderSheet, type SceneYield } from '@/lib/view/scene-yields';
 import { ReelVeil } from './reel-veil';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
 /** Chargé À LA DEMANDE (#6903, motif D-54) : un réel de MÉDIAS (vidéo, audio,
  * images) ne paie jamais le moteur de scène. */
@@ -111,6 +114,8 @@ export type ReelPageProps = {
    * dépendances de `BackgroundTrackAudio` ; sans elle, « la piste protégée
    * est refusée » ne s'éprouve qu'en laissant partir un vrai `fetch`. */
   readonly mediaDeps?: ProtectedMediaDeps;
+  /** Le transport de `GET /sounds/:id`, injectable pour les témoins. */
+  readonly soundDeps?: MySoundsDeps;
   /** La feuille de commentaires est ouverte (`chromeYields`, #8601) : le
    * chrome du réel s'efface, inerte ; le média reste. */
   readonly chromeHidden?: boolean;
@@ -159,6 +164,7 @@ function ReelPlayable({
     [bind],
   );
   useEffect(() => (element === null ? undefined : watchMediaStall(element, setStalled)), [element]);
+  const playDisc = useLayerPresence(active && !held && status === 'paused' ? true : null);
   const bar = useRef<HTMLSpanElement | null>(null);
   useFrameProgress({ media: element, playing: status === 'playing', bar });
   usePlaybackTelemetry({ element, active, target: { kind: 'reel', id: postId }, mediaId: media.id, surface: 'reels' });
@@ -202,8 +208,8 @@ function ReelPlayable({
         {/* Le disque ▶ ne se pose que sur le réel VISIBLE : un voisin en pause
             ne l'a pas été par le lecteur, et il glisserait dans le champ à
             chaque balayage. */}
-        {active && !held && status === 'paused' ? (
-          <span aria-hidden="true" {...VIEWER_GLASS.attributes} className={`${VIEWER_GLASS.className} grid size-18 place-items-center rounded-full`}>
+        {active && playDisc.value !== null ? (
+          <span data-reel-play-disc aria-hidden="true" {...VIEWER_GLASS.attributes} {...layerMotion(playDisc.leaving)} className={`${VIEWER_GLASS.className} grid size-18 place-items-center rounded-full`}>
             <Glyph name="fillPlay" size={34} className="text-on-media" />
           </span>
         ) : null}
@@ -271,9 +277,12 @@ function ReelStage({
   preferredLanguages,
   onSoundBlocked,
   onSoundUnavailable,
+  onLibrarySound,
   mediaDeps,
+  soundDeps,
   held,
-}: Pick<ReelPageProps, 'model' | 'mode' | 'soundOn' | 'language' | 'preferredLanguages' | 'onSoundBlocked' | 'mediaDeps'> & {
+}: Pick<ReelPageProps, 'model' | 'mode' | 'soundOn' | 'language' | 'preferredLanguages' | 'onSoundBlocked' | 'mediaDeps' | 'soundDeps'> & {
+  readonly onLibrarySound: (addressed: boolean) => void;
   readonly onSoundUnavailable: (reason: ProtectedMediaUnavailableReason) => void;
   readonly held: boolean;
 }) {
@@ -298,8 +307,10 @@ function ReelStage({
           {...(poster !== undefined ? { poster } : {})}
           onSoundBlocked={onSoundBlocked}
           onSoundUnavailable={onSoundUnavailable}
+          onLibrarySound={onLibrarySound}
           held={held}
           {...(mediaDeps !== undefined ? { mediaDeps } : {})}
+          {...(soundDeps !== undefined ? { soundDeps } : {})}
         />
       </Suspense>
     );
@@ -411,7 +422,7 @@ function reelActions({
     },
     {
       action: 'share',
-      label: translate(language, 'reels.action.share'),
+      label: translate(language, PUBLICATION_ACTIONS.send),
       glyph: railGlyph('paperPlaneTilt'),
       count: model.stats.shareCount,
       onPress: () => onShare(model.id),
@@ -420,7 +431,7 @@ function reelActions({
     /* LA BAGUETTE IMAGE LE RÉEL (#16333, #16166) — là où le menu « … » l'offre : tout réel qui s'image. */
     {
       action: 'imager',
-      label: translate(language, 'media.viewer.imager'),
+      label: translate(language, MEDIA_ACTIONS.imager.labelKey),
       glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={GLYPH_SIZE.lg} />,
       onPress: onImager === undefined || !publicationImageable(model) ? undefined : () => void onImager(model),
       onPressQuick: onImager === undefined ? undefined : () => void onImager(model, { quick: true }),
@@ -462,6 +473,8 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
    * seconde règle (`sceneHasAudibleBackgroundVideo`).
    */
   const [soundUnavailable, setSoundUnavailable] = useState<ProtectedMediaUnavailableReason | null>(null);
+  /* Un son de bibliothèque ne se coupe qu'une fois son adresse reçue : avant, le bouton n'aurait aucun effet. */
+  const [librarySound, setLibrarySound] = useState(false);
   const participation = usePublicationParticipation(model.id);
   /* LA LECTURE DU RÉEL ACTIF (#10401, #6486) — impression et vue à son
      entrée à l'écran, durée et séance à sa sortie. Miroir
@@ -478,7 +491,7 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
   const sceneSound =
     stage.kind === 'scene' &&
     (soundUnavailable === null
-      ? sceneHasControllableSound({ document: stage.scene.document, sceneIndex: 0, carrier: stage.scene.carrier })
+      ? sceneHasControllableSound({ document: stage.scene.document, sceneIndex: 0, carrier: stage.scene.carrier }) || librarySound
       : sceneHasAudibleBackgroundVideo({ document: stage.scene.document, sceneIndex: 0 }));
   const playable = stage.kind === 'video' || stage.kind === 'audio' || sceneSound;
   /* LA NOTE DU CRÉDIT EST LE MUET (#9698) dès que la scène annonce un son de
@@ -494,6 +507,7 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
   /* « IMAGER » TIENT LE RÉEL (#25965) — en pause et NET tant que l'atelier le recouvre ; il reprend à la fermeture. */
   const interrupted = useInterrupted();
   const underSheet = reelUnderSheet({ yieldTo: props.sceneYield ?? 'full', active: mode === 'active' });
+  const veil = useLayerPresence(underSheet.veiled ? true : null);
   /* LES TAPS D'IDENTITÉ (#10502) — le même écouteur que la carte du fil. */
   const postId = model.id;
   const onTapCapture = useCallback(
@@ -526,10 +540,12 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
         preferredLanguages={props.preferredLanguages}
         onSoundBlocked={props.onSoundBlocked}
         onSoundUnavailable={setSoundUnavailable}
+        onLibrarySound={setLibrarySound}
         held={underSheet.held || (interrupted && mode === 'active')}
         {...(props.mediaDeps !== undefined ? { mediaDeps: props.mediaDeps } : {})}
+        {...(props.soundDeps !== undefined ? { soundDeps: props.soundDeps } : {})}
       />
-      {underSheet.veiled ? <ReelVeil src={stagePosterOf(stage)} /> : null}
+      {veil.value === null ? null : <ReelVeil src={stagePosterOf(stage)} leaving={veil.leaving} />}
       {/* LE CHROME CÈDE À LA FEUILLE (#8601, `lib/view/chrome-yields.ts`) — voile,
           identité, légende et rail s'effacent ENSEMBLE, inertes, quand on
           commente ; le média reste. C'est `ViewerBottomBar` qui cède (`hidden`),

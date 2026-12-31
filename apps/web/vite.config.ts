@@ -13,12 +13,13 @@ import { withoutDocumentComments } from './src/lib/build-document-comments.js';
 import { declaredBuildFlag } from './src/lib/build-flag.js';
 import { loadedPreloadDeps } from './src/lib/build-preload-deps.js';
 import { lighterPreloadIndexLists, preloadTableByCoOccurrence } from './src/lib/build-preload-index-order.js';
+import { shownShellBuildNumber } from './src/lib/shell-build-number.js';
 import { shellApiOrigin, withApiPreconnect } from './src/lib/net/shell-preconnect.js';
 import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
 import { adminReach } from './vite/admin-reach.js';
 import { buildOutcome } from './vite/build-outcome.js';
 import { assetFileNames, CHUNK_FILE_NAMES, chunkManifest } from './vite/chunk-manifest.js';
-import { isSmallLaw } from './vite/small-laws.js';
+import { isSharedSmallLaw, isSmallLaw } from './vite/small-laws.js';
 import { dropServiceWorkerScripts, meeshyPwa } from './vite/pwa.js';
 
 /**
@@ -501,6 +502,8 @@ export default defineConfig({
      */
     __FIXTURES__: JSON.stringify(declaredDataSource !== 'gateway'),
     __APP_VERSION__: JSON.stringify(appVersion),
+    /* #6263 — le `versionCode` / `CFBundleVersion` de la coque, `null` sur le web. */
+    __SHELL_BUILD_NUMBER__: JSON.stringify(shownShellBuildNumber(process.env)),
     /* #12654 — la révision du bundle, de la MÊME `VCS_REF` que le Dockerfile
        écrit dans `dist/build-info.json` : le contrôleur de mise à jour compare
        les deux. Absente (build local) ⇒ `null`, jamais une valeur fabriquée. */
@@ -810,8 +813,14 @@ export default defineConfig({
            * LE (i) DES NOTES (#17587) — `info-hint.tsx` sert les écrans d'entrée ET les réglages : seul, il devenait un
            * chunk de plus, et chaque écran qui le cite allongeait la table de préchargement du socle (première peinture
            * mesurée à 97,06 Ko > 97). Il voyage avec son unique dépendance, le glyphe, déjà partagé par les mêmes écrans.
+           * Le liseré d'un bouton couvert par une scène (#25082) l'y rejoint : ses deux hôtes, le fil et le réel, lisent le glyphe.
            */
-          if (/\/components\/(glyph|info-hint)\.tsx$/.test(id)) return 'glyph';
+          if (/\/components\/(glyph|info-hint|covered-focus-ring)\.tsx$/.test(id)) return 'glyph';
+          /* CE QU'UNE PIÈCE CHOISIE MONTRE (#26812). Le fil est au socle hors ligne : ce que seuls le studio, le profil, le
+             Kernel et les stickers lisent reste hors de lui. Le format d'une photo, que le fil lit, a son nom, sans quoi le
+             bundler le range avec eux et le fil les emporte tous. */
+          if (/\/(lib\/media\/heif|utils\/media-mime-type)\.[jt]s$/.test(id)) return 'media-format';
+          if (/\/lib\/(media\/each-bounded|game-photo\/use-object-url|profile\/use-images-in-flight)\.ts$/.test(id)) return 'pieces-in-flight';
           /**
            * LA LOI DU NIVEAU ET DE LA FRAPPE (#9706) — `levels`, `level-steps`,
            * `level-wire`, `mint` et `rarity` (`@meeshy/shared/utils/game`)
@@ -880,6 +889,16 @@ export default defineConfig({
              la famille : 89,02 → 88,99 Ko à la première peinture. `imager-door.ts` n'en est PAS : un groupe nommé entraîne
              ses dépendances, et le coordinateur des lecteurs y entrerait (mesuré : 92,55 Ko). */
           if (/\/components\/glyphs-(content|export)-card\.tsx?$|\/lib\/export\/imager-kind\.ts$/.test(id)) return 'card-glyphs';
+          /* LES RÈGLES D'UN OBJET DE SCÈNE QUI S'OUVRE (#26804) — lien, mention, carte : quatre morceaux, donc quatre noms dans
+             la table de préchargement de l'entrée. `opening-law` dit si une scène s'ouvre : le fil le lit, hors ligne aussi,
+             sans rien du dessin. `scene-law` porte ce dessin, pour la scène et l'atelier. `content-link` et son `object-id` ont
+             leur propre nom : l'appel et le partage les lisent. Nommé `scene-openings`, le premier était avalé par
+             `scene-law` et le fil gardait le dessin hors ligne (mesuré : 1 139 Ko au lieu de 1 136). */
+          if (/\/utils\/(content-link|object-id)\.[jt]s$/.test(id)) return 'content-link';
+          if (/\/utils\/scene-link\.[jt]s$|\/lib\/canvas\/scene-(mention|openings)\.ts$/.test(id)) return 'opening-law';
+          if (/\/utils\/scene-(link-pose|content-card|sticker-style)\.[jt]s$|\/lib\/canvas\/link-face\.ts$|\/components\/glyphs-scene-link\.ts$/.test(id)) return 'scene-law';
+          /* LA FRISE ET LES DURÉES DE L'ATELIER (#26804) — sans dépendance, lues par l'atelier et ses panneaux seuls. */
+          if (/\/lib\/stories\/studio-timeline\.ts$|\/utils\/story-limits\.[jt]s$/.test(id)) return 'studio-timing';
           /**
            * LES LOIS MINUSCULES (#26091) — des modules purs, sans import, de moins de 200 octets chacun, lus par les écrans
            * (`vite/small-laws.ts`). Rolldown en faisait autant de morceaux, donc autant de noms dans la table de
@@ -887,6 +906,10 @@ export default defineConfig({
            * rougir la garde (mesuré en CI : 89,03 Ko).
            */
           if (isSmallLaw(id)) return 'small-laws';
+          if (isSharedSmallLaw(id)) return 'shared-small-laws';
+          /* CE QUE L'ENTRÉE LIT EN PETITS MORCEAUX (#12914, #12915) : des feuilles sans dépendance (ou React et zustand seuls) que
+             la première peinture charge toujours. À part, chacune payait son en-tête, sa requête et son propre dictionnaire gzip. */
+          if (/\/src\/(lib\/(view\/(retryable-chunk|scroll-position-memory|layer-entry)|calls\/(call-back-prompt|call-network-journal-keys)|media\/recent-media-cache-name|api\/(jwt-expiry|account-deleted|config|runtime-config|production-origin)|storage|storage-quota|native-shell)|components\/optional-chunk)\.tsx?$|\/(types\/message-effect-flags|lib\/inline-interface-language-bootstrap)\.js$/.test(id)) return 'core';
           /**
            * LA FRAPPE ET LA FILE D'ENVOI (#26657) — l'entrée n'en lit plus que des booléens (`view/pill-armed.ts`), que les
            * deux magasins tiennent. Eux sont lus par le temps réel, la liste et le fil : un seul morceau pour les deux, donc

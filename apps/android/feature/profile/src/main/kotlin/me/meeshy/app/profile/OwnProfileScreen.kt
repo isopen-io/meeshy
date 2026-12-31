@@ -116,7 +116,7 @@ fun OwnProfileScreen(
     var fullscreen by remember { mutableStateOf<ProfileFullscreenImage?>(null) }
     val mediaBaseUrl = LocalMediaBaseUrl.current
     val imageEditor = rememberEntityImageRetouch(uploadViewModel::onImagePicked)
-    val pickImage = rememberEntityImagePicker(imageEditor::offer)
+    val pickImage = rememberEntityImagePicker(imageEditor)
     val capsule = rememberOwnProfileErrorCapsule(
         errorMessage = state.errorMessage,
     )

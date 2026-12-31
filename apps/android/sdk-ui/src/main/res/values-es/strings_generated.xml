@@ -51,6 +51,7 @@
     <string name="audio_editor_use">Usar el audio</string>
     <string name="audio_editor_volume_normal">Normal</string>
     <string name="audio_fullscreen_airplay">Transmitir a un dispositivo</string>
+    <string name="audio_fullscreen_autoplay">Reproducción automática</string>
     <string name="audio_fullscreen_dial">Posición en el mensaje de voz</string>
     <string name="audio_fullscreen_language_choose">Traducir el audio</string>
     <string name="audio_fullscreen_transcription_action">Transcribir</string>
@@ -218,6 +219,16 @@
     <string name="contacts_phonebook_write">Enviar mensaje</string>
     <string name="contacts_skeleton_loading">Cargando</string>
     <string name="contacts_tab_prefix">Pestaña</string>
+    <plurals name="content_card_a11y_comments">
+        <item quantity="one">%1$d comentario</item>
+        <item quantity="many">%1$d comentarios</item>
+        <item quantity="other">%1$d comentarios</item>
+    </plurals>
+    <plurals name="content_card_a11y_likes">
+        <item quantity="one">%1$d me gusta</item>
+        <item quantity="many">%1$d me gusta</item>
+        <item quantity="other">%1$d me gusta</item>
+    </plurals>
     <string name="content_card_a11y_open">Abre el contenido</string>
     <string name="content_card_a11y_post_by">Publicación de %1$s</string>
     <string name="content_card_a11y_reel_by">Reel de %1$s</string>
@@ -371,6 +382,8 @@
     <string name="location_fullscreen_directions">Indicaciones</string>
     <string name="location_fullscreen_mapStyle">Estilo de mapa</string>
     <string name="location_fullscreen_sharedPosition">Posición compartida</string>
+    <string name="lock_pin_kept_by_another_account">Otra cuenta la guarda en su Kernel: su código se mantiene.</string>
+    <string name="lock_pin_wait">Demasiados intentos. Vuelve a intentarlo en %1$s</string>
     <string name="media_audio_open_fullscreen">Abrir a pantalla completa, reproducción %1$d%%</string>
     <string name="media_audio_open_fullscreen_hint">Muestra la vista a pantalla completa con las opciones de guardado</string>
     <string name="media_audio_original">Original</string>
@@ -386,7 +399,6 @@
     <string name="media_caption_see_more">ver más</string>
     <string name="media_caption_see_more_hint">Muestra la leyenda completa</string>
     <string name="media_compose_hint">Abre el compositor con este contenido colocado.</string>
-    <string name="media_compose_title">Crear con este contenido</string>
     <string name="media_crop_a11y_handle_bottom">Borde inferior</string>
     <string name="media_crop_a11y_handle_bottomLeft">Esquina inferior izquierda</string>
     <string name="media_crop_a11y_handle_bottomRight">Esquina inferior derecha</string>
@@ -404,6 +416,7 @@
     <string name="media_crop_a11y_size">Ancho %1$s, alto %2$s</string>
     <string name="media_download">Descargar</string>
     <string name="media_forward_rail_hint">Envía este contenido a otra conversación.</string>
+    <string name="media_imager_rail_hint">Convierte el mensaje y este contenido en una tarjeta de imagen.</string>
     <string name="media_imager_title">Crear imagen</string>
     <string name="media_label_audio">Audio</string>
     <string name="media_label_file">Archivo</string>
@@ -427,6 +440,7 @@
     <string name="media_react_title">Reaccionar</string>
     <string name="media_reply_hint_inPlace">Abre el área de escritura sobre este contenido, citándolo.</string>
     <string name="media_reply_title">Responder</string>
+    <string name="media_save_rail_hint">Guarda este contenido en el dispositivo.</string>
     <string name="media_skipBack10s">Retroceder 10 segundos</string>
     <string name="media_skipForward10s">Avanzar 10 segundos</string>
     <string name="media_summary_file">📎 Archivo</string>
@@ -441,6 +455,7 @@
     <string name="media_voice_message">Mensaje de voz</string>
     <string name="media_voice_recording">Mensaje de voz (%1$s)</string>
     <string name="message_long_read_more">Leer más</string>
+    <string name="message_postIt_title">Post it</string>
     <string name="mini_player_a11y_now_playing">Audio de %1$s, %2$s</string>
     <string name="mini_player_a11y_open_hint">Abrir la conversación</string>
     <string name="mini_player_close">Cerrar el reproductor</string>
@@ -480,6 +495,18 @@
     </plurals>
     <string name="presence_offline">Desconectado</string>
     <string name="presence_online">En línea</string>
+    <string name="protected_chats_code_access">Acceso con código</string>
+    <string name="protected_chats_code_change">Cambiar el código</string>
+    <string name="protected_chats_code_confirm">Confirmar</string>
+    <string name="protected_chats_code_done">Código activado: escríbelo en la búsqueda de chats</string>
+    <string name="protected_chats_code_first">Tu código</string>
+    <string name="protected_chats_code_forgotten">¿Olvidaste el código? Ajustes, Seguridad, «Gestionar» y luego tu PIN maestro.</string>
+    <string name="protected_chats_code_mismatch">Los códigos no coinciden</string>
+    <string name="protected_chats_code_not_saved">No se pudo guardar el código. Inténtalo de nuevo.</string>
+    <string name="protected_chats_code_off">Desliza la lista hacia abajo dos veces para verlos</string>
+    <string name="protected_chats_code_on">Escribe tu código en la búsqueda para verlos</string>
+    <string name="protected_chats_code_rule">4 caracteres como mínimo: una palabra o cifras que nunca buscas.</string>
+    <string name="protected_chats_code_second">El mismo código otra vez</string>
     <string name="publication_keeping_allow">Permitir guardar en el Kernel</string>
     <string name="publication_keeping_error">No se ha podido cambiar este permiso</string>
     <string name="pull_refresh_armed">Suelta para actualizar</string>
@@ -565,6 +592,8 @@
     <string name="retouch_tool_sound">Sonido</string>
     <string name="retouch_tool_text">Texto</string>
     <string name="retouch_tool_trim">Recortar</string>
+    <string name="scene_open_link">Abrir el enlace</string>
+    <string name="scene_open_profile">Abrir el perfil</string>
     <string name="skeleton_feed_post_loading">Cargando una publicación</string>
     <string name="skeleton_profile_loading">Cargando el perfil</string>
     <string name="skeleton_stories_loading">Cargando las historias</string>
@@ -574,6 +603,8 @@
     <string name="sticker_flat_chip_duo">Dúo</string>
     <string name="sticker_flat_chip_gif">GIF</string>
     <string name="sticker_flat_chip_instant">Instante</string>
+    <string name="sticker_flat_chip_link">Enlace</string>
+    <string name="sticker_flat_chip_mention">Mención</string>
     <string name="sticker_flat_chip_normal">Normales</string>
     <string name="sticker_flat_chips_label">Tipos de stickers</string>
     <string name="sticker_flat_filter_all">Todas las categorías</string>
@@ -591,6 +622,11 @@
     <string name="sticker_instant_field_heure">Hora</string>
     <string name="sticker_instant_field_lieu">Lugar</string>
     <string name="sticker_instant_field_meteo">Tiempo</string>
+    <string name="sticker_link_field_a11y">Dirección del enlace</string>
+    <string name="sticker_link_placeholder">Pega o escribe una dirección…</string>
+    <string name="sticker_link_refused">Solo las direcciones web (https) se pueden colocar en la escena</string>
+    <string name="sticker_link_specimen_host">tu-enlace.com</string>
+    <string name="sticker_link_specimen_title">El título de la página</string>
     <string name="sticker_ref_media_unavailable">GIF no disponible</string>
     <string name="sticker_sheet_close">Cerrar</string>
     <string name="sticker_sheet_instants_hint">Lo que escribes aparece en el sticker</string>
@@ -622,6 +658,13 @@
     <string name="sticker_sheet_tab_shop">Tienda</string>
     <string name="sticker_sheet_tab_smileys">Emojis</string>
     <string name="sticker_sheet_unpin">Quitar de favoritos</string>
+    <string name="sticker_template_link_button">Botón de enlace</string>
+    <string name="sticker_template_link_card">Tarjeta de enlace</string>
+    <string name="sticker_template_link_dark">Enlace sobre fondo oscuro</string>
+    <string name="sticker_template_link_note">Enlace en una nota</string>
+    <string name="sticker_template_link_outline">Enlace con contorno</string>
+    <string name="sticker_template_link_pill">Píldora de enlace</string>
+    <string name="sticker_text_is_link">Es un enlace: elige su forma</string>
     <string name="story_sticker_a11y">Pegatina %1$s</string>
     <string name="story_sticker_title">Stickers</string>
     <string name="story_voiceRecorder_fromFiles">Archivos</string>

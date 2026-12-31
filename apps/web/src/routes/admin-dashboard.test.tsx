@@ -10,6 +10,9 @@ import { visibleAdminSections } from '@/lib/admin/sections';
 import { ADMIN_DASHBOARD_QUERY_KEY } from '@/lib/api/admin-dashboard';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { AdminLanguage } from '@/lib/i18n-admin-catalog';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/admin/agent/stats', '/admin/analytics/kpis', '/admin/analytics/realtime', '/admin/broadcasts', '/admin/monitoring', '/admin/ops/host-metrics', '/admin/reports/stats');
 
 /**
  * **LE TABLEAU DE BORD « VUE DE DIEU »** (#8876, § 4) — le panneau monté comme

@@ -225,6 +225,87 @@ describe('le temps réel trouve les réponses', () => {
     expect(rootOf(queryClient)?.replyCount).toBe(2);
   });
 
+  /**
+   * LE COMPTE DE LA PUBLICATION EST ABSOLU — `added()` sert 3, la carte en
+   * tient 5 (dérivé) : un delta local donnerait 6, le servi doit donner 3,
+   * réponses comprises. La réponse, elle, rejoint sa caisse en queue et
+   * incrémente sa racine ; le premier niveau ne bouge pas.
+   */
+  test('réponse reçue, parent présent : le compteur prend le `commentCount` SERVI, jamais +1 local', () => {
+    const queryClient = withThread();
+    queryClient.setQueryData(postQueryKey('p1'), { id: 'p1', commentCount: 5 });
+    queryClient.setQueryData(commentRepliesQueryKey('p1', 'root'), pageData(comment('r1', { parentId: 'root' })));
+
+    applyCommentAdded(queryClient, added(comment('r2', { parentId: 'root' })));
+
+    expect(repliesOf(queryClient).map((c) => c.id)).toEqual(['r1', 'r2']);
+    expect(flattenCommentPages(queryClient.getQueryData<CommentInfiniteData>(commentsQueryKey('p1'))).map((c) => c.id)).toEqual([
+      'root',
+    ]);
+    expect(rootOf(queryClient)?.replyCount).toBe(2);
+    expect(postCountOf(queryClient)).toBe(3);
+  });
+
+  test('fil fermé mais carte tenue : le compte servi se pose, aucune caisse n’est fabriquée', () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(postQueryKey('p1'), { id: 'p1', commentCount: 5 });
+
+    expect(() => applyCommentAdded(queryClient, added(comment('r2', { parentId: 'root' })))).not.toThrow();
+
+    expect(postCountOf(queryClient)).toBe(3);
+    expect(queryClient.getQueryData(commentsQueryKey('p1'))).toBeUndefined();
+    expect(queryClient.getQueryData(commentRepliesQueryKey('p1', 'root'))).toBeUndefined();
+  });
+
+  test('l’écho de SA propre réponse pose le compte servi sans recompter la racine', () => {
+    const queryClient = withThread();
+    queryClient.setQueryData(postQueryKey('p1'), { id: 'p1', commentCount: 5 });
+    queryClient.setQueryData(commentRepliesQueryKey('p1', 'root'), pageData(comment('cid_abc', { parentId: 'root', pending: true })));
+
+    applyCommentAdded(queryClient, added(comment('r-served', { parentId: 'root' }), 'cmid_abc'));
+
+    expect(repliesOf(queryClient).map((c) => c.id)).toEqual(['r-served']);
+    expect(repliesOf(queryClient)[0]?.pending).toBeUndefined();
+    expect(rootOf(queryClient)?.replyCount).toBe(1);
+    expect(postCountOf(queryClient)).toBe(3);
+  });
+
+  test('un envoi du lecteur encore en attente reste compté à côté du compte servi : la passerelle ne l’a pas vu', () => {
+    const queryClient = withThread();
+    queryClient.setQueryData(postQueryKey('p1'), { id: 'p1', commentCount: 5 });
+    queryClient.setQueryData(commentRepliesQueryKey('p1', 'root'), pageData(comment('cid_abc', { parentId: 'root', pending: true })));
+
+    applyCommentAdded(queryClient, added(comment('r2', { parentId: 'root' })));
+
+    expect(postCountOf(queryClient)).toBe(4);
+  });
+
+  test('rejeu de la même réponse : une rangée, racine inchangée, compte servi', () => {
+    const queryClient = withThread({ replyCount: 2 });
+    queryClient.setQueryData(postQueryKey('p1'), { id: 'p1', commentCount: 5 });
+    queryClient.setQueryData(commentRepliesQueryKey('p1', 'root'), pageData(comment('r2', { parentId: 'root' })));
+
+    applyCommentAdded(queryClient, added(comment('r2', { parentId: 'root' })));
+
+    expect(repliesOf(queryClient).map((c) => c.id)).toEqual(['r2']);
+    expect(rootOf(queryClient)?.replyCount).toBe(2);
+    expect(postCountOf(queryClient)).toBe(3);
+  });
+
+  test('parent absent du fil : aucun compteur de racine bougé, pas de caisse fabriquée, compte servi', () => {
+    const queryClient = withThread();
+    queryClient.setQueryData(postQueryKey('p1'), { id: 'p1', commentCount: 5 });
+
+    expect(() => applyCommentAdded(queryClient, added(comment('r2', { parentId: 'absent' })))).not.toThrow();
+
+    expect(flattenCommentPages(queryClient.getQueryData<CommentInfiniteData>(commentsQueryKey('p1'))).map((c) => c.id)).toEqual([
+      'root',
+    ]);
+    expect(rootOf(queryClient)?.replyCount).toBe(1);
+    expect(queryClient.getQueryData(commentRepliesQueryKey('p1', 'absent'))).toBeUndefined();
+    expect(postCountOf(queryClient)).toBe(3);
+  });
+
   test('édition, cœur et traduction atteignent une réponse', () => {
     const queryClient = withThread();
     queryClient.setQueryData(commentRepliesQueryKey('p1', 'root'), pageData(comment('r1', { parentId: 'root' })));

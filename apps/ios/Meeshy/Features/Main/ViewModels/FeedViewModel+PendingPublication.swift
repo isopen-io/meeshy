@@ -130,13 +130,16 @@ nonisolated enum PendingPublicationLocalMedia {
         case .audio: type = .audio
         default: type = .image
         }
-        return FeedMedia(type: type, url: url.absoluteString)
+        return FeedMedia(type: type, url: url.absoluteString,
+                         fileName: ImportedCopyName.chosenName(in: url.lastPathComponent),
+                         audioKind: UploadProvenance.published(fileURL: url, mimeType: mime).audioKind)
     }
 
     static func pointing(_ media: FeedMedia, at file: URL) -> FeedMedia {
         FeedMedia(id: media.id, type: media.type, url: file.absoluteString,
                   thumbnailColor: media.thumbnailColor,
                   width: media.width, height: media.height, duration: media.duration,
-                  fileName: media.fileName, caption: media.caption, alt: media.alt)
+                  fileName: media.fileName, caption: media.caption, alt: media.alt,
+                  audioKind: media.audioKind)
     }
 }

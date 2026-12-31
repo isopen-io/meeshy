@@ -93,9 +93,25 @@ class AttachmentDownloadCenter(
      * ([DownloadOrigin.MANUAL]) qui rejoint un préchargement en devient le propriétaire : [cancelPrefetch] ne le touchera plus.
      */
     fun start(url: String, expectedSize: Long, category: MediaCacheCategory, origin: DownloadOrigin) {
+        launch(key(url), expectedSize, category, MediaTransferProfile.STANDARD, origin)
+    }
+
+    /**
+     * Lance ou rejoint le téléchargement de [url], et rend sa fin. L'attente s'inscrit AVANT le départ : un transfert qui
+     * échoue aussitôt rend son échec, là où [start] puis [awaitEnd] ne trouverait plus rien en cours. `null` : aucune clé.
+     */
+    suspend fun startToEnd(
+        url: String,
+        expectedSize: Long,
+        category: MediaCacheCategory,
+        origin: DownloadOrigin,
+        profile: MediaTransferProfile = MediaTransferProfile.STANDARD,
+    ): AttachmentDownloadEvent? {
         val key = key(url)
-        val launched = launch(key, expectedSize, category, MediaTransferProfile.STANDARD, origin)
-        if (launched && origin == DownloadOrigin.MANUAL) haptics.play(DownloadHaptic.LIGHT)
+        if (key.isEmpty()) return null
+        val waiter = CompletableDeferred<AttachmentDownloadEvent?>()
+        launch(key, expectedSize, category, profile, origin, waiter)
+        return awaited(key, waiter)
     }
 
     /**
@@ -134,6 +150,10 @@ class AttachmentDownloadCenter(
             if (!tasks.containsKey(key)) return null
             endWaiters.getOrPut(key) { mutableListOf() } += waiter
         }
+        return awaited(key, waiter)
+    }
+
+    private suspend fun awaited(key: String, waiter: CompletableDeferred<AttachmentDownloadEvent?>): AttachmentDownloadEvent? {
         try {
             return waiter.await()
         } finally {
@@ -148,9 +168,13 @@ class AttachmentDownloadCenter(
         val task = synchronized(lock) { tasks[key] } ?: return false
         task.job.cancel()
         fetcher.cancel(key)
+        withdraw(key)
+        return true
+    }
+
+    private fun withdraw(key: String) {
         synchronized(lock) { origins.remove(key) }
         publish(key, AttachmentDownloadEvent.Cancelled)
-        return true
     }
 
     private fun launch(
@@ -159,15 +183,17 @@ class AttachmentDownloadCenter(
         category: MediaCacheCategory,
         profile: MediaTransferProfile,
         origin: DownloadOrigin,
-    ): Boolean {
-        if (key.isEmpty()) return false
+        waiter: CompletableDeferred<AttachmentDownloadEvent?>? = null,
+    ) {
+        if (key.isEmpty()) return
         val job: Job
         val gen: Long
         synchronized(lock) {
+            if (waiter != null) endWaiters.getOrPut(key) { mutableListOf() } += waiter
             if (tasks.containsKey(key)) {
                 requestedProfiles[key] = requestedProfiles[key]?.merged(profile) ?: profile
                 if (origin == DownloadOrigin.MANUAL) origins[key] = DownloadOrigin.MANUAL
-                return false
+                return
             }
             gen = ++generation
             requestedProfiles[key] = profile
@@ -176,8 +202,9 @@ class AttachmentDownloadCenter(
             tasks[key] = Task(job, gen)
         }
         publish(key, AttachmentDownloadEvent.Progress(DownloadProgress(0, expectedSize)))
+        // Avant le départ : un transfert très court finirait, et vibrerait sa fin, avant son début.
+        if (origin == DownloadOrigin.MANUAL) haptics.play(DownloadHaptic.LIGHT)
         job.start()
-        return true
     }
 
     private suspend fun run(key: String, gen: Long, expectedSize: Long, category: MediaCacheCategory, profile: MediaTransferProfile) {
@@ -190,8 +217,9 @@ class AttachmentDownloadCenter(
             if (!fetched.persisted) fetched.file.delete()
             finish(key, gen, fetched.bytes)
         } catch (cancelled: CancellationException) {
-            // `abort` a déjà publié l'annulation pour cette clé ; un transfert partagé annulé ailleurs sort en échec.
-            if (cancelled is SharedTransferCancelledException && isCurrent(key, gen)) fail(key, gen, gone = false)
+            // `abort` a déjà publié l'annulation pour cette clé ; arrêté ailleurs (cache vidé, compte changé), le média redevient
+            // « à télécharger » : ce n'est pas un échec.
+            if (cancelled is SharedTransferCancelledException && isCurrent(key, gen)) withdraw(key)
         } catch (gone: MediaGoneException) {
             fail(key, gen, gone = true)
         } catch (failure: Exception) {

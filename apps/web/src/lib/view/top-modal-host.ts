@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 /**
  * **L'HÔTE DE CE QUI DOIT RESTER TOUCHABLE AU-DESSUS D'UNE MODALE** (#10539).
@@ -121,4 +121,35 @@ export function useTopModalHost(): HTMLElement {
   }, [carrier]);
 
   return carrier;
+}
+
+/**
+ * **CE QUI VIT DANS L'ÉCRAN ET NE DÉMÉNAGE QUE S'IL EST RECOUVERT** — `anchor` se pose sur ce qui tient sa place dans l'écran ;
+ * `carrier` n'est rendu que si une modale étrangère à cet ancrage est ouverte. Le reste du temps, `null` : on se peint en place.
+ */
+export function useCoveringModalCarrier<E extends HTMLElement>(): { readonly anchor: RefObject<E | null>; readonly carrier: HTMLElement | null } {
+  const anchor = useRef<E | null>(null);
+  const [carrier, setCarrier] = useState<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    let own: HTMLElement | null = null;
+    const sync = () => {
+      const host = topModalHost();
+      if (host === document.body || host.contains(anchor.current) || !('showPopover' in host)) {
+        setCarrier(null);
+        return;
+      }
+      own ??= createCarrier();
+      moveCarrier(own, host);
+      setCarrier(own);
+    };
+    sync();
+    const stop = watchModals(sync);
+    return () => {
+      stop();
+      own?.remove();
+    };
+  }, []);
+
+  return { anchor, carrier };
 }

@@ -20,7 +20,7 @@ extension DiskCacheStore {
     public func prefetchHead(of urlString: String, bytes: Int, profile: MediaTransferProfile = .standard) async {
         let fileKey = Self.fileKey(for: urlString)
         guard bytes > 0, readsWhileDownloading, localFileURL(for: urlString) == nil,
-              inFlightTasks[fileKey] == nil, !heads.holds(fileKey),
+              inFlightTasks[fileKey] == nil, !heads.holds(fileKey), partials.partial(for: fileKey) == nil,
               let url = try? Self.remoteURL(urlString),
               let download = makeReadableDownload() else { return }
         var request = Self.networkRequest(

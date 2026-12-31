@@ -51,28 +51,36 @@ public struct StickerNearbyPlacesKey: EnvironmentKey {
 
 // MARK: - L'aperçu d'un lien, injecté par l'app (#25072)
 
-/// **Ce qu'une adresse annonce** — le titre de sa page. Injecté par l'app, qui
-/// tient le cache des aperçus ; le SDK ne parle pas au réseau pour décider
-/// d'une UX. Sa présence décide aussi de la famille LIEN : seules les scènes
-/// l'injectent, et un outil non servi est absent (loi 4).
+/// **Ce qu'une adresse annonce** — la publication qu'elle ouvre, le titre de sa
+/// page. Injecté par l'app, qui tient le cache des aperçus et résout les liens
+/// suivis ; le SDK ne parle pas au réseau pour décider d'une UX. Sa présence
+/// décide aussi de la famille LIEN : seules les scènes l'injectent, et un outil
+/// non servi est absent (loi 4).
 public nonisolated struct StickerSceneLinkPreview {
-    public typealias Title = @MainActor (URL) async -> String?
+    public typealias Facts = @MainActor (URL) async -> SceneLinkFacts
 
-    private let titleProvider: Title
+    private let provider: Facts
 
-    public init(title: @escaping Title) {
-        self.titleProvider = title
+    public init(facts: @escaping Facts) {
+        self.provider = facts
     }
 
-    /// Le titre de la page, ou `nil` : la carte montre alors l'hôte seul.
     @MainActor
-    public func title(for url: URL) async -> String? {
-        await titleProvider(url)
+    public func facts(about url: URL) async -> SceneLinkFacts {
+        await provider(url)
     }
 }
 
 public struct StickerSceneLinkPreviewKey: EnvironmentKey {
     public static let defaultValue: StickerSceneLinkPreview? = nil
+}
+
+// MARK: - La mention d'une personne, posée par l'app (#26805)
+
+/// La personne choisie et la variante touchée. Seules les scènes l'injectent :
+/// la famille MENTION n'existe que là.
+public struct StickerSceneMentionPickKey: EnvironmentKey {
+    public static let defaultValue: (@MainActor (UserSearchResult, SceneMentionVariant) -> Void)? = nil
 }
 
 // MARK: - L'horloge
@@ -146,12 +154,24 @@ extension EnvironmentValues {
         get { self[StickerSceneLinkPreviewKey.self] }
         set { self[StickerSceneLinkPreviewKey.self] = newValue }
     }
+
+    public var stickerSceneMentionPick: (@MainActor (UserSearchResult, SceneMentionVariant) -> Void)? {
+        get { self[StickerSceneMentionPickKey.self] }
+        set { self[StickerSceneMentionPickKey.self] = newValue }
+    }
 }
 
 extension View {
     /// Sert la famille LIEN à la palette de cette scène (#25072).
     public func stickerSceneLinksProvided(_ preview: StickerSceneLinkPreview?) -> some View {
         environment(\.stickerSceneLinkPreview, preview)
+    }
+
+    /// Sert la famille MENTION à la palette de cette scène (#26805).
+    public func stickerSceneMentionsProvided(
+        _ pick: (@MainActor (UserSearchResult, SceneMentionVariant) -> Void)?
+    ) -> some View {
+        environment(\.stickerSceneMentionPick, pick)
     }
 }
 
@@ -176,6 +196,8 @@ public enum StickerPaletteTab: String, CaseIterable, Identifiable, Sendable {
     /// Un LIEN posé sur la scène (#25072) — servi là où l'hôte sait prévisualiser
     /// une adresse (`stickerSceneLinksProvided`), donc les scènes, jamais la conversation.
     case link
+    /// La MENTION d'une personne (#26805) — servie là où l'hôte sait l'épingler, donc les scènes.
+    case mention
     case love
     case joy
     case surprise
@@ -206,7 +228,7 @@ public enum StickerPaletteTab: String, CaseIterable, Identifiable, Sendable {
     /// qu'elles ne dépendent de rien ; « Mes stickers » ferme la marche parce
     /// que c'est le seul onglet dont le contenu appartient à l'utilisateur.
     public static let canonicalOrder: [StickerPaletteTab] = [
-        .emoji, .text, .link, .love, .joy, .surprise, .mood, .greeting, .reaction, .party,
+        .emoji, .text, .link, .mention, .love, .joy, .surprise, .mood, .greeting, .reaction, .party,
         .availability, .cheer, .answer, .nature, .food, .sport,
         .travel, .work, .music,
         .time, .weather, .place, .library,
@@ -237,7 +259,7 @@ public enum StickerPaletteTab: String, CaseIterable, Identifiable, Sendable {
         case .weather:      return .weather
         case .place:   return .location
         case .link:    return .link
-        case .emoji, .library: return nil
+        case .emoji, .mention, .library: return nil
         }
     }
 
@@ -267,6 +289,7 @@ public enum StickerPaletteTab: String, CaseIterable, Identifiable, Sendable {
         case .weather: return "cloud.sun"
         case .place:   return MeeshySymbol.pin
         case .link:    return "link"
+        case .mention: return "at"
         case .library: return "square.stack"
         }
     }
@@ -303,13 +326,17 @@ public enum StickerPaletteTab: String, CaseIterable, Identifiable, Sendable {
     /// - Parameter hasSceneLinks: l'hôte sait-il prévisualiser une adresse
     ///   (#25072) ? Le lien n'a de sens que sur une scène de post, de réel ou
     ///   de story ; sans fournisseur, la famille est absente (loi 4).
+    /// - Parameter hasSceneMentions: l'hôte sait-il épingler une personne
+    ///   (#26805) ? Même règle.
     public static func offered(hasLibrary: Bool, hasNearbyPlaces: Bool,
-                               hasSceneLinks: Bool = false) -> [StickerPaletteTab] {
+                               hasSceneLinks: Bool = false,
+                               hasSceneMentions: Bool = false) -> [StickerPaletteTab] {
         _ = hasNearbyPlaces
         return canonicalOrder.filter { onglet in
             switch onglet {
             case .library: return hasLibrary
             case .link:    return hasSceneLinks
+            case .mention: return hasSceneMentions
             case .place:   return true
             case .emoji, .text, .love, .joy, .surprise, .mood, .greeting, .reaction,
                  .party, .availability, .nature, .cheer, .answer, .food, .sport,

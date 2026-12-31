@@ -48,6 +48,15 @@
   z-index: 1000;
 }
 
+/* LE FOND A SON CALQUE (#18325) — à l'ouverture depuis une carte, il se lève en
+   `opacity` : la couche plein écran n'est jamais repeinte. */
+.media-viewer-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--color-media-backdrop);
+}
+
 .media-viewer-track-frame {
   min-height: 0;
 }

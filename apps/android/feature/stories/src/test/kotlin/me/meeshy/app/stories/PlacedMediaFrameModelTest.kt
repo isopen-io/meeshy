@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.UploadedMedia
+import me.meeshy.ui.component.media.ComposerVideoFrame
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test

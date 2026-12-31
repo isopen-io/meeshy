@@ -6,16 +6,14 @@
  * d'écran ; `{kind}` est le libellé court du genre (`attachment.kind.*`).
  */
 const fr = {
-  'message.piece.reply': 'Répondre à ce média',
-  'message.piece.save': 'Enregistrer ce média',
-  'message.piece.forward': 'Transférer ce média',
-  'message.piece.delete': 'Supprimer ce média',
+  'message.piece.delete': 'Supprimer le média',
   'message.piece.whole': 'Tout le message',
   'message.piece.position': '{kind} {index} sur {total}',
   'message.piece.previous': 'Média précédent',
   'message.piece.next': 'Média suivant',
   'message.piece.deleted': 'Média supprimé',
   'message.piece.deleteFailed': 'Le média n’a pas pu être supprimé',
+  'message.piece.opensTab': '{name} s’ouvre dans un nouvel onglet',
   'message.piece.preview': 'Médias du message',
   'message.sticker.add': 'Ajouter à mes stickers',
   'message.sticker.inLibrary': 'Dans mes stickers',

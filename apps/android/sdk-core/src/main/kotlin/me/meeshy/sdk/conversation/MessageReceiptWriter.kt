@@ -7,6 +7,8 @@ import me.meeshy.core.database.entity.MessageEntity
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ReadStatusSummary
 import me.meeshy.sdk.model.ReceiptMergePolicy
+import me.meeshy.sdk.model.sync.LiveReceiptsContinuity
+import me.meeshy.sdk.model.sync.ReceiptMark
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.AccountTicket
@@ -21,6 +23,8 @@ internal class MessageReceiptWriter(
     private val database: MeeshyDatabase,
     private val messageDao: MessageDao,
     private val fence: AccountFence?,
+    /** #26651 — every summary heard, whoever wrote its message: it proves what my older messages' counts should be. */
+    private val continuity: LiveReceiptsContinuity? = null,
 ) {
 
     /**
@@ -71,6 +75,7 @@ internal class MessageReceiptWriter(
         currentUserId: String,
     ): Boolean {
         if (!ReceiptMergePolicy.describes(summary)) return false
+        summary.messageId?.let { continuity?.heard(conversationId, ReceiptMark(it, currentUserId, summary.deliveredCount, summary.readCount)) }
         val ticket = fence?.currentTicket()
         var changed = false
         fence.commitOrWrite(ticket) { database.withTransaction {

@@ -25,6 +25,9 @@ import me.meeshy.sdk.session.SessionRepository
 /** Le « vu » d'une story, sans savoir comment il part : en ligne, ou mis en file ([StoryViewReporter]). */
 fun interface StoryViewReporting {
     suspend fun report(storyId: String)
+
+    /** Grise la story sur l'appareil seulement : rien ne part (ma propre story, que la passerelle ne compte pas, #26654). */
+    suspend fun seenHereOnly(storyId: String) = Unit
 }
 
 /**
@@ -66,11 +69,15 @@ class StoryViewReporter internal constructor(
      * serveur ne sait pas l'adresser, la ligne pourrirait en 500 — sa vue reste locale.
      */
     override suspend fun report(storyId: String) {
-        ledger.record(storyId, nowMillis())
+        seenHereOnly(storyId)
         if (!ObjectIdGuard.isValid(storyId)) return
-        stories.markViewedLocally(storyId)
         if (!reported.add("${viewer()}:$storyId")) return
         events.view(storyId, surface = ContentSurface.STORY) { error -> keepForLater(storyId, error) }
+    }
+
+    override suspend fun seenHereOnly(storyId: String) {
+        ledger.record(storyId, nowMillis())
+        if (ObjectIdGuard.isValid(storyId)) stories.markViewedLocally(storyId)
     }
 
     private suspend fun keepForLater(storyId: String, error: ApiError) {

@@ -38,6 +38,7 @@ import { sessionStore } from '@/lib/api/session';
 import { searchUsers } from '@/lib/api/users-search';
 import { resolveViewer } from '@/lib/api/viewer';
 import { suggestionReasonLabel } from '@/lib/discover/suggestion-reason';
+import { suggestedPeopleOf } from '@/lib/discover/suggested-people';
 import { useSeenFriendSuggestions } from '@/lib/discover/use-friend-suggestions';
 import {
   DISCOVER_TAB_PARAM,
@@ -379,13 +380,11 @@ export default function DiscoverScreen() {
   const suggestions = useSeenFriendSuggestions(enabled && view === 'friends', viewerId);
   const suggestionRows = useMemo(
     () =>
-      suggestions.flatMap((suggestion) => {
-        const relationship = relationshipOf(index, suggestion.id);
-        if (relationship.kind !== 'none' && relationship.kind !== 'pendingSent') return [];
+      suggestedPeopleOf({ suggestions, index, links: links.data }).map(({ suggestion, relationship }) => {
         const reason = primaryReasonOf(suggestion.reasons);
-        return [{ person: personOfSuggestion(suggestion), look: suggestion, relationship, reason: reason === null ? null : suggestionReasonLabel(language, reason) }];
+        return { person: personOfSuggestion(suggestion), look: suggestion, relationship, reason: reason === null ? null : suggestionReasonLabel(language, reason) };
       }),
-    [suggestions, index, language],
+    [suggestions, index, links.data, language],
   );
   /* UNE PERSONNE, UNE LIGNE : celle qu'on vient d'ajouter depuis « Suggestions »
      y reste, « En attente » — elle ne saute pas dans la section du bas sous le

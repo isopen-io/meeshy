@@ -7,6 +7,7 @@ struct AffiliateView: View {
     @StateObject var viewModel = AffiliateViewModel()
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.routerCommands) var router
+    @Environment(\.profileNetworkIsOffline) var networkIsOffline
     @State private var showCreateSheet = false
     @State var showsInviteSheet = false
     @State var showsAllReferrals = false
@@ -49,6 +50,9 @@ struct AffiliateView: View {
         .sheet(item: $qrShareImage) { qr in ShareSheet(activityItems: [qr.image]) }
         .sheet(item: $sharedLink) { shared in ShareSheet(activityItems: shared.activityItems) }
         .task { await viewModel.loadPage() }
+        .adaptiveOnChange(of: networkIsOffline) { _, isOffline in
+            Task { await viewModel.networkChanged(isOffline: isOffline) }
+        }
     }
 
     // MARK: - Content
@@ -59,7 +63,7 @@ struct AffiliateView: View {
     private var affiliateContent: some View {
         let page = viewModel.page
         return VStack(spacing: MeeshySpacing.xl) {
-            SettingsSentence(text: String(localized: "affiliate.orientation", defaultValue: "Ceux qui s'inscrivent par votre lien de parrainage vous sont rattachés.", bundle: .main))
+            SettingsSentence(text: String(localized: "affiliate.orientation", defaultValue: "Ceux qui s'inscrivent par ton lien de parrainage te sont rattachés.", bundle: .main))
             heroSection(page.hero)
             figuresBand(page.figures)
             funnelSection(page.funnel)

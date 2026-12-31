@@ -70,6 +70,7 @@ export function TransferBadge({
           diameter={diameter}
           showsPercent
           scrim
+          busyText={label}
           {...(bytes === undefined ? {} : { valueText: bytes })}
         />
         {onCancel === undefined || cancelLabel === undefined ? null : (
@@ -113,10 +114,10 @@ const subscribe = (notify: () => void): (() => void) => {
   };
 };
 
-/** Le pourcentage entier de CETTE pièce (envoi d'abord, sinon enregistrement) — la seule valeur qui redessine la tuile. */
+/** Le pourcentage entier de CETTE pièce (envoi d'abord, sinon enregistrement) — la seule valeur qui redessine la tuile. Une pièce qui se compresse n'en a pas. */
 function snapshotOf(attachmentId: string): number {
   const piece = sendProgressStore.getState().pieces[attachmentId];
-  if (piece !== undefined) return Math.round((piece.sent / piece.total) * 100);
+  if (piece !== undefined) return piece.isPreparing === true ? INDETERMINATE : Math.round((piece.sent / piece.total) * 100);
   const entry = downloadProgressStore.getState().entries[attachmentId];
   if (entry === undefined) return NONE;
   return entry.fraction === null ? INDETERMINATE : Math.round(entry.fraction * 100);
@@ -127,7 +128,16 @@ function snapshotOf(attachmentId: string): number {
  * transfère rien : la tuile le pose sans condition, et seule la tuile dont le
  * pourcentage change se redessine (le snapshot est un entier).
  */
-export function PieceTransfer({ attachmentId, placement }: { readonly attachmentId: string; readonly placement: TransferPlacement }): ReactElement | null {
+export function PieceTransfer({
+  attachmentId,
+  placement,
+  isCancellable = true,
+}: {
+  readonly attachmentId: string;
+  readonly placement: TransferPlacement;
+  /** Dans la feuille d'envoi, la croix de la tuile annule le fichier (#26814) : le cercle n'y a pas de geste. */
+  readonly isCancellable?: boolean;
+}): ReactElement | null {
   const read = (): number => snapshotOf(attachmentId);
   const percent = useSyncExternalStore(subscribe, read, read);
   if (percent === NONE) return null;
@@ -136,13 +146,12 @@ export function PieceTransfer({ attachmentId, placement }: { readonly attachment
   if (piece !== undefined) {
     return (
       <TransferBadge
-        percent={percent}
+        percent={percent === INDETERMINATE ? null : percent}
         sent={piece.sent}
         total={piece.total}
         label={translate(language, 'message.status.sending')}
         placement={placement}
-        cancelLabel={translate(language, 'transfer.upload.cancel')}
-        onCancel={() => void abortSend(piece.clientMessageId)}
+        {...(isCancellable ? { cancelLabel: translate(language, 'transfer.upload.cancel'), onCancel: () => void abortSend(piece.clientMessageId) } : {})}
       />
     );
   }

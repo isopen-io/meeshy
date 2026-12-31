@@ -84,7 +84,7 @@ final class CommunityPostsViewModel: ObservableObject {
         self.reposter = reposter ?? ListedPostReposter(publisher: RepostPublisher(postService: service))
         self.bookmarker = bookmarker ?? PostBookmarkWriter()
         self.sharer = ListedPostSharer(service: service)
-        self.impressions = impressions ?? ImpressionBatcher(source: "feed", surface: .community, postService: service)
+        self.impressions = impressions ?? ImpressionBatcher(source: "feed", surface: .community)
     }
 
     private var cacheKey: String { Self.cacheKey(communityId: communityId) }

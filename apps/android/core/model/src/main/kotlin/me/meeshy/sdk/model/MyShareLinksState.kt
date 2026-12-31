@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model
 
+import me.meeshy.sdk.model.lock.ConversationShelter
+
 /** Cold-load / refresh phase for the user's own share-links screen. */
 public enum class MyShareLinksPhase { Loading, Loaded, Error }
 
@@ -40,6 +42,10 @@ public data class MyShareLinksState(
      * (« réessayer »), jamais remplacée par un écran d'erreur.
      */
     public val showFailureBanner: Boolean get() = phase == MyShareLinksPhase.Error && links.isNotEmpty()
+
+    /** Ce que l'écran montre : aucune ligne ne nomme un chat rangé dans le Kernel. */
+    public fun nameableUnder(shelter: ConversationShelter): MyShareLinksState =
+        copy(links = links.map { it.nameableUnder(shelter) })
 
     /** Paint [links] read from the local cache: the list is visible at once, no spinner. */
     public fun fromCache(links: List<MyShareLink>): MyShareLinksState =

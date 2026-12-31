@@ -2,9 +2,9 @@ package me.meeshy.sdk.model.mediacache
 
 /**
  * Budgets du cache média typé, alignés sur `CachePolicy.media*` / `thumbnails` et sur le L1 de
- * `DiskCacheStore` (iOS) : images 300 Mo, audio 200 Mo, vidéo 1 Go, vignettes 150 Mo ; L1 de
- * 80 Mo, réduit à 8 Mo pour l'audio et la vidéo (leurs plafonds théoriques cumulés dépasseraient
- * à eux seuls la cible mémoire de l'app).
+ * `DiskCacheStore` (iOS) : images 300 Mo, audio 200 Mo, vidéo 1 Go, documents 500 Mo, vignettes
+ * 150 Mo ; L1 de 80 Mo, réduit à 8 Mo pour l'audio, la vidéo et les documents (leurs plafonds théoriques cumulés
+ * dépasseraient à eux seuls la cible mémoire de l'app).
  */
 public data class MediaCacheBudget(
     val diskMaxBytes: Long,
@@ -23,6 +23,7 @@ public data class MediaCacheBudget(
             MediaCacheCategory.IMAGES -> MediaCacheBudget(300 * MB, DEFAULT_MEMORY)
             MediaCacheCategory.AUDIO -> MediaCacheBudget(200 * MB, REDUCED_MEMORY)
             MediaCacheCategory.VIDEO -> MediaCacheBudget(1_000 * MB, REDUCED_MEMORY)
+            MediaCacheCategory.DOCUMENTS -> MediaCacheBudget(500 * MB, REDUCED_MEMORY)
             MediaCacheCategory.THUMBNAILS -> MediaCacheBudget(150 * MB, DEFAULT_MEMORY)
         }
     }

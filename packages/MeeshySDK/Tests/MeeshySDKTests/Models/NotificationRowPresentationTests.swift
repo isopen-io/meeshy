@@ -57,6 +57,16 @@ final class NotificationRowPresentationTests: XCTestCase {
         XCTAssertEqual(NotificationRowText.distinct(["A b", "a  B", nil, "c"]), ["A b", nil, nil, "c"])
     }
 
+    // MARK: - Une conversation protégée (#26800)
+
+    func test_protected_saysTheNeutralTitle_andNothingElse() {
+        let presentation = NotificationRowPresentation.protected(title: "Conversation protégée")
+
+        XCTAssertEqual(presentation, NotificationRowPresentation(
+            leading: .locked, title: "Conversation protégée", body: nil, quote: nil, footer: nil
+        ))
+    }
+
     // MARK: - Réaction à un commentaire (Belva)
 
     func test_rowPresentation_commentReaction_showsTheCommentOnce_andThePostInFooter() throws {

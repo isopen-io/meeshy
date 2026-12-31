@@ -39,6 +39,30 @@ enum CommentSheetRules {
         return localOnly + fetched
     }
 
+    /// `rows` layered over what is shown, in the order of the gateway: newest first, whatever page or cache a row came
+    /// from. A row older than `rows` stays after them, the feed's most liked ones included. Only a send still in flight
+    /// has no place yet: it leads the list (#26661).
+    static func inServedOrder(_ rows: [FeedComment], over shown: [FeedComment]) -> [FeedComment] {
+        let merged = mergeFetchedComments(current: shown, fetched: rows)
+        let served = persistableComments(merged).enumerated().sorted { left, right in
+            left.element.timestamp == right.element.timestamp
+                ? left.offset < right.offset
+                : left.element.timestamp > right.element.timestamp
+        }.map(\.element)
+        let servedIds = Set(served.map(\.id))
+        return merged.filter { !servedIds.contains($0.id) } + served
+    }
+
+    /// Among the `awaited` rows a served page does not carry, those it says nothing about: older than its last row while
+    /// the thread goes on, the next pages answer for them. The others sat in what it covers, and are gone.
+    static func beyondReach(of page: [FeedComment], hasMore: Bool, awaited: [FeedComment]) -> Set<String> {
+        guard hasMore else { return [] }
+        let servedIds = Set(page.map(\.id))
+        let unserved = awaited.filter { !servedIds.contains($0.id) }
+        guard let last = page.last else { return Set(unserved.map(\.id)) }
+        return Set(unserved.filter { ($0.timestamp, $0.id) < (last.timestamp, last.id) }.map(\.id))
+    }
+
     /// Ne JAMAIS persister une ligne optimiste non confirmée (id `cmid_`/`tmp_`) :
     /// une fois la ligne réconciliée en mémoire par l'écho socket, le fantôme
     /// resterait en cache pour toujours — `mergeFetchedComments` le garde en

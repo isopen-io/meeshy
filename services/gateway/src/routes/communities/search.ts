@@ -11,6 +11,7 @@ import { sendPaginatedSuccess, sendInternalError, createPaginationMeta } from '.
 import { resolveCommunityMemberPresence } from '../../services/community-member-presence';
 import { communityTextAsWritten } from './serialization';
 import { communityIdsByMemberName, textContains, withPageFacts } from './search-lookup';
+import { openCommunities } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunitySearchRoutes' });
 
@@ -122,7 +123,7 @@ export async function registerSearchRoutes(fastify: FastifyInstance) {
       const whereClause = {
         isPrivate: false,
         // #8876 — une communauté désactivée par l'administration ne se trouve plus.
-        isActive: true,
+        AND: [openCommunities],
         OR: [
           { name: contains },
           { identifier: contains },

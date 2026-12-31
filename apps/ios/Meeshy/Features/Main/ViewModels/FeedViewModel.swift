@@ -61,7 +61,7 @@ class FeedViewModel: ObservableObject {
     /// rts-01 — distingue le PREMIER armement de `subscribeToSocketEvents()`
     /// (la vue appelle déjà `loadFeed()` dans son `.task` si `posts.isEmpty`,
     /// pas de fetch redondant) d'un RÉ-armement après
-    /// `unsubscribeFromSocketEvents()` (room quittée ET sinks désarmés hors
+    /// `unsubscribeFromSocketEvents()` (sinks désarmés hors
     /// écran — sans refetch explicite, rien ne rattrape le trou).
     var hasSubscribedOnce = false
 

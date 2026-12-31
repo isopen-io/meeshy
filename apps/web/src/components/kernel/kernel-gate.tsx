@@ -1,18 +1,18 @@
 import { kernelOffersDestroy } from '@meeshy/shared/utils/kernel-attempt-policy';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useReducer, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { GLYPHS } from '@/components/glyphs';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelText } from '@/lib/i18n-kernel';
 import type { KernelLockInfo, KernelPhase, KernelUnlockOutcome } from '@/lib/kernel/kernel-laws';
-import { clockOf, pauseLength, remainingOf } from '@/lib/kernel/kernel-screen-laws';
+import { clockOf, pauseLength, remainingOf, waitLength } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
-import type { KernelCategory } from '@/lib/kernel/kernel-wire';
+import type { KernelCodeFolder } from '@/lib/kernel/kernel-wire';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { CodeTitle, SwitchableCodeEntry } from './kernel-code-entry';
-import { INK, INK_2, KernelNoticeView, problemText, TAB_NAMES, useKernelText } from './kernel-parts';
+import { folderName, INK, INK_2, KernelNoticeView, problemText, useKernelText } from './kernel-parts';
 import { KernelVaultDoor } from './kernel-vault-door';
 
 const remainingText = (text: KernelText, info: KernelLockInfo): string | null => {
@@ -21,14 +21,26 @@ const remainingText = (text: KernelText, info: KernelLockInfo): string | null =>
   return remaining.kind === 'destroy' ? text.count('kernel.unlock.beforeDestroy', remaining.attempts) : text.count('kernel.unlock.beforePause', remaining.attempts, pauseLength(remaining.pauseMs, text.language));
 };
 
-const outcomeText = (text: KernelText, outcome: KernelUnlockOutcome | null, info: KernelLockInfo | null): string | null => {
+const outcomeText = (text: KernelText, { outcome, wait }: Pick<ReturnType<typeof useUnlock>, 'outcome' | 'wait'>, info: KernelLockInfo | null): string | null => {
+  if (outcome?.kind === 'waiting' && wait !== null) return text.say(outcome.interrupted ? 'kernel.error.interrupted.wait' : 'kernel.error.attemptPending', waitLength(wait, text.language));
   if (outcome?.kind === 'failed') return problemText(text, outcome.problem);
   const remaining = info === null ? null : remainingText(text, info);
   return outcome?.kind === 'wrong' ? [text.say('kernel.unlock.wrong'), remaining].filter((part) => part !== null).join(' ') : remaining;
 };
 
+/** L'heure, relue chaque seconde tant qu'une échéance est à l'écran. */
+function useNow(vault: KernelVault, isWaited = true): number {
+  const [, again] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    if (!isWaited) return;
+    const timer = setInterval(again, 1000);
+    return () => clearInterval(timer);
+  }, [isWaited]);
+  return vault.now();
+}
+
 /** L'essai et ce qu'il a rendu ; l'échec rendu prime sur l'état servi tant qu'aucun état plus récent n'est arrivé. */
-function useUnlock(vault: KernelVault, category: KernelCategory | null) {
+function useUnlock(vault: KernelVault, category: KernelCodeFolder | null) {
   const [tried, setTried] = useState<{ readonly outcome: KernelUnlockOutcome; readonly reads: number } | null>(null);
   const [refusals, setRefusals] = useState(0);
   const reads = useStore(vault.store, (state) => state.statusReads);
@@ -44,8 +56,12 @@ function useUnlock(vault: KernelVault, category: KernelCategory | null) {
     setRefusals((count) => count + 1);
     return outcome;
   };
-  const outcome = tried?.outcome ?? null;
-  return { submit, trying, refusals, outcome, info: outcome?.kind === 'wrong' && tried?.reads === reads ? outcome.info : null };
+  const given = tried?.outcome ?? null;
+  const now = useNow(vault, given?.kind === 'waiting' && given.until > vault.now());
+  // L'heure venue, il n'y a plus rien à dire : la porte se rend, sans rechargement.
+  const outcome = given?.kind === 'waiting' && given.until <= now ? null : given;
+  const wait = outcome?.kind === 'waiting' ? outcome.until - now : null;
+  return { submit, trying, refusals, outcome, wait, info: outcome?.kind === 'wrong' && tried?.reads === reads ? outcome.info : null };
 }
 
 /** Le dernier essai ne part qu'après « Saisir mon code » : « Annuler » rend le pavé, et un code tapé sans cet accord ramène l'avertissement, même si le coffre ne l'apprend qu'en relisant son état. */
@@ -87,37 +103,28 @@ export function KernelLocked({ vault, info, waiting }: { readonly vault: KernelV
   return (
     <section className="kernel-gate mx-auto grid w-full max-w-md justify-items-center gap-4">
       <KernelVaultDoor checking={attempt.trying} refusals={attempt.refusals} />
-      <CodeTitle title={text.say('kernel.unlock.prompt')} detail={notice} alert={outcomeText(text, attempt.outcome, shown)} alertId={alertId} />
-      <SwitchableCodeEntry key={kind ?? 'unknown'} initial={kind ?? 'digits'} canSwitch={kind === null} busy={attempt.trying} refusals={attempt.refusals} label={text.say('kernel.unlock.prompt')} describedBy={alertId} onSubmit={(code) => void send(code)} />
+      <CodeTitle title={text.say('kernel.unlock.prompt')} detail={notice} alert={outcomeText(text, attempt, shown)} alertId={alertId} />
+      <SwitchableCodeEntry key={kind ?? 'unknown'} initial={kind ?? 'digits'} canSwitch={kind === null} busy={attempt.trying} closed={attempt.wait !== null} refusals={attempt.refusals} label={text.say('kernel.unlock.prompt')} describedBy={alertId} onSubmit={(code) => void send(code)} />
     </section>
   );
 }
 
 /** La porte d'un dossier qui a son propre code : mêmes échecs, même compteur que le Kernel. */
-export function KernelFolderDoor({ vault, category }: { readonly vault: KernelVault; readonly category: KernelCategory }) {
+export function KernelFolderDoor({ vault, category }: { readonly vault: KernelVault; readonly category: KernelCodeFolder }) {
   const text = useKernelText();
   const alertId = useId();
   const isLast = useStore(vault.store, (state) => state.status?.nextFailureDestroys ?? false);
   const attempt = useUnlock(vault, category);
   const { warning, send } = useLastTry(isLast, attempt.submit);
   if (warning !== null) return warning;
-  const title = text.say('kernel.unlock.category', text.say(TAB_NAMES[category]));
+  const title = text.say('kernel.unlock.category', text.say(folderName(category)));
   return (
     <section className="kernel-gate mx-auto grid w-full max-w-md justify-items-center gap-4">
       <KernelVaultDoor checking={attempt.trying} refusals={attempt.refusals} />
-      <CodeTitle title={title} alert={outcomeText(text, attempt.outcome, attempt.info)} alertId={alertId} />
-      <SwitchableCodeEntry initial="digits" busy={attempt.trying} refusals={attempt.refusals} label={title} describedBy={alertId} onSubmit={(code) => void send(code)} />
+      <CodeTitle title={title} alert={outcomeText(text, attempt, attempt.info)} alertId={alertId} />
+      <SwitchableCodeEntry initial="digits" busy={attempt.trying} closed={attempt.wait !== null} refusals={attempt.refusals} label={title} describedBy={alertId} onSubmit={(code) => void send(code)} />
     </section>
   );
-}
-
-function useNow(vault: KernelVault): number {
-  const [now, setNow] = useState(vault.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(vault.now()), 1000);
-    return () => clearInterval(timer);
-  }, [vault]);
-  return now;
 }
 
 export function KernelPaused({ vault, phase, onDestroy }: { readonly vault: KernelVault; readonly phase: Extract<KernelPhase, { readonly kind: 'paused' }>; readonly onDestroy: () => void }) {

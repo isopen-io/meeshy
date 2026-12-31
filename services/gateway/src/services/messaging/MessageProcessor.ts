@@ -434,7 +434,7 @@ export class MessageProcessor {
       originalLanguage: endToEnd ? E2EE_ROW_ORIGINAL_LANGUAGE : data.originalLanguage,
       messageType: data.messageType || 'text',
       messageSource: data.messageSource || 'user',
-      ...originField(resolveMessageOrigin({ declared: data.origin, forwarded: Boolean(data.forwardedFromId), messageSource: data.messageSource, hasText: processedContent.trim().length > 0 || carriesCiphertext })),
+      ...originField(resolveMessageOrigin({ declared: data.origin, forwarded: Boolean(data.forwardedFromId), messageSource: data.messageSource, hasText: processedContent.trim().length > 0 || carriesCiphertext, endToEnd })),
       replyToId: data.replyToId,
       storyReplyToId: data.storyReplyToId || null,
       ...(Object.keys(messageMetadata).length > 0

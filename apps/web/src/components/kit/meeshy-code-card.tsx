@@ -154,7 +154,7 @@ export type MeeshyCodeCardProps = {
 const has = (slot: ReactNode): boolean => slot !== undefined && slot !== null && slot !== false;
 
 /**
- * Une carte à code : verre de K01, plaque claire, matrice, légende. Sans `payload` : le
+ * Une carte à code : verre de K01 au ton du thème (elle se pose sur une page ou une feuille), plaque claire, matrice, légende. Sans `payload` : le
  * squelette à la taille finale de la carte. Un payload que l'encodeur refuse ne fait pas
  * attendre : aucune matrice, aucun squelette. Prête : la matrice le remplace en fondu, rien ne
  * bouge autour. Incliner ne re-rend ni l'hôte ni les voisins. Avec `onPress` : un bouton
@@ -197,7 +197,7 @@ export const MeeshyCodeCard = memo(function MeeshyCodeCard({ payload, label, cap
     </>
   );
   const body = recipe.style === 'glass' ? (
-    <MeeshyGlass className="kit-code-card__surface">{inner}</MeeshyGlass>
+    <MeeshyGlass tone="theme" tint="card" className="kit-code-card__surface">{inner}</MeeshyGlass>
   ) : (
     <div className="kit-code-card__surface" data-plain="">
       {inner}

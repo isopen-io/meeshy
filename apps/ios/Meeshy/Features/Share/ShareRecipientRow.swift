@@ -31,17 +31,22 @@ struct ShareRecipientRow: View, Equatable {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: MeeshySpacing.md) {
-                MeeshyKnownIdentity(recipient.isGroup ? nil : recipient.userId) { ring in MeeshyAvatar(
-                    name: recipient.title,
-                    context: .conversationList,
-                    kind: recipient.isGroup ? .entity : .user,
-                    accentColor: DynamicColorGenerator.colorForName(recipient.title),
-                    avatarURL: recipient.avatarURL,
-                    presenceState: presence,
-                    ring: ring,
-                    isDark: isDark
-                ) }
-                .overlay { ConversationPeekOverlay(conversationId: recipient.conversationId, avatarSize: AvatarContext.conversationList.size) }
+                MeeshyKnownIdentity(recipient.isGroup ? nil : recipient.userId) { ring in
+                    MeeshyAvatar(
+                        name: recipient.title,
+                        context: .conversationList,
+                        kind: recipient.isGroup ? .entity : .user,
+                        accentColor: DynamicColorGenerator.colorForName(recipient.title),
+                        avatarURL: recipient.avatarURL,
+                        presenceState: presence,
+                        ring: ring,
+                        isDark: isDark
+                    )
+                    .overlay {
+                        ConversationPeekOverlay(conversationId: recipient.conversationId,
+                                                avatarSize: AvatarContext.conversationList.size, ring: ring)
+                    }
+                }
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     Text(recipient.title)
@@ -141,17 +146,22 @@ struct ShareRecentChip: View, Equatable {
     var body: some View {
         Button(action: onTap) {
             VStack(spacing: MeeshySpacing.xs) {
-                MeeshyKnownIdentity(recipient.isGroup ? nil : recipient.userId) { ring in MeeshyAvatar(
-                    name: recipient.title,
-                    context: .conversationList,
-                    kind: recipient.isGroup ? .entity : .user,
-                    accentColor: DynamicColorGenerator.colorForName(recipient.title),
-                    avatarURL: recipient.avatarURL,
-                    presenceState: presence,
-                    ring: ring,
-                    isDark: isDark
-                ) }
-                .overlay { ConversationPeekOverlay(conversationId: recipient.conversationId, avatarSize: AvatarContext.conversationList.size) }
+                MeeshyKnownIdentity(recipient.isGroup ? nil : recipient.userId) { ring in
+                    MeeshyAvatar(
+                        name: recipient.title,
+                        context: .conversationList,
+                        kind: recipient.isGroup ? .entity : .user,
+                        accentColor: DynamicColorGenerator.colorForName(recipient.title),
+                        avatarURL: recipient.avatarURL,
+                        presenceState: presence,
+                        ring: ring,
+                        isDark: isDark
+                    )
+                    .overlay {
+                        ConversationPeekOverlay(conversationId: recipient.conversationId,
+                                                avatarSize: AvatarContext.conversationList.size, ring: ring)
+                    }
+                }
                 .overlay(alignment: .bottomTrailing) {
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")

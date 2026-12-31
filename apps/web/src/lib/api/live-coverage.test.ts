@@ -1,20 +1,14 @@
 import { focusManager, onlineManager, QueryObserver, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
-
-import type { SocketClient, SocketHandler } from '@/lib/net/socket';
-import { conversationStore } from '@/lib/conversation-store';
-import { createOutboxStore } from '@/lib/send/outbox-store';
+import { openHeldConnection } from '@/test-support/live-connection';
 
 import { CONVERSATIONS_QUERY_KEY } from './conversations';
 import { FEED_QUERY_KEY } from './feed';
 import { RETURN_NET_MS } from './live-coverage';
 import { NOTIFICATION_COUNTS_QUERY_KEY } from './notifications';
 import { createAppQueryClient } from './query-client';
-import { LIVE_NET_MS } from './return-rereads';
-import { createRealtimeConnection } from './socket';
-import { createTypingStore } from './typing-store';
+import { LIVE_NET_MS, liveSpanOf, reconnectionRelaunches } from './return-rereads';
 
 /**
  * **REVENIR NE DÉCLENCHE QU'UNE VAGUE DE RELECTURES** (#26647) — mesuré sur
@@ -25,33 +19,6 @@ import { createTypingStore } from './typing-store';
 const T0 = Date.UTC(2026, 11, 27, 10, 0, 0);
 const COVERED: readonly QueryKey[] = [CONVERSATIONS_QUERY_KEY, NOTIFICATION_COUNTS_QUERY_KEY, FEED_QUERY_KEY];
 const UNCOVERED: QueryKey = ['translation-display'];
-
-function fakeSocket() {
-  const handlers = new Map<string, Set<SocketHandler>>();
-  const state = { connected: false };
-  const socket: SocketClient = {
-    get connected() {
-      return state.connected;
-    },
-    connect: () => undefined,
-    disconnect: () => undefined,
-    on: (event, handler) => void handlers.set(event, (handlers.get(event) ?? new Set()).add(handler as SocketHandler)),
-    off: (event, handler) => void handlers.get(event)?.delete(handler as SocketHandler),
-    emit: () => undefined,
-  };
-  const fire = (event: string): void => [...(handlers.get(event) ?? [])].forEach((handler) => handler(undefined));
-  return {
-    socket,
-    authenticate: () => {
-      state.connected = true;
-      fire(SERVER_EVENTS.AUTHENTICATED);
-    },
-    drop: () => {
-      state.connected = false;
-      fire('disconnect');
-    },
-  };
-}
 
 const running: (() => void)[] = [];
 afterEach(() => {
@@ -83,29 +50,17 @@ async function openedApp({ connected }: { readonly connected: boolean }) {
       },
     }).subscribe(() => undefined),
   );
-  const net = fakeSocket();
   const timers: { readonly fn: () => void; readonly ms: number; cleared: boolean }[] = [];
   const online: (() => void)[] = [];
-  const connection = createRealtimeConnection(
-    { token: 't', sessionToken: 's' },
-    {
-      base: '',
-      socketFactory: () => net.socket,
-      queryClient,
-      typing: createTypingStore(),
-      conversationStore,
-      outbox: createOutboxStore(),
-      viewerId: () => 'u-viewer',
-      onClearSession: () => undefined,
-      scheduleTimeout: (fn, ms) => {
-        const timer = { fn, ms, cleared: false };
-        timers.push(timer);
-        return timer;
-      },
-      clearTimeoutFn: (handle) => void ((handle as { cleared: boolean }).cleared = true),
-      windowTarget: { addEventListener: (_type, listener) => void online.push(listener), removeEventListener: () => undefined },
+  const { connection, ...net } = openHeldConnection(queryClient, {
+    scheduleTimeout: (fn, ms) => {
+      const timer = { fn, ms, cleared: false };
+      timers.push(timer);
+      return timer;
     },
-  );
+    clearTimeoutFn: (handle) => void ((handle as { cleared: boolean }).cleared = true),
+    windowTarget: { addEventListener: (_type, listener) => void online.push(listener), removeEventListener: () => undefined },
+  });
   await settle(queryClient);
   if (connected) net.authenticate();
   await settle(queryClient);
@@ -271,5 +226,53 @@ describe('le retour au premier plan (#26647)', () => {
     await app.after(60_000);
     await app.focus();
     expect(app.count()).toEqual(each(1, 1));
+  });
+});
+
+/** Une lecture que la reconnexion relancera ne se rejoue pas en attendant (`query-retry.ts`) : l'engagement se lit ici, sur la vraie connexion. */
+describe('ce que la reconnexion promet de relire (#26657)', () => {
+  const MEDIA: QueryKey = ['conversations', 'c1', 'media'];
+  const promised = ({ queryClient }: { readonly queryClient: QueryClient }) =>
+    [...COVERED, MEDIA, UNCOVERED].map((queryKey) => {
+      const query = queryClient.getQueryCache().find({ queryKey, exact: true });
+      return query !== undefined && reconnectionRelaunches(queryClient, query);
+    });
+
+  test('coupée : les familles qu’elle rattrape, et elles seules ; connectée : rien', async () => {
+    const app = await openedApp({ connected: true });
+    app.queryClient.setQueryData(MEDIA, []);
+    expect(promised(app)).toEqual([false, false, false, false, false]);
+
+    app.drop();
+    expect(promised(app)).toEqual([true, true, true, true, false]);
+  });
+
+  test('avant la première connexion : des conversations, la liste et les fils vivants seulement', async () => {
+    const app = await openedApp({ connected: false });
+    app.queryClient.setQueryData(MEDIA, []);
+    expect(promised(app)).toEqual([true, true, true, false, false]);
+  });
+
+  test('une page de plus demandée au défilement garde ses reculs : la reconnexion ne la relit pas', async () => {
+    const app = await openedApp({ connected: true });
+    app.drop();
+    const list = app.queryClient.getQueryCache().find({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
+    list?.setState({ fetchMeta: { fetchMore: { direction: 'forward' } } });
+    expect(promised(app)).toEqual([false, true, true, false, false]);
+  });
+});
+
+describe('ce qui s’est lu sous une connexion (#26655)', () => {
+  test('elle est la même tant que rien ne la coupe ; une coupure en ouvre une autre', async () => {
+    const app = await openedApp({ connected: true });
+    const first = liveSpanOf(app.queryClient);
+    expect(first).toBeDefined();
+    await app.after(LIVE_NET_MS);
+    expect(liveSpanOf(app.queryClient)).toBe(first);
+    app.drop();
+    expect(liveSpanOf(app.queryClient)).toBeUndefined();
+    app.authenticate();
+    expect(liveSpanOf(app.queryClient)).toBeDefined();
+    expect(liveSpanOf(app.queryClient)).not.toBe(first);
   });
 });

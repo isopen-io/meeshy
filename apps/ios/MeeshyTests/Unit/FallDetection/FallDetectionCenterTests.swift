@@ -14,6 +14,7 @@ final class FallDetectionCenterTests: XCTestCase {
     @MainActor
     private final class Session {
         var viewer: String?
+        var elapsed: TimeInterval = 0
         init(viewer: String?) { self.viewer = viewer }
     }
 
@@ -62,7 +63,7 @@ final class FallDetectionCenterTests: XCTestCase {
                 await nameHook.fire()
                 return names[userId]
             },
-            now: { clock },
+            now: { clock.addingTimeInterval(session.elapsed) },
             detectedEvents: Empty().eraseToAnyPublisher(),
             clearedEvents: Empty().eraseToAnyPublisher(),
             connected: connected.eraseToAnyPublisher(),
@@ -175,6 +176,23 @@ final class FallDetectionCenterTests: XCTestCase {
         rig.sut.accountChanged(to: "me")
         await rig.sut.settle()
         XCTAssertEqual(rig.source.stopCount, 0)
+    }
+
+    /// #26646 — la session et sa première socket : un seul accord lu ; la borne passée, il se relit.
+    func test_signInThenTheFirstSocket_readTheConsentOnce_andALaterSocketReadsItAgain() async {
+        let rig = makeSUT(viewer: nil)
+        rig.service.consentSettingsResult = .success(consented)
+        rig.session.viewer = "me"
+        rig.sut.accountChanged(to: "me")
+        rig.connected.send(true)
+        await rig.sut.settle()
+        XCTAssertEqual(rig.service.consentSettingsCount, 1)
+
+        rig.connected.send(false)
+        rig.session.elapsed = OwnConsentFreshness.window
+        rig.connected.send(true)
+        await rig.sut.settle()
+        XCTAssertEqual(rig.service.consentSettingsCount, 2)
     }
 
     func test_accountChange_aLogoutStopsTheObserver() async {

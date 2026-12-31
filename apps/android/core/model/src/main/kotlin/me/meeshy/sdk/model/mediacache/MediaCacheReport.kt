@@ -1,13 +1,14 @@
 package me.meeshy.sdk.model.mediacache
 
 /**
- * The four disk-backed media cache categories, mirroring the iOS `CacheCoordinator` stores
- * (images / audio / video / thumbnails). Declaration order is the canonical display order.
+ * The five disk-backed media cache categories, mirroring the iOS `CacheCoordinator` stores
+ * (images / audio / video / documents / thumbnails). Declaration order is the canonical display order.
  */
 public enum class MediaCacheCategory {
     IMAGES,
     AUDIO,
     VIDEO,
+    DOCUMENTS,
     THUMBNAILS,
 }
 

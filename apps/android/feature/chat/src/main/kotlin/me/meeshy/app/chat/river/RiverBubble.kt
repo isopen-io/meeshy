@@ -72,6 +72,9 @@ import me.meeshy.ui.component.bubble.AgentGeneratedLabel
 import me.meeshy.ui.component.bubble.BubbleCallbacks
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.BubbleEndToEndSeal
+import me.meeshy.ui.component.bubble.QuotedMediaIcon
+import me.meeshy.ui.component.bubble.ReplyMediaKind
+import me.meeshy.ui.component.bubble.replyMediaLabel
 import me.meeshy.ui.component.river.RiverAttachmentBlock
 import me.meeshy.ui.component.river.RiverEmojiText
 import me.meeshy.ui.component.river.RiverQuotedMediaFace
@@ -310,22 +313,30 @@ private fun ForwardedLine(attribution: ForwardAttribution) {
 }
 
 /**
- * La citation tient sur UNE ligne, sous un rail à la couleur de la voix ; elle mène à sa cible. Un média cité
- * (vignette) s'affiche sous la ligne, que le même rail longe : son toucher ouvre la pièce, le reste de la citation saute.
+ * La citation tient sur UNE ligne, sous un rail à la couleur de la voix ; elle mène à sa cible. Une image ou une vidéo
+ * citée s'affiche sous la ligne, que le même rail longe : son toucher ouvre la pièce, le reste de la citation saute. Une
+ * pièce sans vignette (fichier, vocal) porte l'icône de sa nature sur la ligne ; un message supprimé dit qu'il l'est.
  */
 @Composable
 private fun QuotedReply(reply: RiverReplyPreview, messageId: String, targetId: String?, laneColor: Color, actions: RiverBubbleActions) {
     val hint = stringResource(R.string.riviere_bubble_reply_hint)
     val follow: (() -> Unit)? = targetId?.let { id -> { actions.onOpenReply(id) } }
+    val words = when {
+        reply.isDeleted -> stringResource(UiR.string.bubble_message_deleted)
+        reply.text.isEmpty() -> replyMediaLabel(reply.mediaKind).orEmpty()
+        else -> reply.text
+    }
     Column {
         Row(
             Modifier
                 .height(IntrinsicSize.Min)
                 .let { base -> if (follow == null) base else base.clickable(onClickLabel = hint, onClick = follow) },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             QuoteRail(laneColor)
+            if (reply.thumbnailUrl == null) QuotedMediaIcon(reply.mediaKind, metaTint(), Modifier.padding(start = MeeshySpacing.sm))
             Text(
-                text = listOf(reply.authorDisplayName, reply.text).filter { it.isNotEmpty() }.joinToString(" · "),
+                text = listOf(reply.authorDisplayName, words).filter { it.isNotEmpty() }.joinToString(" · "),
                 color = metaTint(),
                 fontSize = (BubbleTextStyle.fontSize.value - 2f).sp,
                 maxLines = 1,
@@ -345,6 +356,7 @@ private fun QuotedReply(reply: RiverReplyPreview, messageId: String, targetId: S
                     tint = laneColor,
                     onClick = targetId?.let { id -> { actions.onOpenQuotedMedia(messageId, id) } },
                     modifier = Modifier.padding(start = MeeshySpacing.sm, top = MeeshySpacing.xs),
+                    isVideo = reply.mediaKind == ReplyMediaKind.Video,
                 )
             }
         }
@@ -442,7 +454,10 @@ private fun RiverText(content: RiverBubbleContent, laneColor: Color) {
     }
 }
 
-/** L'en-tête d'identité de la tête de groupe : pastille 22, nom à la couleur de la voix, fiche au toucher. */
+/**
+ * L'en-tête d'identité de la tête de groupe : pastille 22, nom à la couleur de la voix, fiche au toucher. La rangée n'est
+ * pas découpée : sous un contour, le point de présence déborde l'avatar (#20532).
+ */
 @Composable
 private fun IdentityHeader(content: RiverBubbleContent, laneColor: Color, contentWidth: Dp, actions: RiverBubbleActions) {
     val identity = content.identity
@@ -455,7 +470,7 @@ private fun IdentityHeader(content: RiverBubbleContent, laneColor: Color, conten
             .width(contentWidth)
             .let { base ->
                 if (profile == null) base
-                else base.clip(RoundedCornerShape(MeeshyRadius.sm)).clickable(onClickLabel = viewProfile) { actions.onOpenProfile(profile) }
+                else base.clickable(onClickLabel = viewProfile) { actions.onOpenProfile(profile) }
             },
     ) {
         MeeshyAvatar(

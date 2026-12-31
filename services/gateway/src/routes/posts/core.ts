@@ -44,7 +44,8 @@ import { canAccessConversation } from '../conversations/utils/access-control';
 import { mayServePostToAnonymous } from './anonymousPostGate';
 import { noteRepostInteraction, notifyRepostedAuthor, readRepostedSource, repostedAuthorToNotify } from './repostedAuthorNotification';
 import { audienceChangeVerdict, mayRepostSource } from '../../services/posts/moderationHold';
-import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendError, sendGone, sendConflict } from '../../utils/response';
+import { AudienceListRequiredError, RepostAudienceWideningError } from '../../services/posts/repostEditAudience';
+import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendError } from '../../utils/response';
 import { rejectBelowAppVersionFloor as rejectBelowFloor } from '../../middleware/app-version-floor';
 import { issuesServies } from '../../utils/zod-issue-schema';
 import { MentionService } from '../../services/MentionService';
@@ -58,10 +59,11 @@ import { HashtagService } from '../../services/HashtagService';
 import { EngagementService } from '../../services/engagement/EngagementService';
 import {
   createSocialTranslateRateLimitConfig,
+  createPostWriteRateLimitPreHandler,
   createSharedWriteRateLimitPreHandler,
 } from './socialRateLimit';
-import { withMutationVerdict, MutationResultGone } from '../../utils/withMutationLog';
-import { MutationInFlight } from '../../services/MutationLogService';
+import { withMutationVerdict } from '../../utils/withMutationLog';
+import { answered, mutationRefusal } from '../mutation-refusal';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { parseSharedPlace, type SharedPlace } from '../../services/location/sharedPlace';
 import { WIRE_BROADCAST } from '../../services/posts/storyEffectsV3';
@@ -73,7 +75,8 @@ import { logError, logWarn } from '../../utils/logger.js';
 import { isBlockedWithAny } from '../../utils/blocking';
 import { mayPublishInCommunity } from '../../services/posts/communityFeed';
 import { MEDIA_NOT_CLAIMED, MediaNotClaimedError } from '../../services/posts/unpublishableMedia';
-import { OnlyUnlinkedBudgetRefused, refuseOnlyUnlinkedBudget, releaseOnlyUnlinkedBudget, spendOnlyUnlinkedBudget } from './onlyUnlinkedBudget';
+import { OnlyUnlinkedBudgetRefused, refuseOnlyUnlinkedBudget, releaseOnlyUnlinkedBudget } from './onlyUnlinkedBudget';
+import { withOnlyUnlinkedBudget } from './onlyUnlinkedBudgetOnCreate';
 import { spendOnlyUnlinkedBudgetOnEdit } from './onlyUnlinkedBudgetOnEdit';
 
 /**
@@ -139,6 +142,7 @@ export function registerCoreRoutes(
   optionalAuth: ReturnType<typeof createUnifiedAuthMiddleware> = requiredAuth
 ) {
   const postService = new PostService(prisma);
+  type CreatedPost = Awaited<ReturnType<typeof postService.createPost>>;
   // Les octets que « aussi en réel » COPIE (#9476) — la même interface que
   // l'instantané de republication (`MediaStorage`).
   const companionStorage = new MediaService();
@@ -170,7 +174,7 @@ export function registerCoreRoutes(
   // POST /posts — Create a new post
   //
   // Per-route bodyLimit 1MB : suffisant pour content (5KB max) + storyEffects
-  // (256KB max via StoryEffectsSchema refine) + autres champs ≈ 300KB worst-case.
+  // (`STORY_EFFECTS_MAX_BYTES`, 768KB, via StoryEffectsSchema refine) + autres champs.
   // Le bodyLimit global serveur (50MB) reste actif pour les routes d'upload
   // audio/TUS qui en ont besoin ; ici on durcit avant que Zod parse, évite
   // le DoS où un attaquant force 50MB de JSON à parser (CPU/RAM).
@@ -205,132 +209,29 @@ export function registerCoreRoutes(
       if (!parsed.success) {
         return sendBadRequest(reply, 'Invalid request', { code: 'VALIDATION_ERROR' });
       }
+      const publication = parsed.data;
+      const authorId = authContext.registeredUser.id;
 
-      const attachment = await prisma.messageAttachment.findUnique({
-        where: { id: parsed.data.attachmentId },
-        select: {
-          id: true, messageId: true, mimeType: true, fileUrl: true, thumbnailUrl: true,
-          originalName: true, width: true, height: true, duration: true, codec: true, thumbHash: true,
-          // Le crédit de la lens (#11327) suit la copie vers le post.
-          lensSlug: true,
-          // Protection au niveau PIÈCE JOINTE (lue par `maskedAttachment`).
-          isViewOnce: true, isBlurred: true, effectFlags: true,
-          // Protection au niveau MESSAGE PARENT (lue par `protectedPreview`) —
-          // c'est LÀ que vit une vraie vue unique / flou / éphémère / chiffré.
-          // Une garde qui ne lisait que la pièce jointe laissait tout cela
-          // sortir EN CLAIR vers un post.
-          message: { select: {
-            conversationId: true,
-            // #14242 — `senderId` est un Participant.id : le blocage se lit sur son `userId`.
-            sender: { select: { userId: true } },
-            conversation: { select: { identifier: true } },
-            messageType: true, isViewOnce: true, isBlurred: true, isEncrypted: true,
-            effectFlags: true, expiresAt: true, createdAt: true, deletedAt: true,
-            // #9572 — la loi de sortie lit la durée ET chaque pièce du message :
-            // publier la pièce ordinaire d'un message dont une AUTRE pièce est
-            // à vue unique reste une sortie de ce message.
-            ephemeralDuration: true,
-            attachments: { select: { isViewOnce: true, isBlurred: true, effectFlags: true } },
-          } },
-        },
+      // Le type DEMANDÉ, pas celui de la ligne : `createPost` peut dégrader un réel.
+      let plannedType: PublishedPostType = 'POST';
+      // #8682 — les gardes vivent DANS l'op : un rejeu resert la publication
+      // déjà faite sans rejuger la pièce, dont le message a pu partir depuis,
+      // et un refus libère la clé (`answered`).
+      const { result: post, replayed } = await withMutationVerdict<CreatedPost>({
+        request,
+        fastify,
+        userId: authorId,
+        kind: 'publishAttachment',
+        replayCost: 'diverges',
+        op: publishAttachment,
+        onDuplicate: async (resultId) => (await postService.getPostById(resultId, authorId)) as unknown as (CreatedPost & { id: string }) | null,
       });
-
-      // Le VERDICT de protection, composé par les prédicats partagés aux DEUX
-      // niveaux. `protectedPreview` couvre aussi l'éphémère (refusé, cohérent
-      // avec la bannière) ; `maskedAttachment` couvre la pièce jointe masquée.
-      const mediaProtected =
-        protectedPreview({
-          messageType: attachment?.message?.messageType ?? null,
-          isViewOnce: attachment?.message?.isViewOnce,
-          isBlurred: attachment?.message?.isBlurred,
-          isEncrypted: attachment?.message?.isEncrypted,
-          effectFlags: attachment?.message?.effectFlags,
-          expiresAt: attachment?.message?.expiresAt,
-        }) !== null
-        || maskedAttachment({
-          isViewOnce: attachment?.isViewOnce,
-          isBlurred: attachment?.isBlurred,
-          effectFlags: attachment?.effectFlags,
-        })
-        // Le verdict « exporter » de la loi de sortie, FERMÉ sur une projection
-        // incomplète. Sans message parent, l'appartenance refuse plus bas.
-        || (attachment?.message != null && !contentExitLawOfSource(attachment.message).exportable);
-
-      // L'appartenance est établie AVANT de planifier : le plan lui-même refuse
-      // sans elle, mais lui donner un verdict d'accès faux le rendrait complice.
-      const conversationId = attachment?.message?.conversationId ?? null;
-      const isMember = conversationId
-        ? await canAccessConversation(
-            prisma,
-            authContext,
-            conversationId,
-            attachment?.message?.conversation?.identifier ?? conversationId,
-          )
-        : false;
-
-      // #26239 — la pièce suit les droits du message qui la porte : cachée au membre par son historique, ou d'un
-      // message supprimé, elle n'existe pas pour cette porte. Jugé avant la protection, dont le refus la nommerait.
-      const carrier = attachment?.message;
-      const unknownToCaller = isMember && carrier != null && (carrier.deletedAt != null
-        || (await openedByHistory(prisma, { kind: 'user', userId: authContext.registeredUser.id }, carrier)) === null);
-
-      const plan = planAttachmentPublication({
-        attachment: attachment && !unknownToCaller
-          ? { ...attachment, messageId: attachment.messageId ?? null }
-          : null,
-        callerIsMemberOfConversation: isMember,
-        mediaIsProtected: mediaProtected,
-        target: parsed.data.target,
-      });
-
-      if (plan.ok === false) {
-        const { reason } = plan;
-        if (reason === 'forbidden') {
-          return sendForbidden(reply, 'Not a member of this conversation', { code: 'FORBIDDEN' });
-        }
-        if (reason === 'protected-media') {
-          return sendBadRequest(reply, 'This media is protected and cannot be published', { code: 'PROTECTED_MEDIA' });
-        }
-        if (reason === 'unpublishable-media') {
-          return sendBadRequest(reply, 'This media cannot be published', { code: 'UNPUBLISHABLE_MEDIA' });
-        }
-        return sendNotFound(reply, 'Attachment not found', { code: 'ATTACHMENT_NOT_FOUND' });
+      if (replayed) {
+        return sendSuccess(reply, await servePublishedPost({
+          post: post as unknown as Record<string, unknown>,
+          references: undefined, request, prisma,
+        }), { statusCode: 201 });
       }
-      // #14242 — publier la pièce d'un expéditeur avec qui un blocage existe se refuse comme une pièce introuvable.
-      if (await isBlockedWithAny(prisma, authContext.registeredUser.id, [attachment?.message?.sender?.userId])) {
-        return sendNotFound(reply, 'Attachment not found', { code: 'ATTACHMENT_NOT_FOUND' });
-      }
-
-      const media = new MediaService();
-      const duplicated = await media.duplicate(plan.plan.attachment.fileUrl);
-      const duplicatedThumbnail = plan.plan.attachment.thumbnailUrl
-        ? (await media.duplicate(plan.plan.attachment.thumbnailUrl)).fileUrl
-        : null;
-
-      const postMedia = await prisma.postMedia.create({
-        data: postMediaFieldsFromAttachment({
-          attachment: { ...plan.plan.attachment, messageId: plan.plan.attachment.messageId },
-          duplicated,
-          duplicatedThumbnailUrl: duplicatedThumbnail,
-          uploaderId: authContext.registeredUser.id,
-        }),
-      });
-
-      const postType = plan.plan.postType;
-      const post = await postService.createPost(
-        {
-          type: postType,
-          // La visibilité par défaut SUIT le type : une STORY tombe sur FRIENDS
-          // (parité avec `POST /posts`), tout le reste sur PUBLIC. Une constante
-          // unique rendait toute story publiée depuis un partage PUBLIQUE.
-          visibility: parsed.data.visibility ?? defaultVisibilityForPostType(postType),
-          content: parsed.data.content
-            ? SecuritySanitizer.sanitizeText(parsed.data.content)
-            : undefined,
-          mediaIds: [postMedia.id],
-        },
-        authContext.registeredUser.id,
-      );
 
       // Le CORPS de la publication — le noyau partagé avec `POST /posts`
       // (#4151). Il porte tout ce qui suit l'écriture : Prisme, mentions,
@@ -342,17 +243,148 @@ export function registerCoreRoutes(
         ...publicationContext,
         request,
         post: post as unknown as PublishedPostRow,
-        authorId: authContext.registeredUser.id,
-        postType: postType as PublishedPostType,
-        submittedContent: parsed.data.content,
+        authorId,
+        postType: plannedType,
+        submittedContent: publication.content,
         storyEffects: undefined,
         declaredMentions: undefined,
-        editedInApp: parsed.data.editedInApp,
+        editedInApp: publication.editedInApp,
         porte: 'POST /posts/from-attachment',
       });
 
       return sendSuccess(reply, served, { statusCode: 201 });
+
+      async function publishAttachment(): Promise<CreatedPost & { id: string }> {
+        const attachment = await prisma.messageAttachment.findUnique({
+          where: { id: publication.attachmentId },
+          select: {
+            id: true, messageId: true, mimeType: true, fileUrl: true, thumbnailUrl: true,
+            originalName: true, width: true, height: true, duration: true, codec: true, thumbHash: true,
+            // Le crédit de la lens (#11327) suit la copie vers le post.
+            lensSlug: true,
+            audioKind: true,
+            // Protection au niveau PIÈCE JOINTE (lue par `maskedAttachment`).
+            isViewOnce: true, isBlurred: true, effectFlags: true,
+            // Protection au niveau MESSAGE PARENT (lue par `protectedPreview`) —
+            // c'est LÀ que vit une vraie vue unique / flou / éphémère / chiffré.
+            // Une garde qui ne lisait que la pièce jointe laissait tout cela
+            // sortir EN CLAIR vers un post.
+            message: { select: {
+              conversationId: true,
+              // #14242 — `senderId` est un Participant.id : le blocage se lit sur son `userId`.
+              sender: { select: { userId: true } },
+              conversation: { select: { identifier: true } },
+              messageType: true, isViewOnce: true, isBlurred: true, isEncrypted: true,
+              effectFlags: true, expiresAt: true, createdAt: true, deletedAt: true,
+              // #9572 — la loi de sortie lit la durée ET chaque pièce du message :
+              // publier la pièce ordinaire d'un message dont une AUTRE pièce est
+              // à vue unique reste une sortie de ce message.
+              ephemeralDuration: true,
+              attachments: { select: { isViewOnce: true, isBlurred: true, effectFlags: true } },
+            } },
+          },
+        });
+
+        // Le VERDICT de protection, composé par les prédicats partagés aux DEUX
+        // niveaux. `protectedPreview` couvre aussi l'éphémère (refusé, cohérent
+        // avec la bannière) ; `maskedAttachment` couvre la pièce jointe masquée.
+        const mediaProtected =
+          protectedPreview({
+            messageType: attachment?.message?.messageType ?? null,
+            isViewOnce: attachment?.message?.isViewOnce,
+            isBlurred: attachment?.message?.isBlurred,
+            isEncrypted: attachment?.message?.isEncrypted,
+            effectFlags: attachment?.message?.effectFlags,
+            expiresAt: attachment?.message?.expiresAt,
+          }) !== null
+          || maskedAttachment({
+            isViewOnce: attachment?.isViewOnce,
+            isBlurred: attachment?.isBlurred,
+            effectFlags: attachment?.effectFlags,
+          })
+          // Le verdict « exporter » de la loi de sortie, FERMÉ sur une projection
+          // incomplète. Sans message parent, l'appartenance refuse plus bas.
+          || (attachment?.message != null && !contentExitLawOfSource(attachment.message).exportable);
+
+        // L'appartenance est établie AVANT de planifier : le plan lui-même refuse
+        // sans elle, mais lui donner un verdict d'accès faux le rendrait complice.
+        const conversationId = attachment?.message?.conversationId ?? null;
+        const isMember = conversationId
+          ? await canAccessConversation(
+              prisma,
+              authContext,
+              conversationId,
+              attachment?.message?.conversation?.identifier ?? conversationId,
+            )
+          : false;
+
+        // #26239 — la pièce suit les droits du message qui la porte : cachée au membre par son historique, ou d'un
+        // message supprimé, elle n'existe pas pour cette porte. Jugé avant la protection, dont le refus la nommerait.
+        const carrier = attachment?.message;
+        const unknownToCaller = isMember && carrier != null && (carrier.deletedAt != null
+          || (await openedByHistory(prisma, { kind: 'user', userId: authorId }, carrier)) === null);
+
+        const plan = planAttachmentPublication({
+          attachment: attachment && !unknownToCaller
+            ? { ...attachment, messageId: attachment.messageId ?? null }
+            : null,
+          callerIsMemberOfConversation: isMember,
+          mediaIsProtected: mediaProtected,
+          target: publication.target,
+        });
+
+        if (plan.ok === false) {
+          const { reason } = plan;
+          if (reason === 'forbidden') {
+            return answered(sendForbidden(reply, 'Not a member of this conversation', { code: 'FORBIDDEN' }));
+          }
+          if (reason === 'protected-media') {
+            return answered(sendBadRequest(reply, 'This media is protected and cannot be published', { code: 'PROTECTED_MEDIA' }));
+          }
+          if (reason === 'unpublishable-media') {
+            return answered(sendBadRequest(reply, 'This media cannot be published', { code: 'UNPUBLISHABLE_MEDIA' }));
+          }
+          return answered(sendNotFound(reply, 'Attachment not found', { code: 'ATTACHMENT_NOT_FOUND' }));
+        }
+        // #14242 — publier la pièce d'un expéditeur avec qui un blocage existe se refuse comme une pièce introuvable.
+        if (await isBlockedWithAny(prisma, authorId, [attachment?.message?.sender?.userId])) {
+          return answered(sendNotFound(reply, 'Attachment not found', { code: 'ATTACHMENT_NOT_FOUND' }));
+        }
+
+        const media = new MediaService();
+        const duplicated = await media.duplicate(plan.plan.attachment.fileUrl);
+        const duplicatedThumbnail = plan.plan.attachment.thumbnailUrl
+          ? (await media.duplicate(plan.plan.attachment.thumbnailUrl)).fileUrl
+          : null;
+
+        const postMedia = await prisma.postMedia.create({
+          data: postMediaFieldsFromAttachment({
+            attachment: { ...plan.plan.attachment, messageId: plan.plan.attachment.messageId },
+            duplicated,
+            duplicatedThumbnailUrl: duplicatedThumbnail,
+            uploaderId: authorId,
+          }),
+        });
+
+        const postType = plan.plan.postType;
+        plannedType = postType as PublishedPostType;
+        return await postService.createPost(
+          {
+            type: postType,
+            // La visibilité par défaut SUIT le type : une STORY tombe sur FRIENDS
+            // (parité avec `POST /posts`), tout le reste sur PUBLIC. Une constante
+            // unique rendait toute story publiée depuis un partage PUBLIQUE.
+            visibility: publication.visibility ?? defaultVisibilityForPostType(postType),
+            content: publication.content
+              ? SecuritySanitizer.sanitizeText(publication.content)
+              : undefined,
+            mediaIds: [postMedia.id],
+          },
+          authorId,
+        ) as CreatedPost & { id: string };
+      }
     } catch (error) {
+      if (mutationRefusal(reply, error, 'Post')) return;
       return sendInternalError(reply, 'Failed to publish attachment', { code: 'PUBLISH_FAILED' });
     }
   });
@@ -367,7 +399,7 @@ export function registerCoreRoutes(
     // #8476 — publier suit le délai de grâce de l'adresse (#8238) ; avant le
     // budget d'écriture partagé pour ne pas le consommer en pure perte.
     preValidation: [requiredAuth, requirePublishingGrace],
-    preHandler: [sharedWriteRateLimit],
+    preHandler: [createPostWriteRateLimitPreHandler()],
     bodyLimit: 1 * 1024 * 1024,
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
@@ -411,11 +443,6 @@ export function registerCoreRoutes(
       if (creation.communityId !== undefined && !(await mayPublishInCommunity(prisma, creation.communityId, authorId))) {
         return sendForbidden(reply, 'Not allowed to publish in this community', { code: 'COMMUNITY_POST_FORBIDDEN' });
       }
-      // #14105 — un post ONLY original : ses choisis sans lien comptent au plafond
-      // quotidien, débités DANS l'opération journalisée (une création rejouée ne
-      // recompte rien) et rendus si l'écriture échoue.
-      const countsOnlyUnlinked = creation.visibility === 'ONLY' && !creation.repostOfId?.trim();
-      type CreatedPost = Awaited<ReturnType<typeof postService.createPost>>;
       let companionReel: (CreatedPost & { id: string }) | undefined;
       // #9603 — le verdict du journal dit si la publication vient d'être
       // écrite ou si elle est REJOUÉE. Rejouée, elle est resservie et rien de
@@ -430,16 +457,12 @@ export function registerCoreRoutes(
         // Rejouer sur un résultat disparu fabriquerait un doublon (contenu
         // supprimé qui ressuscite), d'où le 410 rendu par le catch de la route.
         replayCost: 'diverges',
-        op: async () => {
-          const spent = countsOnlyUnlinked
-            ? await spendOnlyUnlinkedBudget({ fastify, prisma, authorId, chosenIds: creation.visibilityUserIds ?? [] })
-            : null;
-          if (spent && !spent.allowed) throw new OnlyUnlinkedBudgetRefused(spent);
-          return publish().catch(async (error: unknown) => {
-            if (spent) await releaseOnlyUnlinkedBudget({ fastify, authorId, unlinked: spent.unlinked });
-            throw error;
-          });
-        },
+        op: () => withOnlyUnlinkedBudget({
+          fastify, prisma, authorId,
+          visibility: creation.visibility ?? 'PUBLIC',
+          visibilityUserIds: creation.visibilityUserIds,
+          repostOfId: creation.repostOfId?.trim(),
+        }, publish),
         onDuplicate: async (resultId) => {
           const replayed = await postService.getPostById(resultId, authContext.registeredUser.id);
           return replayed ? (replayed as unknown as CreatedPost & { id: string }) : null;
@@ -568,19 +591,8 @@ export function registerCoreRoutes(
       }
       if (error instanceof OnlyUnlinkedBudgetRefused) return refuseOnlyUnlinkedBudget(reply, error.verdict);
       if (error instanceof MediaNotClaimedError) return sendBadRequest(reply, 'A requested media is gone - upload it again', { code: MEDIA_NOT_CLAIMED, details: { mediaIds: error.mediaIds } });
-      // Le cmid a bien été appliqué, mais son résultat n'est plus relisible
-      // (contenu supprimé, expiré, ou hors de la tranche ACL du lecteur) et
-      // l'op DIVERGE — la rejouer recréerait une ligne que l'auteur a fait
-      // disparaître. 410 le dit exactement : le geste a eu lieu, il n'y a
-      // rien à refaire.
-      if (error instanceof MutationResultGone) {
-        return sendGone(reply, 'Post already applied, its result is gone', { code: 'MUTATION_RESULT_GONE' });
-      }
-      // Une requête jumelle (même cmid) publie en ce moment : ni resservir ni
-      // rejouer. 409, que la file durable iOS retente.
-      if (error instanceof MutationInFlight) {
-        return sendConflict(reply, 'Post already in flight', { code: 'MUTATION_IN_FLIGHT' });
-      }
+      if (error instanceof RepostAudienceWideningError) return sendForbidden(reply, 'A repost cannot be broader than its source', { code: error.code });
+      if (mutationRefusal(reply, error, 'Post')) return;
       logError(fastify.log, '[POST /posts] Error', error);
       return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });
     }
@@ -679,7 +691,7 @@ export function registerCoreRoutes(
       // de sa source.
       const audience = await audienceChangeVerdict(prisma, { postId, userId: authContext.registeredUser.id, requestedVisibility: parsed.data.visibility });
       if (audience.refusal === 'held') return sendForbidden(reply, 'This publication is held offline by moderation', { code: 'POST_MODERATION_HELD' });
-      if (audience.refusal === 'repost-broader') return sendForbidden(reply, 'A repost cannot be broader than its source', { code: 'REPOST_AUDIENCE_BROADER' });
+      if (audience.refusal === 'repost-broader') return sendForbidden(reply, 'A repost cannot be broader than its source', { code: 'REPOST_AUDIENCE_WIDENING' });
 
       // Lieu à l'édition — tri-état : absent = inchangé, null = retrait,
       // objet = remplacement validé par le MÊME parseSharedPlace que la
@@ -832,6 +844,8 @@ export function registerCoreRoutes(
       if (error instanceof Error && error.message === 'FORBIDDEN') {
         return sendForbidden(reply, 'Not authorized to edit this post', { code: 'FORBIDDEN' });
       }
+      if (error instanceof RepostAudienceWideningError) return sendForbidden(reply, 'A repost cannot be broader than its source', { code: error.code });
+      if (error instanceof AudienceListRequiredError) return rejectInvalidBody(reply, [{ path: ['visibilityUserIds'], code: 'custom', message: error.message }]);
       // Business-rule rejections from updatePost (invalid type switch, reel
       // without media, type change on a repost) carry a 422 statusCode.
       if (error instanceof Error && (error as { statusCode?: number }).statusCode === 422) {

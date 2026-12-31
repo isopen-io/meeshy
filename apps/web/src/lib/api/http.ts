@@ -68,6 +68,8 @@ export type ApiFailure = {
    * RACINE de l'enveloppe (`register.ts:401-407`, `409` § champ conflit). Sans
    * lui, aucun refus d'inscription ne peut se poser SOUS son champ (#5555, T1). */
   readonly field?: string;
+  /** Le fichier fautif d'un lot téléversé en partie (#26656) — un fait local, jamais servi sous ce nom. */
+  readonly fileName?: string;
   /** Le délai RÉEL, en secondes, avant qu'un 429 ne se rouvre — posé par
    * `RateLimiter.middleware()` (`rate-limiter.ts:307`) à la racine de
    * l'enveloppe. Sans lui, un texte de refus ne peut que MENTIR un délai en
@@ -91,6 +93,8 @@ export type ApiFailure = {
    * valide là où il sert.
    */
   readonly resetAt?: string;
+  /** L'instant où un pseudo redevient modifiable (#6326) — `nextChangeAllowedAt` du 429 de `PATCH /users/me/username`. */
+  readonly nextChangeAllowedAt?: string;
   /**
    * LA FIN D'UN VERROU DE COMPTE (#25978) — `lockedUntil` d'un `423
    * USER_LOCKED`, étalé à la racine par `typedErrorResponse`
@@ -238,6 +242,8 @@ export type HttpRequest = {
   readonly priority?: RequestPriority;
   /** Transmis à `fetch` : `'no-store'` pour une lecture qui ne laisse aucune copie, ni au navigateur ni au service worker (#26059). */
   readonly cache?: RequestCache;
+  /** Les en-têtes d'un SUCCÈS, remis juste avant lui : une lecture qui tient elle-même son validateur y prend l'`ETag` (`live-receipts.ts`, #26651). */
+  readonly onHeaders?: (headers: Headers) => void;
   /**
    * LES OCTETS PARTIS d'un corps `FormData` (#25141) — `fetch` ne rend aucune
    * progression d'envoi : un appel qui la demande part par `XMLHttpRequest`
@@ -415,16 +421,16 @@ function retryAfterOf(envelope: Readonly<Record<string, unknown>>, headers: Head
  * `SignupViewModel.applyRejection` (iOS) : « le premier message qui vise un
  * champ gagne ».
  */
-/** Les pseudos de rechange, étalés à la racine par `sendError` comme `field`. */
-function suggestionsOf(envelope: Record<string, unknown>): readonly string[] {
-  const brut = envelope.suggestions;
-  if (!Array.isArray(brut)) return [];
-  return brut.filter((valeur): valeur is string => typeof valeur === 'string');
-}
-
-function rootIdsOf(envelope: Record<string, unknown>, key: 'withoutDeviceUserIds' | 'mediaIds'): readonly string[] | undefined {
+/** Une liste de chaînes étalée à la racine par `sendError` comme `field` : identifiants, ou pseudos de rechange. */
+function rootStringsOf(envelope: Record<string, unknown>, key: 'withoutDeviceUserIds' | 'mediaIds' | 'suggestions'): readonly string[] | undefined {
   const brut = envelope[key];
   return Array.isArray(brut) ? brut.filter((valeur): valeur is string => typeof valeur === 'string') : undefined;
+}
+
+/** Un texte étalé à la racine d'un refus ; vide, il est absent. */
+function rootTextOf<K extends 'resetAt' | 'nextChangeAllowedAt' | 'lockedUntil' | 'reason'>(envelope: Record<string, unknown>, key: K): { readonly [key in K]?: string } {
+  const text = envelope[key];
+  return typeof text === 'string' && text !== '' ? ({ [key]: text } as { readonly [key in K]: string }) : {};
 }
 
 function fieldOf(envelope: Record<string, unknown>): string | undefined {
@@ -598,6 +604,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
     if (deletedAccount !== null) options.onAccountDeleted?.(deletedAccount);
 
     if (envelope.success === true) {
+      req.onHeaders?.(response.headers);
       return {
         ok: true,
         data: envelope.data as T,
@@ -619,8 +626,9 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
     if (guestEnd !== null) options.onGuestAccessEnded?.(guestEnd);
 
     const field = fieldOf(envelope);
-    const withoutDeviceUserIds = rootIdsOf(envelope, 'withoutDeviceUserIds');
-    const mediaIds = rootIdsOf(envelope, 'mediaIds');
+    const withoutDeviceUserIds = rootStringsOf(envelope, 'withoutDeviceUserIds');
+    const mediaIds = rootStringsOf(envelope, 'mediaIds');
+    const suggestions = rootStringsOf(envelope, 'suggestions');
     return {
       ok: false,
       status,
@@ -629,16 +637,17 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
       ...(field !== undefined ? { field } : {}),
       ...retryAfterOf(envelope, response.headers),
       ...(Number.isInteger(envelope.limit) && (envelope.limit as number) > 0 ? { limit: envelope.limit as number } : {}),
-      ...(typeof envelope.resetAt === 'string' && envelope.resetAt !== '' ? { resetAt: envelope.resetAt } : {}),
-      ...(typeof envelope.lockedUntil === 'string' && envelope.lockedUntil !== '' ? { lockedUntil: envelope.lockedUntil } : {}),
-      ...(suggestionsOf(envelope).length > 0 ? { suggestions: suggestionsOf(envelope) } : {}),
+      ...rootTextOf(envelope, 'resetAt'),
+      ...rootTextOf(envelope, 'nextChangeAllowedAt'),
+      ...rootTextOf(envelope, 'lockedUntil'),
+      ...(suggestions === undefined || suggestions.length === 0 ? {} : { suggestions }),
       ...(typeof envelope.suggestedNickname === 'string' && envelope.suggestedNickname.trim() !== ''
         ? { suggestedNickname: envelope.suggestedNickname }
         : {}),
       ...(envelope.emailOwner !== undefined && envelope.emailOwner !== null ? { emailOwner: envelope.emailOwner } : {}),
       ...(withoutDeviceUserIds === undefined ? {} : { withoutDeviceUserIds }),
       ...(mediaIds === undefined ? {} : { mediaIds }),
-      ...(typeof envelope.reason === 'string' && envelope.reason !== '' ? { reason: envelope.reason } : {}),
+      ...rootTextOf(envelope, 'reason'),
     };
   }
 

@@ -202,6 +202,27 @@ final class FocalMatrixWiringGuardTests: XCTestCase {
         )
     }
 
+    // MARK: - Les drapeaux au pied d'un vocal (#26780)
+
+    /// Un drapeau touché au pied d'un vocal passe par le canal de CE message, dans les deux rendus du fil et pour chaque
+    /// vocal d'une pile : c'est lui que suivent la piste, la transcription et la file de lecture.
+    /// `BubbleStandardLayout` se lit avec ses extensions : deux lecteurs, dont celui de `+Attachments`.
+    func test_audioFlags_chooseTheLanguageOfTheirMessage_inBothRenderings() throws {
+        let bubble = try stripped("Meeshy/Features/Main/Views/ThemedMessageBubble.swift")
+        XCTAssertTrue(bubble.contains("onChooseAudioLanguage: onSetActiveDisplayLanguage.map"))
+        XCTAssertTrue(try stripped(rowPath).contains("onChooseAudioLanguage: actions.onSetActiveDisplayLanguage.map"))
+        let relays = [
+            ("Main/Views/Bubble/BubbleStandardLayout.swift", 2),
+            ("Main/Views/Bubble/BubbleStandardLayout+Attachments.swift", 1),
+            ("Main/Views/Bubble/AudioStackView.swift", 1),
+            ("Focal/Row/FocalAudioBlock.swift", 2)
+        ]
+        for (path, hosts) in relays {
+            let relayed = try stripped("Meeshy/Features/" + path).components(separatedBy: "onChooseAudioLanguage: onChooseAudioLanguage").count - 1
+            XCTAssertEqual(relayed, hosts, "\(path) ne transmet pas le choix de langue à chacun de ses lecteurs")
+        }
+    }
+
     // MARK: - Le drapeau pilote AUSSI la piste audio (user 2026-08-18)
 
     /// « Lorsqu'on switch de drapeau d'audio, il faut aussi switcher l'audio »

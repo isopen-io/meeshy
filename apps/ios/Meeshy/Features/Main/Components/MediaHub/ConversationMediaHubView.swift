@@ -144,13 +144,13 @@ struct ConversationMediaHubView: View {
         if listing.items.isEmpty {
             emptyContent(listing.phase)
         } else if model.selectedKind == .visual {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MeeshySpacing.xxs), count: 3), spacing: 2) {
+            LazyVGrid(columns: MediaHubGridLayout.columns, spacing: MediaHubGridLayout.spacing) {
                 ForEach(listing.items) { item in
                     visualTile(item)
                         .onAppear { if item.id == listing.items.last?.id { model.loadMore() } }
                 }
             }
-            .padding(.horizontal, MeeshySpacing.xxs)
+            .padding(.horizontal, MediaHubGridLayout.margin)
             listFooter(listing)
         } else {
             LazyVStack(spacing: MeeshySpacing.mdPlus) {

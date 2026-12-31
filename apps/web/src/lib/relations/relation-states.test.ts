@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 import { RELATION_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/relation-event-names';
 
 import { loadBatterySnapshot } from '@/lib/api/battery';
@@ -246,6 +247,80 @@ describe('un lien qui monte', () => {
 
     stop.forEach((release) => release());
     expect(listeners()).toBe(0);
+  });
+});
+
+describe('une courte coupure (#26683)', () => {
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 5));
+  const cutFor20Seconds = (fire: (event: string, payload: unknown) => void) => {
+    fire('disconnect', 'transport close');
+    fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
+  };
+  const attachAll = (states: ReturnType<typeof harness>['states']) => {
+    const received = new Map<RelationStateKind, unknown>();
+    const stops = RELATION_STATE_KINDS.map((kind) =>
+      states.watch(kind)(() => {
+        void states.read(kind).then((block) => received.set(kind, block.ok ? block.data : null));
+        return () => undefined;
+      }),
+    );
+    return { received, stop: () => stops.forEach((release) => release()) };
+  };
+
+  test('un SOS envoyé pendant la coupure apparaît au retour, par UNE lecture groupée', async () => {
+    let sos: unknown = { items: [] };
+    const { states, fire, paths, listeners } = harness({
+      routes: {
+        relations: ok([link('BLOOD')]),
+        'relations/states': (path) => ok({ states: Object.fromEntries(kindsOf(path).map((kind) => [kind, kind === 'sos' ? sos : { items: [] }])) }),
+      },
+    });
+    const { received, stop } = attachAll(states);
+    await settled();
+    paths.length = 0;
+
+    sos = { items: [{ userId: AWA, sosId: 's-1' }] };
+    cutFor20Seconds(fire);
+    await settled();
+
+    expect(received.get('sos')).toEqual(sos);
+    expect(paths.filter((path) => path.startsWith('relations/'))).toHaveLength(1);
+    expect(kindsOf(paths.find((path) => path.startsWith('relations/states')))).toEqual([...RELATION_STATE_KINDS].sort());
+    stop();
+    expect(listeners()).toBe(0);
+  });
+
+  test('un compte sans lien ne demande aucun état', async () => {
+    const { states, fire, paths } = harness({ routes: { relations: ok([]) } });
+    const { stop } = attachAll(states);
+    await settled();
+    cutFor20Seconds(fire);
+    await settled();
+    expect(paths.filter((path) => path.startsWith('relations/'))).toEqual([]);
+    stop();
+  });
+
+  test('un lien accepté pendant la coupure est relu avant de conclure que personne ne m’est servi', async () => {
+    let links: readonly unknown[] = [];
+    const { states, fire, paths } = harness({ routes: { relations: () => ok(links), 'relations/states': blocks } });
+    const { stop } = attachAll(states);
+    await settled();
+    links = [link('BLOOD')];
+    cutFor20Seconds(fire);
+    await settled();
+    expect(paths.filter((path) => path.startsWith('relations/states'))).toHaveLength(1);
+    stop();
+  });
+
+  test('une réauthentification SANS coupure ne relit rien : les évènements ont tout apporté', async () => {
+    const { states, fire, paths } = harness({ routes: { relations: ok([link('BLOOD')]), 'relations/states': blocks } });
+    const { stop } = attachAll(states);
+    await settled();
+    paths.length = 0;
+    fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
+    await settled();
+    expect(paths).toEqual([]);
+    stop();
   });
 });
 

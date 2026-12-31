@@ -29,6 +29,8 @@ jest.mock('../../../utils/sanitize', () => ({
   SecuritySanitizer: { sanitizeText: jest.fn((text: string) => text), sanitizePlainText: jest.fn((text: string) => text) },
 }));
 
+import { activeMembers } from '../../../services/community-activity-reads';
+import { activeMembersAsked } from '../../helpers/community-activity-asked';
 import { registerSearchRoutes } from '../../../routes/communities/search';
 import { registerSettingsRoutes } from '../../../routes/communities/settings';
 import { getDashboardStats } from '../../../routes/users/preferences';
@@ -117,15 +119,15 @@ describe('GET /communities/search', () => {
     const { tables, body } = await search();
 
     expect(body.data[0]).toMatchObject({ memberCount: 3, conversationCount: 2 });
-    const page = { communityId: { in: [COMMUNITY] }, isActive: true };
-    expect(tables.communityMember.groupBy).toHaveBeenLastCalledWith(expect.objectContaining({ where: page }));
-    expect(tables.conversation.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: page }));
+    const page = { communityId: { in: [COMMUNITY] } };
+    expect(tables.communityMember.groupBy).toHaveBeenLastCalledWith(expect.objectContaining({ where: { ...page, ...activeMembers } }));
+    expect(tables.conversation.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { ...page, isActive: true } }));
   });
 
   it('ne trouve plus une communauté par le nom d’un ANCIEN membre', async () => {
     const { tables } = await search();
 
-    expect(tables.communityMember.groupBy).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { userId: { in: [USER] }, isActive: true } }));
+    expect(tables.communityMember.groupBy).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { userId: { in: [USER] }, ...activeMembers } }));
   });
 });
 
@@ -143,7 +145,7 @@ describe('GET /users/me/dashboard-stats', () => {
   it('ne rend plus une communauté quittée, ni ses membres partis, et compte les actifs', async () => {
     const { app, prisma } = await build(getDashboardStats);
     prisma.communityMember.findMany.mockImplementation(async ({ where }: { where: Row }) =>
-      where.userId === USER && where.isActive === true ? [{ communityId: COMMUNITY }] : [{ communityId: COMMUNITY }, { communityId: 'quittée' }]);
+      where.userId === USER && activeMembersAsked(where) ? [{ communityId: COMMUNITY }] : [{ communityId: COMMUNITY }, { communityId: 'quittée' }]);
     const response = await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
 
     expect(response.statusCode).toBe(200);

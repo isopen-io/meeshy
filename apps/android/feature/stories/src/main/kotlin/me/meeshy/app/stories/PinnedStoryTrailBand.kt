@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -35,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.stories.R
+import me.meeshy.sdk.model.ServedProfileDecorItem
+import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.story.MyStoryAvatarAction
 import me.meeshy.sdk.model.story.PinnedBandReveal
 import me.meeshy.sdk.model.story.StoryTrayActionResolver
@@ -52,6 +55,8 @@ data class PinnedBandSelf(
     val displayName: String,
     val avatarUrl: String?,
     val accentHex: String,
+    /** Mon contour équipé, lu de mon compte (#26878). */
+    val decorRing: ServedProfileDecorItem? = null,
 )
 
 /**
@@ -65,6 +70,9 @@ data class PinnedBandSelf(
  * Au repos rien n'est composé (garde de performance) ; l'OPACITÉ appartient à l'en-tête, qui fond la rangée sur la
  * courbe de la révélation ; ici la hauteur suit cette même courbe et les gestes ne passent qu'au-delà de 0,6. La bande
  * court d'un bord à l'autre de l'écran : plus rien ne la couvre, sa marge de fin est sa marge de début.
+ *
+ * Les visages se posent en HAUT de la bande, pas en son milieu : l'humeur d'un avatar à contour descend sous lui, et la
+ * bande rogne ce qui la dépasse (#26878, iOS).
  */
 @Composable
 fun PinnedStoryTrailBand(
@@ -94,7 +102,7 @@ fun PinnedStoryTrailBand(
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = MeeshySpacing.lg),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             modifier = Modifier.height(PinnedBandReveal.BAND_HEIGHT_DP.dp),
         ) {
             item(key = "self", contentType = CELL_TYPE) {
@@ -152,18 +160,21 @@ private fun PinnedSelfCell(
                 onLongClick = { haptics.light(); menuOpen = true },
             )
             .semantics { role = Role.Button; contentDescription = tapLabel },
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.TopCenter,
     ) {
         val name = own?.displayName ?: self?.displayName ?: stringResource(R.string.stories_my_story)
         val accent = own?.accentHex ?: self?.accentHex
-        MeeshyAvatar(
-            name = name,
-            size = PinnedBandReveal.RING_DP.dp,
-            containerColor = accent?.let { hexColor(it) } ?: MeeshyPalette.Indigo500,
-            imageUrl = own?.avatarUrl ?: self?.avatarUrl,
-            storyRing = own?.takeIf { live }?.let(::ringState) ?: StoryRingState.None,
-            moodEmoji = moodEmoji?.takeIf { it.isNotEmpty() },
-        )
+        PinnedFace {
+            MeeshyAvatar(
+                name = name,
+                size = PinnedBandReveal.RING_DP.dp,
+                containerColor = accent?.let { hexColor(it) } ?: MeeshyPalette.Indigo500,
+                imageUrl = own?.avatarUrl ?: self?.avatarUrl,
+                storyRing = own?.takeIf { live }?.let(::ringState) ?: StoryRingState.None,
+                moodEmoji = moodEmoji?.takeIf { it.isNotEmpty() },
+                decorRing = own?.style?.decorRing ?: self?.decorRing,
+            )
+        }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.stories_tray_manage)) },
@@ -188,18 +199,27 @@ private fun PinnedRingCell(ring: StoryRing, moodEmoji: String?, onOpen: () -> Un
                 onClick = { haptics.medium(); onOpen() },
             )
             .semantics { role = Role.Button; contentDescription = description },
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.TopCenter,
     ) {
-        MeeshyAvatar(
-            name = ring.displayName,
-            size = PinnedBandReveal.RING_DP.dp,
-            containerColor = hexColor(ring.accentHex),
-            imageUrl = ring.avatarUrl,
-            storyRing = ringState(ring),
-            presence = presence,
-            moodEmoji = moodEmoji?.takeIf { it.isNotEmpty() },
-        )
+        PinnedFace {
+            MeeshyAvatar(
+                name = ring.displayName,
+                size = PinnedBandReveal.RING_DP.dp,
+                containerColor = hexColor(ring.accentHex),
+                imageUrl = ring.avatarUrl,
+                storyRing = ringState(ring),
+                presence = presence,
+                moodEmoji = moodEmoji?.takeIf { it.isNotEmpty() },
+                decorRing = ring.style.decorRing,
+            )
+        }
     }
+}
+
+/** La place d'un visage de la bande : la même avec ou sans anneau de story, à la marge haute d'iOS. */
+@Composable
+private fun PinnedFace(avatar: @Composable () -> Unit) {
+    Box(Modifier.padding(top = MeeshySpacing.xxs).size(FACE_FRAME), contentAlignment = Alignment.Center) { avatar() }
 }
 
 internal fun ringState(ring: StoryRing): StoryRingState = when (ring.style.emphasis) {
@@ -225,4 +245,5 @@ private fun TouchShield() {
 }
 
 private val CELL_TARGET = 48.dp
+private val FACE_FRAME = AvatarContext.StoryTrayCompact.ringSize.dp
 private const val CELL_TYPE = "pinned-ring"

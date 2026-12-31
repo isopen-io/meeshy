@@ -11,6 +11,7 @@ import {
   pendingKeysOf,
   sentCountOf,
   type ReadyMedia,
+  type SendRunSnapshot,
   type SendSheetPorts,
 } from './send-sheet-run';
 
@@ -179,8 +180,8 @@ describe('une pièce de message (#9914)', () => {
     const h = harness();
     await runOf(h, attachmentPayload, [publish('STORY'), publish('POST')], 'Beau').start();
     expect(h.calls.map((c) => c.args)).toEqual([
-      { attachmentId: 'a7', target: 'STORY', content: 'Beau' },
-      { attachmentId: 'a7', target: 'POST', content: 'Beau' },
+      { mutationId: 'cid-1', attachmentId: 'a7', target: 'STORY', content: 'Beau' },
+      { mutationId: 'cid-2', attachmentId: 'a7', target: 'POST', content: 'Beau' },
     ]);
   });
 
@@ -204,7 +205,7 @@ describe('une publication', () => {
   test('republier : un repost avec format et citation', async () => {
     const h = harness();
     await runOf(h, payload, [publish('STORY')], 'Bravo').start();
-    expect(h.calls[0]).toEqual({ port: 'repost', args: { postId: 'p1', targetType: 'STORY', content: 'Bravo', isQuote: true } });
+    expect(h.calls[0]).toEqual({ port: 'repost', args: { mutationId: 'cid-1', postId: 'p1', targetType: 'STORY', content: 'Bravo', isQuote: true } });
   });
 });
 
@@ -301,7 +302,7 @@ describe('un texte', () => {
   test('publier un post texte', async () => {
     const h = harness();
     await runOf(h, { kind: 'text', text: 'Un extrait' }, [publish('POST')]).start();
-    expect(h.calls[0]).toEqual({ port: 'createTextPost', args: { type: 'POST', content: 'Un extrait' } });
+    expect(h.calls[0]).toEqual({ port: 'createTextPost', args: { mutationId: 'cid-1', type: 'POST', content: 'Un extrait' } });
   });
 });
 
@@ -478,5 +479,37 @@ describe('l’instantané : ce que la file durable écrit, et reprend', () => {
     const resume = { statuses: { 'conversation:c1': { state: 'sending' } }, completed: {}, clientIds: {}, conversations: {}, uploads: {}, media: {} } as const;
     const run = createSendRun({ entries: planned.entries, payload: messagesPayload, language: 'fr', ports: harness().ports, resume });
     expect(run.getState().statuses['conversation:c1']).toEqual({ state: 'queued' });
+  });
+});
+
+describe('la clé d’une création (#8682)', () => {
+  const keysOf = (h: ReturnType<typeof harness>, port: string) => h.calls.filter((call) => call.port === port).map((call) => (call.args as { readonly mutationId?: string }).mutationId);
+
+  test('reprise après un accusé perdu, la publication repart sous la MÊME clé, au format de la passerelle', async () => {
+    let tries = 0;
+    const h = harness({ createTextPost: () => ((tries += 1) === 1 ? fail(503, 'panne') : ok({ id: 'post-t' })) });
+    let last: SendRunSnapshot | undefined;
+    const ports: SendSheetPorts = { ...h.ports, newClientMessageId: () => 'cid_550e8400-e29b-41d4-a716-446655440000' };
+    const planned = planSend({ payload: { kind: 'text', text: 'Un extrait' }, targets: [publish('POST')], caption: '', viewerId: 'me' });
+    if (!planned.ok) throw new Error('plan');
+    const params = { entries: planned.entries, payload: { kind: 'text', text: 'Un extrait' } as const, language: 'fr', ports };
+    await createSendRun({ ...params, onProgress: (snapshot) => void (last = snapshot) }).start();
+    if (last === undefined) throw new Error('aucun instantané');
+    await createSendRun({ ...params, resume: last }).retryFailed();
+    expect(keysOf(h, 'createTextPost')).toEqual(['cmid_550e8400-e29b-41d4-a716-446655440000', 'cmid_550e8400-e29b-41d4-a716-446655440000']);
+  });
+
+  test('sa jumelle publie encore (409) : l’échec se rejoue, il n’est pas un refus', async () => {
+    const h = harness({ createTextPost: () => fail(409, 'en vol', 'MUTATION_IN_FLIGHT') });
+    const run = runOf(h, { kind: 'text', text: 'Un extrait' }, [publish('POST')]);
+    await run.start();
+    expect(pendingKeysOf(run.getState())).toHaveLength(1);
+  });
+
+  test('publiée puis supprimée (410) : c’est fait, rien ne se refait', async () => {
+    const h = harness({ createTextPost: () => fail(410, 'partie', 'MUTATION_RESULT_GONE') });
+    const run = runOf(h, { kind: 'text', text: 'Un extrait' }, [publish('POST')]);
+    await run.start();
+    expect(sentCountOf(run.getState())).toBe(1);
   });
 });

@@ -275,6 +275,24 @@ public final class SharedAVPlayerManager: ObservableObject {
         // fallback only affects conversation/feed video.
     }
 
+    /// **Un média tenu en mémoire par l'appelant** (#26894) : un contenu chiffré, ouvert sans être écrit. `key` tient
+    /// lieu d'adresse ; elle ne désigne aucun fichier et aucune pièce jointe, donc ni reprise, ni rapport de
+    /// visionnage. Le lecteur sort par `cleanup()` et n'entre jamais au pool (`mayRecycleOutgoingPlayer` n'y prend
+    /// qu'un fichier) ; il ne part ni par AirPlay ni vers un écran externe. L'appelant garde en vie ce qui sert les
+    /// octets, et rend la piste par `release(urlString:)`.
+    public func load(held item: AVPlayerItem, key: String) {
+        guard !key.isEmpty, key != activeURL else { return }
+        let outgoing = player
+        let outgoingURL = activeURL.isEmpty ? nil : MeeshyConfig.resolveMediaURL(activeURL)
+        cleanup()
+        defer { if let outgoing, let outgoingURL { recycle(outgoing, for: outgoingURL) } }
+        activeURL = key
+        let held = AVQueuePlayer(playerItem: item)
+        ProtectedPlaybackPolicy.of(isCaptureShielded: true).apply(to: held)
+        player = held
+        setupObservers(for: held)
+    }
+
     // MARK: - Playback Controls
 
     /// Ce que la vidéo produit au démarrage, lu par `ContentPlaybackSessionLaw` :

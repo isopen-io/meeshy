@@ -190,6 +190,26 @@ final class ComposerSoundDestinationWiringGuardTests: XCTestCase {
         XCTAssertEqual(ImportedCopyName.chosenName(in: copie.lastPathComponent), "On fait comme ça.m4a")
     }
 
+    /// #21810 — rogner un fichier importé n'en fait pas une prise du micro : la découpe reprend son nom.
+    func test_unSonImportePuisRogne_garde_leNomChoisi() throws {
+        let copie = AudioPostComposerView.importedCopyURL(of: URL(fileURLWithPath: "/tmp/On fait comme ça.mp3"))
+        let decoupe = FileManager.default.temporaryDirectory.appendingPathComponent("meeshy-trim-\(UUID().uuidString).m4a")
+        try Data("son".utf8).write(to: decoupe)
+
+        let publie = AudioPostComposerView.keepingChosenName(decoupe, of: copie)
+        defer { try? FileManager.default.removeItem(at: publie) }
+
+        XCTAssertEqual(ImportedCopyName.chosenName(in: publie.lastPathComponent), "On fait comme ça.m4a")
+        XCTAssertEqual(try Data(contentsOf: publie), Data("son".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: decoupe.path))
+    }
+
+    func test_unePriseRognee_garde_leNomDeSaDecoupe() {
+        let decoupe = URL(fileURLWithPath: "/tmp/meeshy-trim-1.m4a")
+
+        XCTAssertEqual(AudioPostComposerView.keepingChosenName(decoupe, of: URL(fileURLWithPath: "/tmp/voice_1.m4a")), decoupe)
+    }
+
     func test_unSonImporteSansExtension_devientUnM4aNomme() {
         let copie = AudioPostComposerView.importedCopyURL(of: URL(fileURLWithPath: "/tmp/Mémo"))
 
@@ -272,6 +292,17 @@ final class ComposerSoundDestinationWiringGuardTests: XCTestCase {
         XCTAssertTrue(corps.contains("showAudioImporter=true"),
                       "« Parcourir… » n'ouvre pas l'importateur de la page")
         XCTAssertTrue(code.contains(".fileImporter(isPresented:$showAudioImporter"))
+    }
+
+    /// #26812 — un fichier choisi montre son anneau, sa copie ne tient pas l'écran, et n'écrase pas une prise en cours.
+    func test_unFichierImporte_montreSonAnneau_etSeCopieHorsDuFilPrincipal() throws {
+        let code = try pageDuSon()
+        XCTAssertTrue(code.contains("ifisImportingAudio{MeeshyProgressRing("), "le choix ne montre rien pendant la copie")
+        let debut = try XCTUnwrap(code.range(of: "funcimportAudioFile(frompickedURL:URL)async{"))
+        let corps = String(code[debut.upperBound...].prefix(700))
+        XCTAssertTrue(corps.contains("awaitComposerPhotoLibraryStaging.copy("))
+        XCTAssertFalse(corps.contains("copyItem("))
+        XCTAssertTrue(corps.contains("guardphase==.idleelse{"), "l'import écrase la prise commencée pendant la copie")
     }
 
     private static func luminance(of image: CGImage, atX fx: CGFloat, y fy: CGFloat) -> CGFloat? {

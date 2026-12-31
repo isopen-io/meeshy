@@ -171,4 +171,34 @@ class DynamicShortcutsPresentationTest {
         assertThat(EntryShortcut.conversationSlots(maxCount = 1)).isEqualTo(0)
         assertThat(EntryShortcut.conversationSlots(maxCount = 0)).isEqualTo(0)
     }
+
+    @Test
+    fun `a pinned shortcut of a protected chat loses its name, and finds it again`() {
+        val known = listOf(conversation(id = "c1"), conversation(id = "c2"))
+
+        fun pinned(hidden: Set<String>) = DynamicShortcutsPresentation.pinned(
+            ids = listOf("c1", "c2"),
+            conversations = known.filterNot { it.id in hidden },
+            hidden = hidden,
+            currentUserId = "me",
+            unnamed = "Meeshy",
+        )
+
+        assertThat(pinned(hidden = setOf("c1")))
+            .containsExactly(DynamicShortcutRow("c1", "Meeshy"), DynamicShortcutRow("c2", "Contact c2")).inOrder()
+        assertThat(pinned(hidden = emptySet()).first()).isEqualTo(DynamicShortcutRow("c1", "Contact c1"))
+    }
+
+    @Test
+    fun `a pinned shortcut that is not a known chat is left alone`() {
+        val rows = DynamicShortcutsPresentation.pinned(
+            ids = listOf("entry-publish-post", "gone"),
+            conversations = listOf(conversation(id = "c1")),
+            hidden = setOf("c9"),
+            currentUserId = "me",
+            unnamed = "Meeshy",
+        )
+
+        assertThat(rows).isEmpty()
+    }
 }

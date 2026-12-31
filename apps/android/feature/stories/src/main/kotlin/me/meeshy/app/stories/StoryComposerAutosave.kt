@@ -11,6 +11,7 @@ import me.meeshy.sdk.model.StoryDraftSlideSnapshot
 import me.meeshy.sdk.model.StoryDraftStickerElementSnapshot
 import me.meeshy.sdk.model.StoryDraftTextElementSnapshot
 import me.meeshy.sdk.model.StoryDraftTransformSnapshot
+import me.meeshy.sdk.model.StoryTextEffect
 import me.meeshy.sdk.model.UploadedMedia
 import me.meeshy.sdk.model.composer.scene.SceneFrame
 import me.meeshy.sdk.model.scene.StoryCanvasTransform
@@ -357,6 +358,7 @@ private fun StoryTextElement.toDraftSnapshot(): StoryDraftTextElementSnapshot =
         referenceUserId = referenceUserId,
         zIndex = zIndex,
         keyframes = keyframes,
+        effect = effect?.wire,
     )
 
 /**
@@ -395,6 +397,7 @@ private fun StoryDraftTextElementSnapshot.toTextElement(): StoryTextElement =
         referenceUserId = referenceUserId,
         zIndex = zIndex,
         keyframes = keyframes,
+        effect = effect?.let(StoryTextEffect::fromWire),
     )
 
 /**

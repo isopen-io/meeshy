@@ -51,6 +51,7 @@
     <string name="audio_editor_use">استخدام الصوت</string>
     <string name="audio_editor_volume_normal">عادي</string>
     <string name="audio_fullscreen_airplay">البث إلى جهاز</string>
+    <string name="audio_fullscreen_autoplay">التشغيل التلقائي</string>
     <string name="audio_fullscreen_dial">الموضع في الرسالة الصوتية</string>
     <string name="audio_fullscreen_language_choose">ترجمة الصوت</string>
     <string name="audio_fullscreen_transcription_action">نسخ نصي</string>
@@ -224,6 +225,22 @@
     <string name="contacts_phonebook_write">إرسال رسالة</string>
     <string name="contacts_skeleton_loading">جارٍ التحميل</string>
     <string name="contacts_tab_prefix">تبويب</string>
+    <plurals name="content_card_a11y_comments">
+        <item quantity="zero">%1$d تعليقات</item>
+        <item quantity="one">%1$d تعليق</item>
+        <item quantity="two">%1$d تعليقان</item>
+        <item quantity="few">%1$d تعليقات</item>
+        <item quantity="many">%1$d تعليقات</item>
+        <item quantity="other">%1$d تعليقات</item>
+    </plurals>
+    <plurals name="content_card_a11y_likes">
+        <item quantity="zero">%1$d إعجابات</item>
+        <item quantity="one">%1$d إعجاب</item>
+        <item quantity="two">%1$d إعجابان</item>
+        <item quantity="few">%1$d إعجابات</item>
+        <item quantity="many">%1$d إعجابات</item>
+        <item quantity="other">%1$d إعجابات</item>
+    </plurals>
     <string name="content_card_a11y_open">يفتح المحتوى</string>
     <string name="content_card_a11y_post_by">منشور %1$s</string>
     <string name="content_card_a11y_reel_by">ريل %1$s</string>
@@ -380,6 +397,8 @@
     <string name="location_fullscreen_directions">المسار</string>
     <string name="location_fullscreen_mapStyle">نمط الخريطة</string>
     <string name="location_fullscreen_sharedPosition">موقع مشارَك</string>
+    <string name="lock_pin_kept_by_another_account">يحتفظ بها حساب آخر في Kernel الخاص به: يبقى رمزها.</string>
+    <string name="lock_pin_wait">محاولات كثيرة جدًا. حاول مرة أخرى بعد %1$s</string>
     <string name="media_audio_open_fullscreen">فتح بملء الشاشة، التشغيل %1$d%%</string>
     <string name="media_audio_open_fullscreen_hint">يعرض واجهة ملء الشاشة مع خيارات الحفظ</string>
     <string name="media_audio_original">الأصل</string>
@@ -395,7 +414,6 @@
     <string name="media_caption_see_more">عرض المزيد</string>
     <string name="media_caption_see_more_hint">يعرض الشرح كاملاً</string>
     <string name="media_compose_hint">يفتح المؤلف مع وضع هذه الوسائط.</string>
-    <string name="media_compose_title">أنشئ بهذه الوسائط</string>
     <string name="media_crop_a11y_handle_bottom">الحافة السفلية</string>
     <string name="media_crop_a11y_handle_bottomLeft">الزاوية السفلية اليسرى</string>
     <string name="media_crop_a11y_handle_bottomRight">الزاوية السفلية اليمنى</string>
@@ -413,6 +431,7 @@
     <string name="media_crop_a11y_size">العرض %1$s، الارتفاع %2$s</string>
     <string name="media_download">تنزيل</string>
     <string name="media_forward_rail_hint">يرسل هذه الوسائط إلى محادثة أخرى.</string>
+    <string name="media_imager_rail_hint">يحوّل الرسالة وهذه الوسائط إلى بطاقة صورة.</string>
     <string name="media_imager_title">حوِّل إلى صورة</string>
     <string name="media_label_audio">صوت</string>
     <string name="media_label_file">ملف</string>
@@ -436,6 +455,7 @@
     <string name="media_react_title">تفاعل</string>
     <string name="media_reply_hint_inPlace">يفتح حقل الكتابة فوق هذه الوسيطة مع اقتباسها.</string>
     <string name="media_reply_title">رد</string>
+    <string name="media_save_rail_hint">يحفظ هذه الوسائط على الجهاز.</string>
     <string name="media_skipBack10s">الرجوع 10 ثوانٍ</string>
     <string name="media_skipForward10s">التقدّم 10 ثوانٍ</string>
     <string name="media_summary_file">📎 ملف</string>
@@ -450,6 +470,7 @@
     <string name="media_voice_message">رسالة صوتية</string>
     <string name="media_voice_recording">رسالة صوتية (%1$s)</string>
     <string name="message_long_read_more">اقرأ المزيد</string>
+    <string name="message_postIt_title">Post it</string>
     <string name="mini_player_a11y_now_playing">تشغيل صوت من %1$s، %2$s</string>
     <string name="mini_player_a11y_open_hint">فتح المحادثة</string>
     <string name="mini_player_close">إغلاق المشغّل</string>
@@ -498,6 +519,18 @@
     </plurals>
     <string name="presence_offline">غير متصل</string>
     <string name="presence_online">متصل</string>
+    <string name="protected_chats_code_access">الوصول برمز</string>
+    <string name="protected_chats_code_change">تغيير الرمز</string>
+    <string name="protected_chats_code_confirm">تأكيد</string>
+    <string name="protected_chats_code_done">تم تفعيل الرمز: اكتبه في بحث المحادثات</string>
+    <string name="protected_chats_code_first">رمزك</string>
+    <string name="protected_chats_code_forgotten">نسيت الرمز؟ الإعدادات، الأمان، «إدارة»، ثم رمز PIN الرئيسي.</string>
+    <string name="protected_chats_code_mismatch">الرمزان غير متطابقين</string>
+    <string name="protected_chats_code_not_saved">تعذّر حفظ الرمز. حاول مرة أخرى.</string>
+    <string name="protected_chats_code_off">اسحب القائمة لأسفل مرتين لرؤيتها</string>
+    <string name="protected_chats_code_on">اكتب رمزك في البحث لرؤيتها</string>
+    <string name="protected_chats_code_rule">4 أحرف على الأقل: كلمة أو أرقام لا تبحث عنها أبدًا.</string>
+    <string name="protected_chats_code_second">الرمز نفسه مرة أخرى</string>
     <string name="publication_keeping_allow">السماح بالحفظ في Kernel</string>
     <string name="publication_keeping_error">تعذّر تغيير هذا الإذن</string>
     <string name="pull_refresh_armed">أفلِت للتحديث</string>
@@ -583,6 +616,8 @@
     <string name="retouch_tool_sound">الصوت</string>
     <string name="retouch_tool_text">نص</string>
     <string name="retouch_tool_trim">قص</string>
+    <string name="scene_open_link">فتح الرابط</string>
+    <string name="scene_open_profile">فتح الملف الشخصي</string>
     <string name="skeleton_feed_post_loading">جارٍ تحميل منشور</string>
     <string name="skeleton_profile_loading">جارٍ تحميل الملف الشخصي</string>
     <string name="skeleton_stories_loading">جارٍ تحميل القصص</string>
@@ -592,6 +627,8 @@
     <string name="sticker_flat_chip_duo">ثنائية</string>
     <string name="sticker_flat_chip_gif">GIF</string>
     <string name="sticker_flat_chip_instant">لحظية</string>
+    <string name="sticker_flat_chip_link">رابط</string>
+    <string name="sticker_flat_chip_mention">إشارة</string>
     <string name="sticker_flat_chip_normal">عادية</string>
     <string name="sticker_flat_chips_label">أنواع الملصقات</string>
     <string name="sticker_flat_filter_all">كل الفئات</string>
@@ -609,6 +646,11 @@
     <string name="sticker_instant_field_heure">الساعة</string>
     <string name="sticker_instant_field_lieu">المكان</string>
     <string name="sticker_instant_field_meteo">الطقس</string>
+    <string name="sticker_link_field_a11y">عنوان الرابط</string>
+    <string name="sticker_link_placeholder">الصق عنوانًا أو اكتبه…</string>
+    <string name="sticker_link_refused">لا يمكن وضع سوى عناوين الويب (https) على المشهد</string>
+    <string name="sticker_link_specimen_host">your-link.com</string>
+    <string name="sticker_link_specimen_title">عنوان الصفحة</string>
     <string name="sticker_ref_media_unavailable">GIF غير متاح</string>
     <string name="sticker_sheet_close">إغلاق</string>
     <string name="sticker_sheet_instants_hint">ما تكتبه يظهر على الملصق</string>
@@ -640,6 +682,13 @@
     <string name="sticker_sheet_tab_shop">المتجر</string>
     <string name="sticker_sheet_tab_smileys">الوجوه</string>
     <string name="sticker_sheet_unpin">إزالة من المفضلة</string>
+    <string name="sticker_template_link_button">زر رابط</string>
+    <string name="sticker_template_link_card">بطاقة رابط</string>
+    <string name="sticker_template_link_dark">رابط على خلفية داكنة</string>
+    <string name="sticker_template_link_note">رابط على ملاحظة</string>
+    <string name="sticker_template_link_outline">رابط بإطار</string>
+    <string name="sticker_template_link_pill">شارة رابط</string>
+    <string name="sticker_text_is_link">هذا رابط: اختر شكله</string>
     <string name="story_sticker_a11y">ملصق %1$s</string>
     <string name="story_sticker_title">الملصقات</string>
     <string name="story_voiceRecorder_fromFiles">الملفات</string>

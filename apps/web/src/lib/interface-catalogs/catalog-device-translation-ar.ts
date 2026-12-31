@@ -8,6 +8,10 @@ const arDeviceTranslation = {
   'settings.device_translation.summary': 'تُترجَم الرسائل هنا بنموذج يُنزَّل مرة واحدة فقط.',
   'settings.device_translation.info': 'تُترجَم الرسائل هنا بنموذج يُنزَّل مرة واحدة فقط، بحجم نحو 110 ميغابايت لكل زوج من اللغات. اللغات المدعومة: الفرنسية والإنجليزية والإسبانية والبرتغالية والألمانية والإيطالية والعربية. تبقى اللغات الأخرى مترجمة من الخادم، في المحادثات غير المشفّرة من طرف إلى طرف. يُشارَك ما يترجمه هذا الجهاز مع بقية أعضاء المحادثة، ما لم تكن إيصالات القراءة معطّلة.',
   'settings.device_translation.question': 'ماذا تفعل الترجمة على هذا الجهاز؟',
+  'settings.section.messages': 'الرسائل',
+  'settings.suggested_replies': 'ردود مقترحة',
+  'settings.suggested_replies.question': 'ماذا تفعل الردود المقترحة؟',
+  'settings.suggested_replies.info': 'تُنشأ الاقتراحات وتُمحى على هذا الجهاز، ولا يخرج منه شيء.',
 } satisfies DeviceTranslationCatalog;
 
 export default arDeviceTranslation;

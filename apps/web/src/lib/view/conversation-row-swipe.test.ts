@@ -6,6 +6,7 @@ import {
   ROW_SWIPE_CELL,
   ROW_SWIPE_EDGES,
   ROW_SWIPE_MAX_ACTIONS,
+  ROW_SWIPE_STRETCH_LIMIT,
   ROW_SWIPE_YIELDS,
   conversationRowSwipeSides,
   rowSwipeArmed,
@@ -145,14 +146,24 @@ describe('rowSwipeOffset — la ligne suit le doigt, puis l’élastique', () =>
     expect(rowSwipeOffset({ base: 0, dx: -200, widths: WIDTHS })).toBe(-200);
   });
 
-  test('#26085 — au-delà de la zone, la ligne suit encore le doigt : l’action du bord s’étire', () => {
-    expect(rowSwipeOffset({ base: 0, dx: 252, widths: WIDTHS })).toBe(252);
-    expect(rowSwipeOffset({ base: 0, dx: -328, widths: WIDTHS })).toBe(-328);
+  test('#26778 — passé les boutons, elle cède de moins en moins, et jamais plus que la limite', () => {
+    const past = [0, 50, 100, 200, 300].map((dx) => rowSwipeOffset({ base: 0, dx: WIDTHS.leading + dx, widths: WIDTHS }) - WIDTHS.leading);
+    expect(past[0]).toBe(0);
+    expect(past.slice(1).every((value, index) => value > past[index]!)).toBe(true);
+    expect(past[2]! - past[1]!).toBeLessThan(past[1]!);
+    expect(rowSwipeOffset({ base: 0, dx: -5000, widths: WIDTHS })).toBeGreaterThan(-(WIDTHS.trailing + ROW_SWIPE_STRETCH_LIMIT));
+  });
+
+  test('#26778 — quand le balayage complet s’arme, la ligne a à peine dépassé ses boutons', () => {
+    const widths = { leading: 76, trailing: 0 };
+    const finger = rowSwipeFullDistance({ zone: 76, rowWidth: 390 });
+    expect(rowSwipeArmed({ base: 0, dx: finger, widths, rowWidth: 390 })).toBe('leading');
+    expect(rowSwipeOffset({ base: 0, dx: finger, widths }) - 76).toBeLessThan(25);
   });
 
   test('un côté sans action ne s’ouvre pas : il résiste dès le premier pixel', () => {
-    expect(rowSwipeOffset({ base: 0, dx: 100, widths: { leading: 0, trailing: 228 } })).toBeCloseTo(18);
-    expect(rowSwipeOffset({ base: 0, dx: -100, widths: { leading: 152, trailing: 0 } })).toBeCloseTo(-18);
+    expect(rowSwipeOffset({ base: 0, dx: 60, widths: { leading: 0, trailing: 228 } })).toBeLessThan(15);
+    expect(rowSwipeOffset({ base: 0, dx: -60, widths: { leading: 152, trailing: 0 } })).toBeGreaterThan(-15);
   });
 
   test('depuis une ligne ouverte, le geste part de sa position', () => {

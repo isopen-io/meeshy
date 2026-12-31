@@ -40,6 +40,8 @@ nonisolated struct StoryCommentsRenderInputs: Equatable {
     var hearts: CommentHeartLedger
     /// Où la liste se pose : la carte la place sur le composeur (#9893).
     var zone: StoryCommentsZone.Frame = .unplaced
+    /// La suite des commentaires, offerte puis en route (#26661).
+    var nextPage: CommentsNextPage = .none
 
     static func == (lhs: StoryCommentsRenderInputs, rhs: StoryCommentsRenderInputs) -> Bool {
         let sameComments = ArrayStorageIdentity.same(lhs.comments, rhs.comments)
@@ -49,6 +51,7 @@ nonisolated struct StoryCommentsRenderInputs: Equatable {
             && lhs.loadingReplies == rhs.loadingReplies
             && lhs.repliesHasMore == rhs.repliesHasMore
             && lhs.isLoading == rhs.isLoading
+            && lhs.nextPage == rhs.nextPage
         let sameFrame = lhs.isStoryExpired == rhs.isStoryExpired
             && lhs.targetCommentId == rhs.targetCommentId
             && lhs.targetParentCommentId == rhs.targetParentCommentId
@@ -124,7 +127,8 @@ extension StoryViewerView {
             targetParentCommentId: targetParentCommentId,
             safeBottom: windowBottomInset,
             replyingToId: commentSession.replyTarget?.id,
-            hearts: commentSession.hearts
+            hearts: commentSession.hearts,
+            nextPage: commentSession.thread.nextRootsPage
         )
     }
 

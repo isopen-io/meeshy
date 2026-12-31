@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
+import * as messagesEndpoints from '@meeshy/shared/api/endpoints/messages';
+
 import {
   API_RESPONSE_CACHE_PATTERN,
   MEDIA_RESPONSE_CACHE_PATTERN,
@@ -286,5 +288,20 @@ describe('My Kernel ne se range pas', () => {
 
   test('le reste de `/me` se garde', () => {
     expect(apiResponseMayBeCached('/api/v1/me/preferences')).toBe(true);
+  });
+});
+
+/** Toutes les traductions d'un message (#26651) : la feuille ne les lit qu'en ligne, et un éphémère ne laisse pas ses textes sur le disque. */
+describe('toutes les traductions d’un message ne se rangent pas', () => {
+  test('la lecture de la feuille est exclue, avec ou sans paramètre', () => {
+    const path = messagesEndpoints.byMessageIdTranslations('64b000000000000000000001');
+    expect(apiResponseMayBeCached(path)).toBe(false);
+    expect(apiResponseMayBeCached(`${path}?x=1`)).toBe(false);
+  });
+
+  test('les autres lectures d’un message et la page du fil se gardent', () => {
+    expect(apiResponseMayBeCached('/api/v1/messages/64b000000000000000000001')).toBe(true);
+    expect(apiResponseMayBeCached('/api/v1/messages/64b000000000000000000001/translationsfoo')).toBe(true);
+    expect(apiResponseMayBeCached('/api/v1/conversations/c1/messages?limit=50&languages=fr%2Cen')).toBe(true);
   });
 });

@@ -123,6 +123,11 @@ public nonisolated struct MeeshyTicketRecipe: Sendable, Equatable {
         return name.isEmpty ? titleBadge : "\(name), \(titleBadge)"
     }
 
+    /// La ligne du code ne se réserve que pour un code : un billet qui le porte en grand (`figure`) n'a pas de ligne vide.
+    public static func showsCode(_ code: String, size: MeeshyTicketSize) -> Bool {
+        size != .mini && !code.isEmpty
+    }
+
     public static func cut(for size: MeeshyTicketSize) -> Double {
         switch size {
         case .hero: return 125

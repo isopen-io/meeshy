@@ -1,6 +1,8 @@
+import { contentExitLaw } from '@meeshy/shared/utils/content-exit-law';
+import { messageProtection } from '@meeshy/shared/utils/message-protection';
 import { quotableNoticeKind, quotedNoticeText } from '@meeshy/shared/utils/quotable-notice';
 
-import { served } from '@/lib/api/prism';
+import { served, servedTranscript, transcriptionTextOf } from '@/lib/api/prism';
 import { contactCardLabelOf } from '@/lib/contact-card/label';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { thumbHashPlaceholder } from '@/lib/media/thumbhash';
@@ -254,11 +256,14 @@ const mediaOf = (params: {
   readonly single: boolean;
   readonly more: number;
   readonly messageIsProtected: boolean;
+  /** `staysInThread(quoted)` — un contact nommé survivrait à un message qui disparaît. */
+  readonly stays: boolean;
   readonly interfaceLanguage: InterfaceLanguage;
 }): QuotedMedia => {
-  const { attachment, single, more, messageIsProtected, interfaceLanguage } = params;
+  const { attachment, single, more, messageIsProtected, stays, interfaceLanguage } = params;
   /* UNE CARTE DE VISITE SE DIT PAR SON CONTACT (#8122), jamais « Fichier » ni
-     `contact_<UUID>_….vcf` — `contactCardLabelOf` est le site unique. */
+     `contact_<UUID>_….vcf` — `contactCardLabelOf` est le site unique. Retenue,
+     elle ne dit que son genre : le nom EST son contenu (#6122). */
   const contactLabel = contactCardLabelOf(attachment, interfaceLanguage);
   const kind: QuotedMediaKind = contactLabel !== null ? 'contact' : kindOf(attachment);
   const mayTravel = !messageIsProtected && !quotedIsProtected(attachment);
@@ -266,7 +271,7 @@ const mediaOf = (params: {
   const timebased = kind === 'video' || kind === 'audio';
   return {
     kind,
-    label: contactLabel ?? translate(interfaceLanguage, QUOTED_KIND_KEY[kind]),
+    label: (mayTravel && stays ? contactLabel : null) ?? translate(interfaceLanguage, QUOTED_KIND_KEY[kind]),
     thumbnailSrc: mayTravel ? thumbnailOf(attachment, kind) : null,
     placeholderSrc: (mayTravel ? thumbHashPlaceholder(attachment.thumbHash) : undefined) ?? null,
     durationLabel: mayTravel ? attachmentDurationLabel(attachment.duration) : null,
@@ -324,12 +329,65 @@ function quotedNoticeOf(params: {
   return quotedNoticeText({ metadata, viewerId: viewerId ?? '', language: interfaceLanguage });
 }
 
+type PieceCarrier = Pick<Message, 'attachments' | 'isViewOnce' | 'isBlurred' | 'effectFlags'> & Partial<Pick<Message, 'expiresAt' | 'ephemeralDuration'>>;
+
+const staysInThread = (quoted: PieceCarrier): boolean => (quoted.expiresAt ?? null) === null && contentExitLaw(quoted).nature === 'ordinary';
+
+/**
+ * CE QU'UNE PIÈCE DIT D'ELLE-MÊME quand le message cité n'a pas de texte
+ * (#6122) : la transcription d'un vocal, dans la langue où sa piste se joue
+ * (`servedTranscript`, la même élection que `quotedAudioOf`), ou le nom d'un
+ * fichier. `null` sur une pièce protégée ou muette : le libellé du genre suffit.
+ * Un nom de fichier n'a pas de langue ; une carte de visite dit déjà son contact.
+ *
+ * `null` aussi pour tout contenu qui DISPARAÎT, message ou pièce : une
+ * transcription est une copie durable, elle survivrait à la flamme. La nature
+ * vient de `contentExitLaw`, jamais de la seule échéance : elle est absente tant
+ * que le décompte du lecteur n'a pas démarré.
+ */
+function pieceTextOf(params: {
+  readonly quoted: PieceCarrier;
+  readonly piece: QuotedRepresentative | undefined;
+  readonly media: QuotedMedia | null;
+  readonly readerLanguages: readonly string[];
+  readonly fallbackLanguage: string;
+}): { readonly text: string; readonly language: string } | null {
+  const { quoted, piece, media, readerLanguages, fallbackLanguage } = params;
+  if (piece === undefined || 'vanished' in piece || quotedIsProtected(piece.attachment) || !staysInThread(quoted)) return null;
+  if (media?.kind === 'audio') {
+    /* Sans transcription, `servedTranscript` retombe sur le nom du fichier : « note.m4a » ne dit rien d'un vocal. */
+    if (!transcriptionTextOf(piece.attachment.transcription)) return null;
+    const { text, language } = servedTranscript({ preferredLanguages: readerLanguages, attachment: piece.attachment, fallbackLanguage });
+    return text.trim() === '' ? null : { text, language };
+  }
+  if (media?.kind !== 'file') return null;
+  const name = piece.attachment.originalName || piece.attachment.fileName;
+  return name ? { text: name, language: '' } : null;
+}
+
+/** La table de la passerelle (`CONTENT_TYPE_ICON`) et de l'iPhone (`protectedPlaceholder`) : un même masque partout. */
+const MASK_KIND_ICON = { image: '🖼️', video: '🎬', audio: '🎵', file: '📎', contact: '📎' } as const satisfies Readonly<Record<QuotedMediaKind, string>>;
+const SERVED_MASK = /^(?:👁️|🌫️|🔒) (?:💬|🎵|🖼️|🎬|📎|📍|⚙️)$/u;
+
+/**
+ * LE TEXTE D'UN MESSAGE FLOUTÉ OU À VUE UNIQUE NE SE CITE JAMAIS (#6122). Servie,
+ * la citation arrive déjà masquée ; le bandeau de réponse cite le message EN
+ * MÉMOIRE, dont `content` est le secret entier. Seul un masque reconnu passe, le
+ * reste se recompose ici. Un message seulement chiffré garde son texte : en mode
+ * `server`, `isEncrypted` ne retient rien du lecteur.
+ */
+function maskedTextOf(quoted: Pick<Message, 'content' | 'isViewOnce' | 'isBlurred' | 'effectFlags'>, media: QuotedMedia | null): string {
+  const { viewOnce, blurred } = messageProtection(quoted);
+  if ((!viewOnce && !blurred) || SERVED_MASK.test(quoted.content)) return quoted.content;
+  return `${viewOnce ? '👁️' : '🌫️'} ${media === null ? '💬' : MASK_KIND_ICON[media.kind]}`;
+}
+
 export function quotedPreviewOf(params: {
   readonly quoted: Pick<
     Message,
     'content' | 'originalLanguage' | 'translations' | 'attachments' | 'isViewOnce' | 'isBlurred' | 'isEncrypted' | 'effectFlags'
   > &
-    Partial<Pick<Message, 'deletedAt' | 'expiresAt' | 'visualAttachmentCount' | 'messageType' | 'metadata' | 'notice'>>;
+    Partial<Pick<Message, 'deletedAt' | 'expiresAt' | 'ephemeralDuration' | 'visualAttachmentCount' | 'messageType' | 'metadata' | 'notice'>>;
   readonly readerLanguages: readonly string[];
   readonly interfaceLanguage: InterfaceLanguage;
   /** Le LECTEUR (`useViewer().id`) — un appel manqué cité se dit « manqué » ou « sans réponse » selon qui l'a passé. */
@@ -353,7 +411,7 @@ export function quotedPreviewOf(params: {
       ? null
       : 'vanished' in piece
         ? vanishedMediaOf(piece.vanished, interfaceLanguage)
-        : mediaOf({ ...piece, messageIsProtected, interfaceLanguage });
+        : mediaOf({ ...piece, messageIsProtected, stays: staysInThread(quoted), interfaceLanguage });
 
   /* UN PLACEHOLDER NE SE TRADUIT PAS. La passerelle retire déjà les
      traductions d'une citation protégée (`servedQuotedMessage`), mais ce
@@ -362,7 +420,7 @@ export function quotedPreviewOf(params: {
      langue à déclarer — un `lang="fr"` sur deux émojis ferait prononcer un
      secret dans une voix qu'il n'a pas. */
   if (messageIsProtected) {
-    return { text: quoted.content, language: '', media, inventory: [], isProtected: true };
+    return { text: maskedTextOf(quoted, media), language: '', media, inventory: [], isProtected: true };
   }
 
   const rendered = served({
@@ -379,9 +437,10 @@ export function quotedPreviewOf(params: {
      alors qu'annoncer la langue du CONTENU ferait lire « Photo » avec la
      voix de la langue d'origine du message. */
   if (rendered.text === '') {
+    const said = pieceTextOf({ quoted, piece, media, readerLanguages, fallbackLanguage: quoted.originalLanguage });
     return {
-      text: media?.label ?? '',
-      language: '',
+      text: said?.text ?? media?.label ?? '',
+      language: said?.language ?? '',
       media,
       inventory: attachmentSegments(quoted.attachments, interfaceLanguage),
       isProtected: false,

@@ -220,7 +220,8 @@ extension KernelVaultModel {
             }
             return await loadEntries(category, pageLimit: pageLimit)
         } catch {
-            guard epoch == startedAt, !KernelErrorWords.isCancellation(error) else { return false }
+            // Le dossier s'est refermé avant sa lecture (une garde ne tient que les siens) : personne n'a rien raté.
+            guard epoch == startedAt, !(error is KernelCategoryClosed), !KernelErrorWords.isCancellation(error) else { return false }
             handle(error)
             return false
         }
@@ -283,8 +284,8 @@ extension KernelVaultModel {
 
     /// Chiffre sur l'appareil, envoie les parts, valide. Le serveur ne reçoit
     /// que des octets scellés et une taille arrondie. L'élément paraît aussitôt ; `relists: false` laisse à l'appelant
-    /// d'un lot UNE relecture à la fin (`relist`), au lieu d'une par élément (#24641).
-    func add(_ incoming: KernelIncoming, relists: Bool = true) async -> Bool {
+    /// d'un lot UNE relecture à la fin (`relist`), au lieu d'une par élément (#24641). `sent` : ce qu'un essai coupé a déjà envoyé (#22949).
+    func add(_ incoming: KernelIncoming, relists: Bool = true, remembering sent: KernelSentParts = .forgotten) async -> Bool {
         isWorking = true
         let interval = KernelSignpost.begin(.add)
         defer {
@@ -313,8 +314,8 @@ extension KernelVaultModel {
             commits.settle(incoming.id)
             if !created.isCommitted {
                 let transfer = KernelItemTransfer(itemId: created.id, partCount: partCount, dek: dek, service: service, session: token)
-                try await transfer.send(incoming.data) { try stillInside(since: startedAt) }
-                try await commits.commit(incoming, as: created.id, by: service, token: token)
+                try await transfer.send(incoming.data, remembering: sent) { try stillInside(since: startedAt) }
+                try await sent.validating(created.id) { try await commits.commit(incoming, as: created.id, by: service, token: token) }
             }
             guard epoch == startedAt else { return true }
             show(KernelEntry(id: created.id, row: KernelItemRow(

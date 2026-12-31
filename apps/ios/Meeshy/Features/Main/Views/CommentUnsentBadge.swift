@@ -34,7 +34,9 @@ enum CommentUnsent {
             likes: 0, replies: 0, parentId: payload.parentCommentId,
             effectFlags: payload.effectFlags ?? 0,
             originalLanguage: payload.originalLanguage,
-            media: unsent.localMediaURLs.map(media(at:)),
+            media: unsent.localMediaURLs.enumerated().map { index, url in
+                media(at: url, chosenName: payload.originalMediaName(at: index))
+            },
             location: payload.location
         )
     }
@@ -55,11 +57,12 @@ enum CommentUnsent {
         return unsent.filter { !known.contains($0.id) }.reversed() + comments
     }
 
-    private static func media(at url: URL) -> FeedMedia {
+    private static func media(at url: URL, chosenName: String?) -> FeedMedia {
         let type = UTType(filenameExtension: url.pathExtension)
         let kind: FeedMediaType = type?.conforms(to: .audio) == true ? .audio
             : (type?.conforms(to: .movie) == true ? .video : .image)
-        return FeedMedia(type: kind, url: url.absoluteString)
+        return FeedMedia(type: kind, url: url.absoluteString, fileName: chosenName,
+                         audioKind: kind == .audio && chosenName != nil ? .file : nil)
     }
 }
 

@@ -16,8 +16,15 @@ nonisolated struct HistoryPage {
 
 nonisolated enum CachePlacement {
     case authoritative
+    /// La page gardée, que la passerelle confirme à ses accusés près (#26651) : les messages sont ceux d'une page qui fait
+    /// autorité, leurs accusés ceux que le cache tient.
+    case revalidated
     case older
     case newer
+
+    static func refreshed(by page: [APIMessage]) -> CachePlacement {
+        page.contains(where: \.receiptsAreLocal) ? .revalidated : .authoritative
+    }
 }
 
 @MainActor
@@ -45,17 +52,39 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
     private let persistence: MessagePersistenceActor
     /// Les langues du lecteur, relues à chaque fenêtre (`?languages=`, #26651).
     private let requestedLanguages: @MainActor () -> [String]?
+    /// Dit si la fenêtre récente peut se revalider sans ses accusés : la socket les tient depuis la dernière lecture entière.
+    private let liveReceipts: LiveReceiptsContinuity
     /// Celles de la dernière fenêtre lue avec ses traductions : une langue de plus les redemande, cache chaud ou non.
     private var languagesHeld: [String]?
+    /// Les mêmes, d'une ouverture à l'autre. Un invité n'a pas de compte : il s'en tient à cette instance.
+    private let windowLanguages: HeldWindowLanguages
+    private let ownerId: @MainActor () -> String?
 
     init(
         conversationId: String, messageService: MessageServiceProviding, persistence: MessagePersistenceActor,
-        requestedLanguages: @escaping @MainActor () -> [String]? = { ReaderPrism.requestedLanguages() }
+        liveReceipts: LiveReceiptsContinuity = .shared,
+        requestedLanguages: @escaping @MainActor () -> [String]? = { ReaderPrism.requestedLanguages() },
+        windowLanguages: HeldWindowLanguages = .standard,
+        ownerId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id }
     ) {
         self.conversationId = conversationId
         self.messageService = messageService
         self.persistence = persistence
+        self.liveReceipts = liveReceipts
         self.requestedLanguages = requestedLanguages
+        self.windowLanguages = windowLanguages
+        self.ownerId = ownerId
+    }
+
+    private func holdsTranslations(in languages: [String]?) -> Bool {
+        if let languagesHeld { return languagesHeld == languages }
+        guard let owner = ownerId() else { return true }
+        return windowLanguages.cover(languages, of: conversationId, ownerId: owner)
+    }
+
+    private func noteTranslationsHeld(in languages: [String]?, by owner: String?) {
+        languagesHeld = languages
+        if let owner, owner == ownerId() { windowLanguages.note(languages, of: [conversationId], ownerId: owner) }
     }
 
     /// Seul travail qui précède la première lecture de la fenêtre (#24171) : les messages que la NSE a
@@ -87,21 +116,32 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
     /// le rejoint ou l'ouvre (#18929) ; ce que la base tenait se lit AVANT de la graver.
     func refreshLatest(warmCache: Bool, readerPrism: [String]) async -> HistoryRefresh {
         let languages = requestedLanguages()
-        let needsTranslations = !warmCache || (languagesHeld != nil && languagesHeld != languages)
+        let owner = ownerId()
+        let needsTranslations = !warmCache || !holdsTranslations(in: languages)
         do {
-            let response = try await messageService.list(
-                conversationId: conversationId, offset: 0, limit: 30,
-                includeReplies: true, includeTranslations: needsTranslations, languages: languages
-            )
-            if needsTranslations { languagesHeld = languages }
-            let base = try? await ConversationContiguity.base(of: conversationId, on: persistence)
-            let extent = base.flatMap { ConversationContiguity.extent(ofRefresh: response.data.map(\.createdAt), over: $0) }
-            await persist(response.data, readerPrism: readerPrism, extendingContiguityTo: extent)
+            let response = try await liveReceipts.window(of: conversationId) {
+                let page = try await messageService.list(
+                    conversationId: conversationId, offset: 0, limit: 30,
+                    includeReplies: true, includeTranslations: needsTranslations, languages: languages
+                )
+                await persistRefreshed(page.data, readerPrism: readerPrism)
+                return page
+            }
+            if needsTranslations { noteTranslationsHeld(in: languages, by: owner) }
             return .page(response.data)
         } catch let error as MeeshyError {
             return Self.refreshOutcome(for: error)
         } catch {
             return .unavailable
+        }
+    }
+
+    /// Une page que la base n'a pas prise ne tient aucun accusé : la prochaine lecture se fait en entier.
+    private func persistRefreshed(_ page: [APIMessage], readerPrism: [String]) async {
+        let base = try? await ConversationContiguity.base(of: conversationId, on: persistence)
+        let extent = base.flatMap { ConversationContiguity.extent(ofRefresh: page.map(\.createdAt), over: $0) }
+        guard await persist(page, readerPrism: readerPrism, extendingContiguityTo: extent) else {
+            return liveReceipts.missedReceipts(in: conversationId)
         }
     }
 
@@ -136,12 +176,19 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         await persist(messages, readerPrism: readerPrism, extendingContiguityTo: nil)
     }
 
-    /// Le filigrane n'avance que si la page est bien sur le disque.
-    private func persist(_ messages: [APIMessage], readerPrism: [String], extendingContiguityTo extent: Date?) async {
-        await bestEffort("conversationHistoryLoader.messages.upsertFromAPIMessages", category: .grdb) {
+    /// Le filigrane n'avance que si la page est bien sur le disque. Rend si elle y est.
+    @discardableResult
+    private func persist(
+        _ messages: [APIMessage], readerPrism: [String], extendingContiguityTo extent: Date?
+    ) async -> Bool {
+        let written = await bestEffort(
+            "conversationHistoryLoader.messages.upsertFromAPIMessages", category: .grdb
+        ) { () async throws -> Bool in
             try await persistence.upsertFromAPIMessages(messages, preferredLanguages: readerPrism)
             if let extent { try await ConversationContiguity.extend(conversationId, to: extent, on: persistence) }
+            return true
         }
+        return written == true
     }
 
     /// D'où repart le rattrapage `after` : la fin du fil détenu SANS TROU (#18929), jamais un message
@@ -204,6 +251,7 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         await CacheCoordinator.shared.participants.invalidate(for: conversationId)
         let localCopy = try? await RevokedAccessStore(persistence: persistence).relinquish(conversationId: conversationId)
         guard localCopy == .forgotten else { return }
+        liveReceipts.missedReceipts(in: conversationId)
         await CacheCoordinator.shared.messages.invalidate(for: conversationId)
         await CacheCoordinator.shared.conversations.invalidate(for: conversationId)
         await bestEffort("conversationHistoryLoader.contiguity.forget", category: .grdb) {
@@ -211,9 +259,12 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         }
     }
 
+    /// Un accusé arrivé entre la page et ce cache y serait effacé, et un 304 ne le rendrait pas : le fil se relit (#26651).
     func mergeIntoMessageCache(_ messages: [Message], placement: CachePlacement) async {
-        await CacheCoordinator.shared.messages.mergeUpdate(for: conversationId) { cached in
-            Self.merged(messages, into: cached, placement: placement)
+        await CacheCoordinator.shared.messages.mergeUpdate(for: conversationId) { [conversationId, liveReceipts] cached in
+            let next = Self.merged(messages, into: cached, placement: placement)
+            if ReadStatusReceipt.lowersReceipts(of: cached, with: next) { liveReceipts.missedReceipts(in: conversationId) }
+            return next
         }
     }
 
@@ -224,6 +275,10 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         switch placement {
         case .authoritative:
             return sorted(messages + cached.filter { !incomingIds.contains($0.id) })
+        case .revalidated:
+            let held = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+            let kept = messages.map { message in held[message.id].map { message.keepingReceipts(of: $0) } ?? message }
+            return merged(kept, into: cached, placement: .authoritative)
         case .older:
             return sorted(messages.filter { !cachedIds.contains($0.id) } + cached)
         case .newer:

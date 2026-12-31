@@ -139,6 +139,103 @@ describe('#13933 — GET /relations', () => {
   });
 });
 
+describe('#26659 — GET /relations : une liste coupée garde d’abord les plus proches', () => {
+  const COUPE = 500;
+  const personne = (n: number): string => `70${String(n).padStart(22, '0')}`;
+  const ilYA = (jours: number): Date => new Date(NOW.getTime() - jours * DAY);
+  const lienAvec = (autre: string, niveau: string, touche: Date) => ({
+    id: `aa${autre.slice(2)}`,
+    userLowId: MOI < autre ? MOI : autre,
+    userHighId: MOI < autre ? autre : MOI,
+    grantedByLow: niveau,
+    grantedByHigh: niveau,
+    origin: 'request',
+    levelSince: ilYA(200),
+    transitions: [MOI, autre].map((actorId) => ({ actorId, from: 'PUBLIC', to: niveau, at: ilYA(200) })),
+    updatedAt: touche,
+  });
+  const foule = (combien: number, niveau: string) => Array.from({ length: combien }, (_, n) => lienAvec(personne(n), niveau, ilYA(1)));
+  const comptesDe = (combien: number) => Object.fromEntries(Array.from({ length: combien }, (_, n) => [personne(n), {}]));
+  const ancien = (niveau: string, autre = AUTRE) => lienAvec(autre, niveau, ilYA(200));
+  type Lien = { readonly userId: string; readonly effectiveLevel: string; readonly grantedByMe: string; readonly since: string | null };
+  const lire = async (options: AppOptions): Promise<readonly Lien[]> => {
+    const app = await appli(options);
+    const res = await app.call('GET', PREFIXE);
+    await app.close();
+    expect(res.status).toBe(200);
+    return res.body.data as readonly Lien[];
+  };
+
+  it('501 Connaissances récentes n’évincent ni un Sang ni un Proche anciens : chacun est servi à SON niveau, en tête', async () => {
+    const servis = await lire({ liens: [...foule(501, 'ACQUAINTANCE'), ancien('CLOSE', TIERS), ancien('BLOOD')], comptes: comptesDe(501) });
+
+    const lu = (id: string) => servis.find((l) => l.userId === id);
+    expect(lu(AUTRE)).toMatchObject({ effectiveLevel: 'BLOOD', grantedByMe: 'BLOOD', since: ilYA(200).toISOString() });
+    expect(lu(TIERS)).toMatchObject({ effectiveLevel: 'CLOSE', grantedByMe: 'CLOSE', since: ilYA(200).toISOString() });
+    expect(servis.slice(0, 2).map((l) => l.userId)).toEqual([AUTRE, TIERS]);
+  });
+
+  it('la réponse reste bornée, chacun une seule fois : les Connaissances de trop cèdent leur place', async () => {
+    const servis = await lire({ liens: [...foule(501, 'ACQUAINTANCE'), ancien('CLOSE', TIERS), ancien('BLOOD')], comptes: comptesDe(501) });
+
+    expect(servis.length).toBe(COUPE);
+    expect(new Set(servis.map((l) => l.userId)).size).toBe(COUPE);
+    expect(servis.filter((l) => l.effectiveLevel === 'ACQUAINTANCE').length).toBe(COUPE - 2);
+  });
+
+  it('une foule d’Amis n’évince pas un Sang, et aucun Ami coupé ne revient sans la date de son lien', async () => {
+    const servis = await lire({ liens: [...foule(501, 'FRIEND'), ancien('BLOOD')], comptes: comptesDe(501) });
+
+    expect(servis[0]).toMatchObject({ userId: AUTRE, effectiveLevel: 'BLOOD' });
+    expect(servis.length).toBe(COUPE);
+    expect(servis.filter((l) => l.since === null)).toEqual([]);
+  });
+
+  it('un Ami coupé dont la demande acceptée est récente ne revient pas sans sa ligne, avec un accord qui n’est pas le mien (#26686)', async () => {
+    const coupe = { ...ancien('FRIEND'), ...(MOI < AUTRE ? { grantedByLow: 'BLOOD' } : { grantedByHigh: 'BLOOD' }) };
+    const acceptee = { ...demande('cc0000000000000000000001', 'accepted', AUTRE, MOI), updatedAt: NOW };
+    const servis = await lire({ liens: [...foule(501, 'FRIEND'), coupe], comptes: comptesDe(501), demandes: [acceptee] });
+
+    expect(servis.find((l) => l.userId === AUTRE)).toBeUndefined();
+    expect(servis.length).toBe(COUPE);
+    expect(servis.filter((l) => l.since === null)).toEqual([]);
+  });
+
+  it('des liens quittés ne prennent pas la place des liens vivants', async () => {
+    const servis = await lire({ liens: [...foule(COUPE, 'PUBLIC'), ancien('ACQUAINTANCE')], comptes: comptesDe(COUPE) });
+
+    expect(servis.map((l) => [l.userId, l.effectiveLevel])).toEqual([[AUTRE, 'ACQUAINTANCE']]);
+  });
+
+  it('un Sang bloqué, ou dont le compte est suspendu, ne revient pas par la lecture des plus proches', async () => {
+    const liens = [...foule(501, 'ACQUAINTANCE'), ancien('BLOOD')];
+    const bloque = await lire({ liens, comptes: comptesDe(501), bloques: [MOI] });
+    const suspendu = await lire({ liens, comptes: { ...comptesDe(501), [AUTRE]: { isActive: false, deactivatedAt: NOW } } });
+
+    expect(bloque.some((l) => l.userId === AUTRE)).toBe(false);
+    expect(suspendu.some((l) => l.userId === AUTRE)).toBe(false);
+  });
+
+  it('un ami d’avant les cercles, sans ligne de lien, reste servi quand la liste est coupée', async () => {
+    const servis = await lire({
+      liens: foule(501, 'ACQUAINTANCE'), comptes: comptesDe(501), demandes: [demande('cc0000000000000000000001', 'accepted', AUTRE, MOI)],
+    });
+
+    expect(servis.find((l) => l.userId === AUTRE)).toMatchObject({ effectiveLevel: 'FRIEND', grantedByMe: 'FRIEND' });
+  });
+
+  it('sous la coupe, rien ne change : même ordre servi, et aucune lecture de plus en base', async () => {
+    const app = await appli({ liens: [...foule(3, 'ACQUAINTANCE'), ancien('BLOOD')], comptes: comptesDe(3) });
+    const relation = app.prisma.userRelation as { findMany: (args: unknown) => Promise<unknown> };
+    const lectures = jest.spyOn(relation, 'findMany');
+    const res = await app.call('GET', PREFIXE);
+    await app.close();
+
+    expect((res.body.data as readonly Lien[]).map((l) => l.userId)).toEqual([personne(0), personne(1), personne(2), AUTRE]);
+    expect(lectures).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('#13933 — POST /relations/:userId/level — baisser ou sortir', () => {
   it('baisse MON accord : le niveau effectif suit, l’accord de l’autre est intact', async () => {
     const app = await appli({ liens: [lien('CLOSE', 'CLOSE')] });

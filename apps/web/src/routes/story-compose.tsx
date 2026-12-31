@@ -1,8 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CAPTURED_VIDEO_MAX_MS } from '@meeshy/shared/types/capture-limits';
-import { STORY_LIMITS, storyTextLength } from '@meeshy/shared/utils/story-limits';
 import { playPattern, success, warning } from '@/lib/view/haptics';
-import { useLayerPresence } from '@/lib/view/dialog-exit';
+import { INFORM_FADE, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { useStore } from 'zustand';
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
@@ -15,8 +14,6 @@ import { sessionStore } from '@/lib/api/session';
 import { STORIES_QUERY_PREFIX } from '@/lib/api/stories';
 import { refreshFeedAction } from '@/lib/api/query';
 import type { SceneCarrier } from '@/lib/canvas/carrier';
-import { parseCanvasDocument } from '@/lib/canvas/document';
-import { resolveSceneText } from '@/lib/canvas/text';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
@@ -25,7 +22,6 @@ import { audienceLabelKey, defaultAudienceOf, seededAudience, servedAudience, sh
 import { studioPublishRefusal, type PublicationKind, type StudioOrigin } from '@/lib/stories/publication-kind';
 import { communityPostsQueryKey } from '@/lib/api/communities';
 import { layoutIsServed, type PublishChoice } from '@/lib/stories/publication-layout';
-import { composeStoryCanvas } from '@/lib/stories/story-document';
 import { isStudioPageEmpty, type StudioDoor } from '@/lib/stories/studio-page';
 import type { StudioPageEdit } from '@/lib/stories/studio-page-edit';
 import {
@@ -33,7 +29,6 @@ import {
   canPublishStudioDraft,
   isStudioDraftEmpty,
   currentStudioPage,
-  selectedTextLayer,
   studioDraftFromSnapshot,
   studioPublishablePageCount,
   studioSnapshotOf,
@@ -51,7 +46,6 @@ import {
   withCommentsDisabled,
   withPlacedWhileAnimated,
   withPostText,
-  withText,
   withTextLayer,
   withTrackTiming,
   withVisualCaption,
@@ -80,11 +74,10 @@ import { studioFloor } from '@/lib/stories/studio-floor';
 import { emptyStudioHistory, rebaseStudioLive, recordStudioStep, redoStudioStep, undoStudioStep, withoutBirthStep } from '@/lib/stories/studio-history';
 import { STUDIO_INLINE_SECTION_KEYS } from '@/lib/stories/studio-inline-edit';
 import { clampPose, type StudioPose } from '@/lib/stories/studio-pose';
-import { pageIsAnimated, studioPageDuration, studioTracks, timingEnteringAt, timingExitingAt, type StudioTrack } from '@/lib/stories/studio-timeline';
+import { pageIsAnimated, studioPageDuration, studioTracks, timingEnteringAt, timingExitingAt } from '@/lib/stories/studio-timeline';
 import type { StudioTiming } from '@/lib/stories/studio-text';
 import type { StoryFrame } from '@/lib/stories/story-document';
 import type { StudioTextLayer } from '@/lib/stories/studio-text';
-import { studioWritingStyle } from '@/lib/stories/studio-writing';
 import { spokenLanguageName } from '@/lib/view/language-name';
 import { useStudioLanguage } from '@/lib/view/use-studio-language';
 import { useDisplayLanguages } from '@/lib/view/use-display-languages';
@@ -106,7 +99,8 @@ import { StudioScene } from '@/routes/story-compose-scene';
 import { revokePageMedia, studioPlacer } from '@/routes/story-compose-place';
 import { useStudioBackgroundSound } from '@/routes/use-studio-background-sound';
 import { useStudioCompositeHash } from '@/routes/use-studio-composite-hash';
-import { useStudioTextBox } from '@/routes/use-studio-text-box';
+import { useStudioWriting } from '@/routes/use-studio-writing';
+import { useStudioPieces } from '@/routes/use-studio-pieces';
 import { RETOUCH_DRAFTS, useStudioRetouchFinish, type StudioRetouch } from '@/routes/use-studio-retouch';
 import { useEntityImagePlacement } from '@/routes/use-entity-image-placement';
 import { EDIT_DRAFTS, studioEditSaver, type StudioEdit } from '@/routes/use-studio-edit';
@@ -375,7 +369,7 @@ function StoryStudio({
   const writing = useStudioLanguage({ draft, latest: latestDraft, setDraft });
   const { language } = writing;
   latestDraft.current = draft;
-  const { pendingRef, startUpload, forgetUpload, retry, resendSwept } = useStudioUploads({ pages: draft.pages, page, upload: deps.upload, setDraft, paused: retouching });
+  const { owner, pendingRef, startUpload, forgetUpload, retry, resendSwept } = useStudioUploads({ pages: draft.pages, page, upload: deps.upload, setDraft, paused: retouching });
   /** L'HISTORIQUE (#8413, `studio-history.ts`) — une ref : chaque geste
    * l'écrit dans l'updater qui change le brouillon, et le rendu que ce
    * changement provoque le relit (tuiles Annuler / Rétablir). */
@@ -472,7 +466,6 @@ function StoryStudio({
     },
     [forgetUpload, edit],
   );
-  const selectPage = useCallback((id: string) => setDraft((current) => withCurrentPage(current, id)), []);
 
   function remove(door: StudioDoor) {
     forgetUpload(page.id, door);
@@ -494,28 +487,22 @@ function StoryStudio({
     setDraft((current) => rebaseStudioLive(step.draft, current));
   }, []);
 
-  const selectedLayer = selectedTextLayer(draft);
   const selectedId = page.selected;
-
-  /** L'INVITE À ÉCRIRE (#8515) — le texte sélectionné, sinon le premier texte
-   * VIDE de la page ; la saisie la cible et le doigt l'ouvre. Sans texte vide
-   * ni sélection, elle ne s'affiche que sur une page sans aucun texte écrit :
-   * la toucher y pose un texte neuf. */
-  // Un MÉDIA sélectionné n'est pas un texte : aucune invite peinte dessus (#8517).
-  const mediaSelected = selectedId !== null && selectedLayer === null;
-  const inviteLayer = mediaSelected ? null : (selectedLayer ?? page.texts.find((layer) => layer.text.trim() === '') ?? null);
-  const inviteShown = !mediaSelected && (inviteLayer !== null || page.texts.every((layer) => layer.text.trim() === ''));
-
-  function onTextChange(value: string) {
-    const target = inviteLayer?.id;
-    if (target === undefined) return;
-    edit((current) => withText(current, target, value), `text:${target}`);
-    // `withText` coupe le texte à la borne, comptée en caractères AFFICHÉS : l'auteur doit savoir POURQUOI.
-    if (storyTextLength(value) >= STORY_LIMITS.maxTextCharacters) {
-      setPlaceRefusal({ reason: 'text-length' });
-      playPattern(REFUSAL_HAPTIC);
-    } else setPlaceRefusal((current) => (current?.reason === 'text-length' ? null : current));
-  }
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  /** CE QUE LA SAISIE ÉCRIT (`use-studio-writing.ts`) — l'invite, sa boîte, et la fin d'une frappe. */
+  const scribe = useStudioWriting({
+    page,
+    edit,
+    stageRef,
+    onLengthReached: (reached) => {
+      if (reached) (setPlaceRefusal({ reason: 'text-length' }), playPattern(REFUSAL_HAPTIC));
+      else setPlaceRefusal((current) => (current?.reason === 'text-length' ? null : current));
+    },
+    onFinished: (id) => pieces.typed(id),
+  });
+  const { selectedLayer, inviteLayer } = scribe;
+  /** Changer de scène FINIT la saisie en cours : elle ne se reprendrait pas là-bas. */
+  const selectPage = useCallback((id: string) => (scribe.finish(), setDraft((current) => withCurrentPage(current, id))), [scribe.finish]);
 
   /**
    * **L'AUDIENCE COMMISE** (#7683) — un seul site, comme `chooseAudience`
@@ -580,8 +567,9 @@ function StoryStudio({
    * ligne repart avec les deux.
    */
   async function publish(chosen: PublishChoice = choice, promoted: boolean = reelOffer.promoted, resent = false, gesture = !resent, spoken = language): Promise<void> {
-    if (!canPublishStudioDraft(draft) || publishing) return;
+    if (!canPublishStudioDraft(draft) || publishing || !owner.held()) return;
     if (studioPublishRefusal(draft, chosen.kind) !== null) return;
+    scribe.finish();
     if (gesture) cueStudioPublish();
     setChoice(chosen);
     outbox.arm({ choice: chosen, promoted });
@@ -698,25 +686,9 @@ function StoryStudio({
   }, [online, pending.awaitingNetwork]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** LE DOCUMENT D'APERÇU (`studio-preview.ts`) — ce qui partira, adressé en local. */
-  const writtenText = useMemo(() => page.texts.map((layer) => layer.text).join('\n'), [page.texts]);
   const previewDocument = useMemo(() => studioPreviewDocument(page), [page.texts, page.background, page.overlay, page.sound, page.duration]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** La saisie se DESSINE par le résolveur du player (`resolveSceneText`) :
-   * même couleur, même taille relative à la largeur de la carte (`cqw`) que
-   * le texte publié — jamais une taille de champ de formulaire. Elle suit le
-   * style de l'objet qu'elle ÉCRIT, comme le texte qu'elle recouvre. */
-  const textAppearance = useMemo(() => {
-    if (inviteLayer === null) return null;
-    const probe = parseCanvasDocument(composeStoryCanvas({ texts: [{ ...inviteLayer, text: '·' }] }))?.scenes[0]?.objects.find(
-      (o) => o.kind === 'text',
-    );
-    return probe === undefined ? null : resolveSceneText({ object: probe, preferredLanguages: [inviteLayer.language] });
-  }, [inviteLayer]);
-
   const { soundSrc, soundMuted, setSoundMuted, soundAudioRef } = useStudioBackgroundSound(previewDocument, deps.media ?? protectedMediaDeps);
-
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const { textBox, remeasureText } = useStudioTextBox({ stageRef, selectedId: inviteLayer?.id ?? null, texts: page.texts, textAppearance });
 
   const canPublish = canPublishStudioDraft(draft);
   const kindRefusal = studioPublishRefusal(draft, kind);
@@ -735,10 +707,21 @@ function StoryStudio({
   const audienceOf = (candidate: PublicationKind) => draft.visibility ?? defaultAudienceOf(candidate);
   const { spoken: publishLabel, capsule: capsuleLabel } = studioPublishLabels({ lang, publishing, progress: publishProgress, awaitingNetwork: pending.awaitingNetwork, editing: reopened !== undefined, armed });
 
-  const objectName = (id: string): string =>
-    id === 'overlay'
-      ? translate(lang, 'story.studio.object.overlay')
-      : translate(lang, 'story.studio.object.text', { index: String(page.texts.findIndex((layer) => layer.id === id) + 1) });
+  /** UN LIEN, UNE MENTION, UNE PUBLICATION (#26804, #26805, #26806). */
+  const pieces = useStudioPieces({
+    lang,
+    page,
+    language,
+    enabled: !retouching,
+    latest: latestDraft,
+    edit,
+    setDraft,
+    head: () => clock?.now() ?? 0,
+    api: deps.api,
+    onOpen: () => setAddOpen(false),
+    onPosed: (id) => columns.onSelectObject(id),
+    startEditing: (id) => startEditing(id),
+  });
 
   const { stageObjects, editing, sections, openSection, tapSection, closeSection, setEditingId, objectMenu, setObjectMenu, startEditing, commitPoseOf, objectActions } = useStudioObjects({
     page,
@@ -751,7 +734,10 @@ function StoryStudio({
       edit(withOverlayAsBackground);
     },
     closeFrame: () => setBackgroundEdit(null),
+    onLeaveText: scribe.finish,
+    pieces: pieces.objects,
     onLeaveEmptyText: (id) => {
+      scribe.finish();
       historyRef.current = withoutBirthStep(historyRef.current, id);
       setDraft((current) => withoutText(current, id));
     },
@@ -774,6 +760,7 @@ function StoryStudio({
     closePanels: () => {
       setBackgroundEdit(null);
       setEditingId(null);
+      pieces.close();
     },
   });
   /** « T+ » et l'invite sans texte (#8515) — pose un texte (entré à la tête
@@ -834,7 +821,10 @@ function StoryStudio({
   const objectLayer = useLayerPresence(objectMenu);
   useArrivalRebound(stageRef, page.id, studioTracks(page).map((track) => track.id));
   useArrivalRebound(stageRef, page.id, soundSrc ? ['sound'] : [], () => '[data-story-studio-sound-toggle]');
-  useCapsuleArrival(!isStudioDraftEmpty(draft) || publishing);
+  const capsuleOffered = !isStudioDraftEmpty(draft) || publishing;
+  useCapsuleArrival(capsuleOffered);
+  const capsule = useLayerPresence(capsuleOffered ? true : null);
+  const postText = useLayerPresence(postTextOpen && kind === 'POST' ? true : null);
   const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} rebound={boltRebound} disabled={publishing} />;
   /** La tuile Cadre : les outils du fond, le Cadre déjà déplié (#8849). */
   const openFrame = () => {
@@ -855,7 +845,7 @@ function StoryStudio({
     history: { onUndo: !timelineOpen && historyRef.current.past.length > 0 ? undo : null, onRedo: !timelineOpen && historyRef.current.future.length > 0 ? redo : null },
     objects: {
       ids: stageObjects.map((object) => object.id),
-      nameOf: objectName,
+      nameOf: pieces.nameOf,
       actionsOf: objectActions,
       onDeselect: () => setDraft((current) => withSelected(current, null)),
     },
@@ -887,8 +877,6 @@ function StoryStudio({
     const track = studioTracks(page).find((candidate) => candidate.id === selectedId);
     if (track !== undefined) edit((current) => withTrackTiming(current, track.id, law(track.timing, head, studioPageDuration(page))));
   };
-  const trackLabel = (track: StudioTrack): string =>
-    track.kind === 'overlay' ? translate(lang, 'story.studio.timeline.overlay') : (page.texts.find((layer) => layer.id === track.id)?.text.trim() ?? '');
   const menuItems: readonly StudioMenuItem[] = [
     ...(previewDocument !== null ? [{ id: 'preview', label: translate(lang, 'story.studio.preview'), onSelect: () => setPreviewOpen(true) }] : []),
     ...(spokenTextOfStudio(draft) !== '' ? [{ id: 'language', label: translate(lang, 'composer.language.pill', { language: spokenLanguageName(language) }), onSelect: writing.openSheet }] : []),
@@ -911,7 +899,7 @@ function StoryStudio({
         retouching ? undefined : (
           <>
             {!timelineOpen && draft.pages.length < STUDIO_PAGE_MAX ? (
-              <StudioAddSceneButton lang={lang} onAdd={() => edit((current) => withAddedPage(current, language))} disabled={publishing} />
+              <StudioAddSceneButton lang={lang} onAdd={() => (scribe.finish(), edit((current) => withAddedPage(current, language)))} disabled={publishing} />
             ) : null}
             <StudioMoreMenu lang={lang} items={menuItems} disabled={publishing} />
           </>
@@ -963,23 +951,21 @@ function StoryStudio({
           {...(retouch?.format !== undefined ? { format: retouch.format } : {})}
           placement={placement}
           pageId={page.id}
-          writtenText={writtenText}
+          writtenText={scribe.sceneText}
           locked={publishing}
-          preview={{ document: previewDocument, carrier: PREVIEW_CARRIER, preferredLanguages: displayLanguages, onContentReady: remeasureText, onClock: setClock }}
+          preview={{ document: previewDocument, carrier: PREVIEW_CARRIER, preferredLanguages: displayLanguages, onContentReady: scribe.remeasureText, onClock: setClock }}
           sound={{ src: soundSrc, muted: soundMuted, audioRef: soundAudioRef, onToggle: () => setSoundMuted((current) => !current) }}
           timeline={{ open: timelineOpen, playing: timelinePlaying, onEnded: () => clock?.seek(0) }}
           writing={
-            inviteShown && tool !== 'background'
+            scribe.inviteShown && tool !== 'background'
               ? {
                   lang,
                   targetId: inviteLayer?.id ?? null,
                   layer: inviteLayer,
                   fallbackLanguage: language,
-                  geometry:
-                    inviteLayer !== null && textAppearance !== null
-                      ? studioWritingStyle({ layer: inviteLayer, widthFraction: textAppearance.widthFraction, box: textBox })
-                      : null,
-                  onText: onTextChange,
+                  geometry: scribe.geometry,
+                  onText: scribe.onText,
+                  onLeave: scribe.finish,
                   onPublish: requestPublish,
                   locked: publishing,
                   editing: editing !== null && editing === inviteLayer?.id,
@@ -988,7 +974,7 @@ function StoryStudio({
           }
           objects={{
             items: stageObjects,
-            nameOf: objectName,
+            nameOf: pieces.nameOf,
             onSelect: (id) => {
               if (id !== editing) setEditingId(null);
               if (id !== null) backgroundTools.leave();
@@ -997,6 +983,7 @@ function StoryStudio({
             },
             ...(columns.onBackgroundMenu !== undefined ? { onBackgroundMenu: columns.onBackgroundMenu } : {}),
             onEdit: startEditing,
+            onDoubleTap: pieces.onDoubleTap,
             onCommit: commitPoseOf,
             onMenu: (id, point) => setObjectMenu({ id, point }),
             onWrite: (id) => (id === null ? addTextAndWrite() : startEditing(id)),
@@ -1053,7 +1040,7 @@ function StoryStudio({
             <StudioTimelinePanel
               lang={lang}
               tracks={studioTracks(page)}
-              labelOf={trackLabel}
+              labelOf={pieces.trackLabel}
               selectedId={selectedId}
               duration={studioPageDuration(page)}
               clock={clock}
@@ -1086,14 +1073,16 @@ function StoryStudio({
         <StudioPendingStatus pending={pendingGestures} label={publishLabel} />
         {retouching ? (
           <StudioRetouchDoneRow lang={lang} shown={chrome.socleRow} failed={retouchFailed} finishing={finishing} onDone={() => void finishRetouch()} />
+        ) : pieces.panel !== null && !publishing ? (
+          <div className="pb-3">{pieces.panel}</div>
         ) : addOpen && !publishing ? (
           <div className="pb-3">
-            <StudioAddPanel lang={lang} onAdd={add} onCamera={cameraToAdd} onClose={() => setAddOpen(false)} />
+            <StudioAddPanel lang={lang} onAdd={add} onCamera={cameraToAdd} onClose={() => setAddOpen(false)} scene={pieces.sources} />
           </div>
-        ) : postTextOpen && kind === 'POST' ? (
+        ) : postText.value !== null ? (
           <div className="pb-3">
             <Suspense fallback={null}>
-              <StudioPostTextFrame lang={lang} value={draft.postText} onChange={(value) => setDraft((current) => withPostText(current, value))} onClose={() => setPostTextOpen(false)} />
+              <StudioPostTextFrame lang={lang} value={draft.postText} onChange={(value) => setDraft((current) => withPostText(current, value))} onClose={() => setPostTextOpen(false)} leaving={postText.leaving} />
             </Suspense>
           </div>
         ) : columns.carousel !== null ? (
@@ -1108,29 +1097,31 @@ function StoryStudio({
             ) : null}
             {/* PAS de capsule tant qu'il n'y a rien à publier (lot 6) : ni
                 bouton grisé, ni phrase ; elle paraît dès le premier objet. */}
-            {!isStudioDraftEmpty(draft) || publishing ? (
-            <PublishSplitButton
-              language={lang}
-              kind={kind}
-              label={capsuleLabel}
-              disabled={!canPublish || publishing || kindRefusal !== null}
-              menuDisabled={!canPublish || publishing || reopened !== undefined}
-              busy={publishing || pending.awaitingNetwork}
-              refusalOf={(candidate) => {
-                const refusal = studioPublishRefusal(draft, candidate);
-                return refusal === null ? null : publicationRefusalText(lang, refusal);
-              }}
-              {...(audienceSource === 'default' ? { audienceLabelOf: (candidate: PublicationKind) => translate(lang, audienceLabelKey(audienceOf(candidate))) } : {})}
-              layoutsServedFor={(candidate) => layoutIsServed({ publishablePageCount, kind: candidate })}
-              checkedKinds={publishedKinds(armed)}
-              toggleOf={(candidate) => toggledPublishChoice(candidate, armed, companionOffered)}
-              onPrimary={requestPublish}
-              onChoose={(chosen) => {
-                reelAuto.authorChose();
-                reelOffer.choose(chosen);
-              }}
-            />
-            ) : null}
+            {capsule.value === null ? null : (
+              <div {...layerMotion(capsule.leaving, INFORM_FADE)}>
+                <PublishSplitButton
+                  language={lang}
+                  kind={kind}
+                  label={capsuleLabel}
+                  disabled={!canPublish || publishing || kindRefusal !== null}
+                  menuDisabled={!canPublish || publishing || reopened !== undefined}
+                  busy={publishing || pending.awaitingNetwork}
+                  refusalOf={(candidate) => {
+                    const refusal = studioPublishRefusal(draft, candidate);
+                    return refusal === null ? null : publicationRefusalText(lang, refusal);
+                  }}
+                  {...(audienceSource === 'default' ? { audienceLabelOf: (candidate: PublicationKind) => translate(lang, audienceLabelKey(audienceOf(candidate))) } : {})}
+                  layoutsServedFor={(candidate) => layoutIsServed({ publishablePageCount, kind: candidate })}
+                  checkedKinds={publishedKinds(armed)}
+                  toggleOf={(candidate) => toggledPublishChoice(candidate, armed, companionOffered)}
+                  onPrimary={requestPublish}
+                  onChoose={(chosen) => {
+                    reelAuto.authorChose();
+                    reelOffer.choose(chosen);
+                  }}
+                />
+              </div>
+            )}
           </div>
         )}
       </footer>
@@ -1138,6 +1129,7 @@ function StoryStudio({
       {reelOffer.dialog}
       {writing.layers}
       {reelAuto.announcement}
+      {pieces.announcement}
       {quick.cameraLayer}
       {columns.backgroundMenu}
       {audienceOpen ? (
@@ -1157,7 +1149,7 @@ function StoryStudio({
       {objectLayer.value !== null ? (
         <Suspense fallback={null}>
           <StudioObjectMenu
-            label={translate(lang, 'story.studio.object.menu', { name: objectName(objectLayer.value.id) })}
+            label={translate(lang, 'story.studio.object.menu', { name: pieces.nameOf(objectLayer.value.id) })}
             point={objectLayer.value.point}
             actions={objectActions(objectLayer.value.id)}
             onClose={() => setObjectMenu(null)}

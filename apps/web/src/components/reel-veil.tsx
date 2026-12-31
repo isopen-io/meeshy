@@ -1,3 +1,5 @@
+import { layerMotion } from '@/lib/view/dialog-exit';
+import { INFORM_FADE } from '@/lib/view/layer-presence';
 import { SCENE_READING_BLUR_PX } from '@/lib/view/scene-yields';
 
 /** L'assombrissement d'un réel SANS affiche (un son, un texte). */
@@ -13,18 +15,22 @@ const REEL_VEIL_DIM = 0.55;
  * transparent ; la page (`overflow: hidden`) rogne le débord. Sans affiche, le
  * voile ASSOMBRIT l'image arrêtée dessous : aucun `backdrop-filter`, réservé
  * au site du verre (`scripts/glass-site.test.ts`).
+ *
+ * Il FOND à l'entrée et à la sortie (#18333) : seule son opacité s'anime, jamais
+ * le flou. L'hôte le garde monté le temps de la sortie (`useLayerPresence`).
  */
-export function ReelVeil({ src }: { readonly src: string | undefined }) {
+export function ReelVeil({ src, leaving = false }: { readonly src: string | undefined; readonly leaving?: boolean }) {
   return (
     <div
       data-reel-veil={src !== undefined ? 'poster' : 'dim'}
       aria-hidden="true"
       className="pointer-events-none absolute inset-0"
-      style={
-        src !== undefined
+      {...layerMotion(leaving, {
+        ...INFORM_FADE,
+        ...(src !== undefined
           ? { backgroundImage: `url("${src}")`, backgroundSize: 'cover', backgroundPosition: 'center', filter: `blur(${SCENE_READING_BLUR_PX}px)`, transform: 'scale(1.08)' }
-          : { backgroundColor: 'var(--color-media-backdrop)', opacity: REEL_VEIL_DIM }
-      }
+          : { backgroundColor: 'var(--color-media-backdrop)', opacity: REEL_VEIL_DIM }),
+      })}
     />
   );
 }

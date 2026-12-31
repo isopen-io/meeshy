@@ -29,6 +29,7 @@ afterAll(() => releaseHappyDomIfRegistered());
 const sheet = keepSheetBench(mounter);
 
 const photo = (): KernelIncoming => secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg', text: 'sable' });
+const listingsOf = (paths: readonly string[]): number => paths.filter((path) => path.startsWith('GET /items?')).length;
 
 describe('« Ajouter au Kernel » (#22603)', () => {
   test('le code, puis le média se range et la feuille dit où', async () => {
@@ -140,7 +141,16 @@ describe('« Ajouter au Kernel » (#22603)', () => {
   const lines = (host: HTMLElement): readonly HTMLElement[] => [...host.querySelectorAll<HTMLElement>('[data-kernel-keep-line]')];
   const isBefore = (first: Element | null, then: Element | null | undefined): boolean => first !== null && then instanceof Element && (first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
   /** Ce que le lecteur d'écran dit de la feuille en l'ouvrant, avant le code. */
-  const announced = (host: HTMLElement): string | undefined => host.ownerDocument.getElementById(host.querySelector('dialog')?.getAttribute('aria-describedby') ?? '')?.textContent?.trim();
+  const announced = (host: HTMLElement): string =>
+    (host.querySelector('dialog')?.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .flatMap((id) => host.ownerDocument.getElementById(id) ?? [])
+      .map((said) => {
+        const heard = said.cloneNode(true) as HTMLElement;
+        heard.querySelectorAll('[aria-hidden]').forEach((mute) => mute.remove());
+        return heard.textContent?.trim();
+      })
+      .join(' ');
 
   const reel: KernelLinkTarget = { kind: 'post', id: 'p1', type: 'REEL' };
   const linkSheet = (target: KernelLinkTarget, title: string, prepare?: Parameters<typeof sheet>[1]) =>
@@ -206,6 +216,14 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     await s.says('2 médias gardés dans le Kernel');
     expect(s.host.querySelector('[role="status"]')?.textContent).toContain('Déjà dans ton Kernel : 2');
     expect(s.bench.gateway.items.size).toBe(3);
+  });
+
+  test('un lot de quatre ne lit son dossier qu’une fois (#26631)', async () => {
+    const s = await sheet(async () => photo(), madeWith('port'), 'u:lea', [picture('m2', 'port'), picture('m3', 'sable'), picture('m4', 'dune')]);
+    const before = listingsOf(s.bench.gateway.paths());
+    await s.typeCode(CODE);
+    await s.says('2 médias gardés dans le Kernel');
+    expect(listingsOf(s.bench.gateway.paths()) - before).toBe(1);
   });
 
   test('un lot dont tout était là : une seule phrase, sans compte (#26489)', async () => {
@@ -402,7 +420,7 @@ describe('« Ajouter au Kernel » (#22603)', () => {
   test('la pièce d’un message, gardée sans lui, le dit avant le code ; un autre média n’en dit rien (#26551)', async () => {
     const media = { id: 'm1', fileUrl: '/files/m1', originalName: 'plage.jpg', mimeType: 'image/jpeg' };
     const said = async (asked: KernelKeepRequest): Promise<string> => {
-      const s = await sheet(async () => photo(), undefined, 'u:lea', [], 'fr', [], { ...itemOf(asked), read: async () => photo() });
+      const s = await sheet(async () => photo(), undefined, 'u:lea', [], 'fr', [], { ...itemOf(asked, kernelTextOf('fr')), read: async () => photo() });
       await s.shows('[data-kernel-code-form]');
       const words = `${lines(s.host)[0]?.textContent} ${announced(s.host)}`;
       await mounter.unmountAll();
@@ -418,13 +436,22 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     const late = heldBack();
     const s = await sheet(async () => photo(), undefined, 'u:lea', [...late.items, { id: 'm3', name: 'soir.mp3', category: 'AUDIO', read: async () => photo() }]);
     await s.says('3 médias');
-    expect(announced(s.host)).toBe('3 médias');
+    expect(announced(s.host)).toBe('3 médias plage.jpgSe range dans Images. mer.mp4Se range dans Images. soir.mp3Se range dans Audio.');
     expect(lines(s.host).map((line) => line.querySelector('[data-kernel-keep-name]')?.textContent)).toEqual(['plage.jpg', 'mer.mp4', 'soir.mp3']);
     expect(isBefore(s.host.querySelector('[data-kernel-code-form]'), lines(s.host)[0])).toBe(true);
     await s.typeCode(CODE);
     await s.says('1 sur 3 déjà gardés');
     expect(lines(s.host).map((line) => line.dataset.kernelKeepLine)).toEqual(['m2', 'm3']);
     expect(s.host.textContent).not.toContain('3 médias');
+  });
+
+  test('un grand lot s’annonce par son nombre et ses premiers médias, pas par vingt noms (#26100)', async () => {
+    const s = await sheet(async () => photo(), undefined, 'u:lea', Array.from({ length: 19 }, (_, at): KernelKeepItem => ({ id: `n${at}`, name: `photo-${at}.jpg`, category: 'IMAGE', read: async () => photo() })));
+    await s.says('20 médias');
+    expect(announced(s.host)).toContain('20 médias plage.jpg');
+    expect(announced(s.host)).toContain('photo-3.jpg');
+    expect(announced(s.host)).not.toContain('photo-4.jpg');
+    expect(lines(s.host)).toHaveLength(20);
   });
 
   test('un média du lot échoue : ce qui est gardé le reste, l’échec se dit et se reprend', async () => {

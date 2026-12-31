@@ -100,15 +100,17 @@ final class RiverConversationMappingTests: XCTestCase {
         XCTAssertEqual(bob?.text, "PRISME:m2", "le texte vient du Prisme injecté, jamais de `content` nu")
         XCTAssertEqual(bob?.timeString, "12:45")
         XCTAssertEqual(bob?.senderDisplayName, "Bob")
-        XCTAssertEqual(bob?.replyPreview, RiverReplyPreview(authorDisplayName: "Alice", text: "Salut"))
+        XCTAssertEqual(bob?.replyPreview?.authorDisplayName, "Alice")
+        XCTAssertEqual(bob?.replyPreview?.text, "Salut")
         XCTAssertEqual(bob?.layout, geometry.layout)
     }
 
     // MARK: - #8283 — la citation d'un média montre son aperçu
 
-    private func quoteContent(_ reference: ReplyReference) -> RiverBubbleContent? {
+    private func quoteContent(_ reference: ReplyReference, isBlurred: Bool = false) -> RiverBubbleContent? {
         var reply = message("m2", sender: "bob", name: "Bob", minutes: 1, replyTo: "m1")
         reply.replyTo = reference
+        reply.isBlurred = isBlurred
         let messages = [message("m1", sender: "alice", name: "Alice", minutes: 0), reply]
         let geometry = RiverLaneResolver.resolveRiverLanes(RiverConversationMapping.lanesInput(messages: messages, viewerId: "me"))
         return RiverConversationMapping.contents(
@@ -138,6 +140,56 @@ final class RiverConversationMappingTests: XCTestCase {
         let preview = quoteContent(reference)?.replyPreview
         XCTAssertNotNil(preview, "la citation reste — seul son aperçu disparaît")
         XCTAssertNil(preview?.media, "un média protégé n'a ni aperçu ni ouverture, dans la Rivière comme ailleurs")
+    }
+
+    /// #6122 — « Bob · » n'est jamais suivi de rien : sans texte, la citation dit le genre de la pièce, comme en mode classique.
+    func test_contents_quoteWithoutText_saysTheKindOfItsPiece() {
+        for type in ["image/jpeg", "video/mp4", "audio/m4a", "application/pdf", "other"] {
+            let reference = ReplyReference(messageId: "m1", authorName: "Alice", previewText: "",
+                                           attachmentType: type, attachmentIsProtected: true)
+            XCTAssertEqual(quoteContent(reference)?.replyPreview?.text, AttachmentKind(quotedType: type)?.shortLabel, type)
+        }
+    }
+
+    func test_contents_quotedMoodWithoutText_saysItsEmoji() {
+        var reference = ReplyReference(messageId: "m1", authorName: "Alice", previewText: "")
+        reference.moodEmoji = "🎉"
+        XCTAssertEqual(quoteContent(reference)?.replyPreview?.text, "🎉")
+    }
+
+    func test_contents_quoteUnderAContentCard_repeatsNoKind() throws {
+        let reference = ReplyReference(messageId: "m1", authorName: "Alice", previewText: "https://meeshy.me/reel/0123456789abcdef01234567")
+        let preview = try XCTUnwrap(quoteContent(reference)?.replyPreview)
+        XCTAssertNotNil(preview.contentCard)
+        XCTAssertEqual(preview.text, "", "la carte dit déjà le contenu")
+    }
+
+    /// VoiceOver dit la citation par la loi de tous les modes : l'extrait, sinon le genre de la pièce (#6122).
+    func test_contents_spokenReply_isTheSentenceOfTheOtherModes() throws {
+        let text = ReplyReference(messageId: "m1", authorName: "Alice", previewText: "Salut")
+        let photo = ReplyReference(messageId: "m1", authorName: "Alice", previewText: "", attachmentType: "image/jpeg")
+        let kept = ReplyReference(messageId: "m1", authorName: "Alice", previewText: "", attachmentType: "image/jpeg", attachmentIsProtected: true)
+        let kind = try XCTUnwrap(AttachmentKind(quotedType: "image/jpeg")?.shortLabel)
+        for (reference, said) in [(text, "Salut"), (photo, kind), (kept, kind)] {
+            let spoken = try XCTUnwrap(quoteContent(reference)?.spokenReply)
+            XCTAssertEqual(spoken, MessageAccessibilityLabelComposer.replyAccessibilityLabel(reference, isVeiled: false))
+            XCTAssertTrue(spoken.contains("Alice") && spoken.contains(said), spoken)
+        }
+    }
+
+    /// Une réponse voilée tait l'extrait qu'elle cite : le nom de l'auteur seul se dit.
+    func test_contents_spokenReply_underAVeil_keepsTheExcerptSilent() throws {
+        let reference = ReplyReference(messageId: "m1", authorName: "Alice", previewText: "Le code est 4812")
+        let spoken = try XCTUnwrap(quoteContent(reference, isBlurred: true)?.spokenReply)
+        XCTAssertTrue(spoken.contains("Alice"), spoken)
+        XCTAssertFalse(spoken.contains("4812"), spoken)
+    }
+
+    func test_contents_withoutAReply_speaksNone() {
+        let alone = [message("m1", sender: "alice", name: "Alice", minutes: 0)]
+        let geometry = RiverLaneResolver.resolveRiverLanes(RiverConversationMapping.lanesInput(messages: alone, viewerId: "me"))
+        XCTAssertNil(RiverConversationMapping.contents(geometry: geometry, messages: alone, viewerId: "me",
+                                                       text: { $0.content }, time: { _ in "12:45" }).first?.spokenReply)
     }
 
     // MARK: - #8389 — toucher un message flouté le révèle sur place en Rivière

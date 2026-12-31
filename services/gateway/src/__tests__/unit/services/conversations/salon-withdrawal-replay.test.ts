@@ -65,7 +65,7 @@ function database(options: { member?: boolean } = {}) {
     row: { id: PARTICIPANT, isActive: true, type: 'user', role: 'member', language: 'fr', shareLinkId: null } as Row,
     member: options.member ?? false,
     salonCommunityId: COMMUNITY as string | null,
-    community: { createdBy: CREATOR, isPrivate: true, isActive: true } as { createdBy: string; isPrivate: boolean; isActive: boolean } | null,
+    community: { createdBy: CREATOR, isPrivate: true, deletedAt: null } as { createdBy: string; isPrivate: boolean; deletedAt: Date | null } | null,
     writesFail: false,
     readsFail: false,
     conversationClosed: false,
@@ -253,10 +253,10 @@ describe('#20950 — la fermeture manquée d’une entrée démentie se rejoue',
   });
 
   it.each([
-    ['la communauté est devenue publique', (db: ReturnType<typeof database>) => { db.state.community = { createdBy: CREATOR, isPrivate: false, isActive: true }; }],
+    ['la communauté est devenue publique', (db: ReturnType<typeof database>) => { db.state.community = { createdBy: CREATOR, isPrivate: false, deletedAt: null }; }],
     ['le salon a quitté la communauté', (db: ReturnType<typeof database>) => { db.state.salonCommunityId = null; }],
     ['le salon a rejoint une autre communauté', (db: ReturnType<typeof database>) => { db.state.salonCommunityId = '507f1f77bcf86cd799439055'; }],
-    ['l’entrant est devenu créateur', (db: ReturnType<typeof database>) => { db.state.community = { createdBy: ENTRANT, isPrivate: true, isActive: true }; }],
+    ['l’entrant est devenu créateur', (db: ReturnType<typeof database>) => { db.state.community = { createdBy: ENTRANT, isPrivate: true, deletedAt: null }; }],
     ['la communauté n’existe plus', (db: ReturnType<typeof database>) => { db.state.community = null; }],
   ])('la garde relue ne s’applique plus — %s : la ligne reste, l’entrée est soldée (B1)', async (_case, change) => {
     const db = database();

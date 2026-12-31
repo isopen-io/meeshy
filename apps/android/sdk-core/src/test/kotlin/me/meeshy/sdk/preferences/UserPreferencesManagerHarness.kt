@@ -32,7 +32,8 @@ internal class UserPreferencesHarness(
     val clock = object : CacheClock {
         override fun nowMillis(): Long = test.testScheduler.currentTime
     }
-    val session: SessionRepository = mockk { every { currentUserId } returns if (hasSession) "u1" else null }
+    val accounts = MutableStateFlow(if (hasSession) "u1" else null)
+    val session: SessionRepository = mockk { every { currentUserId } answers { accounts.value } }
     val outbox: OutboxRepository = mockk {
         coEvery { tryEnqueue(any(), any()) } answers {
             this@UserPreferencesHarness.enqueued += firstArg<OutboxMutation>()
@@ -70,5 +71,6 @@ internal class UserPreferencesHarness(
         coordinator = coordinator,
         clock = clock,
         utcOffsetMinutes = { utcOffset },
+        accounts = accounts,
     )
 }

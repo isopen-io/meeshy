@@ -24,6 +24,7 @@ import type {
 } from '@meeshy/shared/types/socketio-events';
 import { broadcastToUser } from '../utils/socket-broadcast';
 import { validatePagination } from '../utils/pagination';
+import { activeMembers } from '../services/community-activity-reads';
 
 interface CommunityPrefRow {
   isPinned: boolean;
@@ -366,7 +367,7 @@ export default async function communityPreferencesRoutes(fastify: FastifyInstanc
         // conversation : l'appelant sait déjà s'il est membre, donc la réponse
         // ne lui apprend rien qu'il ne sache.
         const membership = await fastify.prisma.communityMember.findFirst({
-          where: { userId, communityId, isActive: true },
+          where: { userId, communityId, ...activeMembers },
           select: { id: true },
         });
         if (!membership) {
@@ -534,7 +535,7 @@ export default async function communityPreferencesRoutes(fastify: FastifyInstanc
               where: {
                 userId,
                 communityId: { in: deduped.map((u) => u.communityId) },
-                isActive: true,
+                ...activeMembers,
               },
               select: { communityId: true },
             })

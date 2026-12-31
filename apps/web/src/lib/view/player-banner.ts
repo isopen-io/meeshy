@@ -91,7 +91,8 @@ const BURNING: ReadonlySet<GameBlock['flame']['status']> = new Set(['lit', 'at-r
  * LA LOI DU BANDEAU (#9536, directive porteur 2026-10-06) — une seule fonction
  * décide ce qui a du sens, un témoin par règle :
  *
- *   · toutes les données à zéro ⇒ `null` : AUCUN bandeau ;
+ *   · toutes les données à zéro ⇒ `null` : AUCUN bandeau, même avec un Rêve
+ *     du jour ou une saison ouverte ;
  *   · pas de points ⇒ pas de total ; niveau 1 ⇒ pas de détail de niveau (le
  *     Prestige redonne un niveau 1 qui a un passé : son anneau reste) ;
  *   · pas de Meeshes ⇒ pas de Meeshes ; pas de Gloire ⇒ pas de blason ; pas de
@@ -164,8 +165,9 @@ const treasuryTierName = (tier: TreasuryTierKey, language: InterfaceLanguage): s
 const treasurySentence = (model: PlayerBannerModel, language: InterfaceLanguage): string | null =>
   model.treasury === null ? null : translateGame(language, 'game.banner.link.treasury', { tier: treasuryTierName(model.treasury, language) });
 
+/** Le Rêve du jour et la saison existent pour TOUT compte : ils accompagnent un bandeau, ils n'en font jamais naître un (#26821, comme iOS et Android). */
 const hasAnything = (model: PlayerBannerModel): boolean =>
-  model.level !== null || model.points !== null || model.meeshes !== null || model.rank !== null || model.league !== null || model.flame !== null || model.trophies !== null || model.missions !== null || model.season !== null;
+  model.level !== null || model.points !== null || model.meeshes !== null || model.rank !== null || model.league !== null || model.flame !== null || model.trophies !== null;
 
 /** « 4e », « 4th », « 4. » — la place dans le groupe de ligue. */
 export const leaguePlace = (place: number, language: InterfaceLanguage = currentInterfaceLanguage()): string =>

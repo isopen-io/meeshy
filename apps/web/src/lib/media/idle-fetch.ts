@@ -4,7 +4,7 @@ export type IdleFetch = { readonly fetchImpl: typeof fetch; /** Le délai a cour
 
 /**
  * Un `fetch` qui renonce quand AUCUN octet n'arrive pendant `idleMs`. Chaque octet reçu relance le délai : un gros fichier sur un
- * réseau lent descend jusqu'au bout. Il ne mesure que la descente : `fetch` ne dit rien des octets qui montent.
+ * réseau lent descend jusqu'au bout. Ce qui monte : `idleUpload`.
  */
 export function idleFetch(idleMs: number, fetchImpl: typeof fetch = (input, init) => fetch(input, init)): IdleFetch {
   const stalled = new AbortController();

@@ -22,6 +22,7 @@ import me.meeshy.sdk.model.belongsToTray
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.model.contentcard.FeedFocus
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.catchingUp
 import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.network.NetworkMonitor
 import me.meeshy.sdk.outbox.OutboxFlushWorker
@@ -267,7 +268,7 @@ class FeedViewModel @Inject constructor(
         viewModelScope.launch {
             // Reconnexion de la socket : les evenements emis pendant la coupure sont perdus, la tete se relit en silence
             // (la fusion garde les pages defilees et la tete temps reel) — iOS `didReconnect`.
-            socialSocket.reconnected.collect { postRepository.refresh() }
+            socialSocket.reconnected.collect { catchingUp(isShown = _state.value.posts.isNotEmpty()) { postRepository.refresh() } }
         }
     }
 
@@ -294,8 +295,8 @@ class FeedViewModel @Inject constructor(
         val reconciled = FeedRealtimeReducer.reconcileComments(reconciledBookmarks, cachePosts)
         if (reconciled !== head) realtimeHead.value = reconciled
 
-        // Tombstoned posts (live `post:deleted`) are hidden from both the head and
-        // the cache-projected list until a refresh drops them from the cache. Live
+        // Tombstoned posts (a delete tap, a live `post:deleted`) are hidden from both the head
+        // and the cache-projected list until the confirmed deletion drops them from the cache. Live
         // like overlays (`post:liked`/`post:unliked`) and bookmark overlays
         // (`post:bookmarked`) override the cache count/own-state.
         val removed = reconciled.removedIds
@@ -472,8 +473,8 @@ class FeedViewModel @Inject constructor(
     }
 
     /**
-     * Repost simple (pas de quote) puis refresh : le repost cree une publication nouvelle
-     * cote serveur, que seul un re-fetch peut faire apparaitre en tete de flux.
+     * Repost simple (pas de quote) : la publication que le serveur cree et rend entre en tete du
+     * fil garde ([PostRepository.repost]), sans relire le fil.
      *
      * Le [RepostCommand] resout la cible et le format : reposter un repost vise sa RACINE,
      * jamais le partage intermediaire (le gateway n'hydrate `repostOf` que sur un niveau), et
@@ -506,7 +507,7 @@ class FeedViewModel @Inject constructor(
      * Publie la citation : reposte la RACINE de la source avec le commentaire. Un
      * commentaire vide/blanc degrade en repost simple (surpasse iOS qui enverrait
      * `content = ""`). La feuille se ferme aussitot (parite iOS : dismiss + toast
-     * d'erreur eventuel), le refresh fait remonter le nouveau post.
+     * d'erreur eventuel) ; la citation servie entre en tete du fil garde.
      */
     fun submitQuote() {
         val composer = _state.value.quoteComposer ?: return
@@ -526,8 +527,8 @@ class FeedViewModel @Inject constructor(
 
     /**
      * La carte touchée ([cardId]) compte la republication et se marque au geste ; le serveur confirme (« Repartage »,
-     * puis le fil se recharge pour montrer la nouvelle publication) ou refuse, et la carte reprend son état d'avant
-     * avec « Erreur lors du repost ». Un second geste pendant l'envoi n'envoie rien (iOS `FeedView.togglePostRepost`).
+     * la nouvelle publication est déjà en tête du fil) ou refuse, et la carte reprend son état d'avant avec
+     * « Erreur lors du repost ». Un second geste pendant l'envoi n'envoie rien (iOS `FeedView.togglePostRepost`).
      */
     private fun sendRepost(cardId: String, command: RepostCommand) {
         val before = realtimeHead.value.reposts
@@ -662,6 +663,7 @@ private fun CacheResult<List<ApiPost>>.postsOrNull(): List<ApiPost>? = when (thi
     is CacheResult.Stale -> value
     is CacheResult.Syncing -> value
     CacheResult.Empty -> emptyList()
+    is CacheResult.Failed -> value.orEmpty()
 }
 
 private fun List<ApiPost>.toPresentations(
@@ -685,15 +687,15 @@ private fun FeedUiState.project(
 ): FeedUiState {
     val prefs = user ?: EmptyContentPreferences
     val projected = posts.toPresentations(prefs, mediaBaseUrl, user?.role)
-    val stillFailed = loadFailed && result !is CacheResult.Fresh && projected.isEmpty()
+    val stillFailed = (loadFailed || result is CacheResult.Failed) && result !is CacheResult.Fresh && projected.isEmpty()
     val isSyncing = when (result) {
         is CacheResult.Fresh -> false
         is CacheResult.Stale -> true
         is CacheResult.Syncing -> true
-        CacheResult.Empty -> false
+        CacheResult.Empty, is CacheResult.Failed -> false
     }
     val showSkeleton = when (result) {
-        is CacheResult.Fresh, is CacheResult.Stale -> false
+        is CacheResult.Fresh, is CacheResult.Stale, is CacheResult.Failed -> false
         is CacheResult.Syncing, CacheResult.Empty -> projected.isEmpty() && !stillFailed
     }
     return copy(

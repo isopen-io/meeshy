@@ -31,6 +31,8 @@ const ar = {
   'recovery.reset.error.locked': 'هذا الحساب مقفل مؤقتًا. تواصل مع الدعم.',
   'recovery.reset.exhausted.title': 'رموز غير صحيحة كثيرة جدًا',
   'recovery.reset.exhausted.text': 'حفاظًا على أمانك، تم تعطيل هذا الرابط. اطلب رابطًا جديدًا.',
+  'recovery.account.missing': 'ليس لحسابك كلمة مرور بعد. أنشئ واحدة للمتابعة.',
+  'recovery.account.linkSent': 'أُرسل الرابط عبر البريد. عد إلى هنا بعد اختيار كلمة المرور.',
 } satisfies AccountRecoveryCatalog;
 
 export default ar;

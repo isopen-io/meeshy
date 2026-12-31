@@ -129,6 +129,20 @@ public data class RelationLevelRaisedEvent(
     val raisedTo: RelationLevel get() = RelationLevel.of(level)
 }
 
+/**
+ * `relation:level-lowered` (#19366) — J'AI baissé (ou quitté) ce lien sur un de MES appareils : à ma seule room, jamais à
+ * l'autre (RG-07). [effectiveLevel] est le lien qui en résulte, tel que la passerelle le sert.
+ */
+@Serializable
+public data class RelationLevelLoweredEvent(
+    val userId: String,
+    val grantedByMe: String? = null,
+    val effectiveLevel: String? = null,
+    val at: String? = null,
+) {
+    val loweredTo: RelationLevel get() = RelationLevel.of(effectiveLevel)
+}
+
 /** `relation:ritual-started` — l'autre a ouvert (ou rejoint) le rituel du Sang. */
 @Serializable
 public data class RelationRitualStartedEvent(

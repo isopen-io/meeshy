@@ -10,7 +10,9 @@ import Foundation
 /// - Départ du début : `206` (la tête demandée, le total lu dans
 ///   `Content-Range`, reprise possible) ou tout autre `2xx` (le fichier entier ;
 ///   un serveur qui ignore `Range` le rend ainsi, et rien ne se reprend).
-/// - Reprise : `206` dont la plage commence à l'octet attendu, et rien d'autre.
+/// - Reprise : `206` dont la plage commence à l'octet attendu. Une reprise
+///   CONDITIONNELLE (`If-Range`, #26836) accepte aussi `200` : le fichier a changé,
+///   le serveur le rend entier, et l'écriture repart du premier octet.
 public enum ProgressiveResumeLaw {
 
     public struct Acceptance: Sendable, Equatable {
@@ -18,10 +20,24 @@ public enum ProgressiveResumeLaw {
         public let totalBytes: Int64?
         /// Le serveur sert par plage : une tête interrompue se reprend.
         public let resumable: Bool
+        /// La réponse remplace ce qui était déjà écrit au lieu de le compléter.
+        public let startsOver: Bool
 
-        public init(totalBytes: Int64?, resumable: Bool) {
+        public init(totalBytes: Int64?, resumable: Bool, startsOver: Bool = false) {
             self.totalBytes = totalBytes
             self.resumable = resumable
+            self.startsOver = startsOver
+        }
+    }
+
+    /// La version dont vient un début déjà écrit ; `nil` là où elle n'est pas connue.
+    public struct Version: Sendable, Equatable {
+        public let validator: String?
+        public let totalBytes: Int64?
+
+        public init(validator: String?, totalBytes: Int64?) {
+            self.validator = validator
+            self.totalBytes = totalBytes
         }
     }
 
@@ -44,7 +60,8 @@ public enum ProgressiveResumeLaw {
         statusCode: Int?,
         contentRange: String?,
         contentLength: Int64,
-        resumingAt offset: Int64
+        resumingAt offset: Int64,
+        conditional: Bool = false
     ) -> Acceptance? {
         let length = contentLength > 0 ? contentLength : nil
         guard let statusCode else {
@@ -52,21 +69,52 @@ public enum ProgressiveResumeLaw {
         }
         guard (200...299).contains(statusCode) else { return nil }
         guard statusCode == 206 else {
-            return offset == 0 ? Acceptance(totalBytes: length, resumable: false) : nil
+            guard offset == 0 || conditional else { return nil }
+            return Acceptance(totalBytes: length, resumable: false, startsOver: offset > 0)
         }
         guard let range = contentRange.flatMap(parse), range.start == offset else { return nil }
         return Acceptance(totalBytes: range.total, resumable: true)
     }
 
-    /// La même décision, lue sur une réponse réelle.
-    public static func acceptance(of response: URLResponse, resumingAt offset: Int64) -> Acceptance? {
+    /// La même décision, lue sur une réponse réelle. `held` : la version de ce qui
+    /// est déjà écrit. Une suite qui en annonce une autre (validateur ou taille
+    /// différents) est REFUSÉE, même si le serveur a mal comparé `If-Range`.
+    public static func acceptance(
+        of response: URLResponse,
+        resumingAt offset: Int64,
+        conditional: Bool = false,
+        continuing held: Version? = nil
+    ) -> Acceptance? {
         let http = response as? HTTPURLResponse
-        return acceptance(
+        guard let accepted = acceptance(
             statusCode: http?.statusCode,
             contentRange: http?.value(forHTTPHeaderField: "Content-Range"),
             contentLength: response.expectedContentLength,
-            resumingAt: offset
-        )
+            resumingAt: offset,
+            conditional: conditional
+        ) else { return nil }
+        guard let held, offset > 0, http?.statusCode == 206 else { return accepted }
+        let etag = http?.value(forHTTPHeaderField: "ETag")?.trimmingCharacters(in: .whitespaces)
+        return agrees(etag, held.validator) && agrees(accepted.totalBytes, held.totalBytes) ? accepted : nil
+    }
+
+    /// Deux indices ne se contredisent que si les deux sont dits.
+    private static func agrees<Value: Equatable>(_ served: Value?, _ held: Value?) -> Bool {
+        guard let served, let held else { return true }
+        return served == held
+    }
+
+    /// Le validateur qui permettra de demander la suite de `response` (`If-Range`),
+    /// ou `nil` si ses octets ne se reprennent pas : `ETag` absent ou FAIBLE (il ne
+    /// garantit pas les mêmes octets), serveur sans plages, corps recodé en route.
+    public static func validator(of response: URLResponse) -> String? {
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+              let etag = http.value(forHTTPHeaderField: "ETag")?.trimmingCharacters(in: .whitespaces),
+              etag.count > 2, etag.hasPrefix("\""), etag.hasSuffix("\"") else { return nil }
+        let encoding = http.value(forHTTPHeaderField: "Content-Encoding")?.lowercased() ?? "identity"
+        let ranges = http.value(forHTTPHeaderField: "Accept-Ranges")?.lowercased() ?? ""
+        guard encoding == "identity", http.statusCode == 206 || ranges.contains("bytes") else { return nil }
+        return etag
     }
 
     /// `bytes <début>-<fin>/<total|*>`.

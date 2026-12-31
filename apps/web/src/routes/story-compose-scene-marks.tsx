@@ -99,6 +99,26 @@ export function DuplicateMark({ size = 20 }: MarkProps) {
   );
 }
 
+/** « Changer de style » (#26804, #26805) — un pinceau. */
+export function RestyleMark({ size = 20 }: MarkProps) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" {...STROKE}>
+      <path d="M20 4L10.5 13.5M9 13c-2.5 0-4 1.6-4 3.8 0 1.4-.7 2.4-2 3.2 4.7 1 9-.2 9-4 0-1.7-1.3-3-3-3z" />
+    </svg>
+  );
+}
+
+/** Un lien, une mention, une publication — les trois portes de ce qui se pose. */
+export function PieceMark({ kind, size = 26 }: MarkProps & { readonly kind: 'link' | 'mention' | 'publication' }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" {...STROKE}>
+      {kind === 'link' ? <path d="M10 14a4 4 0 005.7 0l3-3A4 4 0 0013 5.3l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1" /> : null}
+      {kind === 'mention' ? <path d="M15.5 12a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0zM15.5 8.5V13a2.5 2.5 0 005 0v-1a8.5 8.5 0 10-3.5 6.9" /> : null}
+      {kind === 'publication' ? <path d="M6 3h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2zM4 13h16M7.5 17h6" /> : null}
+    </svg>
+  );
+}
+
 /** « Retirer » — la corbeille. */
 export function TrashMark({ size = 20 }: MarkProps) {
   return (
@@ -122,6 +142,7 @@ export function ForegroundMark({ size = 20 }: MarkProps) {
  * et à la colonne droite. */
 export function ObjectActionMark({ action, size = 20 }: { readonly action: StudioObjectActionId | StudioBackgroundMenuAction | 'rotate'; readonly size?: number }) {
   if (action === 'edit') return <EditMark size={size} />;
+  if (action === 'restyle') return <RestyleMark size={size} />;
   if (action === 'rotate') return <RotateMark size={size} />;
   if (action === 'raise' || action === 'lower') return <LayerStepMark size={size} up={action === 'raise'} />;
   if (action === 'duplicate') return <DuplicateMark size={size} />;

@@ -138,6 +138,24 @@ describe('balayage : tout appelant du cadrage charge les quatre colonnes (#4642)
     ]);
   });
 
+  it('lit aussi une requête faite DANS une transaction (`tx.`), et y TOMBE pareil', () => {
+    const site = (projection: string) => bacAvec({
+      'services/avis.ts': `import { recipientLanguage } from '../utils/recipient-language';
+export const langue = async (tx: Tx, id: string) => {
+  const holder = await tx.user.findUnique({ where: { id }, select: { id: true, ${projection} } });
+  return recipientLanguage(holder, 'fr');
+};
+`,
+      'utils/recipient-language.ts': SSOT_MINIMALE,
+    });
+
+    expect(chainesNonRemontees(site('...RECIPIENT_LANG_SELECT'))).toEqual([]);
+    expect(projectionsEtroites(site('...RECIPIENT_LANG_SELECT'))).toEqual([]);
+    expect(projectionsEtroites(site('systemLanguage: true'))).toEqual([
+      'services/avis.ts — recipientLanguage(holder) sans regionalLanguage, customDestinationLanguage, deviceLocale',
+    ]);
+  });
+
   it("l'exemption de la SSOT PORTE quelque chose — retirée, le balayage la nomme", () => {
     expect(Object.keys(EXEMPTIONS)).toEqual([
       'utils/recipient-language.ts',

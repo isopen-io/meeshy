@@ -78,6 +78,12 @@ const OVERRIDES = {
   'bookmark-fill': join(CORE, 'fill/bookmark-fill.svg'),
   /** `eye-fill` (#21165) — le compteur de vues de la carte d'un contenu, blanc et plein sur le voile, comme le cœur et le signet. */
   'eye-fill': join(CORE, 'fill/eye-fill.svg'),
+  /** Les liens posés sur une scène (#26804, #26806) : iOS y dessine ses symboles en gras, ou pleins. */
+  'link-simple-bold': join(CORE, 'bold/link-simple-bold.svg'),
+  'arrow-up-right-bold': join(CORE, 'bold/arrow-up-right-bold.svg'),
+  'eye-slash-fill': join(CORE, 'fill/eye-slash-fill.svg'),
+  'chat-circle-fill': join(CORE, 'fill/chat-circle-fill.svg'),
+  'map-pin-fill': join(CORE, 'fill/map-pin-fill.svg'),
   /** `arrow-bend-up-right-fill` (#25759) — « Transférer » dans la rangée des compteurs de la carte d'un contenu, plein comme ses voisins. */
   'arrow-bend-up-right-fill': join(CORE, 'fill/arrow-bend-up-right-fill.svg'),
   /** `smiley-plus` (#25759) — « Ajouter une réaction » : un emoji et son « + » en haut. Phosphor n'en a pas, le tracé est le nôtre. */
@@ -456,10 +462,10 @@ emit({
 
 /**
  * LE JEU DE LA BARRE SUR UNE LIGNE (#24424) — les portes du champ que la ligne montre au repos : la baguette, le (@),
- * la photo et le sticker de droite. Charge avec le composeur, jamais dans le socle. Les icones des EFFETS vivent dans
- * le jeu de la baguette ci-dessous, charge avec son menu.
+ * la photo et le sticker de droite, et la bulle pleine qui rouvre la barre reduite. Charge avec le composeur, jamais
+ * dans le socle. Les icones des EFFETS vivent dans le jeu de la baguette ci-dessous, charge avec son menu.
  */
-const COMPOSER_LINE = ['magic-wand', 'at', 'camera', 'sticker'];
+const COMPOSER_LINE = ['magic-wand', 'at', 'camera', 'sticker', 'chat-circle-fill'];
 
 emit({
   ids: COMPOSER_LINE,
@@ -870,6 +876,28 @@ emit({
   constant: 'ROW_MENU_GLYPHS',
   type: 'RowMenuGlyphName',
   role: "LE JEU du menu d'une ligne de conversation (#10593, #11211) : detail, renommage, favori, rangement, blocage, invitation, membres, administration, depart, charge avec la liste, jamais dans le socle.",
+});
+
+/**
+ * LE JEU DE LA FICHE D'UNE CONVERSATION (#17909) — miroir de `ConversationInfoSheet.swift` :
+ *
+ * | iOS | phosphor |
+ * |---|---|
+ * | `chart.bar.fill` (onglet Stats) | `chart-bar` |
+ * | `slider.horizontal.3` (onglet Options) | `sliders-horizontal` |
+ * | `gearshape.fill` (Reglages, flottant) | `gear` |
+ * | `rectangle.portrait.and.arrow.right` (Quitter) | `sign-out` |
+ * | `trash.fill` (Supprimer pour moi) | `trash` |
+ *
+ * `users` (onglet Membres) et `image` (onglet Medias) restent au SOCLE.
+ */
+const CONVERSATION_DETAILS = ['chart-bar', 'sliders-horizontal', 'gear', 'sign-out', 'trash'];
+
+emit({
+  ids: CONVERSATION_DETAILS,
+  output: join(HERE, '../src/components/glyphs-conversation-details.ts'),
+  constant: 'CONVERSATION_DETAILS_GLYPHS',
+  role: "LE JEU de la fiche d'une conversation (#17909) : ses onglets, ses reglages et ses departs, charge avec elle, jamais dans le socle.",
 });
 
 const STARRED = ['star', 'star-fill', 'chats-circle'];
@@ -1302,10 +1330,10 @@ emit({
 });
 
 emit({
-  ids: ['arrow-clockwise', 'share-network', 'copy', 'circle-dashed', 'article', 'film-strip', 'video-camera', 'users-three', 'download-simple'],
+  ids: ['arrow-clockwise', 'share-network', 'copy', 'circle-dashed', 'article', 'film-strip', 'video-camera', 'users-three', 'download-simple', 'lock-simple'],
   output: join(HERE, '../src/components/glyphs-send-sheet.ts'),
   constant: 'SEND_SHEET_GLYPHS',
-  role: "LE JEU DE LA FEUILLE D'ENVOI (#8884) : reessayer, partager hors Meeshy, enregistrer (#21307), copier le lien, les trois pastilles Publier (story, post, reel), la video et le groupe de l'apercu — charge avec la feuille a la demande, jamais dans le socle.",
+  role: "LE JEU DE LA FEUILLE D'ENVOI (#8884) : reessayer, partager hors Meeshy, enregistrer (#21307), ajouter au Kernel (#26192), copier le lien, les trois pastilles Publier (story, post, reel), la video et le groupe de l'apercu — charge avec la feuille a la demande, jamais dans le socle.",
 });
 
 /**
@@ -1326,6 +1354,20 @@ emit({
   output: join(HERE, '../src/components/glyphs-content-card.ts'),
   constant: 'CONTENT_CARD_GLYPHS',
   role: "LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type et la ligne de statistiques, Transférer compris (#25759), charge avec la bulle et la carte du fil, jamais dans le socle.",
+});
+
+/**
+ * LE JEU DES LIENS POSÉS SUR UNE SCÈNE (#26804, #26806) — le symbole de lien et
+ * la flèche des six formes (`link-simple-bold`, `arrow-up-right-bold`), l'épingle
+ * de la carte de lieu, la carte indisponible (`eye-slash-fill`) et le compteur de
+ * commentaires (`chat-circle-fill`). Chargé avec le sticker, jamais avec le
+ * lecteur de scène ; les pastilles de type restent celles de la carte de contenu.
+ */
+emit({
+  ids: ['link-simple-bold', 'arrow-up-right-bold', 'map-pin-fill', 'eye-slash-fill', 'chat-circle-fill'],
+  output: join(HERE, '../src/components/glyphs-scene-link.ts'),
+  constant: 'SCENE_LINK_GLYPHS',
+  role: "LE JEU DES LIENS POSÉS SUR UNE SCÈNE (#26804, #26806), chargé avec le premier lien, lieu ou publication posé.",
 });
 
 /**

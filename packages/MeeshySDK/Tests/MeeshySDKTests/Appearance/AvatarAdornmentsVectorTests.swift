@@ -107,16 +107,22 @@ struct AvatarAdornmentsVectorTests {
         #expect(failures.isEmpty, "\(failures.count) cas divergent(s) : \(failures.joined(separator: ", "))")
     }
 
-    @Test("la décoration ne déplace ni ne redimensionne un badge : seule l'orbite s'en écarte")
-    func decorationOnlyMovesTheOrbit() {
+    @Test("la décoration écarte chaque badge et l'orbite, et n'en redimensionne aucun (#20532)")
+    func decorationMovesEveryBadgeAndResizesNone() {
         let bare = AvatarAdornments.resolve(nominal: 44)
         let framed = AvatarAdornments.resolve(nominal: 44, outerRadius: 36)
-        #expect(framed.presence == bare.presence)
-        #expect(framed.mood == bare.mood)
-        #expect(framed.circle == bare.circle)
-        #expect(framed.peek == bare.peek)
-        #expect(framed.battery == bare.battery)
-        #expect(framed.phone == bare.phone)
+        #expect(framed.presence.diameter == bare.presence.diameter)
+        #expect(framed.mood.side == bare.mood.side)
+        #expect(framed.circle.diameter == bare.circle.diameter)
+        #expect(framed.peek.diameter == bare.peek.diameter)
+        #expect(framed.battery.iconWidth == bare.battery.iconWidth)
+        #expect(framed.phone.glyph == bare.phone.glyph)
+        #expect(framed.presence.center.x > bare.presence.center.x)
+        #expect(framed.mood.overhang > bare.mood.overhang)
+        #expect(framed.circle.center.x < bare.circle.center.x)
+        #expect(framed.peek.center.y < bare.peek.center.y)
+        #expect(framed.battery.offset.x < bare.battery.offset.x)
+        #expect(framed.phone.offset.x < bare.phone.offset.x)
         #expect(framed.orbit.radius > bare.orbit.radius)
     }
 }

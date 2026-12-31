@@ -5,8 +5,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import type { Conversation } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadRowMenuCatalog } from '@/lib/i18n-row-menu-catalog';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { LONG_PRESS_MAX_DISTANCE_PX, LONG_PRESS_MS } from '@/lib/view/long-press';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubReducedMotion } from '@/test-support/match-media';
 
 import { LensRow } from './lens-row';
 
@@ -88,7 +90,9 @@ const textLink = (): HTMLAnchorElement => {
   if (node === null) throw new Error('lien introuvable');
   return node;
 };
-const peekIsOpen = (): boolean => document.body.querySelector('[data-conversation-peek]') !== null;
+/* L'aperçu OUVERT : celui qui SORT (`data-leaving`, le temps du fondu — #18324) n'en est plus un. */
+const peekIsOpen = (): boolean => document.body.querySelector('[data-conversation-peek-cluster]:not([data-leaving]) [data-conversation-peek]') !== null;
+const peekCluster = (): HTMLElement | null => document.body.querySelector<HTMLElement>('[data-conversation-peek-cluster]');
 const menuButton = (): HTMLButtonElement | null => container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
 
 const wait = (ms: number) =>
@@ -174,6 +178,37 @@ describe('LensRow — l’appui long ouvre l’aperçu de la conversation', () =
     });
     expect(peekIsOpen()).toBe(false);
     expect(document.activeElement).toBe(menuButton());
+  });
+
+  test('refermé, l’aperçu s’efface avec sa carte et son menu, inerte, puis s’en va (#18324)', async () => {
+    mount();
+    await holdOpen();
+    const cluster = peekCluster();
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(peekCluster()).toBe(cluster);
+    expect(cluster?.hasAttribute('data-leaving')).toBe(true);
+    expect(cluster?.hasAttribute('inert')).toBe(true);
+    expect(cluster?.querySelector('[data-peek-card-slot]')).not.toBeNull();
+    expect(cluster?.querySelector('[role="menu"]')).not.toBeNull();
+
+    await wait(LAYER_MOTION_MS + 40);
+    expect(peekCluster()).toBeNull();
+  });
+
+  test('sous « Réduire les animations », il s’en va tout de suite (#18324)', async () => {
+    const rendre = stubReducedMotion(true);
+    try {
+      mount();
+      await holdOpen();
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(peekCluster()).toBeNull();
+    } finally {
+      rendre();
+    }
   });
 
   test('toucher le voile ne rouvre pas l’aperçu une fois l’appui long écoulé (revue #11211)', async () => {

@@ -75,10 +75,10 @@ describe('le texte de la scène du studio', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, MENTION_REMOTE_DEBOUNCE_MS + 80));
     });
-    expect(names(host)).toContain('bruno.laurent');
+    expect(names(host)).toContain('bruno_laurent');
     act(() => {
-      host.querySelector<HTMLElement>('[data-mention-option="bruno.laurent"]')?.click();
+      host.querySelector<HTMLElement>('[data-mention-option="bruno_laurent"]')?.click();
     });
-    expect(field.value).toBe('Avec @bruno.laurent ');
+    expect(field.value).toBe('Avec @bruno_laurent ');
   });
 });

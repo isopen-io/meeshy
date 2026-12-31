@@ -37,16 +37,16 @@ import me.meeshy.sdk.model.GalleryPage
 import me.meeshy.sdk.model.GalleryPageKind
 import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.SocialMediaGallery
-import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
-import me.meeshy.sdk.model.fullscreen.FullscreenChromeSymbol
-import me.meeshy.sdk.model.fullscreen.MediaGalleryAction
-import me.meeshy.sdk.model.fullscreen.MediaGalleryActions
+import me.meeshy.sdk.model.piece.MediaPieceAction
+import me.meeshy.sdk.model.piece.MediaPieceActionLaw
+import me.meeshy.sdk.model.piece.MediaPieceOffers
 import me.meeshy.ui.R
-import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
+import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
-import me.meeshy.ui.component.fullscreen.icon
+import me.meeshy.ui.component.fullscreen.MediaPieceRail
+import me.meeshy.ui.component.fullscreen.MediaPieceRailState
 import me.meeshy.ui.component.kernel.rememberKernelLinkKeep
 import me.meeshy.ui.component.video.VideoStageChromeAutoHide
 import me.meeshy.ui.component.video.VideoStageSoundButton
@@ -68,7 +68,8 @@ import me.meeshy.ui.theme.MeeshySpacing
  * « Développer »), puis la pellicule soulignée de l'[accent].
  *
  * [onCommentMedia] émet la page dont on veut parler à l'hôte (qui en tire la citation `postMediaId`) ; le bouton n'est
- * offert que si [canCommentMedia] l'accepte — un média de commentaire ne se cite pas.
+ * offert que si [canCommentMedia] l'accepte — un média de commentaire ne se cite pas. Il ouvre la colonne d'actions, la
+ * même que celle d'une photo de conversation ([MediaPieceActionLaw.actions], #25206) : Répondre, Enregistrer, Kernel.
  *
  * [kernelMark] rend le lien que la page garde au Kernel (#26059) : « Ajouter au Kernel » suit alors « Enregistrer ».
  */
@@ -154,12 +155,13 @@ internal fun MediaViewerContent(
         canShare = true,
     )
     val keepPage = rememberKernelLinkKeep(kernelMark(page))
-    val menuEntries = MediaGalleryActions.menu(
-        AudioFullscreenOffer.None,
-        canSave = ImageViewerExit.Save in exits,
-        canShare = ImageViewerExit.Share in exits,
-        canKeep = keepPage != null,
+    val pieceOffers = MediaPieceOffers(
+        reply = onCommentMedia != null && canCommentMedia(page),
+        save = ImageViewerExit.Save in exits,
+        keepInKernel = keepPage != null,
+        share = ImageViewerExit.Share in exits,
     )
+    val menuEntries = MediaPieceActionLaw.overflow(pieceOffers)
     fun runExit(exit: ImageViewerExit) {
         val url = page.url ?: return
         if (busy) return
@@ -169,6 +171,18 @@ internal fun MediaViewerContent(
                 ImageViewerExit.Save -> GalleryImageSaver.save(context, url, mimeHint = page.saveMimeHint).also { busy = false; onImageSaved?.invoke(it) }
                 ImageViewerExit.Share -> GalleryMediaSharer.share(context, url, shareTitle).also { busy = false; if (it.isFailure) haptics.error() }
             }
+        }
+    }
+
+    fun runAction(action: MediaPieceAction) {
+        when (action) {
+            MediaPieceAction.REPLY -> onCommentMedia?.invoke(page)
+            // La feuille du Kernel se présente sous la visionneuse : celle-ci se referme pour la laisser voir.
+            MediaPieceAction.KEEP_IN_KERNEL -> keepPage?.let { keep ->
+                keep()
+                onDismiss()
+            }
+            else -> action.asExit()?.let(::runExit)
         }
     }
 
@@ -227,17 +241,22 @@ internal fun MediaViewerContent(
                 visible = !zoomed,
                 enter = meeshyReducedFadeIn(),
                 exit = meeshyReducedFadeOut(),
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .statusBarsPadding()
+                    .padding(top = FullscreenChromeDimens.topBarReserve)
+                    .navigationBarsPadding(),
             ) {
                 Column {
-                    if (onCommentMedia != null && canCommentMedia(page)) {
-                        FullscreenChromeButton(
-                            icon = FullscreenChromeSymbol.Reply.icon,
-                            label = stringResource(R.string.fullscreen_reply),
-                            onClick = { onCommentMedia(page) },
-                            modifier = Modifier.align(Alignment.End).padding(horizontal = MeeshySpacing.lg),
-                        )
-                    }
+                    MediaPieceRail(
+                        actions = MediaPieceActionLaw.actions(pieceOffers),
+                        onAction = ::runAction,
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .weight(1f, fill = false)
+                            .padding(horizontal = FullscreenChromeDimens.edgeInset),
+                        state = MediaPieceRailState(isBusy = busy),
+                    )
                     if (showsVideoControls) {
                         VideoStageTrack(
                             state = videoStage,
@@ -263,15 +282,7 @@ internal fun MediaViewerContent(
         ImageViewerMenuHost(
             menu = menu,
             entries = menuEntries,
-            onSelect = { action ->
-                // La feuille du Kernel se présente sous la visionneuse : celle-ci se referme pour la laisser voir.
-                if (action == MediaGalleryAction.KEEP_IN_KERNEL) keepPage?.let { keep ->
-                    keep()
-                    onDismiss()
-                } else {
-                    action.asExit()?.let(::runExit)
-                }
-            },
+            onSelect = ::runAction,
         )
     }
 }

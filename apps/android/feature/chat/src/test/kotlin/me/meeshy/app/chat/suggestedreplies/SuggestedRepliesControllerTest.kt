@@ -32,7 +32,8 @@ import org.junit.Test
 /**
  * Le contrôleur des réponses suggérées (#22909, #22923) : il lit le fil SERVI et l'état réel du protégé, rédige par le
  * moteur local au plus ~1,5 s, et révèle UNE liste par ancre — le modèle à temps, sinon le plancher à l'échéance. La
- * première frappe, le départ de l'écran, un nouveau message et un changement de régime annulent ce qui est en cours.
+ * première frappe, le départ de l'écran, un nouveau message et un changement de régime annulent ce qui est en cours. Le
+ * réglage de la personne (#22911) les coupe à l'instant, et rallumé il attend l'ancre suivante.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SuggestedRepliesControllerTest {
@@ -102,11 +103,14 @@ class SuggestedRepliesControllerTest {
         messages: List<BubbleContent>,
         language: String? = "fr",
         displayed: List<String> = messages.map { it.messageId },
+        enabled: Boolean = true,
     ) {
         val ui = MutableStateFlow(ChatUiState(conversationId = "c1", messages = messages))
+        val setting = MutableStateFlow(enabled)
         val controller = SuggestedRepliesController(
             engine = engine,
             reader = { SuggestedRepliesReader(language = language, username = "me") },
+            enabled = setting,
             now = { BASE + scope.testScheduler.currentTime },
         )
 
@@ -312,6 +316,36 @@ class SuggestedRepliesControllerTest {
         passDeadline()
         assertThat(mute.engine.calls).isEqualTo(0)
         assertThat(mute.controller.row.value).isNull()
+    }
+
+    @Test
+    fun `nothing is drafted while suggestions are off in the settings`() = runTest {
+        val rig = Rig(this, Engine { modelAnswer }, listOf(received("m1")), enabled = false)
+
+        passDeadline()
+
+        assertThat(rig.engine.calls).isEqualTo(0)
+        assertThat(rig.controller.row.value).isNull()
+    }
+
+    @Test
+    fun `turning suggestions off hides the open row at once, turning them back on waits for the next anchor`() = runTest {
+        val rig = Rig(this, Engine { modelAnswer }, listOf(received("m1")))
+        runCurrent()
+        assertThat(rig.controller.row.value?.anchorId).isEqualTo("m1")
+
+        rig.setting.value = false
+        runCurrent()
+        assertThat(rig.controller.row.value).isNull()
+
+        rig.setting.value = true
+        runCurrent()
+        assertThat(rig.controller.row.value).isNull()
+        assertThat(rig.engine.calls).isEqualTo(1)
+
+        rig.arrive(this, received("m2", "Tu as faim ?"))
+        assertThat(rig.controller.row.value?.anchorId).isEqualTo("m2")
+        assertThat(rig.engine.calls).isEqualTo(2)
     }
 
     @Test

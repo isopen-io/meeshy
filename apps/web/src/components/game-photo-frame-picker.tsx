@@ -9,6 +9,7 @@ import type { GameCatalogKey } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { gameText } from '@/lib/view/game-copy';
 
+import { PRESS } from './game-press';
 import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2 } from './game-surface';
 
 /**
@@ -102,7 +103,7 @@ function Radio({ attr, checked, onClick, children }: { readonly attr: Readonly<R
       aria-checked={checked}
       {...attr}
       onClick={onClick}
-      className="flex shrink-0 flex-col items-center gap-1 rounded-tile p-1 text-center"
+      className={`${PRESS} flex shrink-0 flex-col items-center gap-1 rounded-tile p-1 text-center`}
       style={{ minHeight: 44, minWidth: 44, outline: checked ? `2px solid ${GAME_BRAND}` : 'none', outlineOffset: -2 }}
     >
       {children}
@@ -148,7 +149,7 @@ export function GamePhotoFramePicker({ offer, choice, presence, thumb, onChooseF
                 )}
               </Radio>
               {state === 'failed' ? (
-                <button type="button" data-photo-frame-retry={tile.ref.frameId} onClick={() => onRetry(tile.ref)} className="rounded-chip px-2 text-check font-semibold" style={{ minHeight: 44, color: GAME_BRAND }}>
+                <button type="button" data-photo-frame-retry={tile.ref.frameId} onClick={() => onRetry(tile.ref)} className={`${PRESS} rounded-chip px-2 text-check font-semibold`} style={{ minHeight: 44, color: GAME_BRAND }}>
                   {gameText('game.photo.frame.retry')}
                 </button>
               ) : null}
@@ -174,7 +175,7 @@ export function GamePhotoFramePicker({ offer, choice, presence, thumb, onChooseF
                 aria-checked={checked}
                 data-photo-pose-option={pose}
                 onClick={() => onChoosePose(pose === chosen?.defaultPose ? null : pose)}
-                className="rounded-chip px-3 text-caption font-semibold"
+                className={`${PRESS} rounded-chip px-3 text-caption font-semibold`}
                 style={{ minHeight: 44, backgroundColor: checked ? GAME_BRAND : 'color-mix(in srgb, var(--color-ios-brand) 12%, transparent)', color: checked ? 'var(--color-ios-surface)' : GAME_BRAND }}
               >
                 {gameText(POSE_KEYS[pose])}

@@ -88,6 +88,19 @@ final class LiveProfileLoadingTests: XCTestCase {
         XCTAssertEqual(cached.map(\.id), ["c-1", "c-2"])
     }
 
+    /// La fiche d'une personne ne nomme pas le groupe rangé dans le Kernel, même gardé à l'ouverture d'avant (#26777).
+    func test_cachedSharedConversations_neverNameAKernelChat() async {
+        let userId = "u-carla-\(UUID().uuidString)"
+        let conversations = ["c-1", "c-2"].map { MeeshyConversation(id: $0, identifier: $0, type: .group) }
+
+        await LiveProfileLoading().storeSharedConversations(conversations, with: userId)
+        let read = await LiveProfileLoading(keptInKernel: { ["c-1"] }).cachedSharedConversations(with: userId)
+
+        await CacheCoordinator.shared.profileSharedConversations.invalidate(for: userId)
+        guard case .fresh(let cached, _) = read else { return XCTFail("attendu .fresh, reçu \(read)") }
+        XCTAssertEqual(cached.map(\.id), ["c-2"])
+    }
+
     func test_cachedSharedConversations_neverStored_isEmpty() async {
         let read = await LiveProfileLoading().cachedSharedConversations(with: "u-inconnu-\(UUID().uuidString)")
 

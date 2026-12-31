@@ -2,6 +2,10 @@ import type { ConversationManageCatalog } from '@/lib/i18n-conversation-manage-c
 
 /** LA GESTION D'UNE CONVERSATION (#10613, #7836) — voir le doc-comment de `catalog-conversation-manage-fr.ts`. */
 const es = {
+  'conversationManage.tab.members': 'Miembros',
+  'conversationManage.tab.media': 'Multimedia',
+  'conversationManage.tab.stats': 'Estadísticas',
+  'conversationManage.tab.options': 'Opciones',
   'conversationManage.members.search': 'Buscar un miembro…',
   'conversationManage.members.no_results': 'Sin resultados',
   'conversationManage.members.manage': 'Gestionar a {name}',

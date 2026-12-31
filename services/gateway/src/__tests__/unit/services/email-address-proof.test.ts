@@ -19,13 +19,14 @@ import { ACTIVATION_GRACE_EPOCH, resolveAccountActivation } from '../../../servi
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = new Date(ACTIVATION_GRACE_EPOCH.getTime() + 60 * DAY_MS);
 
-type Row = { id: string; emailVerifiedAt: Date | null; createdAt: Date; phoneNumber: string | null };
+type Row = { id: string; emailVerifiedAt: Date | null; createdAt: Date; phoneNumber: string | null; phoneTransferredAt: Date | null };
 
 const blockedAccount = (): Row => ({
   id: 'user-1',
   emailVerifiedAt: null,
   createdAt: new Date(ACTIVATION_GRACE_EPOCH.getTime() + DAY_MS),
   phoneNumber: null,
+  phoneTransferredAt: null,
 });
 
 const harness = (row: Row | null) => {

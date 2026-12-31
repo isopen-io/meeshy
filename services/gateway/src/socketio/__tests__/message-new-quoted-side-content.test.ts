@@ -39,6 +39,7 @@
  */
 
 import { describe, it, expect } from '@jest/globals';
+import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import { buildMessageNewPayload } from '../messageNewPayload';
 
 const CITE = '507f1f77bcf86cd799440000';
@@ -50,11 +51,23 @@ const PISTES = {
   en: { type: 'audio', transcription: 'the vault code is 4791', url: '/f/en.mp3' },
 } as const;
 
+/**
+ * #26842 — les deux noms sont du CONTENU LATÉRAL, pas de la nature : distinctifs
+ * et reconnaissables, pour qu'une fuite se lise dans la charge SÉRIALISÉE et
+ * pas seulement sur une clé inspectée.
+ */
+const ORIGINAL_NAME = 'maison-chez-moi-2026-11-20.m4a';
+const FILE_NAME = 'stockage-9f3c2a1e-voice.m4a';
+
 /** Un vocal ORDINAIRE : la pièce elle-même ne porte aucune protection. */
 const vocal = {
   id: PIECE,
   messageId: CITE,
   mimeType: 'audio/mp4',
+  fileName: FILE_NAME,
+  originalName: ORIGINAL_NAME,
+  fileSize: 4096,
+  duration: 12_000,
   fileUrl: 'https://cdn/vocal.m4a',
   isViewOnce: false,
   isBlurred: false,
@@ -80,6 +93,16 @@ const citeEphemere = {
 };
 
 const citeOrdinaire = { ...citeEphemere, expiresAt: null, ephemeralDuration: null };
+
+/** Éphémère par le SEUL drapeau — aucune échéance posée (`disappears` lit les deux). */
+const citeEphemereParDrapeau = {
+  ...citeOrdinaire,
+  effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL,
+};
+const citeEphemereApresLecture = {
+  ...citeOrdinaire,
+  effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL_AFTER_READ,
+};
 
 const replyToServi = (cite: Record<string, unknown>): Record<string, unknown> => {
   const message = {
@@ -131,5 +154,56 @@ describe('message:new — la citation d’un vocal éphémère ne porte pas sa t
 
   it('sert la transcription quand le message cité n’est NI protégé NI éphémère', () => {
     expect(pieceCitee(citeOrdinaire)['transcription']).toEqual(TRANSCRIPTION);
+  });
+});
+
+describe('message:new — la citation d’un message éphémère ne porte pas les noms de fichier (#26842)', () => {
+  const sansNoms = (cite: Record<string, unknown>) => {
+    const servie = pieceCitee(cite);
+    expect(servie['fileName']).toBeUndefined();
+    expect(servie['originalName']).toBeUndefined();
+    const json = JSON.stringify(replyToServi(cite));
+    expect(json).not.toContain(ORIGINAL_NAME);
+    expect(json).not.toContain(FILE_NAME);
+    // La NATURE survit : seuls les deux noms disparaissent.
+    expect(servie['mimeType']).toBe('audio/mp4');
+    expect(servie['fileUrl']).toBe('https://cdn/vocal.m4a');
+    expect(servie['fileSize']).toBe(4096);
+    expect(servie['duration']).toBe(12_000);
+    expect(replyToServi(cite)['content']).toBe('écoute ça');
+  };
+
+  it('retient les deux noms quand l’échéance est POSÉE', () => {
+    sansNoms(citeEphemere);
+  });
+
+  it('retient les deux noms sur le SEUL drapeau EPHEMERAL', () => {
+    sansNoms(citeEphemereParDrapeau);
+  });
+
+  it('retient les deux noms sur le SEUL drapeau EPHEMERAL_AFTER_READ', () => {
+    sansNoms(citeEphemereApresLecture);
+  });
+
+  it('conserve les noms d’une citation ORDINAIRE — le retrait est propre à l’éphémère', () => {
+    const servie = pieceCitee(citeOrdinaire);
+    expect(servie['fileName']).toBe(FILE_NAME);
+    expect(servie['originalName']).toBe(ORIGINAL_NAME);
+  });
+
+  it('une citation à VUE UNIQUE reste réduite au discriminant, sans noms ni fichier', () => {
+    const servie = pieceCitee({ ...citeOrdinaire, isViewOnce: true });
+    expect(servie['fileName']).toBeUndefined();
+    expect(servie['originalName']).toBeUndefined();
+    expect(servie['fileUrl']).toBeUndefined();
+    expect(servie['mimeType']).toBe('audio/mp4');
+  });
+
+  it('une PIÈCE à vue unique dans un message ordinaire reste réduite au discriminant', () => {
+    const servie = pieceCitee({ ...citeOrdinaire, attachments: [{ ...vocal, isViewOnce: true }] });
+    expect(servie['fileName']).toBeUndefined();
+    expect(servie['originalName']).toBeUndefined();
+    expect(servie['fileUrl']).toBeUndefined();
+    expect(servie['mimeType']).toBe('audio/mp4');
   });
 });

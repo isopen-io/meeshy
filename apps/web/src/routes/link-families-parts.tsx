@@ -8,7 +8,10 @@ import { SECTION_BRAND_INK, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } fro
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { translateLinkFamilies, type PlainLinkFamiliesKey } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { useExitMotion } from '@/lib/view/exit-presence';
 import { impact } from '@/lib/view/haptics';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
+import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { BRAND_BUTTON_STYLE, LinksGlyph, SECTION_TITLE_CLASS, SHARE_TINT, SKELETON_TINT, STRETCHED, tinted } from '@/routes/links-parts';
 import { Link } from '@/routes/route-table';
 
@@ -276,6 +279,9 @@ export function FamilyRow({
   readonly extra?: ReactNode;
   readonly actions: ReactNode;
 }) {
+  /* Supprimée d'une liste qui l'enveloppe d'`ExitPresence`, la rangée se replie avant de partir (#18332). */
+  const row = useRef<HTMLLIElement | null>(null);
+  useExitMotion(row);
   const body = (
     <>
       {disc}
@@ -291,7 +297,7 @@ export function FamilyRow({
     </>
   );
   return (
-    <li data-family-row={rowId} className={`${target === null ? '' : 'link-row-press '}relative flex items-center gap-1 rounded-card ps-3.5 pe-1`} style={{ ...CARD_STYLE, minHeight: FAMILY_ROW_HEIGHT }}>
+    <li ref={row} data-family-row={rowId} className={`${target === null ? '' : 'link-row-press '}relative flex items-center gap-1 rounded-card ps-3.5 pe-1`} style={{ ...CARD_STYLE, minHeight: FAMILY_ROW_HEIGHT }}>
       {target === null ? (
         <div role="group" aria-label={label} className="flex min-w-0 flex-1 items-center gap-3 py-3">
           {body}
@@ -386,21 +392,18 @@ export type RowMoreItem = {
  * l'action nominale ; le reste se range ici, atteignable en deux gestes. Le menu
  * se referme à Échap, à un toucher hors de lui, et après le choix.
  */
-export function RowMore({ label, items }: { readonly label: string; readonly items: readonly RowMoreItem[] }) {
+export function RowMore({ label, items, trigger }: { readonly label: string; readonly items: readonly RowMoreItem[]; /** Le glyphe du bouton quand ce n'est pas « ⋮ ». */ readonly trigger?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLSpanElement | null>(null);
+  const menu = useLayerPresence(open ? items : null);
+  useBackDismiss(() => setOpen(false), { escape: true, active: open });
   useEffect(() => {
     if (!open) return undefined;
-    const closeOnEscape = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false);
-    };
     const closeOutside = (event: Event): void => {
       if (!(event.target instanceof Node) || wrapper.current?.contains(event.target) !== true) setOpen(false);
     };
-    document.addEventListener('keydown', closeOnEscape);
     document.addEventListener('pointerdown', closeOutside);
     return () => {
-      document.removeEventListener('keydown', closeOnEscape);
       document.removeEventListener('pointerdown', closeOutside);
     };
   }, [open]);
@@ -416,11 +419,11 @@ export function RowMore({ label, items }: { readonly label: string; readonly ite
         className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2`}
         style={{ color: INK_2, outlineColor: BRAND }}
       >
-        <Glyph name="dotsThreeVertical" size={18} />
+        {trigger ?? <Glyph name="dotsThreeVertical" size={18} />}
       </button>
-      {open ? (
-        <span role="group" aria-label={label} className="absolute end-0 top-full z-20 grid min-w-48 overflow-hidden rounded-card py-1" style={{ ...CARD_STYLE, boxShadow: '0 8px 24px color-mix(in srgb, var(--color-media-backdrop) 24%, transparent)' }}>
-          {items.map((item) => (
+      {menu.value !== null ? (
+        <span role="group" aria-label={label} className="absolute end-0 top-full z-20 grid min-w-48 overflow-hidden rounded-card py-1" {...layerMotion(menu.leaving, { ...CARD_STYLE, boxShadow: '0 8px 24px color-mix(in srgb, var(--color-media-backdrop) 24%, transparent)' })}>
+          {menu.value.map((item) => (
             <button
               key={item.name}
               type="button"
@@ -570,6 +573,7 @@ export function DetailActions({ actions }: { readonly actions: readonly DetailAc
             glyph={action.glyph}
             tint={action.tint}
             tone="theme"
+            glassTint="card"
             disabled={action.disabled === true}
             hint={action.hint}
             onPress={action.onClick}

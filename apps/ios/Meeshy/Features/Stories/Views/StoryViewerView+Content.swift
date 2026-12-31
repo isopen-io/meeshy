@@ -285,11 +285,11 @@ extension StoryViewerView {
             // C3 : ce slide vient d'être affiché → 1 impression (source "story") pour CE
             // post-slide, en plus de la vue unique. Chaque changement de slide en émet une.
             viewModel.recordStoryImpression(storyId: story.id)
-            // Contenu consommé → ses notifications ne doivent plus être non lues,
-            // ET toute notification qui arrive PENDANT la lecture naît consommée
-            // (`activePostId`). Idempotent : le manager ignore une story déjà
-            // déclarée active et coalesce les appels serveur.
-            if let postId = PendingStoryMarker.serverId(of: story.id) { NotificationToastManager.shared.onPostOpened(postId) }
+            // Contenu consommé : ses notifications ne sont plus non lues, et celles qui arrivent PENDANT la lecture naissent
+            // lues. La vue qui vient de partir marque celles d'une story d'autrui ; les siennes se disent.
+            if let postId = PendingStoryMarker.serverId(of: story.id) {
+                NotificationToastManager.shared.onPostOpened(postId, trustsFirstView: !isOwnStory)
+            }
         }
     }
 }

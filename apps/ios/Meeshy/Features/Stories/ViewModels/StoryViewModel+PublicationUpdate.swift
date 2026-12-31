@@ -190,7 +190,7 @@ extension StoryViewModel {
                     }
                     let result = try await uploader.uploadFile(
                         fileURL: audioURL, mimeType: "audio/mp4",
-                        credential: .bearer(token), uploadContext: "story"
+                        credential: .bearer(token), uploadContext: "story", provenance: .published(fileURL: audioURL, mimeType: "audio/mp4")
                     )
                     await CacheCoordinator.shared.audio.seed(copyingLocalFile: audioURL, for: result.fileUrl)
                     audioObjects[i].postMediaId = result.id

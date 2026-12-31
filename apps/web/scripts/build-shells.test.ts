@@ -20,10 +20,12 @@ import {
   REFERENCE_IOS_SIMULATOR_UDID,
   resolveShellBuildEnv,
   resolveShellBuildNumber,
+  shellBundleEnv,
   resolveShellSimulatorUdid,
   resolveShellVersion,
   SHELL_IOS_SIMULATOR_UDID,
 } from './build-shells.mjs';
+import { shownShellBuildNumber } from '../src/lib/shell-build-number.js';
 import type { NativeBuildTarget } from './build-shells.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -385,6 +387,16 @@ describe('Info.plist RÉSOUT sa version, il ne la porte pas (miroir de BundleVer
     expect(violations.length).toBeGreaterThan(0);
     expect(violations.some((v) => v.includes('CFBundleVersion'))).toBe(true);
   });
+
+  test('le plist RÉEL déclare NSCameraUsageDescription, non vide, pour un appel vidéo (#6382)', () => {
+    const plist = readFileSync(REAL_INFO_PLIST_PATH, 'utf8');
+    const match = /<key>NSCameraUsageDescription<\/key>\s*<string>([^<]*)<\/string>/.exec(plist);
+    expect(match).not.toBeNull();
+    const description = match?.[1]?.trim() ?? '';
+    expect(description.length).toBeGreaterThan(0);
+    expect(description).toMatch(/appel/i);
+    expect(description).toMatch(/vid[ée]o/i);
+  });
 });
 
 describe('resolveShellBuildNumber — UNE source, jamais deux (D-45)', () => {
@@ -704,5 +716,41 @@ describe('auditAndroidReleaseSigning — la release de la coque est signée par 
 
   test('le build.gradle RÉEL de la coque signe sa release hors dépôt', () => {
     expect(auditAndroidReleaseSigning(readFileSync(REAL_GRADLE_PATH, 'utf8'))).toEqual([]);
+  });
+});
+
+/**
+ * LE NUMÉRO DE BUILD ATTEINT LA SIGNATURE (#6263) — le bundle reçoit le numéro
+ * que gradle et xcodebuild reçoivent, jamais une seconde lecture.
+ */
+describe('shellBundleEnv — le bundle porte le numéro de l’artefact (#6263)', () => {
+  const env = { PATH: '/bin', MEESHY_TARGET: 'web' };
+  const apiBase = 'https://gate.staging.meeshy.me';
+
+  test('la signature du bundle lit le numéro passé à l’artefact', () => {
+    const buildNumber = resolveShellBuildNumber({ env: {}, commitCount: 20220, shallow: false });
+    const bundle = shellBundleEnv({ env, apiBase, buildNumber });
+    expect(shownShellBuildNumber(bundle)).toBe(20220);
+    expect(nativeBuildArgs({ target: 'android', buildNumber, version: '2.0.0' })).toContain('-PmeeshyBuildNumber=20220');
+  });
+
+  test('la coque reste une coque branchée sur la passerelle, l’environnement gardé', () => {
+    expect(shellBundleEnv({ env, apiBase, buildNumber: 31 })).toEqual({
+      PATH: '/bin',
+      MEESHY_TARGET: 'capacitor',
+      VITE_API_BASE: apiBase,
+      VITE_DATA_SOURCE: 'gateway',
+      MEESHY_SHELL_BUILD_NUMBER: '31',
+    });
+  });
+
+  test('sans numéro résoluble, la signature reste la version seule', () => {
+    expect(shownShellBuildNumber(shellBundleEnv({ env, apiBase, buildNumber: null }))).toBeNull();
+  });
+
+  test('un MEESHY_SHELL_BUILD_NUMBER au-delà du plafond Android est refusé', () => {
+    expect(() =>
+      resolveShellBuildNumber({ env: { MEESHY_SHELL_BUILD_NUMBER: '2100000001' }, commitCount: 1, shallow: false }),
+    ).toThrow(/MEESHY_SHELL_BUILD_NUMBER/);
   });
 });

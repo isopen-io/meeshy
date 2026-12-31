@@ -3,6 +3,7 @@ import type { PublishFormat } from '@/lib/api/share-publish';
 import { MAX_SHARE_CAPTION, type ShareMessage } from '@meeshy/shared/utils/share-plan';
 import { SHARE_LIMITS } from '@meeshy/shared/utils/share-limits';
 
+import type { ShownPayload } from './arriving-file';
 import { publishFormatsOf, sharePlanOf } from './share-entry';
 
 export type { PublishFormat } from '@/lib/api/share-publish';
@@ -143,7 +144,7 @@ export type SendPlanResult =
   | { readonly ok: false; readonly error: SendPlanError };
 
 /** Les pastilles « Publier » de ce contenu, dans l'ordre de l'écran — la loi, filtrée par ce que le web exécute. */
-export const publishOffered = (payload: SendPayload): readonly PublishFormat[] => publishFormatsOf(payload);
+export const publishOffered = (payload: ShownPayload): readonly PublishFormat[] => publishFormatsOf(payload);
 
 const captionOf = (caption: string): string | undefined => {
   const trimmed = caption.trim();

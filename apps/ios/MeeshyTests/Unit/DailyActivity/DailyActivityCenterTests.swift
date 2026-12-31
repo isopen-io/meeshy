@@ -17,6 +17,7 @@ final class DailyActivityCenterTests: XCTestCase {
     private final class Session {
         var viewer: String?
         var foreground = true
+        var elapsed: TimeInterval = 0
         init(viewer: String?) { self.viewer = viewer }
     }
 
@@ -47,7 +48,7 @@ final class DailyActivityCenterTests: XCTestCase {
         let sut = DailyActivityCenter(
             store: store, service: service, pedometer: pedometer,
             viewerId: { session.viewer },
-            now: { clock },
+            now: { clock.addingTimeInterval(session.elapsed) },
             timeZone: { zone },
             isForeground: { session.foreground },
             updatedEvents: Empty().eraseToAnyPublisher(),
@@ -274,6 +275,23 @@ final class DailyActivityCenterTests: XCTestCase {
     }
 
     // MARK: - Le compte
+
+    /// #26646 — la session et sa première socket : un seul accord lu ; la borne passée, il se relit.
+    func test_signInThenTheFirstSocket_readTheConsentOnce_andALaterSocketReadsItAgain() async {
+        let rig = makeSUT(viewer: nil)
+        rig.service.consentSettingsResult = .success(consented)
+        rig.session.viewer = "me"
+        rig.sut.accountChanged(to: "me")
+        rig.connected.send(true)
+        await rig.sut.settle()
+        XCTAssertEqual(rig.service.consentSettingsCount, 1)
+
+        rig.connected.send(false)
+        rig.session.elapsed = OwnConsentFreshness.window
+        rig.connected.send(true)
+        await rig.sut.settle()
+        XCTAssertEqual(rig.service.consentSettingsCount, 2)
+    }
 
     func test_accountChanged_toAnotherAccount_forgetsEverything() async {
         let rig = makeSUT()

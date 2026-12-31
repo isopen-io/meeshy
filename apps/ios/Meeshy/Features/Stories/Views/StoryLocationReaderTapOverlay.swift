@@ -17,39 +17,22 @@ import MeeshyUI
 /// (frame `canvasFitSize` + scale/offset carte), à la charge de l'appelant.
 struct StoryLocationReaderTapOverlay: View {
     let locations: [StoryLocationObject]
+    /// Ce que le lecteur fait AVANT d'ouvrir : suspendre la story.
+    let willOpen: () -> Void
     let onTap: (SharedPlace) -> Void
-
-    /// Côté minimal d'une cible : un badge à petite échelle reste touchable
-    /// (HIG : 44 pt), sans jamais rétrécir la zone d'un badge plus grand.
-    private static let minimumTouchSide: CGFloat = 44
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
-
-    private var reduceMotion: Bool {
-        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
-    }
 
     var body: some View {
         GeometryReader { geo in
             ForEach(locations, id: \.id) { location in
-                let frame = StoryLocationLayer.badgeFrame(for: location, canvasSize: geo.size)
-                Button {
-                    StorySceneObjectTap.bounceThenOpen(objectId: location.id, reduceMotion: reduceMotion) {
-                        onTap(location.place)
-                    }
-                } label: {
-                    Color.clear
-                        .frame(width: max(frame.width, Self.minimumTouchSide),
-                               height: max(frame.height, Self.minimumTouchSide))
-                        .contentShape(Rectangle())
-                }
-                .position(x: frame.midX, y: frame.midY)
-                .accessibilityLabel(StoryLocationLayer.resolvedLabel(for: location.place))
-                .accessibilityHint(String(
-                    localized: "story.location.open.hint",
-                    defaultValue: "Ouvre le lieu sur la carte",
-                    bundle: .main
-                ))
+                SceneObjectTapTarget(objectId: location.id,
+                                     frame: StoryLocationLayer.badgeFrame(for: location, canvasSize: geo.size),
+                                     label: StoryLocationLayer.resolvedLabel(for: location.place),
+                                     willOpen: willOpen) { onTap(location.place) }
+                    .accessibilityHint(String(
+                        localized: "story.location.open.hint",
+                        defaultValue: "Ouvre le lieu sur la carte",
+                        bundle: .main
+                    ))
             }
         }
     }

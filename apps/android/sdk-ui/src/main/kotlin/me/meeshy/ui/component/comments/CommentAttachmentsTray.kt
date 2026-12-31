@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
@@ -27,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.CommentPieceKind
 import me.meeshy.ui.component.composer.PieceRemoveBadge
 import me.meeshy.ui.component.composer.PieceRemoveBadgeGeometry
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -48,7 +49,7 @@ public data class CommentTrayLabels(val edit: String, val remove: String, val pr
 /**
  * **LA ZONE DES PIÈCES D'UN COMMENTAIRE**, au-dessus du champ (iOS `CommentAttachmentsTray`, mêmes tuiles que le
  * message) : une vignette par pièce, toucher la tuile — son centre compris — dit « Éditer » ([onEdit]), la croix à
- * cheval sur son coin la retire ([onRemove]), une pièce dont le fichier se lit encore porte son indicateur et le dit à
+ * cheval sur son coin la retire ([onRemove]), une pièce dont le fichier se lit encore porte son anneau et le dit à
  * TalkBack. [thumbnail] peint la vignette de l'hôte (bitmap décodé, symbole de nature) : la zone ne lit aucun fichier.
  */
 @Composable
@@ -89,7 +90,7 @@ public fun CommentAttachmentsTray(
                         contentAlignment = Alignment.Center,
                     ) {
                         thumbnail(tile)
-                        if (tile.isLoading) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                        if (tile.isLoading) MeeshyProgressRing(progress = null, label = null, diameter = RING, scrim = true, tone = MeeshyGlassTone.Plain)
                     }
                     PieceRemoveBadge(
                         label = labels.remove,
@@ -105,3 +106,4 @@ public fun CommentAttachmentsTray(
 }
 
 private val TILE = 56.dp
+private val RING = 32.dp

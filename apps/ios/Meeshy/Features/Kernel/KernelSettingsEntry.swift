@@ -65,7 +65,10 @@ struct KernelSettingsSheet: View {
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer"), action: close) } }
         }
-        .onDisappear { KernelLingering.shared.hostClosed(model) }
+        // Ce qui attendait dans la file finit de partir sans l'écran (#22949).
+        .onDisappear {
+            if KernelLingering.shared.holds(model) || !KernelQueueRunner.shared.takesOver(model) { KernelLingering.shared.hostClosed(model) }
+        }
         // Une publication gardée s'ouvre là où elle vit : le Kernel se referme d'abord, clés effacées (#26059). Seul « Voir
         // dans la conversation » le retient (`KernelLingering.leave`).
         .closesForConversationOpening(.sheet, close: close)
@@ -100,10 +103,10 @@ final class KernelOpenPresenter {
     /// L'ouverture qui attend qu'un autre écran ait fini de paraître ou de se fermer.
     private var opening: Task<Void, Never>?
     private let inlineHosts = NSHashTable<AnyObject>.weakObjects()
-    private let presentsSheet: (@MainActor () -> Void)?
+    private let presentsSheet: (@MainActor (KernelChatRequest?) -> Void)?
 
     /// `presentsSheet` : ce qui remplace la feuille UIKit (témoins).
-    init(presentsSheet: (@MainActor () -> Void)? = nil,
+    init(presentsSheet: (@MainActor (KernelChatRequest?) -> Void)? = nil,
          interruption: PlaybackInterruption = .shared,
          top: @escaping @MainActor () -> UIViewController? = { KernelOpenPresenter.topViewController() }) {
         self.presentsSheet = presentsSheet
@@ -116,29 +119,42 @@ final class KernelOpenPresenter {
         inlineHosts.add(inlineHost)
     }
 
-    func open() {
+    /// `chip` : ce que le Kernel ouvert montre d'abord. Un panneau d'ajout choisit des pièces, il ne montre pas les chats
+    /// rangés : eux s'ouvrent toujours en feuille (#26777).
+    ///
+    /// `request` : le chat rangé qu'on veut atteindre. Le Kernel ouvert y mène aussitôt (#26802).
+    func open(on chip: KernelHomeChip = .home, for request: KernelChatRequest? = nil) {
         let inline = inlineHosts.allObjects.compactMap { $0 as? any KernelInlineHost }.first { $0.isOnScreen }
-        if let inline { return inline.openKernel() }
+        if let inline, chip != .chats { return inline.openKernel(on: chip) }
         guard let presentsSheet else {
             let exit = KernelScreenCloser()
-            return open(closedBy: exit) { KernelHostedScenePhase { KernelSettingsSheet(onClose: { exit.close() }) } }
+            return open(closedBy: exit) {
+                KernelHostedScenePhase { KernelSettingsSheet(onClose: { exit.close() }) }
+                    .environment(\.kernelOpensOn, KernelHomeOpening(chip: chip))
+                    .environment(\.kernelChatRequest, request)
+            }
         }
-        presentsSheet()
+        presentsSheet(request)
     }
 
     func open(closedBy exit: KernelScreenCloser = KernelScreenCloser(), @ViewBuilder _ sheet: () -> some View) {
-        guard opening == nil, closer?.isInPlace != true, let host = top() else { return }
+        guard opening == nil, closer?.isInPlace != true else { return }
         let controller = KernelOpenController(rootView: sheet())
         controller.onShown = { [interruption] in interruption.begin(by: Self.holder) }
         controller.onGone = { [interruption] in interruption.end(by: Self.holder) }
         exit.screen = controller
         closer = exit
-        if host.isCaughtInTransition { showOnceFree(controller) } else { show(controller, on: host) }
+        guard let host = top(), !host.isCaughtInTransition else { return showOnceFree(controller) }
+        show(controller, on: host)
     }
 
     private func showOnceFree(_ controller: UIViewController) {
         opening = Task {
             defer { opening = nil }
+            // Touchée depuis l'écran verrouillé, une notification arrive avant que la fenêtre soit devant (#26802).
+            for _ in 0..<40 where top() == nil {
+                guard await cancellableSleep(for: .milliseconds(50)) else { return }
+            }
             await UIViewController.untilNoneMoves(above: top)
             guard !Task.isCancelled, let host = top() else { return }
             show(controller, on: host)
@@ -255,13 +271,13 @@ extension UIViewController {
 protocol KernelInlineHost: AnyObject {
     /// Vu à cet instant : dans une fenêtre, et rien de présenté par-dessus.
     var isOnScreen: Bool { get }
-    func openKernel()
+    func openKernel(on chip: KernelHomeChip)
 }
 
 /// Posée derrière un panneau qui sert l'onglet « My Kernel » : tant qu'elle est
 /// à l'écran, « Ouvrir » du toast y mène (#22948).
 struct KernelInlineHostProbe: UIViewRepresentable {
-    let onOpen: () -> Void
+    let onOpen: (KernelHomeChip) -> Void
 
     func makeUIView(context: Context) -> ProbeView {
         let probe = ProbeView()
@@ -274,7 +290,7 @@ struct KernelInlineHostProbe: UIViewRepresentable {
     func updateUIView(_ uiView: ProbeView, context: Context) { uiView.onOpen = onOpen }
 
     final class ProbeView: UIView, KernelInlineHost {
-        var onOpen: (() -> Void)?
+        var onOpen: ((KernelHomeChip) -> Void)?
 
         nonisolated deinit {}
 
@@ -286,7 +302,7 @@ struct KernelInlineHostProbe: UIViewRepresentable {
             return cover.isBeingDismissed
         }
 
-        func openKernel() { onOpen?() }
+        func openKernel(on chip: KernelHomeChip) { onOpen?(chip) }
     }
 }
 

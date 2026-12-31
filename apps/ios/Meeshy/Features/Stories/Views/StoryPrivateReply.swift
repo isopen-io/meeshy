@@ -91,59 +91,6 @@ enum StoryPrivateReplyCopy {
     }
 }
 
-/// **La citation au-dessus de la saisie du lecteur** (#25565) — une seule
-/// bannière pour la story à laquelle on répond en privé et pour le commentaire
-/// auquel on répond ; elles étaient recopiées à la main l'une de l'autre.
-/// Paramétrée par ce qui change (glyphe, titre, aperçu, accent) ; son ✕ est le
-/// bouton de verre du kit, dont la zone de toucher dépasse le disque.
-struct StoryQuoteBanner: View {
-    let systemImage: String
-    let title: String
-    let preview: String
-    let accentColor: String
-    var showsBottomRule: Bool = false
-    let onCancel: () -> Void
-
-    var body: some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(Color(hex: accentColor))
-                .frame(width: 3, height: 30)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: MeeshySpacing.xs) {
-                    Image(systemName: systemImage)
-                        .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .semibold))
-                        .accessibilityHidden(true)
-                    Text(title)
-                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                }
-                .foregroundStyle(Color(hex: accentColor))
-                Text(preview)
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                    .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-                    .lineLimit(1)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer()
-            MeeshyGlassButton(systemImage: "xmark",
-                              label: String(localized: "story.viewer.reply.cancel", defaultValue: "Annuler la réponse", bundle: .main),
-                              size: .s32,
-                              tone: .deep,
-                              action: onCancel)
-        }
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.sm)
-        .background(Color(hex: accentColor).opacity(0.18))
-        .overlay(alignment: .bottom) {
-            if showsBottomRule {
-                Rectangle()
-                    .fill(Color(hex: accentColor).opacity(0.35))
-                    .frame(height: MeeshyBorder.hairline)
-            }
-        }
-    }
-}
-
 /// La story citée au-dessus de la rangée de saisie.
 struct StoryPrivateReplyBanner: View {
     let reply: StoryPrivateReply
@@ -151,11 +98,12 @@ struct StoryPrivateReplyBanner: View {
     let onCancel: () -> Void
 
     var body: some View {
-        StoryQuoteBanner(systemImage: "paperplane.fill",
-                         title: StoryPrivateReplyCopy.banner(to: reply.authorName),
-                         preview: reply.preview.isEmpty ? StoryPrivateReplyCopy.story : reply.preview,
-                         accentColor: accentColor,
-                         onCancel: onCancel)
+        QuoteBanner(systemImage: "paperplane.fill",
+                    title: StoryPrivateReplyCopy.banner(to: reply.authorName),
+                    preview: Text(reply.preview.isEmpty ? StoryPrivateReplyCopy.story : reply.preview),
+                    accentColor: accentColor,
+                    ground: .media(showsBottomRule: false),
+                    onCancel: onCancel)
             .accessibilityIdentifier("story.privateReply.banner")
     }
 }

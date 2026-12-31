@@ -5,6 +5,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.Flow
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.conversation.LocalMessage
+import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffects
 
@@ -18,6 +19,7 @@ public interface EndToEndThreadAccess {
     /**
      * Le texte part chiffré ; la bulle optimiste ne porte dans Room que le littéral `[Encrypted]`. Rend son `cid_`. [effects]
      * voyage sur la ligne d'outbox, pour qu'une redirection vers le tête-à-tête lisible garde l'effet du geste (#20182).
+     * [origin], l'origine que le composeur déclare (`suggested` compris, D8 #22890), est scellée DANS le contenu, jamais à côté.
      */
     public suspend fun sendText(
         conversationId: String,
@@ -27,6 +29,7 @@ public interface EndToEndThreadAccess {
         sender: MeeshyUser,
         replyToId: String?,
         effects: MessageEffects = MessageEffects(),
+        origin: ContentOrigin? = null,
     ): String
 
     /**
@@ -78,6 +81,7 @@ public interface EndToEndThreadAccess {
                 sender: MeeshyUser,
                 replyToId: String?,
                 effects: MessageEffects,
+                origin: ContentOrigin?,
             ): String = throw IllegalStateException("end-to-end encryption unavailable")
 
             override fun overlay(

@@ -17,6 +17,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { frameUsageText, loadFrameUsageCatalog } from '@/lib/i18n-frame-usage-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { browserPhotoEnv, developPhoto, PHOTO_MIME, type PhotoEnv } from '@/lib/media/photo-develop';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { digitalZoomCrop } from '@/lib/stories/studio-capture-gestures';
 import { studioCameraAuthor, studioCameraFramedName, studioCameraFrames, studioCameraTexts, type StudioCameraViewer } from '@/lib/stories/studio-camera-frames';
 
@@ -203,6 +204,7 @@ export default function StudioCameraFrames({ lang, open, frameId, onChoose, reco
     };
   });
 
+  const carousel = useLayerPresence(open && !recording ? true : null);
   const thumbRef = (id: string) => (canvas: HTMLCanvasElement | null) => void (canvas === null ? thumbs.current.delete(id) : thumbs.current.set(id, canvas));
   const at = Math.max(0, offered.findIndex((option) => option.id === frameId));
   const frameItem = (atelier: FrameStudio) => (option: CaptureFrame, index: number): CarouselItem => ({
@@ -239,9 +241,10 @@ export default function StudioCameraFrames({ lang, open, frameId, onChoose, reco
   return (
     <>
       {canvas}
-      {open && !recording ? (
+      {carousel.value === null ? null : (
         <div
           className="w-full"
+          {...layerMotion(carousel.leaving)}
           data-story-camera-frames=""
           aria-busy={studio === null}
           onPointerDown={(event) => event.stopPropagation()}
@@ -249,7 +252,7 @@ export default function StudioCameraFrames({ lang, open, frameId, onChoose, reco
         >
           <ModeCarousel label={translate(lang, 'story.studio.camera.frames')} items={items} selected={frame?.id ?? NONE} onSelect={(id) => onChoose(id === NONE ? null : id)} />
         </div>
-      ) : null}
+      )}
     </>
   );
 }

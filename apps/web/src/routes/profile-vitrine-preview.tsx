@@ -9,10 +9,12 @@ import { apiDeps } from '@/lib/api/deps';
 import type { MyProfile } from '@/lib/api/profile';
 import { profileViewAsQueryOptions } from '@/lib/api/profile-circle';
 import { appQueryClient } from '@/lib/api/query-client';
+import { relationLinksQueryOptions } from '@/lib/api/relations';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { localVitrineView } from '@/lib/profile/vitrine-preview';
+import { profileCirclesSummary } from '@/lib/relations/profile-circles';
 
 /**
  * **« VOIR COMME »** (#18878) — ma Vitrine telle que chaque cercle la voit, Public en tête.
@@ -29,7 +31,7 @@ export function VitrinePreviewSheet({
   onClose,
 }: {
   readonly language: InterfaceLanguage;
-  readonly profile: Pick<MyProfile, 'id' | 'username' | 'displayName' | 'avatar' | 'bio'>;
+  readonly profile: Pick<MyProfile, 'id' | 'username' | 'displayName' | 'avatar' | 'bio' | 'profileDecor'>;
   readonly onClose: () => void;
 }) {
   const [level, setLevel] = useState<RelationLevel>('PUBLIC');
@@ -39,6 +41,12 @@ export function VitrinePreviewSheet({
     { ...profileViewAsQueryOptions({ ...apiDeps, handle: profile.username, level }), enabled: online },
     appQueryClient,
   );
+  /* Les mêmes liens que « Mes cercles » (`/me`), lus au même cache : un lien compte à son niveau EFFECTIF. */
+  const links = useQuery({ ...relationLinksQueryOptions(apiDeps), enabled: online }, appQueryClient);
+  const counts = useMemo(
+    () => (links.data === undefined ? {} : Object.fromEntries(profileCirclesSummary({ links: links.data, pending: null }).entries.map(({ level: circle, count }) => [circle, count]))),
+    [links.data],
+  );
   return (
     <Sheet title={translate(language, 'userProfile.vitrine.sheet.title')} bodyAs="div" onClose={onClose}>
       <VitrinePreview
@@ -47,6 +55,8 @@ export function VitrinePreviewSheet({
         level={level}
         onLevel={setLevel}
         view={served.data ?? local}
+        counts={counts}
+        {...(profile.profileDecor === undefined ? {} : { decor: profile.profileDecor })}
       />
     </Sheet>
   );

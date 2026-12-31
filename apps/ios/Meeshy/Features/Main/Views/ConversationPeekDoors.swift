@@ -12,6 +12,7 @@ struct ConversationHeaderPeekEyes: View {
     var body: some View {
         if let conversation {
             ConversationPeekOverlay(conversationId: conversation.id, avatarSize: AvatarContext.conversationHeaderCollapsed.size,
+                                    ring: conversation.type == .direct ? conversation.participantRing : nil,
                                     onOpen: { ConversationPeekersPresenter.present(conversation) })
         }
     }

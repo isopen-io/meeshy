@@ -43,7 +43,7 @@ struct CallsTab: View {
             await viewModel.applySearch()
         }
         .sheet(item: $selectedCall) { record in
-            CallDetailSheet(record: record)
+            CallDetailSheet(record: viewModel.shown(record))
         }
         .confirmationDialog(
             String(localized: "calls.clearAll.confirm.title", defaultValue: "Effacer tout le journal d'appels ?", bundle: .main),

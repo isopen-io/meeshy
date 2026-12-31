@@ -11,8 +11,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.KernelManifest
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.kept.KernelChatsAnswer
 import me.meeshy.core.kernel.kept.KernelChatsDoor
@@ -31,7 +34,9 @@ import me.meeshy.core.kernel.vault.KernelKeptEntry
 import me.meeshy.core.kernel.vault.KernelKeptOpening
 import me.meeshy.core.kernel.vault.KernelOpenVaults
 import me.meeshy.core.kernel.vault.KernelPickEvent
+import me.meeshy.core.kernel.vault.KernelOwnCodeRemoval
 import me.meeshy.core.kernel.vault.KernelProblem
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.core.kernel.vault.KernelVault
 
@@ -63,6 +68,7 @@ class KernelViewModel @Inject constructor(
     private val password: KernelAccountPassword = KernelAccountPassword { null },
     private val bookmarks: KernelBookmarkSource = KernelBookmarkSource.None,
     private val chats: KernelChatsSource = KernelChatsSource.None,
+    internal val shelf: KernelChatShelf = KernelChatShelf.empty(),
 ) : ViewModel() {
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
@@ -86,6 +92,7 @@ class KernelViewModel @Inject constructor(
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
         launch { stateEvents.events.collect { vault.stateChanged(it) } }
         launch { expireGrace(vault) }
+        launch { vault.state.map { it.phase }.distinctUntilChanged().collect(shelf::phaseRead) }
         vault.refresh()
     }
 
@@ -131,6 +138,12 @@ class KernelViewModel @Inject constructor(
 
     suspend fun removeOwnCode(category: KernelCategory): Boolean = vault?.removeOwnCode(category) ?: false
 
+    /** Un genre gardé mis à part (#26896), et de retour sous le code du Kernel. */
+    suspend fun setKeptCode(code: String, folder: KernelSeparateFolder): Boolean = vault?.apart?.setCode(code, folder, readerLanguages()) ?: false
+
+    suspend fun removeKeptCode(folder: KernelSeparateFolder): KernelOwnCodeRemoval =
+        vault?.apart?.removeCode(folder) ?: KernelOwnCodeRemoval.Refused(KernelProblem.UNAVAILABLE)
+
     suspend fun setCodeOnAdd(required: Boolean): Boolean = vault?.deposits?.setRequiresCode(required) ?: false
 
     suspend fun setAlertPosition(enabled: Boolean): Boolean = vault?.setAlertPosition(enabled) ?: false
@@ -143,6 +156,10 @@ class KernelViewModel @Inject constructor(
 
     internal suspend fun unlock(attempt: KernelCodeTry, category: KernelCategory?): KernelUnlockOutcome? =
         vault?.unlock(attempt.code, category, KernelUnlockLaw.warmsRecents(category), attempt.lastTryAccepted)
+
+    /** Le code d'un genre gardé à part (#26896). */
+    internal suspend fun unlockKept(attempt: KernelCodeTry, folder: KernelSeparateFolder): KernelUnlockOutcome? =
+        vault?.unlock(attempt.code, lastTryAccepted = attempt.lastTryAccepted, kept = folder)
 
     suspend fun decodeEverything() {
         vault?.library?.decodeEverything()
@@ -170,6 +187,22 @@ class KernelViewModel @Inject constructor(
         vault?.kept?.loadMore()
     }
 
+    suspend fun arriveKept(folder: KernelSeparateFolder) {
+        vault?.apart?.arrive(folder, readerLanguages())
+    }
+
+    suspend fun readKept(folder: KernelSeparateFolder, fromStart: Boolean) {
+        vault?.apart?.read(folder, fromStart, readerLanguages())
+    }
+
+    fun keptEntered(folder: KernelSeparateFolder) {
+        vault?.apart?.entered(folder)
+    }
+
+    fun keptLeft(folder: KernelSeparateFolder) {
+        vault?.apart?.left(folder)
+    }
+
     fun deleteKept(entry: KernelKeptEntry): Job = viewModelScope.launch { vault?.kept?.delete(entry) }
 
     fun readerLanguages(): List<String> = account.readerLanguages()
@@ -187,9 +220,9 @@ class KernelViewModel @Inject constructor(
     /** « Retirer les ajouts illisibles » d'un dossier (#25158) ; le coffre va au bout même l'écran parti. */
     suspend fun discardUnreadable(category: KernelCategory): Boolean = vault?.library?.discardUnreadable(category) ?: true
 
-    /** Envoyer sans confirmation (#23822) : les tuiles paraissent tout de suite, le contenu arrive ensuite. */
-    fun send(entries: List<KernelEntry>, decoded: Map<String, ByteArray> = emptyMap(), deliver: (KernelPickEvent) -> Unit): Job? =
-        vault?.library?.send(entries, decoded, deliver)
+    /** Envoyer sans confirmation (#23822) : les tuiles paraissent tout de suite, sous leur nom montré ; le contenu arrive ensuite. */
+    fun send(entries: List<KernelEntry>, decoded: Map<String, ByteArray>, nameOf: (KernelManifest) -> String, deliver: (KernelPickEvent) -> Unit): Job? =
+        vault?.library?.send(entries, decoded, nameOf, deliver)
 
     fun categoryEntered(category: KernelCategory) {
         vault?.categoryEntered(category)
@@ -206,6 +239,7 @@ class KernelViewModel @Inject constructor(
     /** « Sortir » : les clés s'effacent avant que l'écran ne parte. */
     fun leave() {
         vault?.leave()
+        shelf.closed()
     }
 
     /** Sort du Kernel pour [open] : il est refermé avant que l'écran suivant ne paraisse. */
@@ -223,6 +257,7 @@ class KernelViewModel @Inject constructor(
         stopObserving?.invoke()
         stopObserving = null
         vault?.leave()
+        shelf.closed()
         super.onCleared()
     }
 

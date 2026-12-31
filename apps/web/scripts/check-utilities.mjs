@@ -54,6 +54,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { readChunkManifest } from './lib/chunk-manifest.mjs';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -361,4 +362,4 @@ const runCli = () => {
   console.log(`\n  ${totalUsed} classes employées, toutes portées par la feuille qui les sert, avec le style promis.\n`);
 };
 
-if (import.meta.url === `file://${process.argv[1]}`) runCli();
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) runCli();

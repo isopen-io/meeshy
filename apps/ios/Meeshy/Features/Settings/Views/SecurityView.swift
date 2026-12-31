@@ -33,9 +33,7 @@ struct SecurityView: View {
         self.initialFocus = focus
     }
     @State private var showPinSetupSheet = false
-    @State private var showPinChangeSheet = false
-    @State private var showPinRemoveSheet = false
-    @State private var showUnlockAllSheet = false
+    @State private var showProtectionSheet = false
 
     // Phone change — le flux est partagé avec la proposition faite avant la
     // recherche de contacts (#8843).
@@ -61,21 +59,12 @@ struct SecurityView: View {
         .sheet(isPresented: $showChangePassword) {
             ChangePasswordView()
         }
-        // PIN setup (no existing PIN)
         .sheet(isPresented: $showPinSetupSheet) {
-            masterPinSheet(.setupMasterPin)
+            ConversationLockSheet(mode: .setupMasterPin, conversationId: nil, conversationName: "", onSuccess: {})
+                .environmentObject(theme)
         }
-        // Change PIN (verify current + set new — single multi-step sheet)
-        .sheet(isPresented: $showPinChangeSheet) {
-            masterPinSheet(.changeMasterPin)
-        }
-        // Remove master PIN
-        .sheet(isPresented: $showPinRemoveSheet) {
-            masterPinSheet(.removeMasterPin)
-        }
-        // Unlock all conversations
-        .sheet(isPresented: $showUnlockAllSheet) {
-            masterPinSheet(.unlockAll)
+        .sheet(isPresented: $showProtectionSheet) {
+            ConversationProtectionSheet().environmentObject(theme)
         }
         .sheet(isPresented: $showTwoFactorSetupSheet) {
             TwoFactorSetupView(
@@ -116,16 +105,6 @@ struct SecurityView: View {
         .task { kernelVerdict = await KernelEntryAvailability.resolve() }
     }
 
-    private func masterPinSheet(_ mode: ConversationLockSheet.Mode) -> some View {
-        ConversationLockSheet(
-            mode: mode,
-            conversationId: nil,
-            conversationName: String(localized: "settings.security.all_conversations", defaultValue: "toutes les conversations", bundle: .main),
-            onSuccess: {}
-        )
-        .environmentObject(theme)
-    }
-
     // MARK: - Sections Content
 
     private var sectionsContent: some View {
@@ -146,9 +125,7 @@ struct SecurityView: View {
             SecurityConversationLockSection(
                 lockManager: lockManager,
                 onSetup: { showPinSetupSheet = true },
-                onChange: { showPinChangeSheet = true },
-                onUnlockAll: { showUnlockAllSheet = true },
-                onRemove: { showPinRemoveSheet = true }
+                onManage: { showProtectionSheet = true }
             )
             .id(SettingsFocus.masterPin.rawValue)
             .modifier(SettingsFocusHighlight(isActive: landing == .masterPin))

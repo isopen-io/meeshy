@@ -149,9 +149,9 @@ class KernelNoDiskTest {
 
         assertThat(names).containsAtLeast(
             "HeldContent.kt", "ComposerTrayController.kt", "HeldContentImage.kt", "ChatComposerController.kt", "MediaUploadItem.kt",
-            "MediaBlobStore.kt", "MediaGroupUploader.kt", "OutgoingMediaSanitizer.kt", "PendingMediaPreviews.kt", "UploadedMediaSeeder.kt",
+            "MediaBlobStore.kt", "OutgoingMediaSanitizer.kt", "PendingMediaPreviews.kt", "UploadedMediaSeeder.kt",
         )
-        assertThat(sources().map { it.name }).containsNoneOf("HeldContent.kt", "MediaBlobStore.kt", "MediaGroupUploader.kt")
+        assertThat(sources().map { it.name }).containsNoneOf("HeldContent.kt", "MediaBlobStore.kt")
         assertThat(caught("item.held?.bytes?.let { file.outputStream().use { out -> out.write(it) } }", carrierForbidden)).containsExactly("outputStream(")
         assertThat(caught("import java.io.File", carrierForbidden)).isEmpty()
     }

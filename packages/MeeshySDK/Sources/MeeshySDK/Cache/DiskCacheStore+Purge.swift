@@ -19,6 +19,7 @@ extension DiskCacheStore {
         var total = 0
         for urlString in urlStrings {
             let path = entryURL(for: urlString).path
+            total += partials.partial(for: Self.fileKey(for: urlString)).map { Int($0.bytes) } ?? 0
             guard let size = (try? fileManager.attributesOfItem(atPath: path))?[.size] as? Int else { continue }
             total += size
         }
@@ -33,23 +34,14 @@ extension DiskCacheStore {
     /// place réelle — les taire donnerait une somme des cases inférieure à la
     /// taille du cache, ce que l'utilisateur constaterait immédiatement.
     ///
-    /// Le sidecar `.pins.json` est exclu du décompte via `.skipsHiddenFiles`,
-    /// comme dans `estimatedDiskBytes()`.
+    /// Le sidecar `.pins.json` est exclu du décompte, comme dans `estimatedDiskBytes()`.
     public func unattributedDiskBytes(excluding urlStrings: Set<String>) async -> Int {
+        unattributedItems(excluding: urlStrings).reduce(0) { $0 + $1.bytes }
+    }
+
+    private func unattributedItems(excluding urlStrings: Set<String>) -> [DiskCacheInventory.Item] {
         let known = Set(urlStrings.flatMap { MediaCacheFileName.all(for: $0) })
-        guard let enumerator = fileManager.enumerator(
-            at: baseDirectory,
-            includingPropertiesForKeys: [.fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else { return 0 }
-        var total = 0
-        while let fileURL = enumerator.nextObject() as? URL {
-            guard !known.contains(fileURL.lastPathComponent) else { continue }
-            if let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
-                total += size
-            }
-        }
-        return total
+        return inventory.items().filter { !known.contains($0.fileName) }
     }
 
     /// Détruit les entrées de `urlStrings`, en ANNULANT d'abord tout
@@ -69,15 +61,15 @@ extension DiskCacheStore {
     @discardableResult
     public func purge(urls urlStrings: Set<String>) async -> Int {
         urlStrings.reduce(0) { freed, urlString in
-            inFlightTasks.removeValue(forKey: Self.fileKey(for: urlString))?.task.cancel()
+            abandonTransfer(of: Self.fileKey(for: urlString))
             return freed + erase(urlString)
         }
     }
 
     /// **L'unique effacement d'une entrée** : fichier (ancien nom compris), octets en
-    /// mémoire, image décodée à toutes ses tailles, épingle et tête amorcée. Il ne touche
-    /// pas au transfert en vol, qui l'appelle lui-même quand sa réponse interdit la
-    /// garde ; `purge(urls:)` l'annule d'abord. Rend les octets libérés sur le disque.
+    /// mémoire, image décodée à toutes ses tailles, épingle, tête amorcée et début d'un
+    /// téléchargement interrompu. Il ne touche pas au transfert en vol, qui l'appelle
+    /// lui-même quand sa réponse interdit la garde ; `purge(urls:)` l'annule d'abord. Rend les octets libérés sur le disque.
     @discardableResult
     func erase(_ urlString: String) -> Int {
         erasures &+= 1
@@ -86,11 +78,12 @@ extension DiskCacheStore {
         let freed = files.reduce(0) { $0 + (((try? fileManager.attributesOfItem(atPath: $1.path))?[.size] as? Int) ?? 0) }
         for file in files { fileManager.removeItemLogging(at: file, context: "cache erase", logger: logger) }
         forgetInMemory(fileKey)
+        let interrupted = inFlightTasks[fileKey] == nil ? partials.remove(fileKey) : 0
         // Un pin conservé re-protégerait le futur re-téléchargement de la même clé.
         loadPinsIfNeeded()
         if pinExpiries.removeValue(forKey: fileKey) != nil { persistPins() }
         dropHeads([urlString])
-        return freed
+        return freed + interrupted
     }
 
     /// À relever AVANT un travail long dont on veut garder le résultat.
@@ -112,29 +105,12 @@ extension DiskCacheStore {
     /// Détruit tout ce que `urlStrings` ne couvre PAS (le résidu non attribué).
     @discardableResult
     public func purgeUnattributed(excluding urlStrings: Set<String>) async -> Int {
-        let known = Set(urlStrings.flatMap { MediaCacheFileName.all(for: $0) })
-        guard let enumerator = fileManager.enumerator(
-            at: baseDirectory,
-            includingPropertiesForKeys: [.fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else { return 0 }
-        var victims: [(url: URL, size: Int)] = []
-        while let fileURL = enumerator.nextObject() as? URL {
-            guard !known.contains(fileURL.lastPathComponent) else { continue }
-            let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-            victims.append((fileURL, size))
-        }
-        var freed = 0
-        for victim in victims {
-            let fileKey = victim.url.lastPathComponent
-            if let inFlight = inFlightTasks.removeValue(forKey: fileKey) {
-                inFlight.task.cancel()
-            }
+        unattributedItems(excluding: urlStrings).reduce(0) { freed, victim in
+            abandonTransfer(of: victim.fileName)
             erasures &+= 1
-            forgetInMemory(fileKey)
-            fileManager.removeItemLogging(at: victim.url, context: "purge résidu non attribué", logger: logger)
-            freed += victim.size
+            forgetInMemory(victim.fileName)
+            evict(victim, context: "purge résidu non attribué")
+            return freed + victim.bytes
         }
-        return freed
     }
 }

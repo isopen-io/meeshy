@@ -145,17 +145,8 @@ struct StoryComposerBarView: View {
         if let reply = privateReplyLink.reply.wrappedValue {
             StoryPrivateReplyBanner(reply: reply, accentColor: composerAccent) { privateReplyLink.reply.wrappedValue = nil }
         } else if let reply = replyingToStoryComment {
-            commentReplyBanner(reply)
+            CommentReplyBanner(reply: reply, ground: .media(showsBottomRule: true), onCancel: cancelCommentReply)
         }
-    }
-
-    private func commentReplyBanner(_ reply: FeedComment) -> some View {
-        StoryQuoteBanner(systemImage: "arrowshape.turn.up.left.fill",
-                         title: String(localized: "story.viewer.replyTo", defaultValue: "R\u{00E9}ponse \u{00E0} \(reply.author)", bundle: .main),
-                         preview: CommentVeilRules.quoted(reply),
-                         accentColor: reply.authorColor,
-                         showsBottomRule: true,
-                         onCancel: cancelCommentReply)
     }
 
     private var composerBar: some View {
@@ -203,7 +194,7 @@ struct StoryComposerBarView: View {
             onShowAttachments: { attachmentPanelOpen = true },
             onAttachmentsVisibilityChange: { open in attachmentPanelOpen = open },
             // La Galerie montre ses médias sur place ; la réponse n'en porte qu'un (#23056).
-            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: &commentAttachments, limit: Self.mediaLimit) },
+            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: $commentAttachments, limit: Self.mediaLimit) },
             injectedEmoji: $emojiToInject,
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
@@ -247,7 +238,8 @@ struct StoryComposerBarView: View {
             isPresented: $showCommentPhotoPicker,
             selection: $commentPhotoItems,
             maxSelectionCount: 1,
-            matching: .any(of: [.images, .videos]), preferredItemEncoding: .current
+            matching: .any(of: [.images, .videos]), preferredItemEncoding: .current,
+            photoLibrary: .shared()
         )
         .fileImporter(
             isPresented: $showCommentFilePicker,
@@ -255,7 +247,7 @@ struct StoryComposerBarView: View {
             allowsMultipleSelection: false
         ) { result in
             if case .success(let urls) = result {
-                CommentAttachmentIntake.admit(CommentComposerStaging.fileAttachments(from: urls), into: &commentAttachments, limit: Self.mediaLimit)
+                CommentAttachmentIntake.stage(files: urls, into: $commentAttachments, limit: Self.mediaLimit)
             }
         }
         .adaptiveOnChange(of: commentPhotoItems) { _, items in
@@ -293,11 +285,8 @@ struct StoryComposerBarView: View {
             }
         }
         CommentComposerIngestion.stageFiles(
-            CommentComposerIngestion.files(from: ingests),
-            accentColor: accentColor
-        ) { staged in
-            CommentAttachmentIntake.admit(staged, into: &commentAttachments, limit: Self.mediaLimit)
-        }
+            CommentComposerIngestion.files(from: ingests), into: $commentAttachments,
+            limit: Self.mediaLimit, accentColor: accentColor)
     }
 
     /// **Une réponse à une story porte UN média** (#9736) : son envoi n'en

@@ -37,6 +37,7 @@ import { GamePhotoFrame, type GloryFrameOverlay } from './game-photo-frame';
 import { GamePhotoFramePicker } from './game-photo-frame-picker';
 import { GamePhotoGloryCanvas } from './game-photo-glory-canvas';
 import { GamePhotoMessageField } from './game-photo-message-field';
+import { PRESS } from './game-press';
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2 } from './game-surface';
 
 /**
@@ -139,7 +140,7 @@ function Button({ attr, primary = false, onClick, children, disabled = false }: 
       {...attr}
       disabled={disabled}
       onClick={onClick}
-      className="rounded-chip px-4 text-body font-semibold disabled:opacity-60"
+      className={`${PRESS} rounded-chip px-4 text-body font-semibold disabled:opacity-60`}
       style={style}
     >
       {children}
@@ -300,7 +301,7 @@ export function GamePhotoFlow({ moment, env, onClose, flameDays = null, author: 
           {gameText('game.photo.referral.options')}
         </legend>
         <label className="flex items-center gap-3" style={{ minHeight: 44, color: GAME_INK }}>
-          <input type="checkbox" data-photo-with-link="" checked={withLink} onChange={(event) => setWithLink(event.currentTarget.checked)} className="size-5 accent-[var(--color-ios-brand)]" />
+          <input type="checkbox" data-photo-with-link="" checked={withLink} onChange={(event) => setWithLink(event.currentTarget.checked)} className="size-5 accent-(--color-ios-brand)" />
           <span className="text-body">{gameText('game.photo.referral.with_link')}</span>
         </label>
         {flameDays === null || flameDays <= 0 ? null : (
@@ -311,7 +312,7 @@ export function GamePhotoFlow({ moment, env, onClose, flameDays = null, author: 
               checked={withFlame && withLink}
               disabled={!withLink}
               onChange={(event) => setWithFlame(event.currentTarget.checked)}
-              className="size-5 accent-[var(--color-ios-brand)]"
+              className="size-5 accent-(--color-ios-brand)"
             />
             <span className="text-body">{gameText('game.photo.referral.with_flame')}</span>
           </label>
@@ -529,6 +530,8 @@ export function GamePhotoFlow({ moment, env, onClose, flameDays = null, author: 
     [composedReferral, files, recompose],
   );
   const sharing = useRef(false);
+  const writing = useRef(false);
+  const [keeping, setKeeping] = useState(false);
 
   const announce = useCallback((outcome: ShareOutcome, failure: string) => {
     dispatch({ type: 'shared', outcome });
@@ -640,7 +643,7 @@ export function GamePhotoFlow({ moment, env, onClose, flameDays = null, author: 
   }, [notice]);
 
   /* La recette (#10161) : le 9:16 composé (en JPEG, #10238), la photo d'origine réduite (jamais pour une carte seule) et le miroir. */
-  const keep = useCallback(async () => {
+  const write = useCallback(async () => {
     if (state.step !== 'result') return;
     const outgoing = await outgoingFiles();
     if (outgoing === null) return;
@@ -670,6 +673,18 @@ export function GamePhotoFlow({ moment, env, onClose, flameDays = null, author: 
           : { tone: 'error', text: gameText('game.photo.notice.keep_failed') },
     );
   }, [composedReferral, composition, env, moment, outgoingFiles, plateAt, state, withFlame]);
+  /* Un second toucher pendant l'écriture ne recompose rien (#18328). */
+  const keep = async (): Promise<void> => {
+    if (writing.current) return;
+    writing.current = true;
+    setKeeping(true);
+    try {
+      await write();
+    } finally {
+      writing.current = false;
+      setKeeping(false);
+    }
+  };
 
   /* Le piège de focus : Tab ne sort jamais du dialogue. */
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -844,7 +859,7 @@ export function GamePhotoFlow({ moment, env, onClose, flameDays = null, author: 
             data-photo-take="frame"
             aria-label={gameText('game.photo.take.frame', { title: moment.title })}
             onClick={() => shoot('frame')}
-            className="mx-auto flex shrink-0 flex-col items-center gap-1 rounded-tile p-1"
+            className={`${PRESS} mx-auto flex shrink-0 flex-col items-center gap-1 rounded-tile p-1`}
             style={{ minHeight: 44, minWidth: 44 }}
           >
             <span
@@ -941,7 +956,7 @@ export function GamePhotoFlow({ moment, env, onClose, flameDays = null, author: 
                 {gameText('game.photo.save')}
               </Button>
             ) : null}
-            <Button attr={{ 'data-photo-keep': '' }} onClick={() => void keep()} disabled={state.kept === true}>
+            <Button attr={{ 'data-photo-keep': '' }} onClick={() => void keep()} disabled={keeping || state.kept === true}>
               {state.kept === true ? gameText('game.photo.kept') : gameText('game.photo.keep')}
             </Button>
             {notice === null ? null : (

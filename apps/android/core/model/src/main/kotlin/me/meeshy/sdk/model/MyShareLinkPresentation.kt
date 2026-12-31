@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model
 
 import java.time.Instant
+import me.meeshy.sdk.model.lock.ConversationShelter
 
 /**
  * Pure presentation helpers for a [MyShareLink] — faithful ports of the iOS
@@ -53,4 +54,15 @@ public fun MyShareLink.upcomingExpiryMillis(nowMillis: Long): Long? {
     if (isExpired(nowMillis)) return null
     val raw = expiresAt?.takeIf { it.isNotBlank() } ?: return null
     return runCatching { Instant.parse(raw) }.getOrNull()?.toEpochMilli()
+}
+
+/**
+ * Le lien tel qu'il peut se montrer (#26785, miroir de `namedConversation` d'iOS) : rangée dans le Kernel, sa conversation
+ * ne se nomme pas. Un lien gardé d'une version antérieure n'en dit pas l'identifiant ; il se tait dès que le Kernel tient
+ * un chat.
+ */
+public fun MyShareLink.nameableUnder(shelter: ConversationShelter): MyShareLink {
+    val target = conversation?.id?.takeIf { it.isNotBlank() }
+    val isHidden = if (target == null) shelter.kernelIds.isNotEmpty() else shelter.isInKernel(target)
+    return if (isHidden) copy(conversation = null, conversationTitle = null) else this
 }

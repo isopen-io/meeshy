@@ -66,12 +66,13 @@ describe('mes cercles sur ma fiche', () => {
 
   test('les demandes en attente se disent et mènent aux demandes ; aucune, rien', () => {
     const requests = render().querySelector<HTMLAnchorElement>('[data-profile-circle-requests]');
-    expect(requests?.textContent).toBe('2 demandes à répondre');
+    expect(requests?.textContent).toBe('2');
+    expect(requests?.getAttribute('aria-label')).toBe('2 demandes à répondre');
     expect(requests?.getAttribute('href')).toBe('/discover?onglet=requests');
     const none = render({ summary: profileCirclesSummary({ links: [], pending: null }) });
     expect(none.querySelector('[data-profile-circle-requests]')).toBeNull();
     const one = render({ summary: profileCirclesSummary({ links: [], pending: { count: 1, more: false } }) });
-    expect(one.querySelector('[data-profile-circle-requests]')?.textContent).toBe('1 demande à répondre');
+    expect(one.querySelector('[data-profile-circle-requests]')?.getAttribute('aria-label')).toBe('1 demande à répondre');
   });
 
   test('« Inviter quelqu’un » ferme la carte et mène au parrainage', () => {

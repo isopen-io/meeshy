@@ -89,13 +89,18 @@ describe('#16894 — ce qui voyage avec un post, par porte', () => {
     expect((page.data as unknown as Served[])[0]?.comments).toHaveLength(3);
   });
 
-  it('à proximité, l’auteur séparé est écarté de la relecture ET ce qui voyage avec un post lisible', async () => {
+  it('à proximité, l’auteur séparé est écarté dans `$geoNear` ET de la relecture, et ce qui voyage avec un post lisible', async () => {
     const prisma = {
       ...prismaServing([servedPost('507f1f77bcf86cd7994390aa')]),
       $runCommandRaw: jest.fn<any>(async () => ({ cursor: { firstBatch: [{ _id: { $oid: '507f1f77bcf86cd7994390aa' }, distanceMeters: 12 }] } })),
     };
     const page = await chargerPostsProches(prisma as never, { lat: 48.85, lng: 2.35, radiusKm: 5, cursor: 0, limit: 10, viewerUserId: VIEWER }, {});
     expectCompanionsGone(page.data);
+    const command = (prisma.$runCommandRaw.mock.calls[0] as unknown as [{ pipeline: Array<Record<string, unknown>> }])[0];
+    const query = (command.pipeline[0].$geoNear as { query: Record<string, unknown> }).query;
+    expect(query.authorId).toEqual({ $nin: expect.arrayContaining([{ $oid: BLOCKED }, { $oid: BLOCKER }]) });
+    expect((query.authorId as { $nin: unknown[] }).$nin).toHaveLength(2);
+    expect(query.snapshotAuthorId).toEqual(query.authorId);
     const where = (prisma.post.findMany.mock.calls[0] as unknown as [{ where: { authorId?: unknown } }])[0].where;
     expect(where.authorId).toEqual({ notIn: expect.arrayContaining([BLOCKED, BLOCKER]) });
   });

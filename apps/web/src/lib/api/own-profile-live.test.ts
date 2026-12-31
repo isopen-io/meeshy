@@ -311,6 +311,22 @@ describe('l’écoute de profile:updated est branchée avec la connexion', () =>
     expect(handlers.has(SERVER_EVENTS.PROFILE_UPDATED)).toBe(false);
   });
 
+  test('un profil changé ailleurs PENDANT le chargement de l’écoute s’applique dès qu’elle arrive (#26652)', async () => {
+    const session = signedIn();
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(MY_PROFILE_QUERY_KEY, heldProfile());
+    const unfollow = followServedProfile({ queryClient, session, accounts: vaultKnowing(ADA) });
+    const { socket, deliver } = fakeSocket();
+
+    const off = bindOwnProfileLiveLazily({ socket, queryClient });
+    deliver(pushed({ profile: { systemLanguage: 'en', regionalLanguage: 'es' } }));
+
+    await until(() => readerOf(session)[0] === 'en');
+    expect(cached(queryClient)).toMatchObject({ systemLanguage: 'en', regionalLanguage: 'es', updatedAt: T1 });
+    off();
+    unfollow();
+  });
+
   test('realtime.ts monte l’écoute sur chaque connexion, avec le client de l’application, et la retire avec elle', () => {
     const realtime = readFileSync(new URL('./realtime.ts', import.meta.url), 'utf8');
 

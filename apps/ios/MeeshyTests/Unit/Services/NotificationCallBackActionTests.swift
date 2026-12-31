@@ -44,7 +44,7 @@ final class NotificationCallBackActionTests: XCTestCase {
         let consumed: () -> [NotificationRef]
     }
 
-    private func makeSUT() -> Context {
+    private func makeSUT(locked: Set<String> = []) -> Context {
         var dialed: [CallBackRequest] = []
         var opened = 0
         var consumed: [NotificationRef] = []
@@ -68,7 +68,8 @@ final class NotificationCallBackActionTests: XCTestCase {
             removeDeliveredForConversation: { _ in },
             removeDeliveredForPost: { _ in },
             removeDeliveredForNotificationIds: { _ in },
-            prepareReplyQueue: {}
+            prepareReplyQueue: {},
+            conversationLocks: DeclaredConversationLocks(locked)
         )
         return Context(sut: sut, dialed: { dialed }, opened: { opened }, consumed: { consumed })
     }
@@ -104,6 +105,20 @@ final class NotificationCallBackActionTests: XCTestCase {
         )
 
         XCTAssertEqual(ctx.dialed().first?.isVideo, false)
+    }
+
+    /// #26800 — la bannière dit « Conversation protégée » : rappeler dirait qui c'est, sans code.
+    func test_handle_callbackOnAProtectedConversation_opensItBehindItsCode_andDialsNobody() async {
+        let ctx = makeSUT(locked: ["c-ada"])
+
+        await ctx.sut.handle(
+            actionIdentifier: MeeshyNotificationAction.callback.rawValue,
+            userInfo: ["type": "missed_call", "senderId": "u-ada", "senderDisplayName": "Ada", "conversationId": "c-ada"],
+            replyText: nil
+        )
+
+        XCTAssertTrue(ctx.dialed().isEmpty)
+        XCTAssertEqual(ctx.opened(), 1)
     }
 
     func test_handle_callbackWithoutCaller_opensTheNotification_andDialsNothing() async {

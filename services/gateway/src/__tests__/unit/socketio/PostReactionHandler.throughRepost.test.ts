@@ -1,6 +1,6 @@
 /**
  * #9584 — une réaction posée par socket depuis la carte d'une REPUBLICATION
- * SIMPLE atterrit sur l'original (`resolveInteractionTarget`, vrai module) et
+ * SIMPLE atterrit sur l'original (`resolveReactionTarget`, vrai module) et
  * fait descendre la republication traversée — son identifiant et son auteur —
  * pour qu'elle reçoive son PROPRE crédit. La résolution l'a déjà lue : aucune
  * seconde lecture.
@@ -36,6 +36,7 @@ jest.mock('../../../utils/socket-rate-limiter', () => {
 
 import { PostReactionHandler } from '../../../socketio/handlers/PostReactionHandler';
 import { validateSocketEvent } from '../../../middleware/validation';
+import { directContactOnly } from '../../helpers/direct-contact-double';
 import { DailyGestureLimitReached } from '../../../services/engagement/DailyGestureGate';
 
 const READER = '507f1f77bcf86cd799439033';
@@ -58,8 +59,9 @@ const row = (id: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-function build(posts: Record<string, ReturnType<typeof row>>) {
+function build(posts: Record<string, ReturnType<typeof row>>, over: Record<string, unknown> = {}) {
   const addReaction = jest.fn<any>().mockResolvedValue({ id: 'reaction-1', postId: ORIGINAL, userId: READER, emoji: '👍', unchanged: false });
+  const removeReaction = jest.fn<any>().mockResolvedValue(false);
   const prisma = {
     post: {
       findFirst: jest.fn(({ where }: { where: { id: string } }) => Promise.resolve(posts[where.id] ?? null)),
@@ -68,19 +70,20 @@ function build(posts: Record<string, ReturnType<typeof row>>) {
     friendRequest: { findFirst: jest.fn() },
     communityMember: { findMany: jest.fn(), findFirst: jest.fn() },
     participant: { findMany: jest.fn(), findFirst: jest.fn() },
+    ...over,
   };
   const io = { to: jest.fn().mockReturnValue({ emit: jest.fn() }) };
   const handler = new PostReactionHandler({
     io: io as never,
     prisma: prisma as never,
     notificationService: { createPostLikeNotification: jest.fn<any>().mockResolvedValue(null) } as never,
-    postReactionService: { addReaction, createUpdateEvent: jest.fn<any>().mockResolvedValue({ postId: ORIGINAL }) } as never,
+    postReactionService: { addReaction, removeReaction, createUpdateEvent: jest.fn<any>().mockResolvedValue({ postId: ORIGINAL }) } as never,
     connectedUsers: new Map([[READER, { id: READER, socketId: SOCKET_ID, isAnonymous: false, language: 'fr', userId: READER }]]) as never,
     socketToUser: new Map([[SOCKET_ID, READER]]),
     socialEvents: { broadcastPostLiked: jest.fn(() => Promise.resolve()), activitySeparation: jest.fn(() => Promise.resolve([])) } as never,
   });
   const socket = { id: SOCKET_ID, emit: jest.fn(), join: jest.fn(), leave: jest.fn() };
-  return { handler, addReaction, socket };
+  return { handler, addReaction, removeReaction, socket };
 }
 
 beforeEach(() => {
@@ -142,5 +145,19 @@ describe('post:reaction-add au-delà de la limite quotidienne (#9584)', () => {
     const [{ retryAfter }] = ack.mock.calls[0] as [{ retryAfter: number }];
     expect(retryAfter).toBeGreaterThan(3590);
     expect(retryAfter).toBeLessThanOrEqual(3600);
+  });
+});
+
+describe('une story « Amis » vue par un contact direct (#26885)', () => {
+  const story = { [ORIGINAL]: row(ORIGINAL, { type: 'STORY', visibility: 'FRIENDS' }) };
+
+  it('sa réaction est posée, avec l’emoji choisi, et se retire', async () => {
+    const { handler, addReaction, removeReaction, socket } = build(story, directContactOnly());
+
+    await handler.handleAddReaction(socket as never, { postId: ORIGINAL, emoji: '🔥' }, jest.fn());
+    await handler.handleRemoveReaction(socket as never, { postId: ORIGINAL, emoji: '🔥' }, jest.fn());
+
+    expect(addReaction).toHaveBeenCalledWith({ postId: ORIGINAL, userId: READER, emoji: '🔥' });
+    expect(removeReaction).toHaveBeenCalledWith({ postId: ORIGINAL, userId: READER, emoji: '🔥' });
   });
 });

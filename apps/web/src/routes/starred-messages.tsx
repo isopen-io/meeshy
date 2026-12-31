@@ -1,3 +1,4 @@
+import '@/styles/conversation-look.css';
 import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone } from '@/components/info-hint';
@@ -19,6 +20,10 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { useOnline } from '@/lib/net/online';
+import { useFlip } from '@/lib/use-flip';
+import { accentInkStyle } from '@/lib/view/author-ink';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
+import { REORDER_FLIP_DURATION_MS, REORDER_FLIP_EASING } from '@/lib/view/list-reorder-flip';
 import { starredRowModel, type StarredRowModel } from '@/lib/view/starred-row';
 import { THREAD_ANCHOR_PARAM } from '@/lib/view/thread-anchor';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
@@ -51,7 +56,8 @@ import { PushedScreenHeader } from '@/routes/pushed-screen-header';
  *
  * **LE RETRAIT EST LE MÊME GESTE QUE DANS LE FIL** (`starMessageAction`) :
  * optimiste, la ligne part sur-le-champ et l'étoile du fil s'éteint, un refus
- * rend la ligne À SA PLACE. iOS retire par un menu contextuel (appui long) ;
+ * rend la ligne À SA PLACE. Elle s'efface sur place pendant que les suivantes
+ * glissent (#18324). iOS retire par un menu contextuel (appui long) ;
  * le web montre l'étoile PLEINE en bouton — toucher une étoile pleine la
  * retire, sans geste caché, au clavier comme à la souris.
  */
@@ -118,12 +124,26 @@ export function StarredSkeleton({ count }: { readonly count: number }) {
  * (`?message=`, #7420) : le fil s'ouvre sur lui et le met en évidence, comme
  * `StarredMessagesView.navigate(to:)` iOS — même plus ancien que ses pages.
  */
-export function StarredMessageRow({ model, onRemove }: { readonly model: StarredRowModel; readonly onRemove: (model: StarredRowModel) => void }) {
+export function StarredMessageRow({
+  model,
+  order,
+  onRemove,
+}: {
+  readonly model: StarredRowModel;
+  /** L'ordre de la liste : il change, la ligne glisse vers sa nouvelle place. */
+  readonly order: string;
+  readonly onRemove: (model: StarredRowModel) => void;
+}) {
+  const row = useRef<HTMLLIElement | null>(null);
+  const leaving = useExitMotion(row, 'lift');
+  useFlip(row, { key: leaving ? null : order, duration: REORDER_FLIP_DURATION_MS, easing: REORDER_FLIP_EASING });
   const language = currentInterfaceLanguage();
   const hintId = useId();
   const author = model.author ?? translate(language, 'common.unknown_user');
+  const ink = accentInkStyle(model.accent);
   return (
     <li
+      ref={row}
       data-starred-row={model.messageId}
       className="flex items-stretch rounded-[12px]"
       style={{
@@ -143,7 +163,7 @@ export function StarredMessageRow({ model, onRemove }: { readonly model: Starred
         <span aria-hidden="true" data-starred-accent className="w-[3px] shrink-0 self-stretch rounded-full" style={{ backgroundColor: model.accent }} />
         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="flex items-baseline gap-2">
-            <span data-starred-author className="min-w-0 flex-1 truncate text-caption font-semibold" style={{ color: model.accent }}>
+            <span data-starred-author className="min-w-0 flex-1 truncate text-caption font-semibold author-ink" style={ink}>
               {author}
             </span>
             <time dateTime={model.sentAt} className="shrink-0 text-mini" style={{ color: 'var(--color-ios-ink-2)' }}>
@@ -151,7 +171,7 @@ export function StarredMessageRow({ model, onRemove }: { readonly model: Starred
             </time>
           </span>
           <MessageExcerpt excerpt={model.excerpt} marker="data-starred-excerpt" lines={4} />
-          <span data-starred-conversation-line className="flex min-w-0 items-center gap-1 text-mini font-medium" style={{ color: model.accent, opacity: 0.8 }}>
+          <span data-starred-conversation-line className="flex min-w-0 items-center gap-1 text-mini font-medium author-ink" style={ink}>
             <span aria-hidden="true">
               <GlyphSvg glyph={STARRED_GLYPHS.chatsCircle} size={12} />
             </span>
@@ -203,6 +223,8 @@ export default function StarredMessagesScreen() {
     [items, displayPrismOf, language, preferencesOf],
   );
 
+  const order = models.map((model) => model.messageId).join('\n');
+
   const onRemove = useCallback(
     (model: StarredRowModel) => {
       void starMessageAction({ id: model.messageId, conversationId: model.conversationId }, false).then((result) => {
@@ -239,7 +261,7 @@ export default function StarredMessagesScreen() {
       <ul
         ref={frame}
         id="contenu"
-        className="scrollbar-none overscroll-contain flex flex-1 flex-col gap-2.5 overflow-y-auto px-4 pt-1 pb-safe"
+        className="scrollbar-none overscroll-contain relative flex flex-1 flex-col gap-2.5 overflow-y-auto px-4 pt-1 pb-safe"
         {...(loading ? { 'aria-busy': true, 'aria-label': translate(language, 'starred.messages.loading') } : {})}
       >
         {corpus.data === undefined && corpus.isError ? (
@@ -248,21 +270,25 @@ export default function StarredMessagesScreen() {
           <li className="flex flex-col gap-2.5">
             <StarredSkeleton count={3} />
           </li>
-        ) : items.length === 0 ? (
-          <StarredMessagesEmpty />
         ) : (
           <>
-            {models.map((model) => (
-              <StarredMessageRow key={model.messageId} model={model} onRemove={onRemove} />
-            ))}
-            <LensPaginationFooter
-              state={paginationState}
-              showsAllLoadedHint={showsAllLoadedHint(items.length, STARRED_LIST_PAGE_SIZE)}
-              exhaustedLabel={translate(language, 'starred.messages.allLoaded')}
-              loadingMoreContent={<StarredSkeleton count={1} />}
-              onRetry={() => void corpus.fetchNextPage()}
-              sentinelRef={observeTail}
-            />
+            <ExitPresence scope="starred-messages">
+              {models.map((model) => (
+                <StarredMessageRow key={model.messageId} model={model} order={order} onRemove={onRemove} />
+              ))}
+            </ExitPresence>
+            {items.length === 0 ? (
+              <StarredMessagesEmpty />
+            ) : (
+              <LensPaginationFooter
+                state={paginationState}
+                showsAllLoadedHint={showsAllLoadedHint(items.length, STARRED_LIST_PAGE_SIZE)}
+                exhaustedLabel={translate(language, 'starred.messages.allLoaded')}
+                loadingMoreContent={<StarredSkeleton count={1} />}
+                onRetry={() => void corpus.fetchNextPage()}
+                sentinelRef={observeTail}
+              />
+            )}
           </>
         )}
       </ul>

@@ -31,6 +31,8 @@ const de = {
   'recovery.reset.error.locked': 'Dieses Konto ist vorübergehend gesperrt. Wende dich an den Support.',
   'recovery.reset.exhausted.title': 'Zu viele falsche Codes',
   'recovery.reset.exhausted.text': 'Zu deiner Sicherheit wurde dieser Link deaktiviert. Fordere einen neuen an.',
+  'recovery.account.missing': 'Dein Konto hat noch kein Passwort. Erstelle eines, um fortzufahren.',
+  'recovery.account.linkSent': 'Link per E-Mail gesendet. Komm hierher zurück, sobald das Passwort gewählt ist.',
 } satisfies AccountRecoveryCatalog;
 
 export default de;

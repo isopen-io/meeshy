@@ -128,6 +128,22 @@ class VoicePlaybackCardRulesTest {
     }
 
     @Test
+    fun `the voice of a chat with a code says neither who speaks, where, nor when, and still leads to its thread`() {
+        val card = VoicePlaybackCard(
+            attachmentId = "a1", sender = "Nour", conversation = "Famille", sentAtLabel = "14/10/2025 09:30",
+            artworkUrl = "https://cdn.meeshy.me/nour.jpg", durationMs = 42_000, conversationId = "c1", messageId = "m1",
+        )
+
+        val unnamed = VoicePlaybackCardRules.unnamed(card, voiceMessage = "Message vocal", protectedConversation = "Conversation protégée")
+
+        assertThat(VoicePlaybackCardRules.labels(unnamed, "Message vocal", "Message protégé"))
+            .isEqualTo(VoicePlaybackCardLabels("Conversation protégée", "Message vocal", "Conversation protégée"))
+        assertThat(unnamed.artworkUrl).isNull()
+        assertThat(unnamed.copy(sender = null, conversation = null))
+            .isEqualTo(card.copy(sender = null, conversation = null, sentAtLabel = null, artworkUrl = null))
+    }
+
+    @Test
     fun `a public voice is shown as it is`() {
         val public = card().copy(artworkUrl = "https://cdn.meeshy.me/nour.jpg")
 

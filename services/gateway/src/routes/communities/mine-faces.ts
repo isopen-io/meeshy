@@ -11,6 +11,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CommunityRole } from './types';
+import { activeMembers } from '../../services/community-activity-reads';
 
 export const MEMBER_PREVIEW_LIMIT = 3;
 
@@ -34,13 +35,13 @@ export async function activeMemberCountsOf(
   if (communityIds.length === 0) return new Map();
   const groups = await prisma.communityMember.groupBy({
     by: ['communityId'],
-    where: { communityId: { in: [...communityIds] }, isActive: true },
+    where: { communityId: { in: [...communityIds] }, ...activeMembers },
     _count: { _all: true },
   });
   return new Map(groups.map((group) => [group.communityId, group._count._all] as const));
 }
 
-/** Les trois membres actifs les plus récents de chaque communauté nommée, lus sur l'index `[communityId, isActive, joinedAt]`. */
+/** Les trois membres actifs les plus récents de chaque communauté nommée, lus par le préfixe `communityId` d'un index. */
 export async function memberPreviewsOf(
   prisma: FacesDb,
   communityIds: readonly string[],
@@ -48,7 +49,7 @@ export async function memberPreviewsOf(
   const entries = await Promise.all(
     communityIds.map(async (communityId) => {
       const rows = await prisma.communityMember.findMany({
-        where: { communityId, isActive: true },
+        where: { communityId, ...activeMembers },
         orderBy: { joinedAt: 'desc' },
         take: MEMBER_PREVIEW_LIMIT,
         select: { user: { select: { id: true, username: true, displayName: true, avatar: true } } },

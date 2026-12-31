@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { memoryDeviceRecords, type DeviceRecords } from '@/lib/send/send-queue';
 import { createStudioDraftStore } from '@/lib/stories/studio-draft-store';
 import { createStudioOutbox } from '@/lib/stories/studio-outbox';
-import { VIEWER_ID, flush, harness, image, mount, publishButton, registerStudioBench, selectFile, typeText, unmountAll } from '@/test-support/story-studio-bench';
+import { VIEWER_ID, flush, harness, image, mount, offered, publishButton, registerStudioBench, selectFile, typeText, unmountAll } from '@/test-support/story-studio-bench';
 
 /**
  * **UNE PUBLICATION NE SE PERD JAMAIS AVANT D'ÊTRE PUBLIÉE** (#13416) — une
@@ -115,7 +115,7 @@ describe('StoryComposeScreen — une publication en cours se retrouve après un 
     await flush(() => after.posts.length === 1);
     expect(after.posts[0]!.mediaIds).toEqual(['pm-1']);
     expect(after.posts[0]!.type).toBe('POST');
-    expect(el.querySelector('[data-studio-unsent]')).toBeNull();
+    expect(offered(el, '[data-studio-unsent]')).toHaveLength(0);
   });
 
   test('ÉCHOUÉE puis la page rechargée : Supprimer efface le brouillon et ses médias de l’appareil', async () => {
@@ -135,7 +135,7 @@ describe('StoryComposeScreen — une publication en cours se retrouve après un 
     await flush(() => el.querySelector('[data-studio-unsent-discard]') !== null);
     act(() => el.querySelector<HTMLButtonElement>('[data-studio-unsent-discard]')!.click());
     await flush();
-    expect(el.querySelector('[data-studio-unsent]')).toBeNull();
+    expect(offered(el, '[data-studio-unsent]')).toHaveLength(0);
     expect(el.querySelector('[data-scene-text]')?.textContent ?? '').toBe('');
     expect(stores.drafts.get(VIEWER_ID)).toBeNull();
     expect(await stores.outbox.load(VIEWER_ID)).toBeNull();
@@ -160,13 +160,13 @@ describe('StoryComposeScreen — une publication en cours se retrouve après un 
     expect(band?.hasAttribute('data-studio-offline')).toBe(true);
     expect(band?.textContent).toContain('Publication non envoyée');
     expect(band?.textContent).toContain('hors ligne');
-    expect(el.querySelectorAll('[data-studio-offline]')).toHaveLength(1);
+    expect(offered(el, '[data-studio-offline]')).toHaveLength(1);
     expect(band?.querySelector('[data-studio-unsent-discard]')).not.toBeNull();
 
     act(() => goOnline());
     await flush();
-    expect(el.querySelector('[data-studio-unsent]')?.hasAttribute('data-studio-offline')).toBe(false);
-    expect(el.querySelector('[data-studio-unsent]')?.textContent).not.toContain('hors ligne');
+    expect(offered(el, '[data-studio-unsent]')[0]?.hasAttribute('data-studio-offline')).toBe(false);
+    expect(offered(el, '[data-studio-unsent]')[0]?.textContent).not.toContain('hors ligne');
   });
 
   test('un appareil qui refuse de garder les médias (navigation privée) : le studio marche, et le DIT', async () => {

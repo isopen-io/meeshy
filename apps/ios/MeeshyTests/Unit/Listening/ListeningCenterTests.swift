@@ -281,7 +281,7 @@ final class ConversationRowListeningWiringTests: XCTestCase {
 
     func test_sharedRowAvatar_paintsListening_atItsOwnSize() throws {
         let avatar = try code("apps/ios/Meeshy/Features/Main/Views/ConversationRowAvatar.swift")
-        XCTAssertTrue(avatar.contains("AvatarListeningOverlay(userId: listenedUserId, avatarSize: style.context.size)"),
+        XCTAssertTrue(avatar.contains("AvatarListeningOverlay(userId: listenedUserId, avatarSize: style.context.size, outerRadius: outerRadius)"),
                       "l'avatar partagé des deux rangs pose le bandeau, à la taille de SON contexte (52 ou 44)")
     }
 

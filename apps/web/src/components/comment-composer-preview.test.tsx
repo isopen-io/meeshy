@@ -175,4 +175,91 @@ describe('CommentComposer — l’aperçu des pièces jointes (#9736)', () => {
     expect(host.querySelector('button[aria-label="Supprimer plage.jpg"]')).not.toBeNull();
     expect(previewUrlCacheSizeForTests()).toBe(1);
   });
+
+  test('#26812 — une pièce qui se prépare le dit : le cercle tourne sans part, puis suit sa montée', async () => {
+    let rapport: CommentUploadReport | undefined;
+    const host = await monter(
+      hote('fr', (report) => {
+        rapport = report;
+        return new Promise<CommentComposerResult>(() => undefined);
+      }),
+    );
+    await joindre(host, [photo()]);
+    await act(async () => host.querySelector<HTMLFormElement>('[data-comment-composer]')?.requestSubmit());
+    const localId = tuiles(host)[0]?.getAttribute('data-pending-tile') ?? '';
+    const cercle = () => host.querySelector('[role="progressbar"]');
+    await act(async () => rapport?.(localId, null));
+    expect(cercle()?.getAttribute('data-form')).toBe('indeterminate');
+    await act(async () => rapport?.(localId, 0.3));
+    expect(cercle()?.getAttribute('aria-valuenow')).toBe('30');
+  });
+});
+
+describe('CommentComposer — coller et déposer un média (#26812)', () => {
+  const evenement = (type: string, clef: 'clipboardData' | 'dataTransfer', valeur: unknown): Event => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, clef, { value: valeur });
+    return event;
+  };
+  const jouer = async (cible: Element | null, event: Event): Promise<Event> => {
+    if (cible === null) throw new Error('cible absente');
+    await act(async () => void cible.dispatchEvent(event));
+    return event;
+  };
+  const coller = (host: HTMLElement, files: readonly File[], text = '') =>
+    jouer(host.querySelector('[data-comment-field]'), evenement('paste', 'clipboardData', { files, items: [], getData: (type: string) => (type === 'text/plain' ? text : '') }));
+  const glisser = (host: HTMLElement, type: string, files: readonly File[], types: readonly string[] = ['Files']) =>
+    jouer(host.querySelector('[data-comment-field]'), evenement(type, 'dataTransfer', { types, files, dropEffect: 'none' }));
+  const pièces = (host: HTMLElement) => host.querySelectorAll('[data-pending-tile], [data-pending-tile-opening]');
+
+  test('une image collée devient une pièce, sans écrire son nom dans le champ', async () => {
+    const host = await monter(hote());
+    const event = await coller(host, [photo('capture.png')], '/Users/awa/capture.png');
+    expect(event.defaultPrevented).toBe(true);
+    expect(pièces(host)).toHaveLength(1);
+    expect(host.querySelector<HTMLTextAreaElement>('[data-comment-field]')?.value).toBe('');
+  });
+
+  test('un texte collé reste au navigateur', async () => {
+    const host = await monter(hote());
+    const event = await coller(host, [], 'Bonjour');
+    expect(event.defaultPrevented).toBe(false);
+    expect(pièces(host)).toHaveLength(0);
+  });
+
+  test('un fichier collé qu’un commentaire ne porte pas se dit', async () => {
+    const host = await monter(hote());
+    await coller(host, [fichier('notes.pdf', 'application/pdf')]);
+    expect(avis(host)?.textContent ?? '').toContain('notes.pdf');
+  });
+
+  test('des photos déposées sur le commentaire y entrent, et la fenêtre n’a plus rien à prendre', async () => {
+    const host = await monter(hote());
+    const vus: boolean[] = [];
+    const fenêtre = (event: Event) => vus.push(event.defaultPrevented);
+    window.addEventListener('drop', fenêtre);
+    const survol = await glisser(host, 'dragover', []);
+    expect(survol.defaultPrevented).toBe(true);
+    await glisser(host, 'drop', [photo(), photo('dune.jpg')]);
+    window.removeEventListener('drop', fenêtre);
+    expect(pièces(host)).toHaveLength(2);
+    expect(vus).toEqual([true]);
+  });
+
+  test('une photo ajoutée pendant l’envoi reste au plateau quand les autres sont parties', async () => {
+    let conclure: ((result: CommentComposerResult) => void) | undefined;
+    const host = await monter(hote('fr', () => new Promise<CommentComposerResult>((resolve) => (conclure = resolve))));
+    await joindre(host, [photo()]);
+    await act(async () => host.querySelector<HTMLFormElement>('[data-comment-composer]')?.requestSubmit());
+    await glisser(host, 'drop', [photo('dune.jpg')]);
+    expect(pièces(host)).toHaveLength(2);
+    await act(async () => conclure?.({ ok: true }));
+    expect([...pièces(host)].map((pièce) => pièce.textContent)).toEqual(['dune.jpg']);
+  });
+
+  test('un glisser de texte reste natif', async () => {
+    const host = await monter(hote());
+    const survol = await glisser(host, 'dragover', [], ['text/plain']);
+    expect(survol.defaultPrevented).toBe(false);
+  });
 });

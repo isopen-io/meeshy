@@ -274,4 +274,20 @@ final class MessagePlaintextErasuresTests: XCTestCase {
         let forgotten = try await actor.plaintextErasures.isErased("srv_22")
         XCTAssertFalse(forgotten)
     }
+
+    /// Un clair revenu au coffre après son effacement remet son message dans la
+    /// file ; un message jamais effacé n'y entre pas.
+    func test_reopen_putsOnlyErasedMessagesBackInTheQueue() async throws {
+        let (actor, queue) = try makeActor()
+        try insert(sealedRow(localId: "srv_31", serverId: "srv_31"), sealedRow(localId: "srv_32", serverId: "srv_32"), into: queue)
+        try await actor.markDeleted(localId: "srv_31", deletedAt: Date(), origin: .authenticated)
+        try await actor.plaintextErasures.acknowledge(["srv_31"])
+        let emptied = try await pending(actor)
+        XCTAssertEqual(emptied, [])
+
+        try await actor.plaintextErasures.reopen(["srv_31", "srv_32", "never_seen"])
+
+        let reopened = try await pending(actor)
+        XCTAssertEqual(reopened, ["srv_31"])
+    }
 }

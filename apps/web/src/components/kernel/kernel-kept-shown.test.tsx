@@ -28,7 +28,7 @@ async function screen(kept: boolean, { withVault }: { readonly withVault: boolea
   }
   const session = createKernelSession({ createVault: () => bench.vault, identity: () => 'u:lea', watchIdentity: () => () => undefined, watchState: () => () => undefined, document, window });
   const host = await mounter.mount(
-    <KernelScreen session={session} account="u:lea" text={kernelTextOf('fr')} names={[]} sendPasswordLink={async () => true} onLeave={() => undefined} onOpenLink={() => undefined} />,
+    <KernelScreen session={session} account="u:lea" text={kernelTextOf('fr')} names={[]} sendPasswordLink={async () => true} onLeave={() => undefined} onOpenLink={() => undefined} onOpenConversation={() => undefined} />,
   );
   const all = (selector: string) => [...host.querySelectorAll<HTMLElement>(selector)];
   const shows = (selector: string) => mounter.settleUntil(() => host.querySelector(selector) !== null, selector);

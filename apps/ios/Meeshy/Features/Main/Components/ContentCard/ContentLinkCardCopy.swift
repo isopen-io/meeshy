@@ -50,6 +50,15 @@ enum ContentLinkCardCopy {
         String(localized: "bubble.media.a11y.viewCount", defaultValue: "\(count) vues", bundle: .main)
     }
 
+    /// « 12 j'aime », « 3 commentaires » : les phrases du fil, accordées par le catalogue.
+    static func likes(_ count: Int) -> String {
+        String(localized: "feed.post.repost.likes_count", defaultValue: "\(count) j'aime", bundle: .main)
+    }
+
+    static func comments(_ count: Int) -> String {
+        String(localized: "feed.post.comments_count", defaultValue: "\(count) commentaires", bundle: .main)
+    }
+
     /// « 2/5 » sur l'image : des chiffres, que chaque langue lit tels quels.
     static func pagePosition(_ page: Int, of count: Int) -> String {
         "\(page)/\(count)"

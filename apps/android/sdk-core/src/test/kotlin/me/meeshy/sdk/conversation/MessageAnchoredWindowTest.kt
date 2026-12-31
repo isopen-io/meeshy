@@ -66,6 +66,7 @@ class MessageAnchoredWindowTest {
         is CacheResult.Stale -> value
         is CacheResult.Syncing -> value.orEmpty()
         CacheResult.Empty -> emptyList()
+        is CacheResult.Failed -> value.orEmpty()
     }.map { it.message.id }
 
     @Test

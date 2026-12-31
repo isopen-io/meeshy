@@ -5,6 +5,7 @@ import me.meeshy.sdk.model.profile.ProfileFace
 import me.meeshy.sdk.model.relation.OurCircleView
 import me.meeshy.sdk.model.relation.RelationFeature
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.ui.component.avatar.circleBadgeIcon
 import org.junit.Test
 
 class OurCircleTitlesTest {
@@ -30,5 +31,11 @@ class OurCircleTitlesTest {
     fun `each face has its own title and each circle its own glyph`() {
         assertThat(ProfileFace.entries.map { it.titleRes() }.toSet()).hasSize(ProfileFace.entries.size)
         assertThat(RelationLevel.entries.map { it.glyph() }.toSet()).hasSize(RelationLevel.entries.size)
+    }
+
+    @Test
+    fun `the blood drop and the close flame are the ones the avatar wears`() {
+        assertThat(RelationLevel.BLOOD.glyph()).isSameInstanceAs(RelationLevel.BLOOD.circleBadgeIcon())
+        assertThat(RelationLevel.CLOSE.glyph()).isSameInstanceAs(RelationLevel.CLOSE.circleBadgeIcon())
     }
 }

@@ -32,7 +32,6 @@ public object OutboxKindCatalog {
         OutboxKind.REPORT_ATTACHMENT_STATUS,
         OutboxKind.CONSUME_AFTER_READ,
         OutboxKind.CONSUME_VIEW_ONCE,
-        OutboxKind.MARK_RECEIVED,
         OutboxKind.MARK_STORY_VIEWED,
         OutboxKind.REPORT_CONTENT_CAPTURE,
         -> false
@@ -104,7 +103,6 @@ public object OutboxKindCatalog {
         OutboxKind.REACT_STORY,
         OutboxKind.HIDE_FOR_ME,
         OutboxKind.RESTORE_FOR_ME,
-        OutboxKind.MARK_RECEIVED,
         OutboxKind.MARK_STORY_VIEWED,
         OutboxKind.DELETE_COMMENT,
         OutboxKind.TOGGLE_LIKE_COMMENT,

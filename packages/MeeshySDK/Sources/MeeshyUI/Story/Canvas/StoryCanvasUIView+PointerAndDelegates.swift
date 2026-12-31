@@ -36,7 +36,10 @@ extension StoryCanvasUIView: UIPointerInteractionDelegate {
     /// doigt ne faisait pas — le défaut le plus coûteux d'un faisceau, puisque
     /// sa seule raison d'être est de tenir lieu du geste.
     internal func performDoubleTapForTesting(targetId: String) {
-        guard targetId == backgroundMediaObjectId else { return }
+        guard targetId == backgroundMediaObjectId else {
+            guard let kind = itemKind(forId: targetId) else { return }
+            return doubleTapItem(id: targetId, kind: kind)
+        }
         toggleBackgroundFitMode()
     }
     #endif

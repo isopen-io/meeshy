@@ -78,3 +78,22 @@ describe('les réserves du défileur du fil', () => {
     expect(threadInsets(edges).dayPillTop).toBe(59 + DAY_PILL_TOP);
   });
 });
+
+describe('la réserve haute du Résumé (#6358)', () => {
+  const base = { bottomEdgeHeight: 96, safeAreaTop: 59, safeAreaBottom: 34 };
+
+  test('la bande réservée passe devant l’encoche, qu’elle contient déjà', () => {
+    expect(threadInsets({ ...base, topEdgeHeight: 132 }).top).toBe(132);
+  });
+
+  test('une bande plus basse que l’encoche, absente ou pas encore mesurée laisse l’encoche', () => {
+    [24, 0, -12, Number.NaN].forEach((topEdgeHeight) => {
+      expect(threadInsets({ ...base, topEdgeHeight }).top).toBe(59);
+    });
+    expect(threadInsets(base).top).toBe(59);
+  });
+
+  test('elle ne déplace ni le bas ni la pilule de jour', () => {
+    expect(threadInsets({ ...base, topEdgeHeight: 132 })).toEqual({ ...threadInsets(base), top: 132 });
+  });
+});

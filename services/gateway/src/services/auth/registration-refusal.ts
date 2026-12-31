@@ -31,12 +31,14 @@
  *
  * `emailOwner` n'accompagne qu'`EMAIL_TAKEN` (#8214) : l'identité MASQUÉE du
  * compte qui détient l'adresse, pour que le client demande « Est-ce vous ? ».
- * Même masquage que `phoneOwnerInfo` ; ni l'adresse ni l'identifiant du compte.
+ * Même masquage que `phoneOwnerInfo` ; ni l'adresse, ni l'identifiant, ni l'image.
  *
  * ## Ce qui n'est PAS un refus
  *
  * Une panne (Mongo, e-mail, socket) n'en est pas un : elle reste une erreur
- * ordinaire, que la route rend en 500 `REGISTRATION_ERROR`. La distinction est
+ * ordinaire, que la route rend en 500 `REGISTRATION_ERROR` — ou en 503
+ * `PHONE_CHECK_UNAVAILABLE` quand seul le contrôle du numéro a manqué et que la
+ * même demande peut être rejouée (#26845). La distinction est
  * la valeur du module — un refus est une réponse au FORMULAIRE, une panne est
  * une réponse au SERVICE, et les confondre a coûté les branches mortes ci-dessus.
  *
@@ -66,11 +68,10 @@ const CHAMP_PAR_CODE: Readonly<Record<RegistrationRefusalCode, RegistrationRefus
   EMAIL_DOMAIN_NOT_ALLOWED: 'email',
 };
 
-/** L'identité masquée du détenteur d'une adresse (#8214) — jamais l'adresse. */
+/** L'identité masquée du détenteur d'une adresse (#8214) — jamais l'adresse ni l'image. */
 export type EmailOwner = {
   readonly maskedDisplayName: string;
   readonly maskedUsername: string;
-  readonly avatar?: string;
 };
 
 /**

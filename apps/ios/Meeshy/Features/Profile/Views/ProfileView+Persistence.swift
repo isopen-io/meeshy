@@ -20,14 +20,28 @@ extension ProfileView {
         editSettings = ProfileEditSettings.make(user: user)
     }
 
-    func loadImageForEditor(from item: PhotosPickerItem, completion: @escaping (UIImage?) -> Void) {
+    /// L'image choisie se lit puis se décode hors du fil principal, l'anneau posé sur elle dès le choix (#26812). Une
+    /// image illisible le dit ; choisir une autre image entre-temps remplace la lecture en cours.
+    func loadImageForEditor(from item: PhotosPickerItem, as slot: ProfileImageSlot, present: @escaping (UIImage) -> Void) {
+        readingImages[slot] = item
         Task {
-            guard let data = try? await PickedMedia.loadImageData(item),
-                  let image = UIImage(data: data) else {
-                completion(nil)
+            let image = await EntityImageIntake.image(from: item)
+            guard readingImages[slot] == item else { return }
+            readingImages[slot] = nil
+            guard let image else {
+                clearPickedItem(slot)
+                HapticFeedback.error()
+                showError(ProfileEditImageCopy.retouchFailed)
                 return
             }
-            completion(image)
+            present(image)
+        }
+    }
+
+    private func clearPickedItem(_ slot: ProfileImageSlot) {
+        switch slot {
+        case .avatar: avatarItem = nil
+        case .banner: bannerItem = nil
         }
     }
 
@@ -197,12 +211,10 @@ extension ProfileView {
 
     private func setUploading(_ uploading: Bool, _ slot: ProfileImageSlot) {
         switch slot {
-        case .avatar:
-            isUploadingAvatar = uploading
-            if !uploading { avatarItem = nil }
-        case .banner:
-            isUploadingBanner = uploading
-            if !uploading { bannerItem = nil }
+        case .avatar: isUploadingAvatar = uploading
+        case .banner: isUploadingBanner = uploading
         }
+        // Une image choisie pendant l'envoi se lit encore : elle garde sa place.
+        if !uploading, readingImages[slot] == nil { clearPickedItem(slot) }
     }
 }

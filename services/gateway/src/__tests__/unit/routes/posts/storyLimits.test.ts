@@ -3,6 +3,7 @@
  * vidéos posés par scène, 2 h au total, 1000 caractères par texte À LA CRÉATION seulement. Le refus reste
  * 400 VALIDATION_ERROR et nomme la borne (`STORY_LIMIT_*`).
  */
+import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
 import { CreatePostSchema, StoryEffectsSchema, UpdatePostSchema } from '../../../../routes/posts/types';
 import { inBatches } from '../../../../services/posts/inBatches';
 import { storyLimitFromIssues } from '../../../../routes/posts/storyLimits';
@@ -167,7 +168,7 @@ describe('audit #13590 — le drapeau de fond, posé par le client, n\'ouvre auc
   });
 });
 
-describe('mediaIds d\'un post : 200 pour une STORY, dix pour le reste', () => {
+describe('mediaIds d\'un post : 200 pour une STORY, la borne d\'une publication pour le reste', () => {
   const ids = (n: number) => Array.from({ length: n }, (_, i) => i.toString(16).padStart(24, '0'));
   const create = (type: string, n: number) => {
     const r = CreatePostSchema.safeParse({ type, mediaIds: ids(n) });
@@ -183,9 +184,9 @@ describe('mediaIds d\'un post : 200 pour une STORY, dix pour le reste', () => {
     expect(create('STORY', 201)).toEqual({ code: 'STORY_LIMIT_MEDIA', max: 200 });
   });
 
-  it.each(['POST', 'REEL', 'STATUS'])('un %s garde dix médias', (type) => {
-    expect(create(type, 10)).toBeNull();
-    expect(create(type, 11)).toBe('refused');
+  it.each(['POST', 'REEL', 'STATUS'])('un %s prend la borne d\'une publication', (type) => {
+    expect(create(type, MAX_POST_MEDIA)).toBeNull();
+    expect(create(type, MAX_POST_MEDIA + 1)).toBe('refused');
   });
 
   it('l\'édition accepte 200 médias au schéma et nomme STORY_LIMIT_MEDIA au-delà', () => {

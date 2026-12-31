@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
+import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import type { MessageEditorColumns } from '@meeshy/shared/utils/message-edit-attribution';
 import { editAttributionOf, type MessageEditAdmission } from './messageEditAdmission';
 import { applyMessageEditEffects, type EditedMessageRecord } from './messageEditEffects';
@@ -11,8 +12,10 @@ export type GuardedMessageEdit = {
   readonly messageId: string;
   /** Le texte modifié, en CLAIR : il ne se range dans `content` que hors repos (`prepareEditedText`). */
   readonly content: string;
+  /** La langue que l'éditeur DÉCLARE (#26658) ; absente, la colonne n'est pas réécrite, comme en REST (#24359). */
+  readonly declaredLanguage?: string;
   /** La ligne LUE avant l'écriture : son régime décide si le texte se scelle, son chiffré rend le texte d'avant. */
-  readonly row: EditedRowRegime & AtRestReadableRow & Omit<RowBeforeEdit, 'content'> & { readonly conversationId: string };
+  readonly row: EditedRowRegime & AtRestReadableRow & Omit<RowBeforeEdit, 'content'> & { readonly conversationId: string; readonly originalLanguage: string };
   /** Le coffre ; celui de la passerelle par défaut, construit au premier besoin. */
   readonly crypto?: AtRestEditCrypto;
   readonly admission: MessageEditAdmission;
@@ -29,6 +32,8 @@ export type GuardedMessageEditResult = {
   readonly editedAt: Date;
   /** L'auteur de la modification ÉCRIT (#11375) : le transport compose sa charge depuis la ligne d'AVANT. */
   readonly editedBy: MessageEditorColumns;
+  /** La langue du texte écrit : celle déclarée, canonicalisée, sinon celle que la ligne avait. */
+  readonly originalLanguage: string;
 };
 
 /**
@@ -56,12 +61,15 @@ export type GuardedMessageEditResult = {
  */
 export async function writeGuardedMessageEdit(edit: GuardedMessageEdit): Promise<GuardedMessageEditResult> {
   const prepared = await prepareEditedText({ crypto: edit.crypto ?? gatewayEditCrypto(edit.prisma), row: edit.row, text: edit.content });
+  const declaredLanguage = edit.declaredLanguage === undefined ? undefined : normalizeLanguageCode(edit.declaredLanguage) ?? edit.declaredLanguage;
+  const originalLanguage = declaredLanguage ?? edit.row.originalLanguage;
   const editedAt = new Date();
   const editedBy = editAttributionOf(edit.admission, edit.editorUserId);
   const result = await edit.prisma.message.updateMany({
     where: { id: edit.messageId, deletedAt: null },
     data: {
       ...prepared.columns,
+      ...(declaredLanguage === undefined ? {} : { originalLanguage: declaredLanguage }),
       isEdited: true,
       editedAt,
       ...editedBy,
@@ -69,11 +77,11 @@ export async function writeGuardedMessageEdit(edit: GuardedMessageEdit): Promise
       ...edit.nextMetadata,
     },
   });
-  if (result.count === 0) return { written: false, editedAt, editedBy };
+  if (result.count === 0) return { written: false, editedAt, editedBy, originalLanguage };
   // #26064 — lève `E2eePlaintextRefusedError` si la conversation est passée au bout en bout pendant l'écriture.
   await assertEditStoodOutsideEndToEnd(edit.prisma, {
     messageId: edit.messageId, conversationId: edit.row.conversationId, editedAt, before: { ...edit.row, content: edit.row.content ?? '' },
   });
   await applyMessageEditEffects(edit.prisma, { ...edit.previous, previousContent: prepared.previousContent, content: edit.content, editedAt });
-  return { written: true, editedAt, editedBy };
+  return { written: true, editedAt, editedBy, originalLanguage };
 }

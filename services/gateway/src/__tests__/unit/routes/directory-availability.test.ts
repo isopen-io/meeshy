@@ -219,6 +219,17 @@ describe('Le pays fourni dispense de la géolocalisation (audit #9608)', () => {
     expect(mockGetRequestContext).toHaveBeenCalledTimes(1);
     await app.close();
   });
+
+  it('depuis un pays sans numérotation propre, un numéro international reste valide', async () => {
+    mockGetRequestContext.mockResolvedValueOnce({ geoData: { country: 'AQ' } });
+    const { prisma } = buildApp();
+    const app = await monter(prisma);
+
+    const res = await appeler(app, 'phoneNumber=%2B33612345678');
+
+    expect(res.json().data.phoneNumber).toEqual({ status: 'valid', e164: '+33612345678' });
+    await app.close();
+  });
 });
 
 describe('#13825 — un pseudo sous le plancher n’est pas « available »', () => {

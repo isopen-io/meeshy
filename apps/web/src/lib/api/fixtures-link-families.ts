@@ -1,5 +1,8 @@
+import { PROFILE_LINK_VISIT_SERIES_DAYS, type ProfileLinkVisitStats } from '@meeshy/shared/utils/profile-link-visits';
+
 import type { AffiliateStats, AffiliateToken, AffiliateTokensPage, CreateAffiliateTokenBody } from './affiliate-tokens';
 import type { CommunityLink } from './community-links';
+import type { MyAddress } from './my-addresses';
 import type { CreateTrackingLinkBody, MyTrackingLink, TrackingClick, TrackingLinkStats, TrackingLinksPage, TrackingLinksSummary } from './my-tracking-links';
 
 /**
@@ -114,6 +117,8 @@ const AFFILIATE_TOKENS: readonly AffiliateToken[] = [
   { id: 'aff2', token: 'Conf2026', name: 'Conférence Douala', maxUses: 50, currentUses: 50, referrals: 50, isActive: false, expiresAt: null, createdAt: '2026-07-02T09:00:00.000Z' },
 ];
 
+export const FIXTURE_REFERRAL_CODE = 'ref_fixture';
+
 export const fixtureAffiliateTokensPage = (offset: number): AffiliateTokensPage => ({ tokens: offset === 0 ? AFFILIATE_TOKENS : [], nextOffset: null });
 
 export const fixtureAffiliateStats = (): AffiliateStats => ({
@@ -142,4 +147,20 @@ export const fixtureCreateAffiliateToken = (body: CreateAffiliateTokenBody, now:
 export const fixtureCommunityLinks = (): readonly CommunityLink[] => [
   { id: 'cm1', name: 'Meeshy Paris', identifier: 'mshy_meeshy-paris', avatar: null, isPrivate: false, role: 'admin', memberCount: 248, createdAt: '2026-05-10T12:00:00.000Z', joinLinkPaused: false },
   { id: 'cm2', name: 'Support lycée Njanda', identifier: 'mshy_support-lycee-njanda', avatar: null, isPrivate: true, role: 'moderator', memberCount: 37, createdAt: '2026-06-02T12:00:00.000Z', joinLinkPaused: true },
+];
+
+/** Les visites du lien de profil (#19341) : trente jours qui finissent sur le chiffre du jour. */
+export const fixtureProfileLinkStats = (): ProfileLinkVisitStats => {
+  const visits = Array.from({ length: PROFILE_LINK_VISIT_SERIES_DAYS }, (_, index) => 28 + index);
+  const lastDay = Date.UTC(2026, 9, 30);
+  return {
+    today: visits.at(-1) ?? 0,
+    month: visits.reduce((sum, count) => sum + count, 0),
+    series: visits.map((count, index) => ({ day: new Date(lastDay - (visits.length - 1 - index) * 86_400_000).toISOString().slice(0, 10), visits: count })),
+  };
+};
+
+export const fixtureMyAddresses = (): readonly MyAddress[] => [
+  { id: 'address-site', title: 'Portfolio', url: 'https://awadiallo.example.org/', glyph: 'site', position: 0, isShown: true, clicks: 42 },
+  { id: 'address-music', title: 'Musique', url: 'https://sound.example.org/awa', glyph: 'music', position: 1, isShown: false, clicks: 7 },
 ];

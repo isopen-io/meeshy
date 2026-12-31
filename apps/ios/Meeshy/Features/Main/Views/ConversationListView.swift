@@ -467,7 +467,7 @@ struct ConversationListView: View {
             .adaptiveOnChange(of: conversationViewModel.selectedFilters) { _, _ in revealSearchBar() }
             .adaptiveOnChange(of: feedIsVisible) { wasVisible, isVisible in if wasVisible && !isVisible { revealSearchBar() } }
             .modifier(BlurredUnderLongPressPeek(presence: .shared))
-            .overlay { conversationContextMenuOverlay }
+            .overlay { conversationContextMenuOverlay; ProtectedContentCover { conversationViewModel.shelves.scope.showsProtected } }
             .modifier(ConversationListModalPresentations(
                 sheetTargets: $sheetTargets,
                 lockSheetMode: $lockSheetMode,
@@ -513,16 +513,14 @@ struct ConversationListView: View {
         AnyView(
         ZStack(alignment: .bottom) {
             // Layer 1: Full-screen scroll content
-            // Wrapper Meeshy : `.refreshable` natif iOS + indicator brand
-            // anime (logo dashes + degrade indigo). Le contenu est insere
-            // tel quel, le wrapper s'occupe du sentinel scrollOffset, du
-            // MeeshyPullIndicator au top, des haptics et de l'orchestration
-            // de la sequence pull -> armed -> refreshing -> completing -> idle.
+            // Wrapper Meeshy : `.refreshable` natif iOS + indicateur, haptique et suivi du défilement.
             // The scroll subtree's type is kept small by the nominal
             // ConversationRowItem / ConversationPaginationFooter structs
             // (ConversationListView+Rows.swift) — no AnyView seam needed.
             MeeshyRefreshableScroll(
                 onRefresh: {
+                    // Tirer encore montre l'entrée suivante, sans rien redemander au réseau (#26776).
+                    guard conversationViewModel.shelves.notePull() else { return }
                     async let convRefresh: Void = conversationViewModel.pullToRefresh()
                     async let storyRefresh: Void = storyViewModel.loadStories(forceNetwork: true)
                     async let statusRefresh: Void = statusViewModel.refresh()
@@ -532,6 +530,7 @@ struct ConversationListView: View {
                 coordinateSpaceName: "scroll",
                 onScrollOffsetChange: { offset in
                     scrollOffsetRelay.offset = offset
+                    conversationViewModel.shelves.noteScroll(offset)
                     guard !isSearching, !showSearchOverlay else { return }
                     // #11036 — la barre suit le SENS (hystérésis : rebond absorbé) ; seule une bascule écrit l'état publié.
                     let next = ConversationSearchBarScrollLaw.next(
@@ -556,17 +555,14 @@ struct ConversationListView: View {
                     // derrière un tap sur la loupe : le filtrage utile — le
                     // croisé — était à la fois invisible et impossible.
                     ConversationListFilterChipRow(selectedFilters: $conversationViewModel.selectedFilters)
+                    ConversationShelfEntries(model: conversationViewModel.shelves, conversations: conversationViewModel.conversations,
+                                             selectedFilters: $conversationViewModel.selectedFilters)
 
                     // Sectioned conversation list (skeleton -> content -> empty/error).
                     // Skeleton ONLY when cold-start with no cached groups —
                     // cache-first principle: any cached/stale data must
                     // render immediately, no skeleton on top of it.
-                    // `Self.emptyBranch` distinguishes cold-start `.idle` (show
-                    // skeleton, not the "créez-en une" CTA — it used to flash
-                    // for a frame before `loadConversations()`'s first `await`
-                    // even flips `loadState` to `.loading`) from an ACTIVE
-                    // search with zero matches (dedicated "no results" state,
-                    // never the misleading "you have no conversations" CTA).
+                    // `Self.emptyBranch` dit laquelle.
                     if let emptyBranch = currentEmptyBranch {
                         ConversationListEmptyState(
                             branch: emptyBranch,
@@ -630,7 +626,7 @@ struct ConversationListView: View {
                 focusCandidateRegistry: focusCandidateRegistry,
                 focusElection: focusElection,
                 sceneActivity: sceneActivity
-            ))
+            )).modifier(ConversationSearchTapAway(isSearching: isSearching) { isSearching = false })
 
             // Layer 2: Bottom overlay — Search bar + Communities & Filters
             ConversationListBottomBar(
@@ -652,7 +648,7 @@ struct ConversationListView: View {
         // que le grand rail passe sous le header : c'est le rail qui se réduit.
         .overlay(alignment: .top) {
             ConversationListHeaderOverlay(
-                scrollRelay: scrollOffsetRelay,
+                scrollRelay: scrollOffsetRelay, shelfModel: conversationViewModel.shelves,
                 iPadFeedAction: iPadFeedAction,
                 iPadNotificationCount: iPadNotificationCount,
                 onNotificationsTap: onNotificationsTap,
@@ -671,7 +667,7 @@ struct ConversationListView: View {
                         )
                     )
                 }
-            )
+            ).modifier(ConversationSearchTapAway(isSearching: isSearching) { isSearching = false })
         }
         // Layer 4 : pilule de section (drapeau Lentille). Posée APRÈS le header
         // pour passer au-dessus de lui — son ancrage `top 64` la place juste
@@ -685,7 +681,7 @@ struct ConversationListView: View {
         .environmentObject(sceneActivity)
         .sheet(isPresented: $showShareLinkSheet) {
             ShareLinkPickerSheet(
-                conversations: conversationViewModel.conversations.filter { canCreateShareLink(for: $0) },
+                conversations: conversationViewModel.shelves.scope.nameable(conversationViewModel.conversations).filter { canCreateShareLink(for: $0) },
                 onSelect: { conversation in
                     showShareLinkSheet = false
                     sheetTargets.inviteSheet = conversation

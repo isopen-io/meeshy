@@ -8,6 +8,7 @@ import { cardOfMoment, cardOfStep, type GuideCard } from '@/lib/game-guide/card'
 import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubReducedMotion } from '@/test-support/match-media';
 
 import { GameGuideCard } from './game-guide-card';
 
@@ -152,6 +153,29 @@ describe('les gestes de la carte', () => {
     expect(host.querySelector('[data-game-mission-arrival]')).toBeNull();
     await click(host.querySelector('[data-game-guide-help]'));
     expect(host.querySelector('[data-game-mission-arrival]')?.textContent).toContain('Réalise le premier acte');
+  });
+
+  test('« Réduire » garde le bloc déplié, en sortie, puis le démonte (#18328)', async () => {
+    const host = await mount(<GameGuideCard card={short(atRisk)} {...handlers} />);
+    await click(host.querySelector('[data-game-guide-help]'));
+    await click(host.querySelector('[data-game-guide-help]'));
+    expect(host.querySelector('[data-leaving]')?.textContent).toContain('Réalise le premier acte');
+    expect(host.querySelector('[data-game-guide-help]')?.getAttribute('aria-expanded')).toBe('false');
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30)));
+    expect(host.querySelector('[data-leaving]')).toBeNull();
+    expect(host.textContent).not.toContain('Réalise le premier acte');
+  });
+
+  test('sous réduction des animations, « Réduire » démonte aussitôt (#18328)', async () => {
+    const restore = stubReducedMotion(true);
+    try {
+      const host = await mount(<GameGuideCard card={short(atRisk)} {...handlers} />);
+      await click(host.querySelector('[data-game-guide-help]'));
+      await click(host.querySelector('[data-game-guide-help]'));
+      expect(host.textContent).not.toContain('Réalise le premier acte');
+    } finally {
+      restore();
+    }
   });
 });
 

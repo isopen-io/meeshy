@@ -4,12 +4,12 @@ import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 import { POST_CONTENT_MAX_LENGTH } from '@/lib/feed/publication-edit';
 
 import type { DataSource } from './config';
-import { findCardPost, findLiveCardPost, mergeServedPost, removeCardPost, replaceCardContent, snapshotCardPost } from './card-caches';
+import { findCardPost, findLiveCardPost, invalidateCardPost, mergeServedPost, removeCardPost, replaceCardContent, snapshotCardPost } from './card-caches';
 import type { FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
 import { outcomeOf } from './outcome';
-import { FEED_QUERY_KEY } from './card-list-keys';
-import { removeStoryFromCaches } from './story-caches';
+import { loadPost } from './publication-detail';
+import { holdsStory, removeStoryFromCaches, snapshotStory } from './story-caches';
 import { STORIES_QUERY_PREFIX } from './stories';
 import { rereadWhole } from './whole-reads';
 
@@ -62,33 +62,52 @@ const send = (
 /**
  * SUPPRIMER — OPTIMISTE, comme iOS (`posts.removeAll` puis rollback) : la
  * carte quitte TOUS les écrans qui la montrent (`removeCardPost`, le registre
- * des caisses) avant la réponse. Un échec RELIT les listes plutôt que de
- * reposer un instantané : une liste a pu bouger entre-temps (temps réel,
- * pagination), et une relecture ne ment jamais sur l'ordre.
+ * des caisses) avant la réponse.
  *
  * **UNE STORY EST AUSSI UNE PUBLICATION** (#6149) — le listing « Mes stories »
  * appelle ce MÊME geste (`deletePostAction`) plutôt que d'en écrire un second :
  * `removeStoryFromCaches` retire la ligne des DEUX corpus de stories et de sa
  * fiche unitaire (aucun effet sur une carte du Flux, qui n'y figure jamais —
- * la garde « rien à écrire » de `story-caches.ts` s'en assure), et un échec
- * relit `STORIES_QUERY_PREFIX` en plus du Flux : la story revient au listing
- * exactement comme une carte revient au Flux.
+ * la garde « rien à écrire » de `story-caches.ts` s'en assure), et un refus l'y
+ * repose exactement comme une carte revient au Flux.
  *
  * **RETIRER** (#11150) — le même geste, le MOTIF de la modération en corps
  * (`{ reason }`) ; sans motif, aucun corps : l'auteur supprime comme avant.
  *
- * **UN REFUS REND LA CARTE À SA PLACE** (#11156) — avant toute relecture,
- * chaque caisse qui la tenait la retrouve (`snapshotCardPost`) : le fil GELÉ
- * des Réels, qui ne se relit jamais, compris.
+ * **UN REFUS REND LA CARTE À SA PLACE** (#11156) — chaque caisse qui la tenait
+ * la retrouve (`snapshotCardPost`, `snapshotStory`) : le fil GELÉ des Réels, qui
+ * ne se relit jamais, compris. Puis CETTE publication se relit, et elle seule
+ * (#26655) : annuler un retrait local ne relit ni le Flux ni les stories.
  */
 const removeEverywhere = (queryClient: QueryClient, postId: string): void => {
   removeCardPost(queryClient, postId);
   removeStoryFromCaches(queryClient, postId);
 };
 
+/**
+ * CE QUE LE SERVEUR TIENT APRÈS UN REFUS — sa version remplace la carte rendue, ou un 404 la retire pour de bon (le DELETE
+ * était passé, ou un autre appareil l'avait précédé). Sans réponse, rien ne le dit : les listes qui la portent se relisent
+ * dès que possible, comme avant.
+ */
+async function settleRefusedRemoval(postId: string, deps: PostActionDeps): Promise<void> {
+  const served = await loadPost({ source: deps.source, transport: deps.transport, postId }).catch(() => null);
+  if (served?.ok === true) {
+    replaceCardContent(deps.queryClient, postId, (post) => mergeServedPost(served.data, post));
+    return;
+  }
+  if (served !== null && (served.status === 404 || served.status === 410)) {
+    removeEverywhere(deps.queryClient, postId);
+    return;
+  }
+  const inStories = holdsStory(deps.queryClient, postId);
+  invalidateCardPost(deps.queryClient, postId);
+  if (inStories) void rereadWhole(deps.queryClient, { queryKey: STORIES_QUERY_PREFIX });
+}
+
 export async function deletePost(params: { readonly postId: string; readonly deps: PostActionDeps; readonly reason?: string }): Promise<PostActionOutcome> {
   const { postId, deps, reason } = params;
-  const restore = snapshotCardPost(deps.queryClient, postId);
+  const restoreCard = snapshotCardPost(deps.queryClient, postId);
+  const restoreStory = snapshotStory(deps.queryClient, postId);
   removeEverywhere(deps.queryClient, postId);
 
   const result = outcome(await send(deps, 'DELETE', postsEndpoints.byPostId(postId), reason === undefined ? undefined : { body: { reason } }));
@@ -102,9 +121,9 @@ export async function deletePost(params: { readonly postId: string; readonly dep
     removeEverywhere(deps.queryClient, postId);
     return result;
   }
-  restore();
-  void rereadWhole(deps.queryClient, { queryKey: FEED_QUERY_KEY });
-  void rereadWhole(deps.queryClient, { queryKey: STORIES_QUERY_PREFIX });
+  restoreCard();
+  restoreStory();
+  void settleRefusedRemoval(postId, deps);
   return result;
 }
 

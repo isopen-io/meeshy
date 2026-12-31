@@ -18,13 +18,12 @@ import {
   type OnboardingState,
   type OnboardingStepId,
 } from '@/lib/api/onboarding';
-import { sincePageOpened } from '@/lib/api/page-age';
 import { MY_PROFILE_QUERY_KEY, type MyProfile, type ProfileImageKind } from '@/lib/api/profile';
 import { appProfileActionDeps } from '@/lib/api/profile-action-deps';
 import { performProfileEdit } from '@/lib/api/profile-actions';
 import { retrySendAction, sendAction } from '@/lib/api/query';
 import { appQueryClient } from '@/lib/api/query-client';
-import { ambientEngagementQueryOptions, fetchEngagementProgress, loadEngagementProgress } from '@/lib/api/engagement';
+import { fetchEngagementProgress, loadEngagementProgress } from '@/lib/api/engagement';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
@@ -33,6 +32,7 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { useOnline } from '@/lib/net/online';
 import { declareAge, finishJourney, recordStep, type OnboardingActionDeps } from '@/lib/onboarding/actions';
 import { observeCredit } from '@/lib/onboarding/credit';
+import { readEntryScore } from '@/lib/onboarding/entry-score';
 import { resendOwnVerification } from '@/lib/onboarding/resend-verification';
 import { createGreetingSender } from '@/lib/onboarding/greeting-send';
 import { appNotificationsOffer } from '@/lib/onboarding/notifications-offer';
@@ -53,6 +53,7 @@ import {
   type JourneyStep,
 } from '@/lib/onboarding/journey';
 import { journeyProgressStore, type JourneyProgressStore } from '@/lib/onboarding/progress-store';
+import type { ImageUploadProgress } from '@/lib/profile/image-upload';
 import type { EntityImageEditor } from '@/lib/profile/use-entity-image-edit';
 import { storyReturn } from '@/lib/onboarding/story-return';
 import { useSearch } from '@/lib/router';
@@ -120,7 +121,7 @@ export type OnboardingScreenDeps = {
   readonly addFriend: (suggestion: OnboardingSuggestion, viewerId: string | null) => Promise<FriendActionOutcome>;
   readonly saveLanguages: (patch: { readonly systemLanguage: string; readonly regionalLanguage: string }) => Promise<LanguagesSave>;
   /** « Montre-toi » (#17237) — le chemin de l'écran Profil, la session et le cache du profil suivent la valeur servie. */
-  readonly uploadProfileImage: (kind: ProfileImageKind, file: Blob) => Promise<ProfileImageUpload>;
+  readonly uploadProfileImage: (kind: ProfileImageKind, file: Blob, onProgress?: ImageUploadProgress) => Promise<ProfileImageUpload>;
   /** La retouche de la capture (#17256) — injectable pour les témoins ; la production la charge à la demande. */
   readonly profileImageEditor?: EntityImageEditor;
   readonly notificationsAskable: () => boolean;
@@ -169,10 +170,10 @@ export const defaultOnboardingScreenDeps: OnboardingScreenDeps = {
       patch,
       deps: appProfileActionDeps(),
     });
-    return outcome.status === 'saved' ? 'saved' : outcome.status === 'offline' ? 'offline' : 'failed';
+    return outcome.status === 'saved' || outcome.status === 'queued' ? 'saved' : outcome.status === 'offline' ? 'offline' : 'failed';
   },
   /* Le chemin de l'écran Profil voyage avec la carte, dans son chunk. */
-  uploadProfileImage: async (kind, file) => (await import('./onboarding-profile')).uploadWithProfilePath(kind, file),
+  uploadProfileImage: async (kind, file, onProgress) => (await import('./onboarding-profile')).uploadWithProfilePath(kind, file, onProgress),
   /* La carte 5 ne s'ouvre que là où un ABONNEMENT push peut suivre le
      « Oui » (`notifications-offer.ts`) — aujourd'hui nulle part : l'abonné
      web est #7306, la coque Android #7307. */
@@ -194,14 +195,7 @@ export const defaultOnboardingScreenDeps: OnboardingScreenDeps = {
   },
   /* À l'ENTRÉE, le score est celui que la barre du joueur vient de lire : même requête, même cache (#26652). Après un
      geste, le crédit s'écrit derrière l'accusé : seule une lecture neuve le voit bouger. */
-  readEntryScore: async () => {
-    if (apiDeps.source === 'fixtures') return null;
-    try {
-      return (await appQueryClient.fetchQuery({ ...ambientEngagementQueryOptions(apiDeps), staleTime: sincePageOpened(), retry: false })).level.value;
-    } catch {
-      return null;
-    }
-  },
+  readEntryScore: () => readEntryScore({ client: appQueryClient, deps: apiDeps }),
   readScore: async () => {
     if (apiDeps.source === 'fixtures') return null;
     const result = await fetchEngagementProgress(apiDeps.transport);

@@ -88,7 +88,7 @@ describe('ConfirmDialog — une modale nommée, deux gestes, un effet chacun', (
    * **LE GESTE DESTRUCTIF S'ÉCRIT EN ROUGE SUR LA CARTE, JAMAIS EN BLANC SUR
    * DU ROUGE** — c'est la forme de l'alerte iOS (`.destructive` : texte
    * rouge), et c'est la seule qui tienne AA dans les deux schémas : du blanc
-   * sur `--color-danger` sombre (#f45b5b) ne contraste qu'à 3,2:1.
+   * sur `--color-danger` sombre (#f87171) ne contraste qu'à 2,8:1.
    */
   test('le geste destructif est un TEXTE couleur erreur, sans aplat plein', async () => {
     const host = await mountDialog();

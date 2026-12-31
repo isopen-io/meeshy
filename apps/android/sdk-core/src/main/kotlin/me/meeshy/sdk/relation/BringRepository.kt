@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.relation.BringAvailability
 import me.meeshy.sdk.model.relation.BringBlockBody
 import me.meeshy.sdk.model.relation.ListeningCategoryShareBody
@@ -117,15 +118,22 @@ class BringRepository internal constructor(
     stopped: Flow<BringStoppedEvent>,
     private val scope: CoroutineScope,
     private val now: () -> Long,
+    private val settings: PersonSettingsReader,
 ) : BringGateway {
 
     @Inject
-    constructor(api: BringApi, relations: RelationsApi, sockets: RelationSocketEventsManager) : this(
+    constructor(
+        api: BringApi,
+        relations: RelationsApi,
+        sockets: RelationSocketEventsManager,
+        settings: PersonSettingsReader,
+    ) : this(
         api = api,
         relations = relations,
         stopped = sockets.bringStopped,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         now = System::currentTimeMillis,
+        settings = settings,
     )
 
     private val _outgoing = MutableStateFlow<Map<String, BringSent>>(emptyMap())
@@ -150,47 +158,45 @@ class BringRepository internal constructor(
         scope.launch { apiCall { api.stop(ringing.bringId) } }
     }
 
-    override suspend fun personSettings(userId: String): RelationPersonSettings? =
-        (apiCall { relations.settings(userId) } as? NetworkResult.Success)?.data
+    /** Un interrupteur de la fiche se joint à la lecture groupée de ses sections : la même route, une seule fois (#26646). */
+    override suspend fun personSettings(userId: String): RelationPersonSettings? = settings.base(userId)
+
+    private suspend fun write(
+        userId: String,
+        call: suspend () -> ApiResponse<RelationPersonSettings>,
+    ): RelationPersonSettings? = (settings.writing(userId) { apiCall { call() } } as? NetworkResult.Success)?.data
 
     override suspend fun setReceptionBlocked(
         userId: String,
         setting: RelationReceptionSetting,
         blocked: Boolean,
-    ): RelationPersonSettings? = (
-        apiCall {
-            when (setting) {
-                RelationReceptionSetting.BRING -> relations.setBringBlocked(userId, BringBlockBody(blocked))
-                RelationReceptionSetting.TALKIE -> relations.setTalkieBlocked(userId, TalkieBlockBody(blocked))
-                RelationReceptionSetting.TOGETHER -> relations.setTogetherBlocked(userId, TogetherBlockBody(blocked))
-            }
-        } as? NetworkResult.Success
-        )?.data
+    ): RelationPersonSettings? = write(userId) {
+        when (setting) {
+            RelationReceptionSetting.BRING -> relations.setBringBlocked(userId, BringBlockBody(blocked))
+            RelationReceptionSetting.TALKIE -> relations.setTalkieBlocked(userId, TalkieBlockBody(blocked))
+            RelationReceptionSetting.TOGETHER -> relations.setTogetherBlocked(userId, TogetherBlockBody(blocked))
+        }
+    }
 
     override suspend fun setShareGranted(
         userId: String,
         grant: RelationShareGrant,
         granted: Boolean,
-    ): RelationPersonSettings? = (
-        apiCall {
-            when (grant) {
-                RelationShareGrant.LISTENING_CATEGORY ->
-                    relations.setListeningCategoryShared(userId, ListeningCategoryShareBody(granted))
-            }
-        } as? NetworkResult.Success
-        )?.data
+    ): RelationPersonSettings? = write(userId) {
+        when (grant) {
+            RelationShareGrant.LISTENING_CATEGORY -> relations.setListeningCategoryShared(userId, ListeningCategoryShareBody(granted))
+        }
+    }
 
     override suspend fun setSubscribed(
         userId: String,
         subscription: RelationSubscription,
         subscribed: Boolean,
-    ): RelationPersonSettings? = (
-        apiCall {
-            when (subscription) {
-                RelationSubscription.NEWS -> relations.setNewsNotify(userId, NewsNotifyBody(subscribed))
-            }
-        } as? NetworkResult.Success
-        )?.data
+    ): RelationPersonSettings? = write(userId) {
+        when (subscription) {
+            RelationSubscription.NEWS -> relations.setNewsNotify(userId, NewsNotifyBody(subscribed))
+        }
+    }
 
     private fun track(userId: String, sent: BringSent) {
         _outgoing.update { it + (userId to sent) }

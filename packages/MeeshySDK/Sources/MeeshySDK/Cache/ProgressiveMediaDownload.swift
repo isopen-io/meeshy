@@ -10,10 +10,14 @@ import Foundation
 ///
 /// Building block opaque : il ne connaît ni URL, ni cache, ni directive.
 /// Le fichier de transit lui appartient tant qu'aucun cache ne l'a adopté ;
-/// il le supprime alors à sa libération.
+/// il le supprime alors à sa libération — sauf si son `Keeper` a demandé d'en
+/// garder les octets pour une reprise (#26836).
 // unchecked: état mutable sous `state` (Locked) ; `FileHandle` et les continuations ne sont pas Sendable.
 public final class ProgressiveMediaDownload: @unchecked Sendable {
     public typealias Observer = @Sendable () -> Void
+    /// À chaque réponse acceptée, avec la taille annoncée : range le fichier, et
+    /// dit s'il survit à une coupure.
+    typealias Keeper = @Sendable (URL, URLResponse, Int64?) -> PartialDownloadShelf.Placement
 
     public struct Snapshot: Sendable, Equatable {
         public let file: ProgressiveFileState
@@ -38,6 +42,12 @@ public final class ProgressiveMediaDownload: @unchecked Sendable {
     private struct State {
         var fileURL: URL
         var ownsFile = true
+        var keeper: Keeper?
+        var isKept = false
+        /// Le début laissé par un transfert interrompu, tant que le serveur ne l'a
+        /// pas confirmé : personne ne le lit avant.
+        var unconfirmed: PartialDownloadShelf.Partial?
+        var validator: String?
         var available: Int64 = 0
         var expected: Int64?
         var mimeType: String?
@@ -83,11 +93,27 @@ public final class ProgressiveMediaDownload: @unchecked Sendable {
         ))
     }
 
+    /// Reprend le début d'un fichier laissé par un transfert interrompu (#26836).
+    /// Ses octets restent invisibles jusqu'à la réponse du serveur.
+    init(resuming partial: PartialDownloadShelf.Partial, keeper: @escaping Keeper) throws {
+        let writer = try FileHandle(forWritingTo: partial.fileURL)
+        let reader = try FileHandle(forReadingFrom: partial.fileURL)
+        state = Locked(uncheckedState: State(
+            fileURL: partial.fileURL,
+            keeper: keeper,
+            isKept: true,
+            unconfirmed: partial,
+            validator: partial.validator,
+            writer: writer,
+            reader: reader
+        ))
+    }
+
     deinit {
         let leftover = state.mutateUnchecked { state -> URL? in
             try? state.writer?.close()
             try? state.reader?.close()
-            return state.ownsFile ? state.fileURL : nil
+            return state.ownsFile && !state.isKept ? state.fileURL : nil
         }
         if let leftover { try? FileManager.default.removeItem(at: leftover) }
     }
@@ -161,12 +187,72 @@ public final class ProgressiveMediaDownload: @unchecked Sendable {
 
     func respond(expectedBytes: Int64?, mimeType: String?, resumable: Bool = false) {
         state.mutateUnchecked { state in
+            if let confirmed = state.unconfirmed?.resumeOffset { state.available = confirmed }
+            state.unconfirmed = nil
             state.expected = expectedBytes.flatMap { $0 > 0 ? $0 : nil }
             state.mimeType = mimeType
             state.hasResponded = true
             state.resumable = resumable
         }
         notify()
+    }
+
+    /// Le validateur de la version déjà écrite : la suite se demande avec lui.
+    var validator: String? {
+        state.mutateUnchecked { $0.validator }
+    }
+
+    /// Ce qu'on sait de la version déjà écrite : une suite ne la contredit pas.
+    var heldVersion: ProgressiveResumeLaw.Version {
+        state.mutateUnchecked { state in
+            ProgressiveResumeLaw.Version(validator: state.validator, totalBytes: state.unconfirmed?.totalBytes ?? state.expected)
+        }
+    }
+
+    func keepWhenInterrupted(by keeper: @escaping Keeper) {
+        state.mutateUnchecked { $0.keeper = keeper }
+    }
+
+    /// La réponse est acceptée : ce qui s'écrit désormais survit-il à une coupure ?
+    /// Le fichier se range sous le même verrou que `relinquish()` : un transfert
+    /// déjà lâché ne remet rien sur l'étagère.
+    func settleRetention(for response: URLResponse) {
+        state.mutateUnchecked { state in
+            state.validator = ProgressiveResumeLaw.validator(of: response)
+            guard state.ownsFile, let keeper = state.keeper else { return }
+            let placement = keeper(state.fileURL, response, state.expected)
+            state.fileURL = placement.fileURL
+            state.isKept = placement.isKept
+        }
+    }
+
+    /// Le serveur rend une AUTRE version du fichier : ce qui est écrit s'efface.
+    func startOver() throws {
+        try state.mutateUnchecked { state -> Void in
+            guard let writer = state.writer else { throw CocoaError(.fileWriteUnknown) }
+            try writer.truncate(atOffset: 0)
+            state.unconfirmed = nil
+            state.available = 0
+        }
+    }
+
+    /// Lâche le fichier : plus aucun octet ne s'y écrit, et il n'est plus à ce
+    /// téléchargement. Celui qui n'était pas gardé s'efface ; les lectures en
+    /// cours finissent sur les octets déjà arrivés.
+    func relinquish() {
+        let leftover = state.mutateUnchecked { state -> URL? in
+            guard state.ownsFile else { return nil }
+            try? state.writer?.close()
+            state.writer = nil
+            state.ownsFile = false
+            return state.isKept ? nil : state.fileURL
+        }
+        if let leftover { try? FileManager.default.removeItem(at: leftover) }
+    }
+
+    /// Tous les octets annoncés sont là, ou rien n'était annoncé.
+    var holdsEveryExpectedByte: Bool {
+        state.mutateUnchecked { state in state.expected.map { $0 == state.available } ?? true }
     }
 
     /// Une tête qu'un transfert pourra compléter : servie par plage et
@@ -186,6 +272,10 @@ public final class ProgressiveMediaDownload: @unchecked Sendable {
             if Self.isWhole(state) { return .complete }
             let writer = try state.writer ?? FileHandle(forWritingTo: state.fileURL)
             state.writer = writer
+            if let partial = state.unconfirmed {
+                try writer.truncate(atOffset: UInt64(partial.resumeOffset))
+                return .resume(from: partial.resumeOffset)
+            }
             if !Self.hasFailed(state), state.resumable, state.available > 0 {
                 try writer.seekToEnd()
                 return .resume(from: state.available)
@@ -240,6 +330,7 @@ public final class ProgressiveMediaDownload: @unchecked Sendable {
                 state.fileURL = cached
                 state.ownsFile = false
             }
+            state.unconfirmed = nil
             if state.expected == nil { state.expected = state.available }
             state.outcome = .finished
             defer { state.waiters = [] }

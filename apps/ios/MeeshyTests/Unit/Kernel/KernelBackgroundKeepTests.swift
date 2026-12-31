@@ -81,6 +81,24 @@ final class KernelBackgroundKeepTests: XCTestCase {
         XCTAssertEqual(retried.batches.count, 1, "deux touchers n'en font qu'un essai")
     }
 
+    /// L'accueil lisait encore un dossier dont la garde vient de lâcher la clé : ce dossier refermé n'est pas l'échec de la garde.
+    func test_keep_cutWhileAnotherFolderWasStillToRead_saysItWasInterrupted_notThatAFolderHasItsOwnCode() async throws {
+        let (model, service) = try await openedModel()
+        let center = NotificationCenter()
+        let (keeper, announcer, _) = makeKeeper(center: center)
+        await service.hold(.uploadPart)
+
+        let keeping = keeper.keep([photo("plage.jpg")], from: 0, with: model)
+        await service.untilWaiting(at: .uploadPart)
+        let isRead = await model.loadEntries(.video)
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        await service.release(.uploadPart)
+        await keeping.value
+
+        XCTAssertFalse(isRead)
+        XCTAssertEqual(announcer.stops.map(\.message), [KernelKeepCopy.interrupted])
+    }
+
     /// #26073 — un lot coupé n'attend plus dès que le Kernel ou le compte se ferme : ni en mémoire, ni au toucher du toast.
     func test_cutMedia_areForgotten_whenTheKernelOrTheAccountCloses() async throws {
         let center = NotificationCenter()

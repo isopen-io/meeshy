@@ -53,18 +53,26 @@ const DOC_LINES = [
   'CE QUE PORTE UN AVATAR SE DIMENSIONNE ICI, ET NULLE PART AILLEURS (#22621) : point de présence, humeur, pastille de',
   'cercle, batterie (et le téléphone injoignable qui prend son coin), 👀 d\'épiage (#26255), orbite d\'écoute.',
   '',
-  'UNE grandeur décide de tout : `nominal`, la taille que l\'hôte DEMANDE (44 dans une liste), l\'EMPREINTE de l\'avatar.',
-  'Tailles ET ancres en découlent, jamais du visage tel qu\'il est peint : un anneau de story, un contour, un cadre',
-  'illustré fixe ou animé changent ce qui se dessine DANS l\'empreinte, pas ce que l\'avatar porte. Les badges se posent',
-  'AU-DESSUS de la décoration, sur le cercle de l\'empreinte, jamais sous un film ni réduits avec le visage.',
+  'UNE grandeur décide des TAILLES : `nominal`, la taille que l\'hôte DEMANDE (44 dans une liste), l\'EMPREINTE de',
+  'l\'avatar, jamais le visage tel qu\'il est peint.',
   '',
-  'Les coordonnées partent du coin haut, côté DÉBUT de ligne, de l\'empreinte. `outerRadius` est le rayon de ce qu\'une',
-  'décoration peint au-delà de l\'empreinte : seule l\'orbite d\'écoute s\'en écarte.',
+  'LES BADGES SE POSENT HORS DE LA DÉCORATION, JAMAIS SUR ELLE (#20532). `outerRadius` est le rayon de ce qu\'un contour ou',
+  'un cadre illustré peint autour du visage : chaque badge glisse le long de la diagonale de son coin jusqu\'à être entier',
+  'hors de ce cercle, au liseré près ; l\'orbite d\'écoute aussi. Sans décoration, les badges sont sur le cercle de',
+  'l\'empreinte, à 45°. L\'anneau de story ne déplace rien.',
+  '',
+  'Les coordonnées partent du coin haut, côté DÉBUT de ligne, de l\'empreinte.',
 ];
 
 const SWIFT_FORMULA = `    /// La taille PERÇUE d'un avatar, sur laquelle ses badges se règlent : lui-même jusqu'au genou, puis une fraction de ce qu'il gagne.
     public static func badgeScale(_ nominal: Double) -> Double {
         nominal <= Law.scaleKnee ? nominal : Law.scaleKnee + (nominal - Law.scaleKnee) * Law.scaleSlopeBeyond
+    }
+
+    /// De combien un badge s'écarte, sur chaque axe, le long de la diagonale de son coin, pour que son centre rond tienne
+    /// \`reach\` : \`x\` et \`y\` sont ses distances au centre de l'avatar, comptées vers son coin.
+    private static func outward(_ x: Double, _ y: Double, reach: Double) -> Double {
+        max(0, (max(0, 2 * reach * reach - (x - y) * (x - y)).squareRoot() - x - y) / 2)
     }
 
     public static func resolve(nominal: Double, outerRadius: Double? = nil, here: Bool = false) -> AvatarAdornments {
@@ -74,57 +82,81 @@ const SWIFT_FORMULA = `    /// La taille PERÇUE d'un avatar, sur laquelle ses b
         let scale = badgeScale(size)
         func sized(_ value: Double) -> Double { shown ? value : 0 }
 
+        let rim = sized(clamp(roundHalfUp(scale * Law.rimRatio * 2) / 2, Law.rimMin, Law.rimMax))
+        let half = size / 2
+        func push(_ x: Double, _ y: Double, _ radius: Double) -> Double {
+            painted > 0 && shown ? outward(x, y, reach: painted + rim + radius) : 0
+        }
+        let onCircle = half * (0.5).squareRoot()
+
+        let presenceDiameter = sized(max(Law.presenceMinDiameter, scale * (here ? Law.presenceHereRatio : Law.presenceRatio)))
+        let presencePush = push(onCircle, onCircle, presenceDiameter / 2)
         let circleDrawn = size >= Law.circleMinAvatar
         let circleDiameter = sized(clamp(scale * Law.circleRatio, Law.circleMinDiameter, Law.circleMaxDiameter))
+        let circlePush = push(onCircle, onCircle, circleDiameter / 2)
         let moodSide = sized(max(Law.moodMinSide, scale * Law.moodRatio, circleDrawn ? circleDiameter : 0))
+        let moodOverhang = scale * Law.moodOverhangRatio
+        let moodReach = half + moodOverhang - moodSide / 2
         let peekDiameter = sized(clamp(scale * Law.peekRatio, Law.peekMinDiameter, Law.peekMaxDiameter))
+        let peekPush = push(onCircle, onCircle, peekDiameter / 2)
+
         let iconWidth = sized(clamp(scale * Law.batteryWidthRatio, Law.batteryMinWidth, Law.batteryMaxWidth))
-        let corner = shown
-            ? AvatarAdornmentPoint(x: scale * Law.batteryOffsetXRatio, y: scale * Law.batteryOffsetYRatio)
-            : AvatarAdornmentPoint(x: 0, y: 0)
+        let iconHeight = iconWidth / Law.batteryBodyAspect
+        let phoneGlyph = sized(clamp(scale * Law.phoneRatio, Law.phoneMinGlyph, Law.phoneMaxGlyph))
+        let cornerX = sized(scale * Law.batteryOffsetXRatio)
+        let cornerY = sized(scale * Law.batteryOffsetYRatio)
         let cornerDrawn = size >= Law.batteryMinAvatar
+        let capsuleEnd = iconHeight / 2 + rim * Law.plateBatteryYRims
+        let capsuleWidth = iconWidth + 2 * rim * Law.plateBatteryXRims
+        let batteryPush = push(half - (cornerX + capsuleWidth - capsuleEnd), half - (cornerY + capsuleEnd), capsuleEnd)
+        let discRadius = phoneGlyph / 2 + rim * Law.plateDiscRims
+        let phonePush = push(half - (cornerX + discRadius), half - (cornerY + discRadius), discRadius)
 
         let fontSize = sized(clamp(roundHalfUp(scale * Law.orbitFontRatio), Law.orbitMinFont, Law.orbitMaxFont))
-        let radius = max(size / 2 + Law.orbitStoryRingOutset, painted) + Law.orbitGap + fontSize / 2
-        let presenceRatio = here ? Law.presenceHereRatio : Law.presenceRatio
+        let radius = max(half + Law.orbitStoryRingOutset, painted) + Law.orbitGap + fontSize / 2
 
         return AvatarAdornments(
-            rim: sized(clamp(roundHalfUp(scale * Law.rimRatio * 2) / 2, Law.rimMin, Law.rimMax)),
+            rim: rim,
             presence: Presence(
-                diameter: sized(max(Law.presenceMinDiameter, scale * presenceRatio)),
-                center: AvatarAdornmentPoint(x: size * farAnchor, y: size * farAnchor)
+                diameter: presenceDiameter,
+                center: AvatarAdornmentPoint(x: size * farAnchor + presencePush, y: size * farAnchor + presencePush)
             ),
-            mood: Mood(drawn: shown, side: moodSide, glyph: moodSide * Law.moodGlyphRatio, overhang: scale * Law.moodOverhangRatio),
+            mood: Mood(
+                drawn: shown,
+                side: moodSide,
+                glyph: moodSide * Law.moodGlyphRatio,
+                overhang: moodOverhang + push(moodReach, moodReach, moodSide / 2)
+            ),
             circle: CircleBadge(
                 drawn: circleDrawn,
                 diameter: circleDiameter,
                 glyph: circleDiameter * Law.circleGlyphRatio,
-                center: AvatarAdornmentPoint(x: size * nearAnchor, y: size * farAnchor)
+                center: AvatarAdornmentPoint(x: size * nearAnchor - circlePush, y: size * farAnchor + circlePush)
             ),
             peek: Peek(
                 drawn: size >= Law.peekMinAvatar,
                 diameter: peekDiameter,
                 glyph: peekDiameter * Law.peekGlyphRatio,
-                center: AvatarAdornmentPoint(x: size * farAnchor, y: size * nearAnchor)
+                center: AvatarAdornmentPoint(x: size * farAnchor + peekPush, y: size * nearAnchor - peekPush)
             ),
             battery: Battery(
                 drawn: cornerDrawn,
                 iconWidth: iconWidth,
-                iconHeight: iconWidth / Law.batteryBodyAspect,
+                iconHeight: iconHeight,
                 showsLevel: cornerDrawn && iconWidth >= Law.batteryMinLevelWidth,
-                offset: corner
+                offset: AvatarAdornmentPoint(x: cornerX - batteryPush, y: cornerY - batteryPush)
             ),
             phone: Phone(
                 drawn: cornerDrawn,
-                glyph: sized(clamp(scale * Law.phoneRatio, Law.phoneMinGlyph, Law.phoneMaxGlyph)),
-                offset: corner
+                glyph: phoneGlyph,
+                offset: AvatarAdornmentPoint(x: cornerX - phonePush, y: cornerY - phonePush)
             ),
             orbit: Orbit(
                 drawn: size >= Law.orbitMinAvatar,
                 fontSize: fontSize,
                 radius: sized(radius),
                 side: sized(2 * (radius + fontSize)),
-                reach: sized(radius + fontSize / 2 - size / 2)
+                reach: sized(radius + fontSize / 2 - half)
             )
         )
     }`;
@@ -133,6 +165,13 @@ const KOTLIN_FORMULA = `        /** La taille PERÇUE d'un avatar, sur laquelle 
         public fun badgeScale(nominal: Double): Double =
             if (nominal <= Law.scaleKnee) nominal else Law.scaleKnee + (nominal - Law.scaleKnee) * Law.scaleSlopeBeyond
 
+        /**
+         * De combien un badge s'écarte, sur chaque axe, le long de la diagonale de son coin, pour que son centre rond tienne
+         * [reach] : [x] et [y] sont ses distances au centre de l'avatar, comptées vers son coin.
+         */
+        private fun outward(x: Double, y: Double, reach: Double): Double =
+            maxOf(0.0, (sqrt(maxOf(0.0, 2 * reach * reach - (x - y) * (x - y))) - x - y) / 2)
+
         public fun resolve(nominal: Double, outerRadius: Double? = null, here: Boolean = false): AvatarAdornments {
             val size = if (usable(nominal)) nominal else 0.0
             val painted = if (outerRadius != null && usable(outerRadius)) outerRadius else 0.0
@@ -140,59 +179,80 @@ const KOTLIN_FORMULA = `        /** La taille PERÇUE d'un avatar, sur laquelle 
             val scale = badgeScale(size)
             fun sized(value: Double): Double = if (shown) value else 0.0
 
+            val rim = sized(clamp(roundHalfUp(scale * Law.rimRatio * 2) / 2, Law.rimMin, Law.rimMax))
+            val half = size / 2
+            fun push(x: Double, y: Double, radius: Double): Double =
+                if (painted > 0.0 && shown) outward(x, y, reach = painted + rim + radius) else 0.0
+            val onCircle = half * sqrt(0.5)
+
+            val presenceDiameter = sized(maxOf(Law.presenceMinDiameter, scale * (if (here) Law.presenceHereRatio else Law.presenceRatio)))
+            val presencePush = push(onCircle, onCircle, presenceDiameter / 2)
             val circleDrawn = size >= Law.circleMinAvatar
             val circleDiameter = sized(clamp(scale * Law.circleRatio, Law.circleMinDiameter, Law.circleMaxDiameter))
+            val circlePush = push(onCircle, onCircle, circleDiameter / 2)
             val moodSide = sized(maxOf(Law.moodMinSide, scale * Law.moodRatio, if (circleDrawn) circleDiameter else 0.0))
+            val moodOverhang = scale * Law.moodOverhangRatio
+            val moodReach = half + moodOverhang - moodSide / 2
             val peekDiameter = sized(clamp(scale * Law.peekRatio, Law.peekMinDiameter, Law.peekMaxDiameter))
+            val peekPush = push(onCircle, onCircle, peekDiameter / 2)
+
             val iconWidth = sized(clamp(scale * Law.batteryWidthRatio, Law.batteryMinWidth, Law.batteryMaxWidth))
-            val corner = if (shown) {
-                AvatarAdornmentPoint(scale * Law.batteryOffsetXRatio, scale * Law.batteryOffsetYRatio)
-            } else {
-                AvatarAdornmentPoint(0.0, 0.0)
-            }
+            val iconHeight = iconWidth / Law.batteryBodyAspect
+            val phoneGlyph = sized(clamp(scale * Law.phoneRatio, Law.phoneMinGlyph, Law.phoneMaxGlyph))
+            val cornerX = sized(scale * Law.batteryOffsetXRatio)
+            val cornerY = sized(scale * Law.batteryOffsetYRatio)
             val cornerDrawn = size >= Law.batteryMinAvatar
+            val capsuleEnd = iconHeight / 2 + rim * Law.plateBatteryYRims
+            val capsuleWidth = iconWidth + 2 * rim * Law.plateBatteryXRims
+            val batteryPush = push(half - (cornerX + capsuleWidth - capsuleEnd), half - (cornerY + capsuleEnd), capsuleEnd)
+            val discRadius = phoneGlyph / 2 + rim * Law.plateDiscRims
+            val phonePush = push(half - (cornerX + discRadius), half - (cornerY + discRadius), discRadius)
 
             val fontSize = sized(clamp(roundHalfUp(scale * Law.orbitFontRatio), Law.orbitMinFont, Law.orbitMaxFont))
-            val radius = maxOf(size / 2 + Law.orbitStoryRingOutset, painted) + Law.orbitGap + fontSize / 2
-            val presenceRatio = if (here) Law.presenceHereRatio else Law.presenceRatio
+            val radius = maxOf(half + Law.orbitStoryRingOutset, painted) + Law.orbitGap + fontSize / 2
 
             return AvatarAdornments(
-                rim = sized(clamp(roundHalfUp(scale * Law.rimRatio * 2) / 2, Law.rimMin, Law.rimMax)),
+                rim = rim,
                 presence = Presence(
-                    diameter = sized(maxOf(Law.presenceMinDiameter, scale * presenceRatio)),
-                    center = AvatarAdornmentPoint(size * FAR_ANCHOR, size * FAR_ANCHOR),
+                    diameter = presenceDiameter,
+                    center = AvatarAdornmentPoint(size * FAR_ANCHOR + presencePush, size * FAR_ANCHOR + presencePush),
                 ),
-                mood = Mood(drawn = shown, side = moodSide, glyph = moodSide * Law.moodGlyphRatio, overhang = scale * Law.moodOverhangRatio),
+                mood = Mood(
+                    drawn = shown,
+                    side = moodSide,
+                    glyph = moodSide * Law.moodGlyphRatio,
+                    overhang = moodOverhang + push(moodReach, moodReach, moodSide / 2),
+                ),
                 circle = CircleBadge(
                     drawn = circleDrawn,
                     diameter = circleDiameter,
                     glyph = circleDiameter * Law.circleGlyphRatio,
-                    center = AvatarAdornmentPoint(size * NEAR_ANCHOR, size * FAR_ANCHOR),
+                    center = AvatarAdornmentPoint(size * NEAR_ANCHOR - circlePush, size * FAR_ANCHOR + circlePush),
                 ),
                 peek = Peek(
                     drawn = size >= Law.peekMinAvatar,
                     diameter = peekDiameter,
                     glyph = peekDiameter * Law.peekGlyphRatio,
-                    center = AvatarAdornmentPoint(size * FAR_ANCHOR, size * NEAR_ANCHOR),
+                    center = AvatarAdornmentPoint(size * FAR_ANCHOR + peekPush, size * NEAR_ANCHOR - peekPush),
                 ),
                 battery = Battery(
                     drawn = cornerDrawn,
                     iconWidth = iconWidth,
-                    iconHeight = iconWidth / Law.batteryBodyAspect,
+                    iconHeight = iconHeight,
                     showsLevel = cornerDrawn && iconWidth >= Law.batteryMinLevelWidth,
-                    offset = corner,
+                    offset = AvatarAdornmentPoint(cornerX - batteryPush, cornerY - batteryPush),
                 ),
                 phone = Phone(
                     drawn = cornerDrawn,
-                    glyph = sized(clamp(scale * Law.phoneRatio, Law.phoneMinGlyph, Law.phoneMaxGlyph)),
-                    offset = corner,
+                    glyph = phoneGlyph,
+                    offset = AvatarAdornmentPoint(cornerX - phonePush, cornerY - phonePush),
                 ),
                 orbit = Orbit(
                     drawn = size >= Law.orbitMinAvatar,
                     fontSize = fontSize,
                     radius = sized(radius),
                     side = sized(2 * (radius + fontSize)),
-                    reach = sized(radius + fontSize / 2 - size / 2),
+                    reach = sized(radius + fontSize / 2 - half),
                 ),
             )
         }`;
@@ -368,8 +428,9 @@ const range = (from: number, to: number, step: number): readonly number[] =>
 /** Chaque entier jusqu'à 72 (tous les seuils et planchers y tombent), puis de 4 en 4, puis les grands formats. */
 const FIXTURE_SIZES: readonly number[] = [...range(1, 72, 1), ...range(76, 160, 4), 176, 192, 200, 240, 256, 320];
 const FRACTIONAL_SIZES: readonly number[] = [21.5, 27.9, 28.1, 35.5, 43.5, 55.9, 56.1, 63.75];
-const FRAMED_SIZES: readonly number[] = [40, 44, 56, 88, 112, 160];
-const FRAME_REACHES: readonly number[] = [1.2, 1.4];
+const FRAMED_SIZES: readonly number[] = [20, 28, 36, 40, 44, 52, 56, 80, 88, 90, 112, 160];
+/** 0,84 : le cadre tient dans l'empreinte (web) ; 1 : la boîte normalisée d'iOS et d'Android ; 1,2 et 1,4 : un film qui déborde. */
+const FRAME_REACHES: readonly number[] = [0.84, 1, 1.2, 1.4];
 const HERE_SIZES: readonly number[] = [20, 24, 32, 44, 56, 72, 88, 112, 160];
 const INVALID_SIZES: readonly number[] = [0, -4];
 

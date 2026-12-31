@@ -105,11 +105,13 @@ nonisolated extension KernelKeptPiece {
 
 nonisolated extension KernelManifest {
     /// Le nom montré, et celui sous lequel une copie part.
-    var shownName: String {
+    var shownName: String { shownName(in: .current) }
+
+    func shownName(in timeZone: TimeZone) -> String {
         if let chosen = KernelIncomingName.chosen(name, mimeType: mimeType) { return chosen }
         let named = (name as NSString).pathExtension
         let ext = named.isEmpty ? UTType(mimeType: mimeType)?.preferredFilenameExtension ?? "" : named
-        return KernelIncomingName.libraryItem(mimeType: mimeType, fileExtension: ext, at: addedAt, taken: [])
+        return KernelIncomingName.libraryItem(mimeType: mimeType, fileExtension: ext, at: addedAt, taken: [], timeZone: timeZone)
     }
 }
 

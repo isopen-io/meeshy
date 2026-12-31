@@ -3,6 +3,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { sendSuccess, sendBadRequest, sendInternalError } from '../../utils/response.js';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { getRequestContext } from '../../services/GeoIPService';
+import { readDeclaredPhone } from '../../services/auth/declared-phone';
 import { clientRateKey } from '../../utils/client-rate-key';
 import { createCustomRateLimiter } from '../../utils/rate-limiter.js';
 import { candidatsDePseudo, pseudoIndisponible } from '../../utils/username-candidates';
@@ -188,12 +189,10 @@ export async function directoryAvailabilityRoutes(fastify: FastifyInstance) {
       if (phoneNumber) {
         // Le pays FOURNI dispense de la géolocalisation : l'attendre retardait la
         // réponse sur un tiers lent pour un résultat qu'on ne lit pas.
-        const paysParDefaut = country || (await getRequestContext(request))?.geoData?.country || 'FR';
-        const { normalizePhoneWithCountry } = await import('../../utils/normalize');
-        const normalise = normalizePhoneWithCountry(phoneNumber, paysParDefaut);
+        const lu = readDeclaredPhone({ phoneNumber, phoneCountryCode: country }, country ? undefined : await getRequestContext(request));
 
-        data.phoneNumber = normalise && normalise.isValid
-          ? { status: 'valid' as StatutForme, e164: normalise.phoneNumber }
+        data.phoneNumber = lu
+          ? { status: 'valid' as StatutForme, e164: lu.phoneNumber }
           : { status: 'invalid' as StatutForme, e164: null };
       }
 

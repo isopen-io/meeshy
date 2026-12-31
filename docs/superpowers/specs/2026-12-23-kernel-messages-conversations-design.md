@@ -67,6 +67,8 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 
 **Ce qu'on perd.** Pas de code propre par genre, et pas de code propre pour `KEPT` en première version. Pas de compte par genre avant ouverture. Un ancien client ne dit pas que ces éléments existent.
 
+**Amendé le 2026-12-30 (#26896).** Un genre peut avoir son propre code, si la personne le demande dans les réglages. Il quitte alors `KEPT` pour son dossier : `KEPT_MESSAGE`, `KEPT_POST` ou `KEPT_COMMUNITY`. Le serveur apprend combien ce dossier contient, et l'app le dit au moment du choix. Sans cette demande, rien ne change : tout reste dans `KEPT`, sans genre visible. Un ajout va toujours à `KEPT` et ne demande pas ce code ; il rejoint son dossier quand on ouvre celui-ci. Décision : `services/gateway/decisions/2026-12-30-un-genre-garde-a-part-dans-le-kernel-a-son-dossier-et-son-code-26896.md`.
+
 **Écarté.** Ranger un message dans `DOCUMENT` ne demandait aucun changement de serveur, mais un client livré l'aurait montré comme un fichier inconnu, avec le nom de l'auteur. Quatre catégories neuves auraient dit au serveur ce que l'on garde.
 
 ### D2. La copie d'un message
@@ -176,6 +178,12 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 9. **Pertes à dire** : verrouiller demande désormais le réseau et le Kernel ; ouvrir demande le code du Kernel, plus celui à 4 chiffres ni le visage ; le serveur apprend quelles conversations sont verrouillées ; elles quittent le web ; dix codes faux détruisent le Kernel et imposent la reprise (D6).
 
 **Le geste.** `PUT` idempotent, coffre ouvert, en ligne seulement. L'app refuse tant qu'un message est en attente d'envoi. La confirmation dit : ce que Meeshy voit encore (D4), que la conversation disparaît du web et des versions anciennes, et ce que ferait la destruction du Kernel (D6).
+
+**Étape du 2026-12-28 (directive du porteur, #26776, #26777), en attendant le marqueur.** « La mise de chat dans le Kernel se fait lorsqu'on a protégé un chat » : le geste se fait donc en deux temps, et cette étape remplace les points 1 et 5 de la règle ci-dessus.
+- « Verrouiller » garde son code local. Le chat quitte la liste ordinaire et vit derrière l'entrée « Chats protégés », montrée par un second tirage de la liste. Sa roue dentée peut remplacer ce tirage par un code libre, tapé dans la recherche (#26798). Un balayage vers la droite y offre « Kernel », et nulle part ailleurs. Aucun widget ne le nomme ; le partage le propose encore (#26791).
+- Le rangement est **local à l'iPhone** : la liste des chats rangés est au trousseau, le serveur n'apprend rien, le web et les autres appareils montrent encore le chat. L'app dit « dans le Kernel de cet appareil ».
+- Un chat rangé garde son code local, ne paraît ni dans la liste, ni dans le widget, ni dans l'extension de partage, et ne s'ouvre que depuis la puce « Chats » du Kernel ouvert. Kernel absent ou détruit : il redevient un chat protégé, avec son code.
+- Le marqueur serveur (D3, #26057) reste la cible ; il reprendra ces chats par la proposition du point 3.
 
 **Une conversation E2EE attend le lot 5.** Ses messages arrivent quand le Kernel est verrouillé, et la copie déchiffrée de l'appareil peut être la seule [supposé] : il faut pouvoir la sceller sans code (#25158). D'ici là, « Verrouiller » y garde le code local.
 

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,10 +40,13 @@ import coil.compose.AsyncImage
 import kotlin.math.roundToInt
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.media.MediaUploadItem
-import me.meeshy.sdk.media.previewModel
 import me.meeshy.sdk.model.composer.ComposerMediaRole
 import me.meeshy.sdk.model.media.MediaUploadProgress
 import me.meeshy.sdk.model.scene.ForegroundMediaFrame
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyProgressRing
+import me.meeshy.ui.component.media.ComposerVideoFrame
+import me.meeshy.ui.component.media.rememberComposerPicture
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -52,7 +54,7 @@ import me.meeshy.ui.theme.MeeshySpacing
 /**
  * L'espace réservé d'un média qui entre dans la scène (R5 de #13863) : à la place que R4 lui a donnée — [fillsScene] pour
  * le fond d'une diapo qui n'en a pas, sinon centré sur ([x], [y]), là où se posera le prochain objet —, avec [preview] (la
- * vignette locale, `null` pour une vidéo : une forme neutre), [fraction] de l'envoi (`null` : encore en préparation) et
+ * vignette locale, `null` tant qu'elle ne se lit pas : une forme neutre), [fraction] de l'envoi (`null` : encore en préparation) et
  * [more] médias de la même sélection qui fondent leur propre diapo ; [isVideo] choisit le libellé « Chargement de l'image… / de la vidéo… » de la préparation.
  */
 @Immutable
@@ -68,15 +70,15 @@ internal data class IncomingMediaPlaceholder(
 
 /**
  * Ce que le choix dit d'un média AVANT que sa copie existe (#16205, iOS `ComposerSceneIntake.thumbnail`) : s'il est une
- * vidéo, et pour une photo l'adresse choisie, que Coil décode à la taille de l'espace réservé. Une vidéo n'a pas de vignette
- * tant qu'elle n'est pas copiée : une forme neutre, mais qui dit « Chargement de la vidéo… ».
+ * vidéo, et sa vignette lue à l'adresse choisie — la photo, que Coil décode à la taille de l'espace réservé, ou la première
+ * image de la vidéo ([ComposerVideoFrame], #14705).
  */
 @Immutable
 data class IncomingMediaHint(val preview: Any?, val isVideo: Boolean) {
     companion object {
         fun of(picked: Any, mimeType: String?): IncomingMediaHint {
             val isVideo = mimeType?.startsWith("video", ignoreCase = true) == true
-            return IncomingMediaHint(preview = picked.takeUnless { isVideo }, isVideo = isVideo)
+            return IncomingMediaHint(preview = if (isVideo) ComposerVideoFrame(picked.toString()) else picked, isVideo = isVideo)
         }
     }
 }
@@ -93,7 +95,7 @@ internal fun StoryComposerUiState.incomingPlaceholder(): IncomingMediaPlaceholde
         fillsScene = first.role == ComposerMediaRole.BACKGROUND && !first.newSlide,
         x = at?.x ?: CENTER,
         y = at?.y ?: CENTER,
-        preview = if (item != null) item.takeUnless { itemIsVideo == true }?.previewModel else hint?.preview,
+        preview = if (item != null) ComposerPicture.of(item) else hint?.preview,
         fraction = incomingFraction(uploadingMedia, incomingMedia),
         more = mediaLandings.size - 1,
         isVideo = itemIsVideo ?: hint?.isVideo ?: false,
@@ -151,7 +153,7 @@ private fun IncomingMediaCard(placeholder: IncomingMediaPlaceholder, onCancel: (
     val status = fraction?.let { stringResource(R.string.story_composer_incoming_sending, (it * PERCENT).roundToInt()) }
         ?: stringResource(R.string.story_composer_incoming_preparing)
     Box(modifier.clip(RoundedCornerShape(MeeshyRadius.md)).background(NEUTRAL_SHAPE)) {
-        placeholder.preview?.let { preview ->
+        rememberComposerPicture(placeholder.preview)?.let { preview ->
             AsyncImage(model = preview, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
         }
         Box(Modifier.matchParentSize().background(PREVIEW_VEIL))
@@ -165,11 +167,7 @@ private fun IncomingMediaCard(placeholder: IncomingMediaPlaceholder, onCancel: (
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
         ) {
-            if (fraction == null) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = RING_STROKE, modifier = Modifier.size(RING))
-            } else {
-                CircularProgressIndicator(progress = { fraction }, color = Color.White, strokeWidth = RING_STROKE, modifier = Modifier.size(RING))
-            }
+            MeeshyProgressRing(progress = fraction, label = null, diameter = RING, showsPercent = false, tone = MeeshyGlassTone.Plain)
             Text(status, color = Color.White, style = MaterialTheme.typography.labelMedium)
             if (fraction == null) {
                 val loading = if (placeholder.isVideo) R.string.story_composer_loadingVideo else R.string.story_composer_loadingImage
@@ -210,11 +208,8 @@ internal fun IncomingWaitingBadge(phase: PendingUploadPhase = PendingUploadPhase
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
     ) {
         when (phase) {
-            PendingUploadPhase.SENDING -> if (fraction == null) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = BADGE_STROKE, modifier = Modifier.size(BADGE_ICON))
-            } else {
-                CircularProgressIndicator(progress = { fraction }, color = Color.White, strokeWidth = BADGE_STROKE, modifier = Modifier.size(BADGE_ICON))
-            }
+            PendingUploadPhase.SENDING ->
+                MeeshyProgressRing(progress = fraction, label = null, diameter = BADGE_ICON, showsPercent = false, tone = MeeshyGlassTone.Plain)
             PendingUploadPhase.OFFLINE ->
                 Icon(MeeshyIcons.Hourglass, contentDescription = null, tint = Color.White, modifier = Modifier.size(BADGE_ICON))
             PendingUploadPhase.FAILED -> Unit
@@ -258,7 +253,7 @@ internal fun IncomingStickerPlaceholderLayer(placeholder: IncomingStickerPlaceho
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = RING_STROKE, modifier = Modifier.size(RING))
+                MeeshyProgressRing(progress = null, label = null, diameter = RING, tone = MeeshyGlassTone.Plain)
             }
             IncomingCancel(onCancel, Modifier.align(Alignment.TopEnd).offset(x = TARGET / 2, y = -TARGET / 2))
         }
@@ -268,14 +263,12 @@ internal fun IncomingStickerPlaceholderLayer(placeholder: IncomingStickerPlaceho
 /** L'anneau d'un sticker dont l'image est encore en route : il se publie à son arrivée. */
 @Composable
 internal fun IncomingStickerRing(modifier: Modifier = Modifier) {
-    val label = stringResource(R.string.story_composer_incoming_a11y)
-    CircularProgressIndicator(
-        color = Color.White,
-        strokeWidth = RING_STROKE,
-        modifier = modifier
-            .size(STICKER_RING)
-            .background(PREVIEW_VEIL, CircleShape)
-            .semantics { contentDescription = label },
+    MeeshyProgressRing(
+        progress = null,
+        label = stringResource(R.string.story_composer_incoming_a11y),
+        modifier = modifier.background(PREVIEW_VEIL, CircleShape),
+        diameter = STICKER_RING,
+        tone = MeeshyGlassTone.Plain,
     )
 }
 
@@ -309,8 +302,6 @@ private val NEUTRAL_SHAPE = Color.White.copy(alpha = 0.16f)
 private val PREVIEW_VEIL = Color.Black.copy(alpha = 0.38f)
 private val RING = 36.dp
 private val STICKER_RING = 22.dp
-private val RING_STROKE = 3.dp
 private val TARGET = 48.dp
 private val BADGE_ICON = 14.dp
-private val BADGE_STROKE = 2.dp
 private val NOTICE_VERTICAL = 6.dp

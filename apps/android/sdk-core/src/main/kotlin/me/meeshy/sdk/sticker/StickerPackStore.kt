@@ -5,6 +5,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import me.meeshy.sdk.model.sticker.StickerPackAliases
 import me.meeshy.sdk.model.sticker.StickerPackState
 import me.meeshy.sdk.model.sticker.StickerPackSummary
@@ -54,8 +55,24 @@ public class StickerPackStore @Inject constructor(private val api: StickerPackAp
         val result = apiCall { if (install) api.install(slug) else api.uninstall(slug) }
         val ok = result is NetworkResult.Success
         _state.value = if (ok) _state.value.settle(slug) else _state.value.rollback(slug)
-        if (ok) refresh()
+        if (ok) settleShelf(slug, install, (result as NetworkResult.Success).data)
         return ok
+    }
+
+    /**
+     * L'étagère après un geste confirmé (#26655), sans relire tous les paquets : un retrait se filtre sur place ; un ajout
+     * prend les stickers que la réponse porte, à défaut la fiche de CE paquet (ni la Boutique ni l'écriture ne servent ses
+     * stickers). La liste entière ne se relit que si elle n'était pas connue ou si la fiche ne vient pas.
+     */
+    private suspend fun settleShelf(slug: String, install: Boolean, served: StickerPackSummary?) {
+        if (_packs.value == null) return refresh()
+        if (!install) {
+            _packs.update { shelf -> shelf?.filter { it.slug != slug } }
+            return
+        }
+        val pack = served?.takeIf { it.items.isNotEmpty() } ?: apiCall { api.detail(slug) }.getOrNull() ?: return refresh()
+        if (!_state.value.isInstalled(slug)) return
+        _packs.update { shelf -> shelf?.filter { it.slug != slug }?.plus(pack.copy(slug = slug, installed = true)) }
     }
 
     /**

@@ -10,6 +10,7 @@ import { refreshFeedAction } from '@/lib/api/query';
 import { STORIES_QUERY_PREFIX } from '@/lib/api/stories';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
 import { createPublicationKeyring, type PublicationKeyring } from '@/lib/stories/publication-mutation-key';
 import { STUDIO_PLATE } from '@/routes/story-compose-chrome';
 import { useRiseRebound } from '@/routes/studio-rebound';
@@ -136,29 +137,45 @@ export function StudioPendingBand(props: {
   readonly unsent?: { readonly discard: () => void } | null;
   readonly volatile?: boolean;
 }) {
-  const { awaitingNetwork, sending } = props.pending;
-  const cancellable = awaitingNetwork || sending;
-  const unsent = cancellable ? null : (props.unsent ?? null);
-  if (unsent !== null) {
-    return (
-      <MeeshyGlass tone="theme" role="status" data-studio-unsent {...(props.online ? {} : { 'data-studio-offline': '' })} className={BAND} style={{ color: 'var(--color-ios-ink)' }}>
-        <p className="min-w-0 flex-1">{translate(props.lang, props.online ? 'story.studio.unsent' : 'story.studio.unsent.offline')}</p>
-        <MeeshyButton title={translate(props.lang, 'story.studio.unsent.discard')} kind="danger" size={44} onPress={unsent.discard} data={{ 'data-studio-unsent-discard': '' }} />
-      </MeeshyGlass>
-    );
-  }
-  if (cancellable) return null;
-  const volatile = props.volatile === true && props.online;
-  if (props.online && !volatile) return null;
+  const state = bandOf(props);
+  /* Un bandeau qui part se replie, celui qui le remplace monte dans le même rendu (#18335). */
+  return <ExitPresence scope="studio-band">{state === null ? null : <Band key={state} state={state} lang={props.lang} onDiscard={props.unsent?.discard} />}</ExitPresence>;
+}
+
+type BandState = 'unsent' | 'unsent-offline' | 'volatile' | 'offline';
+
+const BAND_COPY = {
+  unsent: 'story.studio.unsent',
+  'unsent-offline': 'story.studio.unsent.offline',
+  volatile: 'story.studio.volatile',
+  offline: 'story.studio.offline',
+} as const satisfies Readonly<Record<BandState, string>>;
+
+const BAND_PROBES: Readonly<Record<BandState, Readonly<Record<`data-${string}`, string>>>> = {
+  unsent: { 'data-studio-unsent': '' },
+  'unsent-offline': { 'data-studio-unsent': '', 'data-studio-offline': '' },
+  volatile: { 'data-studio-volatile': '' },
+  offline: { 'data-studio-offline': '' },
+};
+
+function bandOf(props: Parameters<typeof StudioPendingBand>[0]): BandState | null {
+  if (props.pending.awaitingNetwork || props.pending.sending) return null;
+  if (props.unsent !== undefined && props.unsent !== null) return props.online ? 'unsent' : 'unsent-offline';
+  if (!props.online) return 'offline';
+  return props.volatile === true ? 'volatile' : null;
+}
+
+function Band({ state, lang, onDiscard }: { readonly state: BandState; readonly lang: InterfaceLanguage; readonly onDiscard: (() => void) | undefined }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useExitMotion(ref);
   return (
-    <MeeshyGlass
-      tone="theme"
-      role="status"
-      {...(volatile ? { 'data-studio-volatile': '' } : { 'data-studio-offline': '' })}
-      className={BAND}
-      style={{ color: 'var(--color-ios-ink)' }}
-    >
-      <p className="min-w-0 flex-1">{translate(props.lang, volatile ? 'story.studio.volatile' : 'story.studio.offline')}</p>
-    </MeeshyGlass>
+    <div ref={ref}>
+      <MeeshyGlass tone="theme" role="status" {...BAND_PROBES[state]} className={BAND} style={{ color: 'var(--color-ios-ink)' }}>
+        <p className="min-w-0 flex-1">{translate(lang, BAND_COPY[state])}</p>
+        {onDiscard === undefined ? null : (
+          <MeeshyButton title={translate(lang, 'story.studio.unsent.discard')} kind="danger" size={44} onPress={onDiscard} data={{ 'data-studio-unsent-discard': '' }} />
+        )}
+      </MeeshyGlass>
+    </div>
   );
 }

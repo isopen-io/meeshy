@@ -9,6 +9,7 @@
 
 import { describe, it, expect } from '@jest/globals';
 import type { CommunityUpdatedEventData } from '@meeshy/shared/types/socketio-events';
+import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
 import {
   broadcastCommunityUpdated,
   scheduleCommunityUpdatedBroadcast,
@@ -27,12 +28,12 @@ type CommunityRow = {
   readonly avatar: string | null;
   readonly banner: string | null;
   readonly isPrivate: boolean;
-  readonly isActive: boolean;
+  readonly deletedAt: Date | null;
   readonly createdBy: string;
   readonly updatedAt: Date;
   readonly secretNote?: string;
 };
-type MemberRow = { readonly communityId: string; readonly userId: string; readonly isActive: boolean; readonly email?: string; readonly isOnline?: boolean };
+type MemberRow = { readonly communityId: string; readonly userId: string; readonly leftAt: Date | null; readonly email?: string; readonly isOnline?: boolean };
 
 const community = (overrides: Partial<CommunityRow> = {}): CommunityRow => ({
   id: COMMUNITY,
@@ -42,7 +43,7 @@ const community = (overrides: Partial<CommunityRow> = {}): CommunityRow => ({
   avatar: 'community/avatar.webp',
   banner: null,
   isPrivate: true,
-  isActive: true,
+  deletedAt: null,
   createdBy: CREATOR,
   updatedAt: UPDATED_AT,
   secretNote: 'ne part jamais',
@@ -51,30 +52,28 @@ const community = (overrides: Partial<CommunityRow> = {}): CommunityRow => ({
 const member = (userId: string, overrides: Partial<MemberRow> = {}): MemberRow => ({
   communityId: COMMUNITY,
   userId,
-  isActive: true,
+  leftAt: null,
   email: `${userId}@example.com`,
   isOnline: true,
   ...overrides,
 });
 
-type CommunityWhere = { id: string; isActive: boolean };
-type MemberWhere = { communityId: string; isActive: boolean };
 type Select = Readonly<Record<string, unknown>>;
 
 const project = <T extends object>(row: T, select: Select): Partial<T> =>
   Object.fromEntries(Object.entries(row).filter(([key]) => select[key] === true)) as Partial<T>;
 
 const fakePrisma = (communities: readonly CommunityRow[], members: readonly MemberRow[]) => {
-  const memberMatches = (row: MemberRow, where: MemberWhere) => row.communityId === where.communityId && row.isActive === where.isActive;
+  const memberMatches = (row: MemberRow, where: MongoDocument) => matchesMongoWhere(row, where);
   return {
     community: {
-      findFirst: async (args: { where: CommunityWhere; select: Select }) => {
-        const row = communities.find((c) => c.id === args.where.id && c.isActive === args.where.isActive);
+      findFirst: async (args: { where: MongoDocument; select: Select }) => {
+        const row = communities.find((c) => matchesMongoWhere(c, args.where));
         return row === undefined ? null : project(row, args.select);
       },
     },
     communityMember: {
-      findMany: async (args: { where: MemberWhere; select: Select }) =>
+      findMany: async (args: { where: MongoDocument; select: Select }) =>
         members.filter((row) => memberMatches(row, args.where)).map((row) => project(row, args.select)),
     },
   };
@@ -102,14 +101,14 @@ describe('broadcastCommunityUpdated', () => {
   it("n'atteint ni un ancien membre ni le membre d'une autre communauté", async () => {
     const { sent } = await run(
       [community()],
-      [member('u-a'), member('u-left', { isActive: false }), member('u-elsewhere', { communityId: OTHER })],
+      [member('u-a'), member('u-left', { leftAt: UPDATED_AT }), member('u-elsewhere', { communityId: OTHER })],
     );
 
     expect(sent.map((s) => s.userId).sort()).toEqual(['u-a', CREATOR].sort());
   });
 
   it("porte l'identité écrite et RIEN à côté — ni membres, ni présence, ni coordonnées", async () => {
-    const { sent } = await run([community()], [member('u-a'), member('u-b', { isActive: false })]);
+    const { sent } = await run([community()], [member('u-a'), member('u-b', { leftAt: UPDATED_AT })]);
 
     expect(sent[0]?.payload).toEqual({
       communityId: COMMUNITY,
@@ -126,7 +125,7 @@ describe('broadcastCommunityUpdated', () => {
   });
 
   it("une communauté désactivée ou disparue n'annonce rien", async () => {
-    expect((await run([community({ isActive: false })], [member('u-a')])).sent).toEqual([]);
+    expect((await run([community({ deletedAt: UPDATED_AT })], [member('u-a')])).sent).toEqual([]);
     expect((await run([], [member('u-a')])).sent).toEqual([]);
   });
 

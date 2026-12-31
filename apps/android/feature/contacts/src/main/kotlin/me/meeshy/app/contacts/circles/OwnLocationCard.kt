@@ -44,7 +44,9 @@ import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.relation.UnifiedMapDensity
 import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.ui.appearance.rememberAvatarRing
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.avatar.avatarDecoratedSpill
 import me.meeshy.ui.component.kit.MeeshyActionColumns
 import me.meeshy.ui.component.kit.MeeshyActionGrid
 import me.meeshy.ui.component.kit.MeeshyGlass
@@ -70,7 +72,7 @@ private val BADGE_GAP = 22.dp
 /**
  * MON épingle, iso `LocationMapPinsLayer` (iOS #22230) : mon avatar COMPLET — photo, couleur du nom, et mon humeur en bas à
  * droite quand mon statut en porte une (rien sinon, comme pour un ami) —, vivante quand quelqu'un me voit ; sans compte connu,
- * le glyphe « à moi ». Ma batterie, lue sur l'appareil, se pose SOUS l'épingle (#22199).
+ * le glyphe « à moi ». Ma batterie, lue sur l'appareil, se pose SOUS l'épingle (#22199), et sous ce que mon contour y peint.
  */
 @Composable
 internal fun OwnPin(face: OwnMapFace?, battery: OwnPinBattery?, isLive: Boolean, isSelected: Boolean, onOpen: () -> Unit) {
@@ -81,11 +83,18 @@ internal fun OwnPin(face: OwnMapFace?, battery: OwnPinBattery?, isLive: Boolean,
                 Icon(MeeshyIcons.PersonFilled, null, Modifier.size(18.dp), tint = Color.White)
             }
         } else {
-            MeeshyMapPin(label = label, isLive = isLive, isSelected = isSelected, onPress = onOpen) {
-                OwnAvatar(face, if (isSelected) MeeshyMapPinRecipe.SELECTED_DP else MeeshyMapPinRecipe.CONTENT_DP)
-            }
+            MeeshyMapPin(
+                label = label,
+                isLive = isLive,
+                isSelected = isSelected,
+                onPress = onOpen,
+                dress = { OwnAvatar(face, MeeshyMapPinRecipe.faceDp(isSelected)) },
+            ) {}
         }
-        battery?.let { OwnBatteryBadge(it, Modifier.align(Alignment.BottomCenter).offset(y = BADGE_GAP)) }
+        battery?.let {
+            val spill = avatarDecoratedSpill(rememberAvatarRing(face?.ring), MeeshyMapPinRecipe.faceDp(isSelected).dp)
+            OwnBatteryBadge(it, Modifier.align(Alignment.BottomCenter).offset(y = BADGE_GAP + spill))
+        }
     }
 }
 
@@ -98,6 +107,7 @@ private fun OwnAvatar(face: OwnMapFace, sizeDp: Float) {
         imageUrl = face.avatarUrl,
         userId = face.userId,
         moodEmoji = face.moodEmoji,
+        decorRing = face.ring,
     )
 }
 

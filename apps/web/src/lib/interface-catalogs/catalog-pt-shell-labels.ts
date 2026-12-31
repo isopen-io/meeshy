@@ -22,6 +22,7 @@ const ptShellLabels = {
   'thread.state.backToList': 'Voltar às conversas',
   'thread.state.error.title': 'Não foi possível carregar a conversa',
   'thread.state.loading': 'Carregando a conversa',
+  'thread.state.loaded': 'Conversa carregada',
   'thread.empty.title': 'Ainda não há mensagens',
   'thread.empty.body': 'Escreva a primeira — ela será traduzida para o idioma de cada um.',
   'thread.select.message': 'Selecionar esta mensagem',

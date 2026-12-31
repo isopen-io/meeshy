@@ -30,9 +30,19 @@ const prismaDouble = (rows = [
   membership(OWNED, 'group', 'creator'),
   membership(GLOBAL, 'global', 'member', 'meeshy'),
   membership(DIRECT, 'direct', 'member'),
-]) => ({
+], gone: readonly string[] = []) => ({
+  conversation: {
+    findMany: jest.fn<any>(async (args: any) =>
+      rows.filter((row) => args.where.id.in.includes(row.conversationId) && !gone.includes(row.conversationId)).map((row) => ({ id: row.conversationId, ...row.conversation }))),
+  },
   participant: {
-    findMany: jest.fn<any>(async (args: any) => (args.where.OR ? [] : rows)),
+    findMany: jest.fn<any>(async (args: any) => {
+      if (args.where.OR) return [];
+      if (args.select?.conversation && rows.some((row) => gone.includes(row.conversationId))) {
+        throw new Error('Inconsistent query result: Field conversation is required to return data, got `null` instead.');
+      }
+      return rows.map(({ conversation: _conversation, ...row }) => row);
+    }),
     groupBy: jest.fn<any>().mockResolvedValue([{ conversationId: DIRECT, _count: { _all: 2 } }]),
   },
 });
@@ -92,6 +102,18 @@ describe('announcePlatformRoleCapabilities — le rôle de plateforme change', (
     release();
     await Promise.all([promoted, demoted]);
     expect(emitted.map((e) => e.payload.viewerCapabilities.canMakeObsolete)).toEqual([true, false]);
+  });
+
+  it('une conversation qui n’existe plus n’empêche pas d’annoncer les autres (#26888)', async () => {
+    const gone = '507f1f77bcf86cd799439d09';
+    const prisma = prismaDouble([membership(gone, 'group', 'member'), membership(GROUP, 'group', 'member')], [gone]);
+    const { io, emitted } = ioDouble();
+    const onError = jest.fn();
+    await announcePlatformRoleCapabilities(prisma as never, {
+      io: io as never, userId: ALICE, previousRole: 'USER', newRole: 'ADMIN', updatedBy: ADMIN, onError,
+    });
+    expect(onError).not.toHaveBeenCalled();
+    expect(emitted.map((e) => e.payload.conversationId)).toEqual([GROUP]);
   });
 
   it('une lecture impossible ne rejette pas et n’émet rien', async () => {

@@ -289,15 +289,15 @@ struct CirclesTab: View {
 
 // MARK: - Couleur d'un niveau
 
-/// Une couleur par niveau, tirée des jetons `MeeshyColors` (aucune teinte codée en dur).
+/// Une couleur par niveau, tirée des jetons `MeeshyColors` (aucune teinte codée en dur). Sang et Proche portent la leur,
+/// celle de leur glyphe (`CircleLevelPaint`, #20532).
 enum CircleLevelColor {
     static func color(for level: RelationLevel) -> Color {
+        if let paint = CircleLevelPaint.of(level) { return paint.tint }
         switch level {
-        case .blood: return MeeshyColors.error
-        case .close: return MeeshyColors.warning
         case .friend: return MeeshyColors.success
         case .acquaintance: return MeeshyColors.info
-        case .community, .public: return MeeshyColors.neutral500
+        case .blood, .close, .community, .public: return MeeshyColors.neutral500
         }
     }
 }

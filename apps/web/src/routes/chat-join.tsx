@@ -28,6 +28,7 @@ import {
   type LinkRefusal,
 } from '@/lib/api/link-join';
 import { appQueryClient } from '@/lib/api/query-client';
+import { dropHeldGuest } from '@/lib/api/guest-sessions';
 import { heldAccountOf, sessionStore, type GuestIdentity } from '@/lib/api/session';
 import { USERNAME_MIN_LENGTH } from '@/lib/identity-bounds';
 import { translateInvite, type InviteCatalogKey } from '@/lib/i18n-invite-catalog';
@@ -150,7 +151,7 @@ const DEFAULT_DEPS: ChatJoinDeps = {
      (#8816) : le fil s'ouvre sous le COMPTE, l'identité anonyme est oubliée. */
   join: async (link, language) => {
     const result = await joinLinkAsMember(apiDeps, { link, language });
-    if (result.ok) sessionStore.getState().dropAnonymous(result.data.conversationId);
+    if (result.ok) dropHeldGuest(result.data.conversationId);
     return result;
   },
   joinGuest: (link, body) => joinLinkAsGuest(apiDeps, { link, body }),

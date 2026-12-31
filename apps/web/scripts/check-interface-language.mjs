@@ -182,9 +182,9 @@ async function measure({ name, locale, stored, want }, viewport, scheme) {
   const dir = await page.evaluate(() => ({ now: document.documentElement.dir, atBodyBirth: window.__dirAtBodyBirth ?? null }));
   expect(dir.now === want.dir, `${tag} : <html dir="${want.dir}"> (obtenu "${dir.now}")`);
   expect(dir.atBodyBirth === want.dir, `${tag} : dir="${want.dir}" dès la naissance de <body> (obtenu "${dir.atBodyBirth}")`);
-  await expectNoHorizontalScroll(page, '[data-links-family-title]', tag);
+  await expectNoHorizontalScroll(page, '[data-kit-chip="share"]', tag);
   expect((await page.locator('header h1').innerText()).trim() === want.title, `${tag} : titre « ${want.title} »`);
-  expect((await page.locator('[data-links-family-title]').first().innerText()).trim() === want.family, `${tag} : la première famille du hub dans la langue`);
+  expect((await page.locator('[data-kit-chip="share"]').first().innerText()).trim() === want.family, `${tag} : la première famille du hub dans la langue`);
   expect(
     (await page.locator('header a').first().getAttribute('aria-label')) === want.back,
     `${tag} : le retour s'annonce « ${want.back} »`,
@@ -195,9 +195,11 @@ async function measure({ name, locale, stored, want }, viewport, scheme) {
   );
 
   const reach = await page.evaluate(() => {
-    const family = document.querySelector('[data-links-family-title]');
+    const family = document.querySelector('[data-kit-chip="share"]');
     return [document.querySelector('header h1'), family].map((el) => {
       if (!el) return { found: false };
+      /* « Mes liens » pose ses filtres sous le lien de profil : à 568 px de haut, on y arrive en défilant. */
+      el.scrollIntoView({ block: 'center' });
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return {

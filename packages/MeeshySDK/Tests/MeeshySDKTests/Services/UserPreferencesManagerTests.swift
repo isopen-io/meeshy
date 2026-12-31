@@ -24,9 +24,11 @@ final class UserPreferencesManagerTests: XCTestCase {
         // this, `pendingCategories` from a prior test leaks into this one's
         // `shouldApplyRemote`/`applyRemote`-adjacent assertions.
         manager.pendingCategories.removeAll()
-        // #6624 — `fetchFromBackend()` relit aussi `GET /me/consents` : sans
-        // double, un témoin de relecture appellerait le vrai réseau.
+        // #6624 — `fetchFromBackend()` relit aussi `GET /me/consents` et
+        // `GET /translation-display` : sans double, un témoin de relecture
+        // appellerait le vrai réseau.
         manager.consentService = MockConsentService()
+        manager.translationRulesAPI = MockAPIClient()
         manager.grantedConsents = []
     }
 
@@ -42,6 +44,7 @@ final class UserPreferencesManagerTests: XCTestCase {
         manager.isAuthenticatedOverride = nil
         manager.service = PreferenceService.shared
         manager.consentService = ConsentService.shared
+        manager.translationRulesAPI = APIClient.shared
         manager.grantedConsents = []
         super.tearDown()
     }
@@ -192,6 +195,14 @@ final class UserPreferencesManagerTests: XCTestCase {
     func test_updateMessage_appliesTransform() {
         manager.updateMessage { $0.linkPreviewEnabled = false }
         XCTAssertFalse(manager.message.linkPreviewEnabled)
+    }
+
+    /// D4 (#22886, #22911) — couper les réponses suggérées vaut à l'instant sur l'appareil, puis part au serveur.
+    func test_updateMessage_suggestedRepliesOff_appliesAtOnceAndAwaitsSync() {
+        manager.updateMessage { $0.suggestedRepliesEnabled = false }
+
+        XCTAssertFalse(manager.message.suggestedRepliesEnabled)
+        XCTAssertTrue(manager.pendingCategories.contains(.message), "l'écriture est locale d'abord, la synchro suit")
     }
 
     // MARK: - updateVideo
@@ -595,7 +606,7 @@ final class UserPreferencesManagerTests: XCTestCase {
         mock.allPreferencesResult = .defaults
         mock.namedPreferencesResult = .defaults
         let cmid = try await chooseAutomaticTranslation(serving: mock)
-        manager.lastReadAt = Date()
+        manager.answeredAt[.preferences] = Date()
 
         await OfflineQueue.shared.publishOutcome(.exhausted(cmid: cmid))
         for _ in 0..<200 where manager.application.translationDisplay != nil { try await Task.sleep(nanoseconds: 10_000_000) }
@@ -894,6 +905,114 @@ final class UserPreferencesManagerTests: XCTestCase {
         XCTAssertEqual(consents.consentsCallCount, 1)
     }
 
+    // MARK: - UNE lecture par retour (#26646)
+
+    private static let joined = PreferencesSnapshot(
+        preferences: .defaults, categories: [], conversations: [],
+        consents: [ConsentEntry(purpose: ConsentPurpose.allCases[0].rawValue, granted: true, grantedAt: nil, policyVersion: "1")],
+        translationRules: [])
+
+    func test_fetchFromBackend_withTheBlocksJoined_readsNoUnitRoute() async {
+        let mock = MockPreferenceService()
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        mock.snapshotResult = Self.joined
+        let consents = MockConsentService()
+        manager.consentService = consents
+
+        await manager.fetchFromBackend()
+
+        XCTAssertEqual(mock.snapshotCallCount, 1)
+        XCTAssertEqual(consents.consentsCallCount, 0)
+        XCTAssertEqual(manager.grantedConsents, [ConsentPurpose.allCases[0]])
+    }
+
+    /// Un bloc en panne se lit à sa route, et lui seul.
+    func test_fetchFromBackend_aMissingBlock_isReadAtItsRoute() async {
+        let mock = MockPreferenceService()
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        mock.snapshotResult = PreferencesSnapshot(
+            preferences: .defaults, categories: [], conversations: [], consents: nil, translationRules: [])
+        let consents = MockConsentService()
+        manager.consentService = consents
+
+        await manager.fetchFromBackend()
+
+        XCTAssertEqual(consents.consentsCallCount, 1)
+    }
+
+    /// La liste de conversations et les réglages partagent la lecture du retour ; une lecture antérieure à la coupure ne
+    /// la rattrape pas.
+    func test_servedLists_sharesAReadStartedSince_andRereadsAnOlderOne() async {
+        let mock = MockPreferenceService()
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        mock.snapshotResult = Self.joined
+        let before = Date()
+        await manager.fetchFromBackend()
+
+        let shared = await manager.servedLists(readAfter: before)
+        XCTAssertNotNil(shared?.everyCategory)
+        XCTAssertEqual(mock.snapshotCallCount, 1)
+
+        _ = await manager.servedLists(readAfter: Date())
+        XCTAssertEqual(mock.snapshotCallCount, 2)
+    }
+
+    /// Sockets gardés vivants : aucune reconnexion ne viendra, le retour relit de lui-même (règles de traduction, #26310).
+    func test_foreground_withTheSocketKept_readsAtOnce() async {
+        let mock = MockPreferenceService()
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        mock.snapshotResult = Self.joined
+        let returns = PassthroughSubject<Void, Never>()
+        manager.observeForeground(
+            returns.eraseToAnyPublisher(), reconnections: Empty().eraseToAnyPublisher(), isConnected: { true })
+
+        returns.send(())
+        await Self.settleReconnect()
+
+        XCTAssertEqual(mock.snapshotCallCount, 1)
+    }
+
+    /// Socket coupé : la lecture attend la reconnexion, qui en demanderait une seconde.
+    func test_foreground_withTheSocketDown_readsOnceTheConnectionIsBack() async {
+        let mock = MockPreferenceService()
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        mock.snapshotResult = Self.joined
+        let returns = PassthroughSubject<Void, Never>()
+        let reconnections = PassthroughSubject<Void, Never>()
+        manager.observeSocketReconnection(reconnections.eraseToAnyPublisher())
+        manager.observeForeground(
+            returns.eraseToAnyPublisher(), reconnections: reconnections.eraseToAnyPublisher(), isConnected: { false })
+
+        returns.send(())
+        await Self.settleReconnect()
+        XCTAssertEqual(mock.snapshotCallCount, 0)
+
+        reconnections.send(())
+        await Self.settleReconnect()
+        XCTAssertEqual(mock.snapshotCallCount, 1)
+    }
+
+    /// L'écran des réglages tolère une lecture d'une minute (`maximumAge: 60`) ; au-delà il relit.
+    func test_fetchFromBackend_withinTheAgeTheCallerAccepts_readsNothing() async {
+        let mock = MockPreferenceService()
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        mock.allPreferencesResult = .defaults
+
+        manager.answeredAt[.preferences] = Date(timeIntervalSinceNow: -40)
+        await manager.fetchFromBackend(maximumAge: 60)
+        XCTAssertEqual(mock.getAllPreferencesCallCount, 0)
+
+        manager.answeredAt[.preferences] = Date(timeIntervalSinceNow: -80)
+        await manager.fetchFromBackend(maximumAge: 60)
+        XCTAssertEqual(mock.getAllPreferencesCallCount, 1)
+    }
+
     func test_fetchFromBackend_aFailedReadIsNotKept() async {
         let mock = MockPreferenceService()
         manager.service = mock
@@ -923,7 +1042,7 @@ final class UserPreferencesManagerTests: XCTestCase {
 
         subject.send(())
         await Self.settleReconnect()
-        manager.lastReadAt = .distantPast
+        manager.answeredAt[.preferences] = .distantPast
         subject.send(())
         await Self.settleReconnect()
 
@@ -1021,6 +1140,16 @@ private final class MockPreferenceService: PreferenceServiceProviding, @unchecke
         if !queuedResults.isEmpty { return queuedResults.removeFirst() }
         guard let allPreferencesResult else { throw MockPreferenceServiceError.notStubbed }
         return allPreferencesResult
+    }
+
+    /// Posé, `GET /me/preferences?include=` répond ceci ; `nil`, une passerelle qui ne joint rien.
+    var snapshotResult: PreferencesSnapshot?
+    private(set) var snapshotCallCount = 0
+
+    func getPreferencesSnapshot() async throws -> PreferencesSnapshot {
+        guard let snapshotResult else { return PreferencesSnapshot(preferences: try await getAllPreferences()) }
+        snapshotCallCount += 1
+        return snapshotResult
     }
 
     /// Posé, `GET /me/preferences?categories=` répond ceci ; `nil`, il répond comme la lecture complète.

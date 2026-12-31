@@ -124,16 +124,32 @@ public data class ListMessageSearchState(
     val query: String = "",
     val hits: List<ListMessageHit> = emptyList(),
     val phase: ListMessageSearchPhase = ListMessageSearchPhase.IDLE,
+    /**
+     * Le serveur attend « Chercher plus loin » (#26785) : un code ouvre les chats protégés depuis ce champ, donc rien de ce
+     * qui s'y tape ne part de lui-même.
+     */
+    val isHeld: Boolean = false,
 ) {
-    /** La section se montre dès qu'elle a des résultats, ou pendant une première recherche. */
+    /**
+     * La section se montre dès qu'elle a des résultats, pendant une première recherche, ou tant que le serveur a encore à
+     * répondre : « Aucun résultat » serait faux.
+     */
     val showsSection: Boolean
         get() = phase != ListMessageSearchPhase.IDLE &&
-            (hits.isNotEmpty() || phase == ListMessageSearchPhase.SEARCHING || phase == ListMessageSearchPhase.FAILED)
+            (hits.isNotEmpty() || isHeld || phase == ListMessageSearchPhase.SEARCHING || phase == ListMessageSearchPhase.FAILED)
 
     public fun started(query: String): ListMessageSearchState = copy(
         query = query,
         phase = if (hits.isNotEmpty()) ListMessageSearchPhase.REVALIDATING else ListMessageSearchPhase.SEARCHING,
+        isHeld = false,
     )
+
+    /** Le serveur n'a pas encore été interrogé pour [query], ou n'a pas répondu au geste : le geste reste offert. */
+    public fun held(query: String): ListMessageSearchState = if (query == this.query) copy(isHeld = true) else this
+
+    /** Un verrou posé pendant que des résultats sont à l'écran les retire : leur texte n'attend pas la frappe suivante. */
+    public fun concealing(isConcealed: (conversationId: String) -> Boolean): ListMessageSearchState =
+        if (hits.none { isConcealed(it.conversationId) }) this else copy(hits = hits.filterNot { isConcealed(it.conversationId) })
 
     /** Les résultats de l'appareil, servis sans attendre ; [remotePending] dit si le serveur doit encore répondre. */
     public fun withLocal(query: String, local: List<ListMessageHit>, remotePending: Boolean): ListMessageSearchState {

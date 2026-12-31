@@ -3,7 +3,7 @@ import { kernelAttemptsBeforeNextConsequence } from '@meeshy/shared/utils/kernel
 import { encodeBase64Url } from './bytes';
 import type { KernelKeptRefusal } from './kernel-kept-gate';
 import { KernelRefused, type KernelRefusal } from './kernel-refusal';
-import type { KernelCategory, KernelStatus } from './kernel-wire';
+import type { KernelCodeFolder, KernelStatus } from './kernel-wire';
 
 export type KernelLockInfo = {
   readonly failures: number;
@@ -16,9 +16,14 @@ export type KernelLockInfo = {
 /** Le portillon a refusé ce message (#26055). Le même geste, tout de suite, serait refusé pareil. */
 export type KernelKeptProblem = `kept:${KernelKeptRefusal}` | 'message-too-large';
 
+/** Le même geste échouerait pareil. `file-changed` : le fichier n'est plus celui que sa ligne tient, il se choisit de nouveau. */
+export type KernelFinalProblem = KernelKeptProblem | 'file-changed';
+
 /** Ce qu'un échec dit à la personne ; l'écran le traduit. */
 export type KernelProblem =
   | 'unavailable'
+  /** La passerelle est là, mais n'a pas pu répondre. */
+  | 'no-answer'
   | 'offline'
   | 'locked'
   | 'password'
@@ -26,6 +31,8 @@ export type KernelProblem =
   | 'too-many-attempts'
   | 'too-many-code-changes'
   | 'category-closed'
+  /** Des éléments de ce dossier à part n'ont pas pu en sortir : son code reste. */
+  | 'apart-not-emptied'
   | 'code-not-proven'
   | 'destroyed'
   | 'interrupted'
@@ -34,10 +41,10 @@ export type KernelProblem =
   | 'too-large'
   | 'position-refused'
   | 'generic'
-  | KernelKeptProblem;
+  | KernelFinalProblem;
 
 /** Réessayer ne changerait rien : l'élément s'abandonne. */
-export const isFinalProblem = (problem: string): problem is KernelKeptProblem => problem.startsWith('kept:') || problem === 'message-too-large';
+export const isFinalProblem = (problem: string): problem is KernelFinalProblem => problem.startsWith('kept:') || problem === 'message-too-large' || problem === 'file-changed';
 
 export type KernelPhase =
   | { readonly kind: 'loading' }
@@ -56,6 +63,8 @@ export type KernelUnlockOutcome =
   | { readonly kind: 'opened' }
   | { readonly kind: 'wrong'; readonly info: KernelLockInfo }
   | { readonly kind: 'paused'; readonly until: number }
+  /** Une autre ouverture tient la place, ou trop ont été interrompues : rien n'est compté, et le code se retape à cette heure. */
+  | { readonly kind: 'waiting'; readonly until: number; readonly interrupted: boolean }
   | { readonly kind: 'destroyed' }
   /** Rien n'est parti : un échec de plus détruit le coffre, et la personne ne l'a pas encore accepté. */
   | { readonly kind: 'last-try' }
@@ -65,6 +74,13 @@ export type KernelUnlockOutcome =
 export class KernelCategoryClosed extends Error {
   constructor() {
     super('kernel category closed');
+  }
+}
+
+/** Retirer le code d'un dossier à part laisserait derrière ce qui n'a pas pu en sortir (#26896) : rien n'est retiré. */
+export class KernelApartNotEmptied extends Error {
+  constructor() {
+    super('kernel separate folder not emptied');
   }
 }
 
@@ -88,8 +104,15 @@ export class KernelTooLarge extends Error {
   }
 }
 
+/** Le fichier a changé, ou ne se lit plus : ce qu'on a choisi ne peut plus se garder, ni sa ligne en tenir lieu. */
+export class KernelFileChanged extends Error {
+  constructor() {
+    super('kernel: the file changed since it was kept');
+  }
+}
+
 /** Pourquoi un message ne se gardera pas : quitter le Kernel oublie son brouillon, là où un média se reprend. `unconfirmed` : sa validation était partie. */
-export type KernelKeepLoss = 'not-kept' | 'unconfirmed' | KernelKeptProblem;
+export type KernelKeepLoss = 'not-kept' | 'unconfirmed' | KernelFinalProblem;
 
 /** Le message n'a plus le droit d'être gardé : son dépôt est retiré, rien n'en reste. */
 export class KernelMessageRefused extends Error {
@@ -132,8 +155,10 @@ export function statusAfter(status: KernelStatus, refusal: KernelRefusal, now: n
 
 export function problemOf(error: unknown): KernelProblem {
   if (error instanceof KernelCategoryClosed) return 'category-closed';
+  if (error instanceof KernelApartNotEmptied) return 'apart-not-emptied';
   if (error instanceof KernelCodeNotProven) return 'code-not-proven';
   if (error instanceof KernelTooLarge) return 'too-large';
+  if (error instanceof KernelFileChanged) return 'file-changed';
   if (error instanceof KernelMessageRefused) return `kept:${error.reason}`;
   if (!(error instanceof KernelRefused)) return 'generic';
   const { refusal } = error;
@@ -144,7 +169,10 @@ export function problemOf(error: unknown): KernelProblem {
       return 'locked';
     case 'attempt-in-progress':
       return refusal.interrupted ? 'interrupted' : 'opening-in-progress';
+    case 'attempt-lost':
+      return 'no-answer';
     case 'unavailable':
+      return refusal.retryAfterMs === undefined ? 'unavailable' : 'no-answer';
     case 'password':
     case 'password-not-set':
     case 'too-many-attempts':
@@ -193,23 +221,40 @@ export const CATEGORY_GRACE_MS = 60_000;
 
 /** La minute des dossiers à code propre dont on vient de sortir. */
 export function createCategoryGrace() {
-  let leftAt: ReadonlyMap<KernelCategory, number> = new Map();
-  const without = (categories: readonly KernelCategory[]) => new Map([...leftAt].filter(([category]) => !categories.includes(category)));
+  let leftAt: ReadonlyMap<KernelCodeFolder, number> = new Map();
+  const without = (categories: readonly KernelCodeFolder[]) => new Map([...leftAt].filter(([category]) => !categories.includes(category)));
+  /** Les puces à l'écran : leur dossier ne se referme pas sous les yeux. */
+  let shown: ReadonlySet<KernelCodeFolder> = new Set();
+  const start = (category: KernelCodeFolder, at: number): void => {
+    leftAt = new Map([...leftAt, [category, at]]);
+  };
   return {
-    left(category: KernelCategory, at: number): void {
-      leftAt = new Map([...leftAt, [category, at]]);
+    /** `isOpen` faux : il n'y a rien à refermer. */
+    left(category: KernelCodeFolder, at: number, isOpen = true): void {
+      shown = new Set([...shown].filter((one) => one !== category));
+      if (isOpen) start(category, at);
     },
-    entered(category: KernelCategory): void {
+    entered(category: KernelCodeFolder): void {
+      shown = new Set([...shown, category]);
+      leftAt = without([category]);
+    },
+    /** Il vient de servir sans que sa puce soit forcément à l'écran. */
+    closeSoon(category: KernelCodeFolder, at: number): void {
+      if (!shown.has(category)) start(category, at);
+    },
+    /** Le temps d'une opération, il ne se referme pas. */
+    hold(category: KernelCodeFolder): void {
       leftAt = without([category]);
     },
     /** Rend les dossiers dont la minute est passée, et les oublie. */
-    takeExpired(now: number): readonly KernelCategory[] {
+    takeExpired(now: number): readonly KernelCodeFolder[] {
       const expired = [...leftAt].filter(([, at]) => now - at >= CATEGORY_GRACE_MS).map(([category]) => category);
       leftAt = without(expired);
       return expired;
     },
     nextDeadline: (): number | null => (leftAt.size === 0 ? null : Math.min(...leftAt.values()) + CATEGORY_GRACE_MS),
     reset(): void {
+      shown = new Set();
       leftAt = new Map();
     },
   };

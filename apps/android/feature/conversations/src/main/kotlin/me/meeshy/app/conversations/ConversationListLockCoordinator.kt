@@ -4,34 +4,46 @@ import me.meeshy.sdk.model.lock.LockPinState
 import me.meeshy.sdk.model.lock.LockPinMode
 import me.meeshy.sdk.model.lock.LockPinEffect
 import me.meeshy.sdk.model.lock.LockPinResult
-import me.meeshy.sdk.model.lock.LockPinReducer
-import me.meeshy.sdk.model.lock.LockPinOracle
+import me.meeshy.sdk.model.lock.LockPinKeypad
+import me.meeshy.sdk.model.lock.keptByAnotherAccount
+import me.meeshy.sdk.model.lock.notSaved
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
+import me.meeshy.sdk.lock.deriving
+import me.meeshy.sdk.lock.oracle
 
 /**
  * Verrou par code de la liste : ouverture des feuilles PIN, enchainement
- * SETUP_MASTER_PIN -> saisie du code, application des effets du [LockPinReducer].
+ * SETUP_MASTER_PIN -> saisie du code, application des effets de chaque etape ([LockPinKeypad]).
  * Instancie par le ViewModel ; l'ouverture d'une conversation lui est deleguee
  * par [openConversation].
  */
 internal class ConversationListLockCoordinator(
+    scope: CoroutineScope,
     private val state: MutableStateFlow<ConversationListUiState>,
     private val lockStore: ConversationLockStore,
     private val unlockSession: ConversationUnlockSessionStore = ConversationUnlockSessionStore(),
     /** Les détails d'une conversation, ouverts par le toucher de son avatar (#15989). */
     private val openInfo: (String) -> Unit = {},
+    /** Le chat vient d'être verrouillé : il quitte la liste (#26785). */
+    private val onLocked: (String) -> Unit = {},
+    /** Le code du chat vient d'être accepté pour le ranger dans le Kernel (#26897). */
+    private val onKernelCodeAccepted: (String) -> Unit = {},
+    /** Les codes de cet appareil sont perdus pour de bon : la liste le dit, une fois. */
+    private val onLocksLost: () -> Unit = {},
     private val openConversation: (String) -> Unit,
 ) {
 
-    /** Controles de code en lecture seule, adosses au coffre chiffre. */
-    private val lockPinReducer = LockPinReducer(object : LockPinOracle {
-        override fun verifyMasterPin(pin: String): Boolean = lockStore.verifyMasterPin(pin)
-        override fun verifyLock(conversationId: String, pin: String): Boolean =
-            lockStore.verifyLock(conversationId, pin)
-    })
+    private val keypad = LockPinKeypad(
+        oracle = lockStore.oracle(),
+        scope = scope,
+        show = { typed -> state.update { it.copy(lockPrompt = typed) } },
+        stillShown = { state.value.lockPrompt == it },
+        settled = ::applyLockResult,
+    )
 
     /**
      * Pose uniquement pendant une feuille SETUP_MASTER_PIN ouverte pour un verrou
@@ -49,10 +61,11 @@ internal class ConversationListLockCoordinator(
 
     /**
      * Miroir vivant des ids verrouilles ; rejoue l'instantane a l'abonnement. La liste ouverte devant l'utilisateur
-     * prend acte d'un coffre perdu (#19088) : les pushs ne restent pas scelles pour toujours sur des verrous disparus.
+     * prend acte d'un coffre perdu (#19088) : les pushs ne restent pas scelles pour toujours sur des verrous disparus, et
+     * [onLocksLost] le dit, sans quoi des chats proteges reparaitraient sans un mot.
      */
     suspend fun observe() {
-        lockStore.acknowledgeLostLocks()
+        if (lockStore.acknowledgeLostLocks()) onLocksLost()
         lockStore.lockedConversationIdsFlow.collect { ids ->
             state.update { it.copy(lockedConversationIds = ids, hasMasterPin = lockStore.hasMasterPin()) }
         }
@@ -75,6 +88,14 @@ internal class ConversationListLockCoordinator(
         state.update { it.copy(lockPrompt = LockPinState(LockPinMode.OPEN_CONVERSATION, id)) }
     }
 
+    /** « Kernel » : le code du chat, avant de l'y ranger. */
+    fun askKernelCode(id: String) {
+        if (!lockStore.isLocked(id) || state.value.lockPrompt != null) return
+        pendingLockConversationId = null
+        pendingInfoAfterUnlock = null
+        state.update { it.copy(lockPrompt = LockPinState(LockPinMode.MOVE_TO_KERNEL, id)) }
+    }
+
     /** Verrouiller / deverrouiller [id], avec configuration du code maitre si absent. */
     fun onLockToggle(id: String) {
         pendingInfoAfterUnlock = null
@@ -90,9 +111,9 @@ internal class ConversationListLockCoordinator(
         state.update { it.copy(lockPrompt = prompt) }
     }
 
-    /** Ouvre la feuille de deverrouillage global ; inerte si rien n'est verrouille. */
+    /** Ouvre la feuille de deverrouillage global ; inerte quand elle ne leverait aucun code. */
     fun onUnlockAll() {
-        if (lockStore.lockedConversationIds.isEmpty()) return
+        if (lockStore.shelter.liftableIds.isEmpty()) return
         openMasterSheet(LockPinMode.UNLOCK_ALL)
     }
 
@@ -115,13 +136,11 @@ internal class ConversationListLockCoordinator(
     }
 
     fun onLockDigit(digit: Int) {
-        val current = state.value.lockPrompt ?: return
-        applyLockResult(lockPinReducer.onDigit(current, digit))
+        state.value.lockPrompt?.let { keypad.onDigit(it, digit) }
     }
 
     fun onLockDelete() {
-        val current = state.value.lockPrompt ?: return
-        state.update { it.copy(lockPrompt = lockPinReducer.onDelete(current)) }
+        state.value.lockPrompt?.let(keypad::onDelete)
     }
 
     fun dismissLockPrompt() {
@@ -130,24 +149,33 @@ internal class ConversationListLockCoordinator(
         state.update { it.copy(lockPrompt = null) }
     }
 
-    private fun applyLockResult(result: LockPinResult) {
+    private suspend fun applyLockResult(result: LockPinResult) {
+        val shown = state.value.lockPrompt
         var nextPrompt: LockPinState? = result.state
+        /** Garder un code prend du temps : une feuille refermée ou changée entre-temps ne revient pas. */
+        fun show(prompt: LockPinState?) = state.update {
+            it.copy(lockPrompt = if (it.lockPrompt == shown) prompt else it.lockPrompt, hasMasterPin = lockStore.hasMasterPin())
+        }
         result.effects.forEach { effect ->
             when (effect) {
-                is LockPinEffect.CommitMasterPin -> lockStore.setMasterPin(effect.pin)
+                is LockPinEffect.CommitMasterPin ->
+                    if (!lockStore.deriving { setMasterPin(effect.pin) }) return show(result.state.notSaved())
                 is LockPinEffect.CommitLock -> {
-                    lockStore.setLock(effect.conversationId, effect.pin)
+                    if (!lockStore.deriving { setLock(effect.conversationId, effect.pin) }) return show(result.state.notSaved())
                     unlockSession.revoke(effect.conversationId)
+                    if (lockStore.isLocked(effect.conversationId)) onLocked(effect.conversationId)
                 }
-                is LockPinEffect.RemoveLock -> lockStore.removeLock(effect.conversationId)
+                is LockPinEffect.RemoveLock ->
+                    if (!lockStore.removeLock(effect.conversationId)) return show(result.state.keptByAnotherAccount())
                 LockPinEffect.RemoveMasterPin -> lockStore.removeMasterPin()
-                LockPinEffect.RemoveAllLocks -> lockStore.removeAllLocks()
+                LockPinEffect.RemoveAllLocks -> lockStore.removeLocksOutsideKernel()
                 is LockPinEffect.OpenConversation -> {
                     unlockSession.unlock(effect.conversationId)
                     val wantsInfo = pendingInfoAfterUnlock == effect.conversationId
                     pendingInfoAfterUnlock = null
                     if (wantsInfo) openInfo(effect.conversationId) else openConversation(effect.conversationId)
                 }
+                is LockPinEffect.MoveToKernel -> onKernelCodeAccepted(effect.conversationId)
                 LockPinEffect.Completed -> {
                     val pending = pendingLockConversationId
                     pendingLockConversationId = null
@@ -161,6 +189,6 @@ internal class ConversationListLockCoordinator(
         }
         // Un changement / retrait du code maitre ne touche pas l'ensemble verrouille :
         // le collecteur ne se declenche pas, on rafraichit la presence ici.
-        state.update { it.copy(lockPrompt = nextPrompt, hasMasterPin = lockStore.hasMasterPin()) }
+        show(nextPrompt)
     }
 }

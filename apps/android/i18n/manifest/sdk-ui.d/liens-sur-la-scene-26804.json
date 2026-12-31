@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {"catalog": "ui", "iosKey": "sticker.template.link.card", "androidName": "sticker_template_link_card", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.template.link.pill", "androidName": "sticker_template_link_pill", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.template.link.button", "androidName": "sticker_template_link_button", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.template.link.outline", "androidName": "sticker_template_link_outline", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.template.link.dark", "androidName": "sticker_template_link_dark", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.template.link.note", "androidName": "sticker_template_link_note", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.link.specimen.host", "androidName": "sticker_link_specimen_host", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.link.specimen.title", "androidName": "sticker_link_specimen_title", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.link.placeholder", "androidName": "sticker_link_placeholder", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.link.refused", "androidName": "sticker_link_refused", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.link.field.a11y", "androidName": "sticker_link_field_a11y", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.text.isLink", "androidName": "sticker_text_is_link", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.tab.link", "androidName": "sticker_flat_chip_link", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "sticker.tab.mention", "androidName": "sticker_flat_chip_mention", "status": "adopted"},
+        {"catalog": "app", "iosKey": "feed.post.repost.likes_count", "androidName": "content_card_a11y_likes", "kind": "plurals", "fillMissingQuantities": true, "status": "adopted"},
+        {"catalog": "app", "iosKey": "feed.post.comments_count", "androidName": "content_card_a11y_comments", "kind": "plurals", "fillMissingQuantities": true, "status": "adopted"},
+        {"catalog": "app", "iosKey": "message.action.openLink", "androidName": "scene_open_link", "status": "adopted"},
+        {"catalog": "app", "iosKey": "keypad.result.open-profile.a11y", "androidName": "scene_open_profile", "status": "adopted"},
+        {"androidName": "scene_open_publication", "status": "android-only"},
+        {"androidName": "sticker_publication_placeholder", "status": "android-only"},
+        {"androidName": "sticker_publication_refused", "status": "android-only"}
+      ]
+    }
+  }
+}

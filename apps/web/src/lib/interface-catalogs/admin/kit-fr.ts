@@ -76,6 +76,7 @@ const f = {
   'admin.kit.entity.open': 'Ouvrir la fiche de {name}',
   'admin.kit.hub.signedAs': 'Connecté en tant que {role}',
   'admin.kit.refused.permission': 'Vous n’avez pas le droit d’effectuer ce geste.',
+  'admin.kit.refused.ownAccount': 'C’est votre compte : ce changement se fait dans vos réglages.',
   'admin.kit.refused.invalid': 'Le geste a été refusé : les informations sont invalides.',
   'admin.kit.close': 'Fermer',
   'admin.kit.more': 'Plus d’actions',

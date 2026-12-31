@@ -4,6 +4,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { activeMemberCountsOf } from './mine-faces';
+import { activeMembers } from '../../services/community-activity-reads';
 
 type SearchDb = Pick<PrismaClient, 'user' | 'communityMember' | 'conversation'>;
 
@@ -29,7 +30,7 @@ export async function communityIdsByMemberName(prisma: SearchDb, q: string): Pro
   if (accounts.length === 0) return [];
   const communities = await prisma.communityMember.groupBy({
     by: ['communityId'],
-    where: { userId: { in: accounts.map((account) => account.id) }, isActive: true },
+    where: { userId: { in: accounts.map((account) => account.id) }, ...activeMembers },
     orderBy: { communityId: 'desc' },
     take: MEMBER_MATCH_LIMIT,
   });
@@ -41,7 +42,7 @@ async function firstMembersOf(prisma: SearchDb, communityIds: readonly string[])
   const previews = await Promise.all(
     communityIds.map((communityId) =>
       prisma.communityMember.findMany({
-        where: { communityId, isActive: true },
+        where: { communityId, ...activeMembers },
         orderBy: { joinedAt: 'asc' },
         take: PREVIEWED_MEMBERS,
         // Un `select` EXPLICITE (#19429) : la porte d'entrée et le pays d'arrivée d'un membre ne partent

@@ -1,31 +1,27 @@
 package me.meeshy.app.calls
 
-import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.call.CallEndDecision
 import me.meeshy.sdk.model.call.CallEndEmission
 import me.meeshy.sdk.model.call.CallPendingEnd
+import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.socket.CallSignalManager
-import me.meeshy.sdk.socket.RealtimeBinding
-import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Émet `call:end` / `call:reject` de façon fiable (iOS `emitCallEndReliably` + réconciliation). Un raccroché que la
- * passerelle ne reçoit jamais laisse le pair dans un appel zombie : socket coupée, la fin est armée dans le
- * [CallPendingEndLedger] et rejouée à la reconnexion ; socket ouverte mais accusé absent, la fin repart et s'arme
- * aussi. La passerelle est idempotente sur `call:end`.
+ * passerelle ne reçoit jamais laisse le pair dans un appel zombie : la fin reste donc due dans le
+ * `CallPendingEndLedger` jusqu'à son accusé, et [CallCatchUp] la rejoue à chaque authentification de la socket. Une
+ * coupure emporte l'accusé sans prévenir : seul un accusé positif efface la dette. La passerelle est idempotente sur
+ * `call:end`.
  */
 @Singleton
 class CallEndReconciler @Inject constructor(
@@ -50,22 +46,44 @@ class CallEndReconciler @Inject constructor(
         if (decision is CallEndDecision.Emit) send(decision.callId, decision.reason)
     }
 
+    /**
+     * Le refus prononcé depuis la notification, socket froide comprise. Il ne compte pas comme la fin de [callId] : un appel
+     * de groupe refusé peut encore se rejoindre, et le raccrocher ensuite doit partir.
+     */
+    fun decline(callId: String) = send(callId, CallEndEmission.REJECTED)
+
+    /**
+     * La personne rejoint [callId] : la fin due d'un raccroché précédent partirait APRÈS le `call:join` et la sortirait de
+     * l'appel. Elle est rendue à qui rejoint, pour redevenir due si la jonction échoue ; raccrocher ensuite repart.
+     */
+    fun joining(callId: String): CallPendingEnd? = synchronized(lock) {
+        val (owed, next) = emission.joining(callId)
+        emission = next
+        owed
+    }
+
     private fun send(callId: String, reason: String?) {
+        synchronized(lock) { emission = emission.unacknowledged(callId, reason) }
         if (!signals.isSocketConnected) {
-            // Émission au mieux (la socket peut se rouvrir sous la main), puis rejeu garanti à la reconnexion.
+            // Émission au mieux (la socket peut se rouvrir sous la main), puis rejeu garanti à l'authentification.
             signals.emitEnd(callId, reason)
-            arm(callId, reason)
             return
         }
         signals.emitEndAcked(callId, reason) { acked ->
-            if (acked) return@emitEndAcked
-            signals.emitEnd(callId, reason)
-            arm(callId, reason)
+            when {
+                acked -> counted(callId)
+                stillOwed(callId) -> signals.emitEnd(callId, reason)
+            }
         }
     }
 
-    /** La socket est revenue : toutes les fins différées repartent, refus compris, dans l'ordre, une fois chacune. */
-    fun onSocketConnected() {
+    /** La passerelle a pris la fin de [callId] en compte, par la socket ou par REST : elle n'est plus due. */
+    internal fun counted(callId: String) = synchronized(lock) { emission = emission.acknowledged(callId) }
+
+    private fun stillOwed(callId: String): Boolean = synchronized(lock) { emission.owes(callId) }
+
+    /** La passerelle connaît le compte de la socket : toutes les fins dues repartent, refus compris, dans l'ordre. */
+    fun onSocketAuthenticated() {
         val entries = synchronized(lock) {
             val (drained, next) = emission.replayOnReconnect()
             emission = next
@@ -74,51 +92,17 @@ class CallEndReconciler @Inject constructor(
         entries.forEach { send(it.callId, it.reason) }
     }
 
-    private fun arm(callId: String, reason: String?) {
-        synchronized(lock) { emission = emission.unacknowledged(callId, reason) }
-    }
-}
-
-/** Rejoue les fins différées à chaque retour de la socket. */
-@Singleton
-class CallEndReconcilerBinding @Inject constructor(
-    private val signals: CallSignalManager,
-    private val reconciler: CallEndReconciler,
-) : RealtimeBinding {
-    private var scope: CoroutineScope? = null
-
-    override fun attach() {
-        detach()
-        val live = CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scope = it }
-        live.launch {
-            try {
-                signals.socketConnected.filter { it }.collect {
-                    try {
-                        reconciler.onSocketConnected()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Timber.w(e, "Réconciliation des fins d'appel en échec")
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.w(e, "Réconciliation des fins d'appel interrompue")
-            }
-        }
-    }
-
-    override fun detach() {
-        scope?.coroutineContext?.get(Job)?.cancel()
-        scope = null
-    }
+    /** Le compte se ferme : ses fins encore dues partent avec lui, jamais au nom du suivant. */
+    internal fun forgetAccount() = synchronized(lock) { emission = CallEndEmission() }
 }
 
 @Module
 @InstallIn(SingletonComponent::class)
-internal abstract class CallEndReconcilerModule {
-    @Binds
+internal object CallEndReconcilerModule {
+    /** Paresseux : le vidage de session s'assemble avant les sockets, il ne doit pas les construire. */
+    @Provides
     @IntoSet
-    abstract fun bindRealtime(binding: CallEndReconcilerBinding): RealtimeBinding
+    fun perAccount(ends: dagger.Lazy<CallEndReconciler>): PerAccountCache = object : PerAccountCache {
+        override suspend fun clear() = ends.get().forgetAccount()
+    }
 }

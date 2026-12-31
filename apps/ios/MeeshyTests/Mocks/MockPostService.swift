@@ -246,6 +246,8 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     /// File de pages pour les tests multi-pages (chasse paginée d'un
     /// commentaire notifié) : consommée en priorité, une entrée par appel.
     var getCommentsResultsQueue: [Result<PaginatedAPIResponse<[APIPostComment]>, Error>] = []
+    /// Ce qui arrive pendant qu'une page se lit (un écho du socket, #26661).
+    var duringGetComments: (@MainActor () -> Void)?
 
     /// #10483 — la porte `POST /social/events` : chaque lot reçu, dans l'ordre,
     /// et l'identité sous laquelle il est parti. La file de résultats est
@@ -255,8 +257,12 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     /// #10500 — les mêmes lots, enveloppes comprises (`eventId`, `occurredAt`).
     var recordedStampedSocialEventBatches: [[StampedSocialEvent]] = []
     var recordedSocialEventsCredentials: [SocialEventsCredential] = []
+    /// #26654 — les files qui confient leurs impressions au lot du compte.
+    var audienceCompanions: [@MainActor () -> (any AudienceLotCompanion)?] = []
     var recordSocialEventsResult: Result<SocialEventsReceipt, Error> = .success(SocialEventsReceipt(recorded: 0, rejected: 0))
     var recordSocialEventsResultsQueue: [Result<SocialEventsReceipt, Error>] = []
+    /// Ce qui se passe à l'écran PENDANT que le lot voyage (#26654).
+    var duringRecordSocialEvents: (@MainActor () async -> Void)?
     var recordedSocialEvents: [SocialEvent] { recordedSocialEventBatches.flatMap { $0 } }
     /// #10500 — les lots v2, tels que partis sur le fil (corps JSON décodé).
     var recordedSocialEventsV2Bodies: [[String: Any]] = []
@@ -820,6 +826,7 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         lastGetCommentsPostId = postId
         lastGetCommentsCursor = cursor
         lastGetCommentsLimit = limit
+        await duringGetComments?()
         if let readDelay { try await Task.sleep(for: readDelay) }
         if !getCommentsResultsQueue.isEmpty {
             return try getCommentsResultsQueue.removeFirst().get()
@@ -842,6 +849,7 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         recordedSocialEventBatches.append(events.map(\.event))
         recordedStampedSocialEventBatches.append(events)
         recordedSocialEventsCredentials.append(credential)
+        await duringRecordSocialEvents?()
         if !recordSocialEventsResultsQueue.isEmpty {
             return try recordSocialEventsResultsQueue.removeFirst().get()
         }
@@ -1014,5 +1022,57 @@ extension MockPostService: AudienceEventsRecording {
         recordedSocialEventBatches.append(events)
         recordedStampedSocialEventBatches.append(events.map { StampedSocialEvent.stamping($0, at: now) })
         recordedSocialEventsCredentials.append(.account)
+    }
+
+    @MainActor func carry(_ companion: any AudienceLotCompanion) {
+        audienceCompanions.append { [weak companion] in companion }
+    }
+
+    @MainActor func flushNow() async {
+        for companion in audienceCompanions.compactMap({ $0() }) {
+            let cargo = companion.board(atMost: AudienceEventsQueue.lotCap)
+            guard !cargo.events.isEmpty else { continue }
+            do {
+                _ = try await recordSocialEvents(cargo.events, credential: .account)
+                cargo.settle()
+            } catch {
+                cargo.takeBack()
+            }
+        }
+    }
+}
+
+/// Une file d'impressions SEULE, vue du service : sa file d'audience n'emporte
+/// qu'elle, sans mesure durable ni état du réseau réel. Le partage du lot avec
+/// les vues et les durées est prouvé par `AudienceEventsQueueTests`.
+extension ImpressionBatcher {
+    convenience init(
+        source: String,
+        surface: ReachSurface? = nil,
+        postService: MockPostService,
+        flushDelay: TimeInterval,
+        defaults: UserDefaults,
+        accountId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
+        clock: @escaping @MainActor () -> Date = { Date() },
+        listings: ListingContextProviding = ListingContextLedger.shared,
+        viewability: ListingViewabilityTracking? = nil
+    ) {
+        self.init(
+            source: source,
+            surface: surface,
+            audience: AudienceEventsQueue(
+                postService: postService,
+                outbox: EngagementOutbox(dbPath: ":memory:"),
+                accountId: accountId,
+                isOnline: { true },
+                retryLater: {}
+            ),
+            window: .seconds(flushDelay),
+            defaults: defaults,
+            accountId: accountId,
+            clock: clock,
+            listings: listings,
+            viewability: viewability
+        )
     }
 }

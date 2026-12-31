@@ -1,8 +1,9 @@
 import { useCallback, useMemo } from 'react';
-import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
 import { apiDeps } from '@/lib/api/deps';
+import { staleWhileLive } from '@/lib/api/return-rereads';
 import { storyTrayQueryOptions } from '@/lib/api/stories';
 import { storyViewedStore } from '@/lib/api/story-viewed-store';
 import { authorStoryRing, type AuthorStoryRing } from '@/lib/view/author-story-ring';
@@ -33,7 +34,8 @@ export function useAuthorStoryRings(
   viewer: { readonly id: string | null | undefined; readonly isAnonymous: boolean },
   { client, cacheOnly = false }: { readonly client?: QueryClient; readonly cacheOnly?: boolean } = {},
 ): StoryRingOf {
-  const tray = useQuery({ ...storyTrayQueryOptions(apiDeps), staleTime: 60_000, enabled: !viewer.isAnonymous && !cacheOnly }, client);
+  const provided = useQueryClient(client);
+  const tray = useQuery({ ...storyTrayQueryOptions(apiDeps), staleTime: staleWhileLive(provided, 60_000), enabled: !viewer.isAnonymous && !cacheOnly }, client);
   const seenNow = useStore(storyViewedStore, (s) => s.ids);
   const viewerId = viewer.id ?? undefined;
 

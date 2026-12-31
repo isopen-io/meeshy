@@ -24,6 +24,7 @@ final class CommunityAddChannelViewModel: ObservableObject, CommunityAddChannelM
     private let communityService: CommunityServiceProviding
     private let conversationService: ConversationServiceProviding
     private let currentUserId: @MainActor () -> String
+    private let keptInKernel: @MainActor () -> Set<String>
     private let onAdded: () -> Void
 
     init(
@@ -31,13 +32,21 @@ final class CommunityAddChannelViewModel: ObservableObject, CommunityAddChannelM
         onAdded: @escaping () -> Void,
         communityService: CommunityServiceProviding = CommunityService.shared,
         conversationService: ConversationServiceProviding = ConversationService.shared,
-        currentUserId: @escaping @MainActor () -> String = { AuthManager.shared.currentUser?.id ?? "" }
+        currentUserId: @escaping @MainActor () -> String = { AuthManager.shared.currentUser?.id ?? "" },
+        keptInKernel: @escaping @MainActor () -> Set<String> = { ConversationListScope.keptInKernel() }
     ) {
         self.communityId = communityId
         self.onAdded = onAdded
         self.communityService = communityService
         self.conversationService = conversationService
         self.currentUserId = currentUserId
+        self.keptInKernel = keptInKernel
+    }
+
+    /// Ce qui se propose : hors de cette communauté, et jamais un chat rangé dans le Kernel (#26777).
+    private func offered(_ page: [APIConversation]) -> [APIConversation] {
+        let kept = keptInKernel()
+        return page.filter { $0.communityId != communityId && !kept.contains($0.id) }
     }
 
     func load() async {
@@ -46,9 +55,9 @@ final class CommunityAddChannelViewModel: ObservableObject, CommunityAddChannelM
 
         do {
             let response = try await conversationService.list(offset: 0, limit: pageSize)
-            conversations = response.data.filter { $0.communityId != communityId }
+            conversations = offered(response.data)
             titles = communityConversationTitles(conversations, readerId: currentUserId())
-            currentOffset = conversations.count
+            currentOffset = response.data.count
             hasMore = response.data.count >= pageSize
         } catch {
             errorMessage = error.localizedDescription
@@ -63,7 +72,7 @@ final class CommunityAddChannelViewModel: ObservableObject, CommunityAddChannelM
         do {
             let response = try await conversationService.list(offset: currentOffset, limit: pageSize)
             let known = Set(conversations.map(\.id))
-            let newItems = response.data.filter { $0.communityId != communityId && !known.contains($0.id) }
+            let newItems = offered(response.data).filter { !known.contains($0.id) }
             conversations.append(contentsOf: newItems)
             titles.merge(communityConversationTitles(newItems, readerId: currentUserId()), uniquingKeysWith: { _, latest in latest })
             currentOffset += response.data.count

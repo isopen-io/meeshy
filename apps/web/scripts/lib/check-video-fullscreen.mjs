@@ -336,7 +336,12 @@ async function shortStage({ browser, BASE, expect, setScheme, scheme, label, vie
     menu.items.length >= 5 && menu.items.every((item) => item.top >= -0.5 && item.bottom <= menu.height + 0.5 && item.left >= -0.5 && item.right <= menu.width + 0.5),
     `${label} ${size} : chaque entrée du menu est dans la fenêtre sans défilement préalable (${JSON.stringify(menu.items.map((item) => [item.key, Math.round(item.top), Math.round(item.bottom)]))})`,
   );
-  expect(menu.items[0]?.key === 'save', `${label} ${size} : le menu commence par Enregistrer (${menu.items.map((item) => item.key).join(', ')})`);
+  // L'ordre commun des actes d'un média, celui de l'iPhone (#25205) : ce que la vidéo offre y suit cette suite, avant ses vitesses.
+  const acts = menu.items.slice(0, menu.items.findIndex((item) => item.key.startsWith('speed-'))).map((item) => item.key);
+  expect(
+    acts.includes('save') && acts.join() === ['imager', 'save', 'keep', 'compose'].filter((key) => acts.includes(key)).join(),
+    `${label} ${size} : le menu dit les actes du média dans l'ordre de l'iPhone, avant les vitesses (${menu.items.map((item) => item.key).join(', ')})`,
+  );
   const chips = menu.items.filter((item) => item.key.startsWith('speed-'));
   expect(chips.length === 5 && chips.every((chip) => Math.abs(chip.top - chips[0].top) < 1 && chip.width >= 43.5 && chip.height >= 43.5), `${label} ${size} : les cinq vitesses tiennent sur une rangée de puces de 44 (${JSON.stringify(chips.map((chip) => [chip.key, Math.round(chip.width), Math.round(chip.top)]))})`);
   await page.locator('[data-viewer-menu-item="speed-1.25"]').click();

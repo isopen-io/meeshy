@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import type { ProtectedMediaDeps } from './protected-media';
-import { useProtectedMediaSrc } from './use-protected-media';
+import { useProtectedMediaSrc, type UseProtectedMediaSrcResult } from './use-protected-media';
 
 /**
  * # LA RÉSOLUTION QUI ARRIVE APRÈS LE DÉMONTAGE (#7015, seconde revue-correction)
@@ -155,5 +155,110 @@ describe('useProtectedMediaSrc — la résolution qui arrive APRÈS le démontag
       root.render(<span />);
     });
     expect(journal.revoked).toEqual(['blob:meeshy/son-0']);
+  });
+});
+
+/**
+ * #8682 — la piste résolue sous A ne doit pas survivre à la bascule : l’URL
+ * d’objet d’A est révoquée et la piste re-résolue avec le jeton de B, ou
+ * rendue `no-identity` quand l’identité disparaît. Les dépendances sont
+ * STABLES : seul l’identité lue dedans change, comme dans l’application.
+ */
+type EtatIdentite = { identity: string | null; token: string | null };
+
+function depsParIdentite(etat: EtatIdentite, journal: { readonly revoked: string[]; readonly crees: string[]; readonly appels: string[] }) {
+  const deps: ProtectedMediaDeps & { readonly identity: () => string | null } = {
+    credential: () => (etat.token === null ? null : { kind: 'registered', token: etat.token }),
+    identity: () => etat.identity,
+    fetchImpl: async (_input: RequestInfo | URL, init?: RequestInit) => {
+      journal.appels.push(new Headers(init?.headers).get('authorization') ?? '');
+      return new Response(new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/mp4' }), { status: 200 });
+    },
+    createObjectURL: () => {
+      const url = `blob:meeshy/son-${journal.crees.length}`;
+      journal.crees.push(url);
+      return url;
+    },
+    revokeObjectURL: (url) => {
+      journal.revoked.push(url);
+    },
+  };
+  return deps;
+}
+
+function SondeIdentite({ deps, onRender }: { readonly deps: ReturnType<typeof depsParIdentite>; readonly onRender: (result: UseProtectedMediaSrcResult) => void }) {
+  const result = useProtectedMediaSrc(SON_PROTEGE, deps);
+  onRender(result);
+  return null;
+}
+
+async function settle(): Promise<void> {
+  await act(async () => {});
+  await new Promise((resolve) => setImmediate(resolve));
+  await act(async () => {});
+}
+
+describe('#8682 — la bascule d’identité re-résout la piste protégée', () => {
+  test('A → B : l’URL d’A est révoquée et la piste re-résolue avec le jeton de B', async () => {
+    const etat: EtatIdentite = { identity: 'u:a', token: 'jeton-a' };
+    const journal = { revoked: [] as string[], crees: [] as string[], appels: [] as string[] };
+    const deps = depsParIdentite(etat, journal);
+    const rendus: UseProtectedMediaSrcResult[] = [];
+    mount(<SondeIdentite deps={deps} onRender={(result) => rendus.push(result)} />);
+    await settle();
+
+    expect(rendus.at(-1)).toEqual({ src: 'blob:meeshy/son-0', reason: null });
+    expect(journal.appels).toEqual(['Bearer jeton-a']);
+
+    etat.identity = 'u:b';
+    etat.token = 'jeton-b';
+    act(() => {
+      root.render(<SondeIdentite deps={deps} onRender={(result) => rendus.push(result)} />);
+    });
+    await settle();
+
+    expect(journal.revoked).toEqual(['blob:meeshy/son-0']);
+    expect(journal.appels).toEqual(['Bearer jeton-a', 'Bearer jeton-b']);
+    expect(rendus.at(-1)).toEqual({ src: 'blob:meeshy/son-1', reason: null });
+  });
+
+  test('identité perdue ⇒ l’URL d’A est révoquée, `no-identity`, aucune nouvelle requête', async () => {
+    const etat: EtatIdentite = { identity: 'u:a', token: 'jeton-a' };
+    const journal = { revoked: [] as string[], crees: [] as string[], appels: [] as string[] };
+    const deps = depsParIdentite(etat, journal);
+    const rendus: UseProtectedMediaSrcResult[] = [];
+    mount(<SondeIdentite deps={deps} onRender={(result) => rendus.push(result)} />);
+    await settle();
+    expect(rendus.at(-1)).toEqual({ src: 'blob:meeshy/son-0', reason: null });
+
+    etat.identity = null;
+    etat.token = null;
+    act(() => {
+      root.render(<SondeIdentite deps={deps} onRender={(result) => rendus.push(result)} />);
+    });
+    await settle();
+
+    expect(journal.revoked).toEqual(['blob:meeshy/son-0']);
+    expect(journal.appels).toHaveLength(1);
+    expect(rendus.at(-1)).toEqual({ src: null, reason: 'no-identity' });
+  });
+
+  test('CONTRASTE — même identité, jeton renouvelé ⇒ ni révocation ni re-résolution', async () => {
+    const etat: EtatIdentite = { identity: 'u:a', token: 'jeton-a' };
+    const journal = { revoked: [] as string[], crees: [] as string[], appels: [] as string[] };
+    const deps = depsParIdentite(etat, journal);
+    const rendus: UseProtectedMediaSrcResult[] = [];
+    mount(<SondeIdentite deps={deps} onRender={(result) => rendus.push(result)} />);
+    await settle();
+
+    etat.token = 'jeton-a-renouvele';
+    act(() => {
+      root.render(<SondeIdentite deps={deps} onRender={(result) => rendus.push(result)} />);
+    });
+    await settle();
+
+    expect(journal.appels).toHaveLength(1);
+    expect(journal.revoked).toEqual([]);
+    expect(rendus.at(-1)).toEqual({ src: 'blob:meeshy/son-0', reason: null });
   });
 });

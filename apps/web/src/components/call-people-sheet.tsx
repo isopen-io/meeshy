@@ -1,11 +1,12 @@
 import '@/styles/call-button-press.css';
 import '@/styles/kit-motion.css';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
 import type { CallButton } from '@/components/call-glass-button';
 import { CallPanelFrame, type PanelBack } from '@/components/call-panel-frame';
+import { CallSheet, useCallSheetExit } from '@/components/call-sheet';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { flattenFriendRequests, friendRequestsQueryOptions } from '@/lib/api/friend-requests';
 import { apiDeps } from '@/lib/api/deps';
@@ -180,29 +181,19 @@ function PeopleList({ id, closeGlyph, language, members, onClose, Button, render
   );
 }
 
-/** La durée de la sortie de la feuille (`call-motion.css`, `[data-call-sheet][data-leaving]`). */
-const SHEET_EXIT_MS = 180;
-
-/**
- * **LA FEUILLE DES PERSONNES** (G3.5) — l'hôte de la liste : un voile qui ferme au
- * toucher, et la feuille qui monte du bas. Échap, ✕ et le voile passent par le
- * MÊME chemin : la feuille repart, puis `onClose` rend le menu.
- */
+/** **LA FEUILLE DES PERSONNES** (G3.5) — la liste dans la coque commune des feuilles de l'appel (`CallSheet`) ; en repartant, elle rend le menu. */
 export function CallPeopleSheet(props: SheetProps) {
-  const [leaving, setLeaving] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => void (timer.current !== null && clearTimeout(timer.current)), []);
-  const close = () => {
-    if (timer.current !== null) return;
-    setLeaving(true);
-    timer.current = setTimeout(props.onClose, SHEET_EXIT_MS);
-  };
+  const { leaving, close } = useCallSheetExit(props.onClose);
   return (
-    <div className="fixed inset-0 z-[220] flex items-end justify-center sm:items-center" data-call-sheet="" {...(leaving ? { 'data-leaving': '' } : {})}>
-      <button type="button" aria-label={t(props.language, 'callControls.close')} tabIndex={-1} onClick={close} className="absolute inset-0" style={{ background: 'var(--color-scrim)' }} data-call-sheet-scrim="" />
-      <div role="dialog" aria-modal="true" aria-label={t(props.language, 'callControls.people.title')} className="relative flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-t-card p-1.5 pb-safe sm:rounded-card" style={{ background: 'var(--ios-indigo-950)', color: 'var(--color-on-media)' }} data-call-sheet-panel="" data-call-people-host="">
-        <PeopleList {...props} back={undefined} onClose={close} />
-      </div>
-    </div>
+    <CallSheet
+      leaving={leaving}
+      close={close}
+      scrimLabel={t(props.language, 'callControls.close')}
+      ariaLabel={t(props.language, 'callControls.people.title')}
+      panelClassName="overflow-hidden p-1.5"
+      panelData={{ 'data-call-people-host': '' }}
+    >
+      <PeopleList {...props} back={undefined} onClose={close} />
+    </CallSheet>
   );
 }

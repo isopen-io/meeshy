@@ -21,6 +21,13 @@
  *     coquille réserve au bandeau qu'elle couvre ;
  *  5. fermée par sa croix : la bannière reçoit de nouveau le doigt.
  *
+ * ET SON ADRESSE LA PORTE (#18334), sur téléphone et sur ordinateur :
+ *
+ *  a. ouverte, son champ a le focus, même quand le catalogue arrive après le dialogue ;
+ *  b. dès 768 px, c'est une fenêtre centrée dont le voile ferme ; en dessous, elle couvre tout ;
+ *  c. un résultat ouvert puis le retour ramènent la requête et l'onglet quittés ;
+ *  d. ouverte à froid par son adresse, le retour rend la liste au lieu de quitter l'application.
+ *
  * ET UN APPEL ENTRANT PASSE AU-DESSUS D'ELLE (#25914), comme la fenêtre d'appel
  * d'iOS passe au-dessus du `fullScreenCover` de `GlobalSearchView`. Le pair des
  * fixtures (`fixtures-call-peer.ts`) sonne, la recherche ouverte sur une requête,
@@ -110,6 +117,8 @@ for (const scheme of ['light', 'dark']) {
   await page.waitForSelector('[data-global-search][aria-label]');
   await auRepos(page, { selecteur: '[data-global-search]' });
   const ouverte = await touche(page);
+  const champ = await page.evaluate(() => document.activeElement?.matches('[data-global-search] input[type="search"]') === true);
+  constate(champ, `${tag} : ouverte sur un catalogue encore en route, la recherche ne donne pas le focus à son champ`);
   constate(ouverte.peinte, `${tag} : la bannière a quitté le bandeau à l'ouverture — la mesure ne dit plus rien de la couverture`);
   constate(ouverte.banniere?.dialogue === true, `${tag} : au centre de la bannière, le doigt n'atteint pas la recherche (${JSON.stringify(ouverte.banniere)})`);
   const croix = await page.evaluate(() => {
@@ -141,6 +150,56 @@ for (const scheme of ['light', 'dark']) {
   const fermee = await touche(page);
   constate(fermee.banniere?.bandeau === true, `${tag} : fermée, la bannière ne reçoit plus le doigt (${JSON.stringify(fermee.banniere)})`);
 
+  await context.close();
+}
+
+for (const [width, height] of [[390, 844], [1280, 800]]) {
+  const tag = `recherche à l'adresse ${width}×${height}`;
+  const context = await browser.newContext({ viewport: { width, height } });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(INSTANT);
+  const ouvrir = async () => {
+    await page.goto(`${BASE}/chats?search=li`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-global-search][aria-label]');
+    await auRepos(page, { selecteur: '[data-global-search]' });
+  };
+  const etat = () =>
+    page.evaluate(() => {
+      const dialog = document.querySelector('[data-global-search][aria-label]');
+      const box = dialog?.getBoundingClientRect();
+      return {
+        adresse: `${window.location.pathname}${window.location.search}`,
+        requete: dialog?.querySelector('input[type="search"]')?.value ?? null,
+        onglet: dialog?.querySelector('[data-search-tab][aria-selected="true"]')?.getAttribute('data-search-tab') ?? null,
+        largeur: box === undefined ? null : Math.round(box.width),
+        gauche: box === undefined ? null : Math.round(box.left),
+      };
+    });
+  const partie = () => page.waitForFunction(() => document.querySelector('[data-global-search]') === null, undefined, { timeout: 5_000 }).catch(() => null);
+
+  await ouvrir();
+  const froide = await etat();
+  const couvre = froide.largeur === width && froide.gauche === 0;
+  constate(width < 768 ? couvre : !couvre && froide.gauche === Math.round((width - froide.largeur) / 2), `${tag} : la fenêtre n'a pas sa place (${JSON.stringify(froide)})`);
+  await page.goBack();
+  await partie();
+  constate((await etat()).adresse === '/chats', `${tag} : à froid, le retour ne rend pas la liste (${JSON.stringify(await etat())})`);
+
+  await ouvrir();
+  await page.fill('[data-global-search] input[type="search"]', 'lien');
+  await page.click('[data-global-search] [role="tabpanel"] a');
+  await partie();
+  await page.goBack();
+  await page.waitForSelector('[data-global-search][aria-label]', { timeout: 5_000 }).catch(() => null);
+  const revenue = await etat();
+  constate(revenue.requete === 'lien' && revenue.onglet === 'messages', `${tag} : le retour d'un résultat perd la requête ou l'onglet (${JSON.stringify(revenue)})`);
+
+  if (width >= 768) {
+    await auRepos(page, { selecteur: '[data-global-search]' });
+    await page.mouse.click(8, height / 2);
+    await partie();
+    constate((await etat()).requete === null, `${tag} : un toucher sur le voile ne ferme pas la fenêtre`);
+  }
   await context.close();
 }
 

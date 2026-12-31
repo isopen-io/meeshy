@@ -10,7 +10,10 @@ import type { MenuRow } from '@/lib/reading-mode/catalog';
 import { THREAD_SEARCH_DEBOUNCE_MS } from '@/lib/view/thread-search';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import type { ThreadSearch } from '@/lib/view/use-thread-search';
+
 import { ThreadHeader } from './thread-header';
+import { ThreadSearchPanel } from './thread-search-panel';
 
 /**
  * LA LOUPE DE L'EN-TÊTE CHERCHE ENFIN — elle était un bouton SANS
@@ -117,6 +120,22 @@ const typeInto = async (el: HTMLElement, value: string) => {
     await new Promise((resolve) => setTimeout(resolve, THREAD_SEARCH_DEBOUNCE_MS + 60));
   });
 };
+
+describe('une recherche arrêtée avant la fin sans rien trouver (#26907)', () => {
+  const search = (over: Partial<ThreadSearch>): ThreadSearch => ({
+    open: true, query: 'mot', ready: true, phase: 'done', hits: [], count: 0, hasMore: false, loadingMore: false,
+    openSearch: () => {}, close: () => {}, setQuery: () => {}, loadMore: () => {}, retry: () => {}, ...over,
+  });
+
+  test('offre d’en demander plus ; tout lu, elle ne l’offre pas', () => {
+    let asked = 0;
+    const el = mount(<ThreadSearchPanel search={search({ hasMore: true, loadMore: () => (asked += 1) })} onPick={() => {}} />);
+    act(() => el.querySelector<HTMLButtonElement>('[data-thread-search-more]')?.click());
+    expect(asked).toBe(1);
+    act(() => root?.render(<ThreadSearchPanel search={search({})} onPick={() => {}} />));
+    expect(el.querySelector('[data-thread-search-more]')).toBeNull();
+  });
+});
 
 describe('la recherche dans la conversation (en-tête du fil)', () => {
   test('rendu serveur : la loupe est un bouton qui annonce son état, le panneau est fermé', () => {

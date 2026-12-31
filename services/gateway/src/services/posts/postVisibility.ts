@@ -5,9 +5,11 @@
  * handler that needs to gate access by post visibility).
  */
 
+import { NOT_YET_ACCEPTED } from '../messaging/messageRequests';
 import { snapshotAuthorNotSeparated } from './separatedCompanions';
 import { USABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
 import { PrismaClient, PostType, PostVisibility } from '@meeshy/shared/prisma/client';
+import { sanitizeEmoji } from '@meeshy/shared/types/reaction';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { doUsersShareCommunity, isCommunityReadableBy } from './communityVisibility';
 import { doUsersShareDirectConversation } from './directContactVisibility';
@@ -59,7 +61,7 @@ export type PostVisibilityRecord = {
  */
 export type PostAclPrisma = Pick<
   PrismaClient,
-  'post' | 'postComment' | 'friendRequest' | 'userRelation' | 'community' | 'communityMember' | 'participant' | 'postMention' | 'user'
+  'post' | 'postComment' | 'friendRequest' | 'userRelation' | 'community' | 'communityMember' | 'participant' | 'postMention' | 'user' | 'storyHighlight'
 >;
 
 /**
@@ -93,11 +95,13 @@ export const NO_POST_CIRCLES: PostCircles = { acquaintance: [], close: [], blood
  *
  * ASYMÉTRIE VOLONTAIRE voir ⊇ interagir : ce filtre (ce qu'un viewer peut VOIR
  * / dont la vue est ENREGISTRÉE) admet friends ∪ DM-contacts, tandis que
- * l'audience d'INTERACTION (RÉAGIR / COMMENTER) reste amis stricts. Un
- * DM-contact peut donc ouvrir une story FRIENDS et compter comme viewer, mais
- * pas y réagir. C'est un choix produit (décision 2026-07-08) — les deux ne sont
- * PAS identiques ; ne pas « réaligner » l'un sur l'autre sans re-décider l'ACL
- * d'interaction.
+ * l'audience d'INTERACTION (RÉAGIR / COMMENTER) reste amis stricts. C'est un
+ * choix produit (décision 2026-07-08) — les deux ne sont PAS identiques ; ne pas
+ * « réaligner » l'un sur l'autre sans re-décider l'ACL d'interaction.
+ *
+ * UNE exception, redécidée le 2026-12-30 (#26885) : qui voit une STORY peut y
+ * RÉAGIR — `resolveReactionTarget`. Commenter une story, et réagir à toute autre
+ * publication, gardent les amis stricts.
  *
  * Les deux côtés de l'asymétrie ont chacun leur verdict unitaire en bas de
  * fichier — `canUserConsumePost` et `canUserInteractWithPost` — et c'est par
@@ -584,7 +588,8 @@ export async function canUserConsumePost(
  * toujours — « `canUserViewPost` (amis stricts) garde RÉAGIR / COMMENTER » —
  * mais qu'aucune route du fil n'appliquait. L'asymétrie voir ⊇ interagir est un
  * choix produit (décision 2026-07-08) : ne pas réaligner l'un sur l'autre sans
- * re-décider l'ACL.
+ * re-décider l'ACL. La réaction à une STORY suit la lecture (#26885) :
+ * `resolveReactionTarget`.
  */
 export async function canUserInteractWithPost(
   prisma: PostAclPrisma,
@@ -719,7 +724,7 @@ async function resolveRedirectTarget(
   prisma: PostAclPrisma,
   postId: string,
   userId: string | undefined,
-  verdict: (prisma: PostAclPrisma, post: PostVisibilityRecord, userId?: string) => Promise<boolean>,
+  verdict: PostVerdict,
 ): Promise<PostRedirectRecord | null> {
   // #6557 — un `postId` MALFORMÉ (jeton de mutation optimiste `cmid_<uuid>`,
   // id local `tmp_…`) est le même refus indistinct que « absent » ou « hors
@@ -732,7 +737,16 @@ async function resolveRedirectTarget(
   if (!isValidObjectId(postId)) return null;
 
   const post = await loadPostRedirectRecord(prisma, postId);
-  if (!post || !(await verdict(prisma, post, userId))) return null;
+  return post === null ? null : redirectLoadedPost(prisma, post, userId, verdict);
+}
+
+async function redirectLoadedPost(
+  prisma: PostAclPrisma,
+  post: PostRedirectRecord,
+  userId: string | undefined,
+  verdict: PostVerdict,
+): Promise<PostRedirectRecord | null> {
+  if (!(await verdict(prisma, post, userId))) return null;
 
   const rootId = simpleRepostRootId(post);
   if (rootId === null) return post;
@@ -744,6 +758,8 @@ async function resolveRedirectTarget(
   if (root.deletedAt != null || !(await verdict(prisma, root, userId))) return null;
   return { ...root, redirectedFrom: { id: post.id, authorId: post.authorId, type: post.type, commentsDisabled: post.commentsDisabled } };
 }
+
+type PostVerdict = (prisma: PostAclPrisma, post: PostVisibilityRecord, userId?: string) => Promise<boolean>;
 
 type RepostShape = {
   readonly id: string;
@@ -764,7 +780,7 @@ async function isRepostRootOpen(
   prisma: PostAclPrisma,
   post: RepostShape,
   userId: string | undefined,
-  verdict: (prisma: PostAclPrisma, post: PostVisibilityRecord, userId?: string) => Promise<boolean>,
+  verdict: PostVerdict,
 ): Promise<boolean> {
   const rootId = simpleRepostRootId(post);
   if (rootId === null) return true;
@@ -790,4 +806,111 @@ export function resolveConsumptionTarget(
   userId?: string,
 ): Promise<PostRedirectRecord | null> {
   return resolveRedirectTarget(prisma, postId, userId, canUserConsumePost);
+}
+
+/**
+ * Redirection pour RÉAGIR : qui voit une STORY peut y réagir (#26885, décision
+ * du porteur du 2026-12-30). Tout autre contenu garde les amis stricts de
+ * {@link resolveInteractionTarget}, jugés d'abord. Une publication que SON AUTEUR
+ * partage en story se touche par cette story ; celle d'un autre garde sa règle.
+ * Une demande de message en attente ne fait pas un contact ; être nommé suffit.
+ * L'échéance se lit comme pour la salle ({@link resolveRoomTarget}).
+ */
+export async function resolveReactionTarget(
+  prisma: PostAclPrisma,
+  postId: string,
+  userId: string,
+): Promise<PostRedirectRecord | null> {
+  if (!isValidObjectId(postId)) return null;
+  const post = await loadPostRedirectRecord(prisma, postId);
+  if (post === null) return null;
+  const open = await redirectLoadedPost(prisma, post, userId, canUserInteractWithPost);
+  if (open !== null || post.type !== PostType.STORY) return open;
+  const seen = await redirectLoadedPost(prisma, post, userId, roomVerdict(new Date()));
+  if (seen === null) return null;
+  if (seen.authorId !== post.authorId && !(await canUserInteractWithPost(prisma, seen, userId))) return null;
+  if (!(await awaitsMessageRequest(prisma, post.authorId, userId))) return seen;
+  return redirectLoadedPost(prisma, post, userId, openWithoutConversation);
+}
+
+/**
+ * Redirection pour RETIRER sa réaction : pouvoir la poser, ou l'avoir posée. Un
+ * lien rompu depuis n'enferme jamais une réaction chez l'autre ; `emoji` est
+ * celui qu'on retire, et un autre que le sien n'ouvre rien.
+ */
+export async function resolveOwnReactionTarget(
+  prisma: PostAclPrisma & Pick<PrismaClient, 'postReaction'>,
+  postId: string,
+  userId: string,
+  emoji?: string,
+): Promise<PostRedirectRecord | null> {
+  const target = await resolveReactionTarget(prisma, postId, userId);
+  if (target !== null) return target;
+  const reacted = await resolveRedirectTarget(prisma, postId, userId, async () => true);
+  return reacted !== null && (await hasOwnPostReaction(prisma, reacted.id, userId, emoji)) ? reacted : null;
+}
+
+/** L'accès qui ne doit rien à une conversation directe : l'audience déclarée, ou être nommé. */
+const openWithoutConversation: PostVerdict = async (db, post, userId) =>
+  Boolean(userId) && canUserViewPost(db, post, userId ?? '', { includeReferenced: true });
+
+/** Une lecture qui échoue répond « rien à défaire » : le retrait se rejoue. */
+async function hasOwnPostReaction(prisma: Pick<PrismaClient, 'postReaction'>, postId: string, userId: string, emoji?: string): Promise<boolean> {
+  try {
+    return (await prisma.postReaction.findFirst({ where: { postId, userId, ...(emoji ? { emoji: sanitizeEmoji(emoji) ?? emoji } : {}) }, select: { id: true } })) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** L'auteur a-t-il encore à accepter la demande de message de cette personne ? Illisible : oui. */
+async function awaitsMessageRequest(prisma: PostAclPrisma, authorId: string, userId: string): Promise<boolean> {
+  try {
+    const pending = await prisma.participant.findFirst({
+      where: { userId: authorId, isActive: true, ...NOT_YET_ACCEPTED, conversation: { type: 'direct', participants: { some: { userId, isActive: true } } } },
+      select: { id: true },
+    });
+    return pending !== null;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Le droit d'être DANS la salle temps réel `post:<id>` : lire, et que
+ * l'échéance ne soit pas passée. Après elle, l'audience ne dit plus rien
+ * (#20576) : restent l'auteur et qui est nommé, tant que sa fenêtre est ouverte.
+ *
+ * Une story que son auteur a mise « à la une » se lit et se commente toujours :
+ * sa salle reste ouverte à la même audience, tant que l'album la garde.
+ */
+export function resolveRoomTarget(
+  prisma: PostAclPrisma,
+  postId: string,
+  userId: string,
+  now: Date = new Date(),
+): Promise<PostRedirectRecord | null> {
+  return resolveRedirectTarget(prisma, postId, userId, roomVerdict(now));
+}
+
+function roomVerdict(now: Date): PostVerdict {
+  return async (db, post, userId) => {
+    if (!userId || !(await canUserConsumePost(db, post, userId))) return false;
+    const expired = post.expiresAt != null && post.expiresAt.getTime() <= now.getTime();
+    if (!expired || post.authorId === userId) return true;
+    return (await isReferenceStillOpen(db, post, userId, now)) || isHighlightedByItsAuthor(db, post);
+  };
+}
+
+/** Seul l'album de l'AUTEUR compte. Une lecture qui échoue ferme, comme pour une référence. */
+async function isHighlightedByItsAuthor(prisma: PostAclPrisma, post: PostVisibilityRecord): Promise<boolean> {
+  try {
+    const album = await prisma.storyHighlight.findFirst({
+      where: { ownerId: post.authorId, storyIds: { has: post.id } },
+      select: { id: true },
+    });
+    return album !== null;
+  } catch {
+    return false;
+  }
 }

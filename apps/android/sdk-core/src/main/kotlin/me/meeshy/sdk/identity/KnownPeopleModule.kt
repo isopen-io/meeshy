@@ -19,9 +19,10 @@ import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.PerAccountCache
 
 /**
- * Le drapeau de l'annonce `identity-ref` (#23275), miroir d'`IdentityRefAnnouncement` iOS : actif par défaut, la
- * passerelle servant entière la liste d'un lecteur dont le budget d'identités est bas (#23289) et le client relisant la
- * page sans l'annonce quand une identité ne se résout pas (#23296). `false` sous la clé [KEY] rend la charge d'avant.
+ * Le drapeau des annonces d'identités réduites, miroir d'`IdentityRefAnnouncement` iOS : la liste des conversations (#23275),
+ * les messages, le fil et les commentaires (#26651). Actif par défaut, la passerelle servant entière la page d'un lecteur dont
+ * le budget d'identités est bas (#23289) et le client relisant la page sans l'annonce quand une identité ne se résout pas
+ * (#23296). `false` sous la clé [KEY] rend la charge d'avant.
  */
 object IdentityRefAnnouncement {
     const val PREFS: String = "meeshy_flags"
@@ -64,6 +65,18 @@ internal object KnownPeopleModule {
         resolver = resolver,
         taggedListApi = listApi,
         announce = { IdentityRefAnnouncement.isEnabled(context) },
+    )
+
+    @Provides
+    @Singleton
+    fun provideSurfaceIdentities(
+        @ApplicationContext context: Context,
+        store: KnownPeopleStore,
+        resolver: IdentityRefResolver,
+    ): SurfaceIdentities = KnownPeopleSurfaceIdentities(
+        store = store,
+        resolver = resolver,
+        announce = { IdentityRefAnnouncement.isEnabled(context) && store.knowsSomeone() },
     )
 
     /** Le cache de personnes se vide avec le compte ([me.meeshy.sdk.session.SessionTeardown.wipe]). */

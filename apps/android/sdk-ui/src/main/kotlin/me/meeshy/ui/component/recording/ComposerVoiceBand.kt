@@ -71,6 +71,7 @@ internal const val COMPOSER_RECORDING_DOT_TAG: String = "composer-recording-dot"
  * est mains libres (I2, I7). Le ■ prend la place du point par un fondu sur le ressort `rise` (iOS `.meeshyMotion(.rise,
  * value: mark)`), le seul signal visuel du passage en mains libres. Sous la durée minimale, le ■ vibre et rien ne se
  * joint (I11) ; sous « Réduire les animations », le spectre est le profil fixe et la marque passe par le fondu court.
+ * Sous un plafond, l'anneau du temps qui reste entoure la marque (#26781).
  */
 @Composable
 public fun ComposerVoiceBand(
@@ -98,11 +99,13 @@ public fun ComposerVoiceBand(
                 contentAlignment = Alignment.Center,
                 label = "composer-voice-band-mark",
             ) { shown ->
-                when (shown) {
-                    ComposerVoiceBandLaw.Mark.DOT -> ComposerRecordingDot(
-                        alpha = session.recordingDotOpacity(reduceMotion = reduce),
-                    )
-                    ComposerVoiceBandLaw.Mark.STOP -> RecordingStopButton(elapsedSeconds = session.elapsedSeconds, onStop = onStop)
+                ComposerCountdownRing(mark = shown, elapsedSeconds = session.elapsedSeconds, limitSeconds = limitSeconds) {
+                    when (shown) {
+                        ComposerVoiceBandLaw.Mark.DOT -> ComposerRecordingDot(
+                            alpha = session.recordingDotOpacity(reduceMotion = reduce),
+                        )
+                        ComposerVoiceBandLaw.Mark.STOP -> RecordingStopButton(elapsedSeconds = session.elapsedSeconds, onStop = onStop)
+                    }
                 }
             }
         }
@@ -175,7 +178,7 @@ private fun RecordingStopButton(elapsedSeconds: Double, onStop: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.size(28.dp).clip(CircleShape).background(MeeshyTheme.tokens.error),
+            modifier = Modifier.size(ComposerVoiceBandLaw.STOP_DIAMETER_DP.dp).clip(CircleShape).background(MeeshyTheme.tokens.error),
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(Color.White))

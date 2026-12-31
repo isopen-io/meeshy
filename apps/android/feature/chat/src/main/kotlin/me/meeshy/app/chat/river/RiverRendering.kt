@@ -34,6 +34,10 @@ internal data class RiverReplyPreview(
     val text: String,
     /** La vignette servie du média cité : la zone média sous la ligne (iOS `RiverQuotedMedia`), absente pour un texte seul. */
     val thumbnailUrl: String? = null,
+    /** La nature de la pièce citée : son icône et, sans texte, son nom tiennent sur la ligne quand elle n'a pas de vignette. */
+    val mediaKind: ReplyMediaKind = ReplyMediaKind.None,
+    /** Le message cité est supprimé : la ligne le dit, et rien d'autre. */
+    val isDeleted: Boolean = false,
 )
 
 /**
@@ -203,16 +207,19 @@ internal object RiverRenderingBuilder {
         if (source.replyToId == null) return null
         val author = source.replyToSenderName?.let(RiverConversationMapping::singleLine).orEmpty()
         val text = source.replyToText?.let(RiverConversationMapping::singleLine).orEmpty()
-        val thumbnail = quotedThumbnail(source)
-        if (author.isEmpty() && text.isEmpty() && thumbnail == null) return null
-        return RiverReplyPreview(author, text, thumbnail)
+        if (source.replyToDeleted) return RiverReplyPreview(author, text = "", isDeleted = true)
+        val kind = source.replyToMediaKind
+        if (author.isEmpty() && text.isEmpty() && kind == ReplyMediaKind.None) return null
+        return RiverReplyPreview(author, text, quotedThumbnail(source), kind)
     }
 
-    /** La vignette d'une image citée, sauf citation supprimée : un message retiré ne montre plus son média. */
+    /** La vignette d'une image citée, l'affiche d'une vidéo ; un message retiré ne montre plus son média, un fichier n'en a pas. */
     fun quotedThumbnail(source: BubbleContent): String? =
         source.replyToThumbnailUrl?.takeIf {
-            it.isNotBlank() && !source.replyToDeleted && source.replyToMediaKind == ReplyMediaKind.Image
+            it.isNotBlank() && !source.replyToDeleted && source.replyToMediaKind in PICTURED
         }
+
+    private val PICTURED = setOf(ReplyMediaKind.Image, ReplyMediaKind.Video)
 
     /** Un emoji seul grossit, mais jamais dans une réponse (comme la rangée plate) ni sous protection. */
     fun emojiFontSize(source: BubbleContent): Int? {

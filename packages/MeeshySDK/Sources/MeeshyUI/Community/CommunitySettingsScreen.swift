@@ -11,6 +11,8 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
 
     @State private var avatarItem: PhotosPickerItem? = nil
     @State private var bannerItem: PhotosPickerItem? = nil
+    @State private var isPreparingAvatar = false
+    @State private var isPreparingBanner = false
 
     public var onUpdated: ((MeeshyCommunity) -> Void)? = nil
     public var onDeleted: (() -> Void)? = nil
@@ -90,10 +92,10 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
         } message: {
             Text(CommunityLeaveCopy.settingsMessage(keepsConversations: viewModel.leavingKeepsConversations))
         }
-        .entityImagePickerFlow(pickerItem: $avatarItem, format: .avatar, maxSizeKB: 500) { data in
+        .entityImagePickerFlow(pickerItem: $avatarItem, isPreparing: $isPreparingAvatar, format: .avatar, maxSizeKB: 500) { data in
             Task { await viewModel.uploadCompressedAvatar(data) }
         }
-        .entityImagePickerFlow(pickerItem: $bannerItem, format: .banner, maxSizeKB: 800) { data in
+        .entityImagePickerFlow(pickerItem: $bannerItem, isPreparing: $isPreparingBanner, format: .banner, maxSizeKB: 800) { data in
             Task { await viewModel.uploadCompressedBanner(data) }
         }
     }
@@ -196,14 +198,14 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                     .contentShape(Rectangle().inset(by: -MeeshyGlassButtonSize.s32.hitSlack))
             }
             .accessibilityLabel(editLabel)
-            .disabled(viewModel.isUploadingBanner)
+            .disabled(viewModel.isUploadingBanner || isPreparingBanner)
             .padding(MeeshySpacing.sm)
 
-            if viewModel.isUploadingBanner {
+            if viewModel.isUploadingBanner || isPreparingBanner {
                 RoundedRectangle(cornerRadius: 16)
                     .fill(Color.black.opacity(0.4))
                     .entityBanner(.card)
-                    .overlay(ProgressView().tint(.white))
+                    .overlay(workRing(uploading: viewModel.isUploadingBanner))
             }
         }
     }
@@ -228,18 +230,28 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                     .contentShape(Rectangle().inset(by: -MeeshyGlassButtonSize.s32.hitSlack))
             }
             .accessibilityLabel(editLabel)
-            .disabled(viewModel.isUploadingAvatar)
+            .disabled(viewModel.isUploadingAvatar || isPreparingAvatar)
             .offset(x: 4, y: 4)
 
-            if viewModel.isUploadingAvatar {
+            if viewModel.isUploadingAvatar || isPreparingAvatar {
                 Circle()
                     .fill(Color.black.opacity(0.4))
                     .frame(width: 80, height: 80)
-                    .overlay(ProgressView().tint(.white))
+                    .overlay(workRing(uploading: viewModel.isUploadingAvatar))
             }
         }
         .offset(y: -avatarOverlap)
         .padding(.bottom, -avatarOverlap)
+    }
+
+    /// L'anneau d'une image d'identité, du choix à la fin de l'envoi.
+    private func workRing(uploading: Bool) -> some View {
+        MeeshyProgressRing(
+            progress: nil,
+            label: uploading
+                ? String(localized: "common.uploading", defaultValue: "Téléversement…", bundle: .module)
+                : String(localized: "story.sound.library.preparing", defaultValue: "Préparation…", bundle: .module),
+            diameter: MeeshyIconSize.xl, showsPercent: false, tone: .deep)
     }
 
     private var colorPickerCard: some View {

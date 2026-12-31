@@ -8,6 +8,7 @@ import { partagerLien, portailDuNavigateur } from '@/lib/view/invitation';
 import { useLiveAnnouncer, type Announcer } from '@/lib/view/use-live-announcer';
 
 import { copyLinkText, LINK_ANNOUNCE_MS } from './link-copy';
+import { useMounted } from '@/lib/view/use-mounted-state';
 
 /**
  * **COPIER ET PARTAGER UNE ADRESSE, AVEC UN RETOUR VISIBLE** — le geste commun
@@ -37,6 +38,7 @@ export function useUrlSharing(language: InterfaceLanguage, { confirmation = 'toa
   const announcer = useLiveAnnouncer(LINK_ANNOUNCE_MS);
   const { announce } = announcer;
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const mounted = useMounted();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const origin = publicWebOrigin(window.location.origin);
 
@@ -50,6 +52,7 @@ export function useUrlSharing(language: InterfaceLanguage, { confirmation = 'toa
   const copy = useCallback(
     (id: string, url: string) => {
       void copyLinkText(url, portailDuNavigateur()).then((outcome) => {
+        if (!mounted()) return;
         if (outcome !== 'copied') {
           announce(translate(language, 'links.announce.copyFailed'), 'error');
           return;
@@ -61,7 +64,7 @@ export function useUrlSharing(language: InterfaceLanguage, { confirmation = 'toa
         timer.current = setTimeout(() => setCopiedId(null), COPIED_MS);
       });
     },
-    [announce, confirmation, language],
+    [announce, confirmation, language, mounted],
   );
 
   const share = useCallback(

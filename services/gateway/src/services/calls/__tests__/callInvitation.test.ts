@@ -48,7 +48,7 @@ type World = {
   blocked: Array<[string, string]>;
   privateCommunity: boolean;
   communityRole?: string;
-  communityMembers?: Array<{ id: string; userId: string; isActive: boolean }>;
+  communityMembers?: Array<{ id: string; userId: string; leftAt: Date | null }>;
 };
 
 const USERS: Record<string, { id: string; username: string; displayName: string | null; avatar: string | null; [field: string]: string | boolean | Date | null }> = {
@@ -71,7 +71,7 @@ const fakePrisma = (world: World) => ({
   },
   conversation: { findUnique: jest.fn(async () => world.conversation) },
   community: {
-    findFirst: jest.fn(async () => (world.privateCommunity ? { createdBy: 'owner', isPrivate: true, isActive: true, members: world.communityRole ? [{ role: world.communityRole }] : [] } : null)),
+    findFirst: jest.fn(async () => (world.privateCommunity ? { createdBy: 'owner', isPrivate: true, deletedAt: null, members: world.communityRole ? [{ role: world.communityRole }] : [] } : null)),
   },
   communityMember: { findMany: jest.fn(async () => world.communityMembers ?? []) },
   user: {
@@ -389,7 +389,7 @@ describe('authorizeCallInvitation — un refus vers un compte non ajoutable se p
 
   it('un membre déjà actif de la communauté n’y entre pas : son refus ne coûte rien', async () => {
     const spend = budget();
-    const members = [{ id: 'm-dave', userId: 'dave', isActive: true }];
+    const members = [{ id: 'm-dave', userId: 'dave', leftAt: null }];
     expect(await authorizeWith(salon({ communityMembers: members, blocked: [['bob', 'dave']] }), spend)).toEqual({ ok: false, code: 'PERMISSION_DENIED' });
     const banned = salon({ communityMembers: members, participants: [{ id: 'p-dave', conversationId: CONV, userId: 'dave', isActive: false, bannedAt: NOW }] });
     expect(await authorizeWith(banned, spend)).toEqual({ ok: false, code: 'PERMISSION_DENIED' });

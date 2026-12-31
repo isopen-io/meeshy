@@ -68,6 +68,30 @@ describe('« Voir comme » : l’aperçu est le verdict de la loi d’accès, ja
     expect(preview.locked).toEqual([]);
   });
 
+  test('ce que chaque cercle ajoute : le diff entre deux niveaux ne porte que les ouvertures nouvelles', async () => {
+    /* Chargement dynamique : l’export n’existe pas encore (#19169) ; le fichier
+       entier doit rester jouable, pas seulement ce témoin. */
+    const { vitrineAddsBetween } = await import('./vitrine-preview');
+    expect(typeof vitrineAddsBetween).toBe('function');
+    const added = vitrineAddsBetween('PUBLIC', 'FRIEND');
+    const openedPublic = keysOf(vitrinePreviewOf(view('PUBLIC')).opened);
+    const openedFriend = keysOf(vitrinePreviewOf(view('FRIEND')).opened);
+    expect(added.length).toBeGreaterThan(0);
+    expect(keysOf(added).every((key) => openedFriend.includes(key) && !openedPublic.includes(key))).toBe(true);
+    expect(keysOf(added)).toEqual(openedFriend.filter((key) => !openedPublic.includes(key)));
+    for (const row of added) expect(RELATION_LEVELS.indexOf(row.circle)).toBeLessThanOrEqual(RELATION_LEVELS.indexOf('FRIEND'));
+  });
+
+  test('le diff est monotone : Public → Communauté n’ajoute rien que Public → Ami n’ajoute pas, et un niveau ne s’ajoute rien à lui-même', async () => {
+    const { vitrineAddsBetween } = await import('./vitrine-preview');
+    expect(typeof vitrineAddsBetween).toBe('function');
+    const community = keysOf(vitrineAddsBetween('PUBLIC', 'COMMUNITY'));
+    const friend = keysOf(vitrineAddsBetween('PUBLIC', 'FRIEND'));
+    expect(community.every((key) => friend.includes(key))).toBe(true);
+    expect(vitrineAddsBetween('FRIEND', 'FRIEND')).toEqual([]);
+    expect(vitrineAddsBetween('BLOOD', 'PUBLIC')).toEqual([]);
+  });
+
   test('une vue sans capacité (bloqué, désactivé ou ancien serveur) ne montre rien : aucune rangée inventée', () => {
     const empty = { ...view('PUBLIC'), capabilities: {} };
     expect(vitrinePreviewOf(empty)).toEqual({ opened: [], locked: [] });

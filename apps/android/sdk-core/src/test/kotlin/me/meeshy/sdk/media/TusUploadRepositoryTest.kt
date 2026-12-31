@@ -1,5 +1,8 @@
 package me.meeshy.sdk.media
 
+import me.meeshy.sdk.model.media.UploadProvenance
+import me.meeshy.sdk.model.media.AudioCaptureProvenance
+import me.meeshy.sdk.model.AudioKind
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -634,5 +637,31 @@ class TusUploadRepositoryTest {
         repository(cache.seeder()).upload(item(name = "clip.mp4"), TusUploadContext.POST)
 
         assertThat(cache.adoptions).isEmpty()
+    }
+
+    @Test
+    fun `#21810 a published sound declares the nature it was born with, whatever the batch path`() = runTest {
+        val metadata = mutableListOf<String>()
+        coEvery { api.createUpload(any(), capture(metadata), any()) } returns locationResponse()
+        coEvery { api.uploadData(any(), any(), any(), any()) } returns finishResponse(null)
+        val sound = MediaUploadItem(bytes = videoBytes(25), fileName = "podcast.m4a", mimeType = "audio/mp4")
+
+        repository().uploadAll(listOf(sound.declaredAs(AudioKind.FILE)), TusUploadContext.STORY)
+        repository().upload(sound, TusUploadContext.STORY)
+
+        val declared = TusUploadMetadata.headerValue("podcast.m4a", "audio/mp4", TusUploadContext.STORY, provenance = UploadProvenance(audioKind = AudioKind.FILE))
+        val silent = TusUploadMetadata.headerValue("podcast.m4a", "audio/mp4", TusUploadContext.STORY)
+        assertThat(metadata).containsExactly(declared, silent).inOrder()
+        assertThat(declared).isNotEqualTo(silent)
+    }
+
+    @Test
+    fun `#21810 what the gesture declares wins over the nature of the item`() {
+        val talkie = AudioCaptureProvenance.TALKIE
+        val item = item(mime = "audio/mpeg").declaredAs(AudioKind.FILE)
+
+        assertThat(talkie.orKindOf(item)).isEqualTo(talkie)
+        assertThat(UploadProvenance.NONE.orKindOf(item).audioKind).isEqualTo(AudioKind.FILE)
+        assertThat(UploadProvenance.NONE.orKindOf(item())).isEqualTo(UploadProvenance.NONE)
     }
 }

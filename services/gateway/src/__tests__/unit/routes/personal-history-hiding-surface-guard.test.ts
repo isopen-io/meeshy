@@ -101,6 +101,9 @@ const SURFACES: Record<string, Classification> = {
   // et c'est le régime voulu pour une porte qui sert quatre vues.
   'conversations/messages-list-views.ts': { kind: 'applies', reads: 1, applications: 1 },
   'conversations/messages-list-translated-term.ts': { kind: 'applies', reads: 2, applications: 1 },
+  // #14367 — les messages chiffrés au repos : la recherche du fil et l'index des médias masquent chacun la portée
+  // qu'ils donnent à ouvrir (`readable`), et leurs trois relectures par identifiants la reprennent telle quelle.
+  'conversations/messages-list-at-rest-term.ts': { kind: 'applies', reads: 3, applications: 2 },
 
   // ── Exemptes, avec leur raison ────────────────────────────────────────────
   // #26456 — l'aperçu d'une ligne, qui était imbriqué dans la lecture des conversations.
@@ -554,6 +557,8 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       "jamais un contenu servi. Effacer son historique cache ce qu'on a reçu, sans défaire " +
       "qu'on se soit parlé.",
   },
+  'messaging/atRestSearch.ts': { kind: 'exempt', reads: 1, why: "Balayage des messages chiffrés au repos (#14367) : il n'ouvre que la portée que l'appelant lui donne, déjà masquée chez ses appelants (`messages-list-at-rest-term.ts`, `globalMessageSearch.ts`), et ne sert rien : `read` relit par la requête gardée." },
+  'messaging/searchExitLaw.ts': { kind: 'exempt', reads: 1, why: "Bits de flamme hors liste (#26907) : les seules VALEURS d'`effectFlags` d'une conversation, pour écarter des messages de l'index cherché par un mot ; ni identifiant ni contenu." },
   'messaging/afterReadDeparture.ts': { kind: 'exempt', reads: 1, why: "Départ du lecteur (#18556) : relit l'ÉTAT de ce qu'il a lu pendant un regard pour le brûler chez lui ; aucun contenu rendu." },
   'messaging/consumeAfterReadMessages.ts': {
     kind: 'exempt',
@@ -696,6 +701,8 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   // cliquet resté ROUGE sur `dev` faute de redéclaration. Bien masquée : les
   // trois `findMany` répandent le même `base`, la disjonction qu'a déjà bornée
   // `applyPersonalHistoryHiding`.
+  // QUATRE depuis #14367 : la relecture des messages chiffrés au repos, sous le même `base`.
+  // TROIS depuis #26907 : traductions et transcriptions passent par UN seul lecteur de lots, et ce qui répond par la même relecture ; toujours sous `base`.
   'search/globalMessageSearch.ts': { kind: 'applies', reads: 3, applications: 1 },
 
   /**

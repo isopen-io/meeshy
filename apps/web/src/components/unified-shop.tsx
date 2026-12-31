@@ -287,7 +287,7 @@ export function UnifiedShop({
             aria-checked={chip.id === filter}
             data-shop-domain={chip.id}
             onClick={() => setFilter(chip.id)}
-            className="min-h-11 shrink-0 rounded-full px-4 text-body font-semibold focus-visible:outline-2"
+            className="btn-press min-h-11 shrink-0 rounded-full px-4 text-body font-semibold focus-visible:outline-2"
             style={{
               outlineColor: 'var(--color-ios-brand)',
               color: chip.id === filter ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)',

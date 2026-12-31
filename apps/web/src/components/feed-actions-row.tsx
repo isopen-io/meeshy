@@ -6,6 +6,7 @@ import type { FeedCardStats, FeedCardViewer } from '@/lib/feed/card-model';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { PUBLICATION_ACTIONS } from '@/lib/view/media-actions';
 
 /**
  * `FeedActionsRow` (#6278, extrait de `feed-post-card.tsx` — CLAUDE.md §
@@ -43,7 +44,7 @@ const STAT_ITEMS = [
   { key: 'commentCount', glyph: 'chatCircle', labelKey: 'feed.post.action.comment' },
   { key: 'repostCount', glyph: 'arrowsClockwise', labelKey: 'feed.post.action.repost' },
   { key: 'bookmarkCount', glyph: 'bookmark', labelKey: 'feed.post.action.bookmark' },
-  { key: 'shareCount', glyph: 'paperPlaneTilt', labelKey: 'feed.post.action.share' },
+  { key: 'shareCount', glyph: 'paperPlaneTilt', labelKey: PUBLICATION_ACTIONS.send },
 ] as const satisfies readonly { readonly key: keyof FeedCardStats; readonly glyph: keyof typeof FEED_GLYPHS; readonly labelKey: InterfaceCatalogKey }[];
 
 /* Règle 5 de l'épure (#17584) : un compteur à 0 est un texte en trop — le

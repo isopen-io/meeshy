@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +33,7 @@ import dagger.hilt.components.SingletonComponent
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.launch
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.integrations.KlipyProviding
@@ -51,6 +54,7 @@ import me.meeshy.ui.sticker.StickerLibraryShelf
 import me.meeshy.ui.sticker.StickerLibraryThumb
 import me.meeshy.ui.sticker.StickerPackShopPage
 import me.meeshy.ui.sticker.StickerPlacementDestination
+import me.meeshy.ui.sticker.StickerSceneShelf
 import me.meeshy.ui.sticker.StickerSheet
 import me.meeshy.ui.sticker.StickerTemplateArtwork
 
@@ -85,14 +89,15 @@ internal fun rememberStoryStickerKit(): StoryStickerKit {
  * La feuille de stickers du compositeur, avec TOUTES ses capacités (#13847), une seule vue à plat (#23116) : Mee, Meo,
  * Mee & Meo, les packs installés, Mes stickers, les Instants et leurs cadres, les Smileys et la Boutique. Un choix passe par
  * [StickerChoiceRoute] puis se pose sur la scène ; une capacité que l'appareil ne sert pas (détourage, presse-papiers
- * sans image) n'a pas de porte. Glue : rien ne se décide ici.
+ * sans image) n'a pas de porte. Une scène y gagne un lien, une mention et la carte d'une publication ([rememberStorySceneShelf]) :
+ * ils s'ouvrent au toucher, ce qu'un message ne fait pas. Glue : rien ne se décide ici.
  */
 @Composable
 internal fun StoryStickerSheetPanel(viewModel: StoryComposerViewModel, onDismiss: () -> Unit) {
     val kit = rememberStoryStickerKit()
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val imageModel: (String) -> Any? = { url -> url.takeIf { it.isNotBlank() }?.let { ComposerMediaAddress.of(it, viewModel.mediaBaseUrl) } }
-    val capabilities = rememberStoryStickerCapabilities(kit, imageModel)
+    val capabilities = rememberStoryStickerCapabilities(kit, imageModel, scene = rememberStorySceneShelf(viewModel, onDismiss))
     val destination = remember(viewModel, kit) {
         StickerPlacementDestination { choice ->
             val route = StickerChoiceRoute.of(choice, kit.entryPoint.stickerPackStore().packs.value, Instant.now(), ZoneId.systemDefault(), locale)
@@ -108,51 +113,49 @@ internal fun StoryStickerSheetPanel(viewModel: StoryComposerViewModel, onDismiss
     )
 }
 
+/** Ce que la feuille gagne au-dessus d'une scène (#26804, #26805, #26806) : la lecture d'une adresse et le sélecteur de personnes du « ⋯ ». */
+@Composable
+private fun rememberStorySceneShelf(viewModel: StoryComposerViewModel, onDismiss: () -> Unit): StickerSceneShelf {
+    val reader = rememberSceneLinkFactsReader()
+    val dismiss by rememberUpdatedState(onDismiss)
+    return remember(viewModel, reader) {
+        StickerSceneShelf(facts = reader::read) {
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            StoryMentionSheet(referenced = state.referenced, onCancel = { dismiss() }) { kept, people, mode ->
+                viewModel.onReferencesEdited(kept, people, mode)
+                dismiss()
+            }
+        }
+    }
+}
+
 /**
  * TOUTES les capacités de la feuille (#13847) : Mee, Meo, Mee & Meo, les packs installés, Mes stickers, les cadres à mots
  * et d'heure, les Instants de Mee (#14345), les Smileys et la Boutique. La scène d'une story et le
  * composeur des conversations (#14334) montrent la même feuille, Instants compris (#22970, iOS `meeInstantsProvided` sur
  * les deux) ; seule la destination diffère, et [gif], que seule une
- * conversation sait envoyer (#22993).
+ * conversation sait envoyer (#22993), et [scene], que seule une scène sait ouvrir.
  */
 @Composable
 internal fun rememberStoryStickerCapabilities(
     kit: StoryStickerKit,
     imageModel: (String) -> Any?,
     gif: StickerGifShelf? = null,
+    scene: StickerSceneShelf? = null,
 ): StickerCapabilities {
     val packStore = kit.entryPoint.stickerPackStore()
     val library = kit.entryPoint.stickerLibraryStore()
     val packs by packStore.packs.collectAsStateWithLifecycle()
     val catalogue by packStore.catalogue.collectAsStateWithLifecycle()
     val packState by packStore.state.collectAsStateWithLifecycle()
-    val items by library.items.collectAsStateWithLifecycle()
-    val liftServed by produceState(false, kit) { value = kit.images.isLiftServed() }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     var packsAsked by remember(packStore) { mutableStateOf(false) }
     LaunchedEffect(packStore) {
-        launch {
-            packStore.refresh()
-            packsAsked = true
-        }
-        launch { packStore.loadCatalogue() }
-    }
-    val lift = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        uri?.let { scope.launch { context.sayLift(kit.images.liftIntoLibrary(it)) } }
+        packStore.refresh()
+        packsAsked = true
     }
     val openedAt = remember { Instant.now() }
-    val canPaste by produceState(kit.images.clipboardHoldsImage(), kit) {
-        val stop = kit.images.watchClipboard { value = kit.images.clipboardHoldsImage() }
-        awaitDispose(stop)
-    }
-    val onPaste: (() -> Unit)? = if (!canPaste) null else ({
-        scope.launch { if (kit.images.pasteIntoLibrary() == null) context.sayLift(StickerLiftOutcome.Unreadable) }
-    })
-    val onLift: (() -> Unit)? = if (!liftServed) null else ({
-        lift.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-    })
-    val shelf = StickerLibraryShelf(items = items.map { StickerLibraryThumb(it.id, it.file) }, onPaste = onPaste, onLift = onLift)
+    val shelf = rememberStickerLibraryShelf(kit, library)
     return StickerCapabilities(
         emojiCategories = StickerCategory.values().map { StickerEmojiCategory(it.name, it.label(), StickerCatalog.inCategory(it)) },
         emojiSearch = { query -> StickerCatalog.search(query) },
@@ -163,13 +166,61 @@ internal fun rememberStoryStickerCapabilities(
         posesPacks = true,
         construction = StickerConstruction(library = shelf, openedAt = openedAt, instants = true),
         shop = {
+            StickerShopReading(packStore::loadCatalogue)
             StickerPackShopPage(catalogue, packState, onToggle = { slug ->
                 scope.launch { packStore.setInstalled(slug, !packStore.state.value.isInstalled(slug)) }
             }, imageModel = imageModel)
         },
         entryContent = { entry, modifier -> StickerEntryArt(entry, library, modifier) },
         gif = gif,
+        scene = scene,
     )
+}
+
+/** Mes stickers : une photo détourée ou une image collée y a sa vignette et son anneau dès le choix (#26812). */
+@Composable
+private fun rememberStickerLibraryShelf(kit: StoryStickerKit, library: StickerLibraryStore): StickerLibraryShelf {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val items by library.items.collectAsStateWithLifecycle()
+    val liftServed by produceState(false, kit) { value = kit.images.isLiftServed() }
+    val canPaste by produceState(kit.images.clipboardHoldsImage(), kit) {
+        val stop = kit.images.watchClipboard { value = kit.images.clipboardHoldsImage() }
+        awaitDispose(stop)
+    }
+    val arriving = remember(kit) { mutableStateListOf<StickerLibraryThumb>() }
+    fun keep(uri: Uri, work: suspend (Uri) -> StickerLiftOutcome?) {
+        val thumb = StickerLibraryThumb(UUID.randomUUID().toString(), uri)
+        arriving += thumb
+        scope.launch {
+            try {
+                work(uri)?.let(context::sayLift)
+            } finally {
+                arriving -= thumb
+            }
+        }
+    }
+    val lift = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        uri?.let { keep(it, kit.images::liftIntoLibrary) }
+    }
+    val onPaste: () -> Unit = {
+        val image = kit.images.clipboardImage()
+        if (image == null) context.sayLift(StickerLiftOutcome.Unreadable)
+        else keep(image) { uri -> StickerLiftOutcome.Unreadable.takeIf { kit.images.pasteIntoLibrary(uri) == null } }
+    }
+    val onLift: () -> Unit = { lift.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    return StickerLibraryShelf(
+        items = items.map { StickerLibraryThumb(it.id, it.file) },
+        onPaste = onPaste.takeIf { canPaste },
+        onLift = onLift.takeIf { liftServed },
+        arriving = arriving.toList(),
+    )
+}
+
+/** La Boutique se lit quand son onglet se montre, jamais à l'ouverture du panneau : l'étagère n'en a pas besoin (#26655). */
+@Composable
+internal fun StickerShopReading(load: suspend () -> Unit) {
+    LaunchedEffect(Unit) { load() }
 }
 
 /** Le dessin d'une entrée non-emoji des Favoris et des Récents : un film de Mee, un gabarit, une vignette de Mes stickers. */

@@ -19,6 +19,8 @@ final class ConversationSearchHandler {
     private let messageService: MessageServiceProviding
     private let persistence: MessagePersistenceActor
     private var nextCursor: String?
+    /// La recherche en cours : une plus récente dessaisit l'ancienne.
+    private var generation = 0
 
     init(state: ConversationStateStore, conversationId: String, messageService: MessageServiceProviding = MessageService.shared, persistence: MessagePersistenceActor) {
         self.state = state
@@ -31,58 +33,81 @@ final class ConversationSearchHandler {
     /// from the first page. Queries under 2 chars clear the active query.
     func searchMessages(query: String) async {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 2 else {
-            state.searchResults = []
-            state.currentSearchQuery = nil
-            state.isSearching = false
-            state.searchHasMore = false
-            nextCursor = nil
-            return
-        }
-
-        state.isSearching = true
-        state.currentSearchQuery = trimmed
+        guard trimmed.count >= 2 else { return clear() }
         nextCursor = nil
+        state.searchHasMore = false
+        state.currentSearchQuery = trimmed
+        await walk(query: trimmed, from: nil)
+    }
 
-        do {
-            let response = try await messageService.search(conversationId: conversationId, query: trimmed, limit: 20)
-            // Persist the matched messages so the in-situ filtered-conversation
-            // view can render them as real bubbles — including matches that fall
-            // outside the currently-loaded window.
-            await bestEffort("conversationSearchHandler.messages.upsertFromAPIMessages", category: .grdb) { try await persistence.upsertFromAPIMessages(response.data, preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: conversationId)) }
-            state.searchResults = response.data.map { buildSearchResult($0, query: trimmed) }
-            nextCursor = response.cursorPagination?.nextCursor
-            state.searchHasMore = response.cursorPagination?.hasMore ?? false
-        } catch {
-            state.searchResults = []
-            state.searchHasMore = false
-        }
+    /// Ferme la recherche : ce qui est en route n'écrira plus rien.
+    func clear() {
+        generation &+= 1
+        nextCursor = nil
+        state.searchResults = []
+        state.currentSearchQuery = nil
+        state.searchHasMore = false
         state.isSearching = false
     }
 
-    /// Next-page hydration. No-op when there is no live cursor (legacy
-    /// callers check `hasMore` before invoking, but we double-guard here).
+    /// In-situ filtered-conversation search: when a query is active with
+    /// matches, the conversation window is filtered to ONLY those messages
+    /// (rendered as real bubbles, term highlighted). When the query is empty or
+    /// yields nothing, the full window is restored. Idempotent — safe to call
+    /// after every search / pagination.
+    func applyFilterWindow(to store: MessageStore) async {
+        if state.currentSearchQuery != nil, !state.searchResults.isEmpty {
+            await store.enterSearchMode(ids: state.searchResults.map(\.id))
+        } else if case .search = store.windowMode {
+            await store.restoreLatestWindow()
+        }
+    }
+
+    /// La suite des résultats ; sans effet quand il n'y en a plus. Une page ratée laisse
+    /// les résultats et le curseur en place : le geste suivant la redemande.
     func loadMoreSearchResults(query: String) async {
-        guard let cursor = nextCursor, state.searchHasMore, !state.isSearching else { return }
+        guard let cursor = nextCursor, !state.isSearching else { return }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2 else { return }
+        await walk(query: trimmed, from: cursor)
+    }
 
+    /// Avance jusqu'à la première page qui rend quelque chose : le serveur filtre après lecture, une page
+    /// VIDE peut donc être suivie d'une autre (#26907). Même budget que la recherche générale ; au-delà,
+    /// `searchHasMore` reste vrai et la personne décide. Une requête remplacée ou fermée en route n'écrit plus rien.
+    private func walk(query: String, from start: String?) async {
+        generation &+= 1
+        let own = generation
         state.isSearching = true
-        do {
-            let response = try await messageService.searchWithCursor(
-                conversationId: conversationId,
-                query: trimmed,
-                cursor: cursor
-            )
-            await bestEffort("conversationSearchHandler.messages.upsertFromAPIMessages.2", category: .grdb) { try await persistence.upsertFromAPIMessages(response.data, preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: conversationId)) }
-            state.searchResults.append(contentsOf: response.data.map { buildSearchResult($0, query: trimmed) })
-            nextCursor = response.cursorPagination?.nextCursor
-            state.searchHasMore = response.cursorPagination?.hasMore ?? false
-        } catch {
-            // Transient failure — leave existing page in place, surface hasMore
-            // unchanged so the next scroll trigger retries.
+        defer { if own == generation { state.isSearching = false } }
+        var cursor = start
+        for _ in 0..<ConversationMessageSearchService.emptyPageBudget {
+            do {
+                let page = try await fetchPage(query: query, cursor: cursor)
+                guard own == generation else { return }
+                let found = page.data.map { buildSearchResult($0, query: query) }
+                state.searchResults = (start == nil ? [] : state.searchResults) + found
+                nextCursor = page.cursorPagination?.hasMore == true ? page.cursorPagination?.nextCursor : nil
+                state.searchHasMore = nextCursor != nil
+                guard found.isEmpty, let next = nextCursor else { return }
+                cursor = next
+            } catch {
+                if start == nil, own == generation { state.searchResults = [] }
+                return
+            }
         }
-        state.isSearching = false
+    }
+
+    /// Persists the matched messages so the in-situ filtered-conversation view can render them as
+    /// real bubbles — including matches that fall outside the currently-loaded window.
+    private func fetchPage(query: String, cursor: String?) async throws -> MessagesAPIResponse {
+        let response = if let cursor {
+            try await messageService.searchWithCursor(conversationId: conversationId, query: query, cursor: cursor)
+        } else {
+            try await messageService.search(conversationId: conversationId, query: query, limit: 20)
+        }
+        await bestEffort("conversationSearchHandler.messages.upsertFromAPIMessages", category: .grdb) { try await persistence.upsertFromAPIMessages(response.data, preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: conversationId)) }
+        return response
     }
 
     private func buildSearchResult(_ apiMsg: APIMessage, query: String) -> SearchResultItem {

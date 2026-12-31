@@ -210,9 +210,12 @@ public struct MeeshyMediaTile<Content: View>: View {
         VStack {
             HStack {
                 Spacer()
-                if let badge = item.badge { badgeView(badge) }
+                if let badge = item.badge, !badge.isVideo { badgeView(badge) }
             }
             Spacer()
+            if let badge = item.badge, badge.isVideo {
+                MediaDurationPill(text: badge.value).frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let caption = item.caption {
                 Text(verbatim: caption)
                     .meeshyScaledFont(MeeshyFont.smallSize)

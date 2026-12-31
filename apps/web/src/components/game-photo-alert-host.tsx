@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
@@ -22,12 +22,14 @@ import { useAtmosphereGate } from '@/lib/game/use-atmosphere-gate';
 import { loadGameScreenCatalog } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { gameText } from '@/lib/view/game-copy';
-import { layerMotion, useLayerLeave } from '@/lib/view/layer-presence';
+import { layerMotion, useLayerLeave, useLayerPresence } from '@/lib/view/layer-presence';
 import { showsPlayerBanner } from '@/lib/view/top-band';
+import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { href, navigate } from '@/routes/route-table';
 
 import { GamePhotoFlow } from './game-photo-flow';
 import { GamePhotoFrame } from './game-photo-frame';
+import { PRESS } from './game-press';
 import { GAME_BRAND, GAME_CARD, GAME_INK, GAME_INK_2 } from './game-surface';
 
 /**
@@ -169,9 +171,8 @@ export function GamePhotoAlertHost({
     };
   }, [sheet]);
 
-  if (pending === null || !shown) return active === null ? null : <Flow moment={active} env={env} game={game} atmosphere={atmosphere} onClose={() => setActive(null)} />;
-
-  const { announce, propose } = pending;
+  /* La bannière s'efface en fondu, quelle que soit la raison de son départ (#18328). */
+  const bannerLayer = useLayerPresence(banner ? pending : null);
 
   const dismiss = (then: () => void): void => {
     if (!sheet) {
@@ -186,101 +187,126 @@ export function GamePhotoAlertHost({
   const later = (): void =>
     dismiss(() => {
       alerts.later();
-      void deferLater(env().notebook, propose);
+      if (pending !== null) void deferLater(env().notebook, pending.propose);
     });
+  /* Le retour et Échap valent « Plus tard », où que soit le focus : jamais l'écran du dessous (#18328). */
+  const sheetShown = sheet && shown;
+  useBackDismiss(later, { escape: true, active: sheetShown });
+
+  if (active !== null) return <Flow moment={active} env={env} game={game} atmosphere={atmosphere} onClose={() => setActive(null)} />;
+
   const start = (): void =>
     dismiss(() => {
       const taken = alerts.consume();
-      setActive(taken?.propose ?? propose);
+      setActive(taken?.propose ?? pending?.propose ?? null);
     });
   const never = (): void => {
     setSheet(false);
     alerts.later();
     openSettings();
   };
-  const onKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    later();
-  };
-
   return (
     <>
-      {banner ? (
-        <div
-          data-photo-alert-banner={announce.id}
-          role="status"
-          aria-live="polite"
-          className="pointer-events-auto flex items-center gap-3 rounded-card px-3 py-2"
-          style={{ backgroundColor: GAME_CARD, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${GAME_BRAND} 22%, transparent)` }}
-        >
-          <GameBird bird="meeWink" size={40} />
-          <div className="min-w-0 flex-1">
+      {bannerLayer.value === null ? null : <Banner alert={bannerLayer.value} leaving={bannerLayer.leaving} onOpen={() => setSheet(true)} onLater={later} />}
+      {sheetShown && pending !== null ? (
+        <InviteSheet alert={pending} panel={dialog} leaving={sheetExit.leaving} dateLabel={dateLabelOf(env().now())} onStart={start} onLater={later} onNever={never} />
+      ) : null}
+    </>
+  );
+}
+
+function Banner({ alert: { announce }, leaving, onOpen, onLater }: { readonly alert: PendingPhotoAlert; readonly leaving: boolean; readonly onOpen: () => void; readonly onLater: () => void }) {
+  return (
+    <div
+      data-photo-alert-banner={announce.id}
+      role="status"
+      aria-live="polite"
+      className="pointer-events-auto flex items-center gap-3 rounded-card px-3 py-2"
+      {...layerMotion(leaving, { backgroundColor: GAME_CARD, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${GAME_BRAND} 22%, transparent)` })}
+    >
+      <GameBird bird="meeWink" size={40} />
+      <div className="min-w-0 flex-1">
+        <p className="text-check font-semibold uppercase tracking-[0.08em]" style={{ color: GAME_INK_2 }}>
+          {announce.kicker}
+        </p>
+        <p className="truncate text-body font-bold" style={{ color: GAME_INK }}>
+          {announce.title}
+        </p>
+      </div>
+      <button type="button" data-photo-alert-open="" onClick={onOpen} className={`${PRESS} shrink-0 rounded-chip px-3 text-body font-bold`} style={{ minHeight: 44, color: GAME_BRAND }}>
+        {gameText('game.photo.alert.open')}
+      </button>
+      <button type="button" data-photo-alert-later="" aria-label={gameText('game.photo.later')} onClick={onLater} className={`${PRESS} shrink-0 rounded-chip text-body font-semibold`} style={{ minHeight: 44, minWidth: 44, color: GAME_INK_2 }}>
+        ×
+      </button>
+    </div>
+  );
+}
+
+function InviteSheet({
+  alert: { announce, propose },
+  panel,
+  leaving,
+  dateLabel,
+  onStart,
+  onLater,
+  onNever,
+}: {
+  readonly alert: PendingPhotoAlert;
+  readonly panel: RefObject<HTMLDivElement | null>;
+  readonly leaving: boolean;
+  readonly dateLabel: string;
+  readonly onStart: () => void;
+  readonly onLater: () => void;
+  readonly onNever: () => void;
+}) {
+  return (
+    <div
+      ref={panel}
+      data-photo-alert-sheet={announce.id}
+      role="dialog"
+      aria-modal="true"
+      aria-label={gameText('game.photo.alert.a11y', { kicker: announce.kicker, title: announce.title })}
+      tabIndex={-1}
+      className="pointer-events-auto fixed inset-x-0 bottom-0 z-50 px-4 outline-none"
+      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
+    >
+      <div
+        className="mx-auto flex max-w-md flex-col gap-3 rounded-card p-4"
+        {...layerMotion(leaving, { backgroundColor: GAME_CARD, boxShadow: '0 -8px 32px color-mix(in srgb, var(--color-ios-ink) 18%, transparent)' })}
+      >
+        <div className="flex items-end gap-3">
+          <GameBird bird="meeWink" size={64} />
+          <div className="min-w-0 flex-1 pb-1">
             <p className="text-check font-semibold uppercase tracking-[0.08em]" style={{ color: GAME_INK_2 }}>
               {announce.kicker}
             </p>
-            <p className="truncate text-body font-bold" style={{ color: GAME_INK }}>
+            <h2 className="text-body font-bold" style={{ color: GAME_INK }}>
               {announce.title}
-            </p>
+            </h2>
           </div>
-          <button type="button" data-photo-alert-open="" onClick={() => setSheet(true)} className="shrink-0 rounded-chip px-3 text-body font-bold" style={{ minHeight: 44, color: GAME_BRAND }}>
-            {gameText('game.photo.alert.open')}
-          </button>
-          <button type="button" data-photo-alert-later="" aria-label={gameText('game.photo.later')} onClick={later} className="shrink-0 rounded-chip text-body font-semibold" style={{ minHeight: 44, minWidth: 44, color: GAME_INK_2 }}>
-            ×
-          </button>
-        </div>
-      ) : null}
-      {sheet ? (
-        <div
-          ref={dialog}
-          data-photo-alert-sheet={announce.id}
-          role="dialog"
-          aria-modal="true"
-          aria-label={gameText('game.photo.alert.a11y', { kicker: announce.kicker, title: announce.title })}
-          tabIndex={-1}
-          onKeyDown={onKey}
-          className="pointer-events-auto fixed inset-x-0 bottom-0 z-50 px-4 outline-none"
-          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
-        >
-          <div
-            className="mx-auto flex max-w-md flex-col gap-3 rounded-card p-4"
-            {...layerMotion(sheetExit.leaving, { backgroundColor: GAME_CARD, boxShadow: '0 -8px 32px color-mix(in srgb, var(--color-ios-ink) 18%, transparent)' })}
-          >
-            <div className="flex items-end gap-3">
-              <GameBird bird="meeWink" size={64} />
-              <div className="min-w-0 flex-1 pb-1">
-                <p className="text-check font-semibold uppercase tracking-[0.08em]" style={{ color: GAME_INK_2 }}>
-                  {announce.kicker}
-                </p>
-                <h2 className="text-body font-bold" style={{ color: GAME_INK }}>
-                  {announce.title}
-                </h2>
-              </div>
-              <div aria-hidden="true" className="relative shrink-0 overflow-hidden rounded-chip" style={{ width: 72, height: 128 }}>
-                <GamePhotoFrame moment={propose} dateLabel={dateLabelOf(env().now())} format="story" />
-              </div>
-            </div>
-            {propose.id === announce.id ? null : (
-              <p data-photo-alert-resume={propose.id} className="text-body" style={{ color: GAME_INK_2 }}>
-                {gameText('game.photo.alert.resume', { title: propose.title })}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <button type="button" data-photo-alert-start="" onClick={start} className="rounded-chip px-4 text-body font-bold" style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: 'var(--color-ios-surface)' }}>
-                {gameText('game.photo.alert.start')}
-              </button>
-              <button type="button" data-photo-alert-sheet-later="" onClick={later} className="rounded-chip px-3 text-body font-semibold" style={{ minHeight: 44, color: GAME_INK_2 }}>
-                {gameText('game.photo.later')}
-              </button>
-            </div>
-            <button type="button" data-photo-alert-never="" onClick={never} className="self-start text-caption underline" style={{ minHeight: 44, color: GAME_INK_2 }}>
-              {gameText('game.photo.alert.never')}
-            </button>
+          <div aria-hidden="true" className="relative shrink-0 overflow-hidden rounded-chip" style={{ width: 72, height: 128 }}>
+            <GamePhotoFrame moment={propose} dateLabel={dateLabel} format="story" />
           </div>
         </div>
-      ) : null}
-    </>
+        {propose.id === announce.id ? null : (
+          <p data-photo-alert-resume={propose.id} className="text-body" style={{ color: GAME_INK_2 }}>
+            {gameText('game.photo.alert.resume', { title: propose.title })}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" data-photo-alert-start="" onClick={onStart} className={`${PRESS} rounded-chip px-4 text-body font-bold`} style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: 'var(--color-ios-surface)' }}>
+            {gameText('game.photo.alert.start')}
+          </button>
+          <button type="button" data-photo-alert-sheet-later="" onClick={onLater} className={`${PRESS} rounded-chip px-3 text-body font-semibold`} style={{ minHeight: 44, color: GAME_INK_2 }}>
+            {gameText('game.photo.later')}
+          </button>
+        </div>
+        <button type="button" data-photo-alert-never="" onClick={onNever} className={`${PRESS} self-start text-caption underline`} style={{ minHeight: 44, color: GAME_INK_2 }}>
+          {gameText('game.photo.alert.never')}
+        </button>
+      </div>
+    </div>
   );
 }
 

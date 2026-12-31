@@ -19,7 +19,7 @@ import { announceAffiliateReferral } from '../../../services/affiliate-referral-
 import type { AffiliateReferralInput, LinkActivityRelay } from '../../../socketio/linkActivityEvents';
 
 const makePrisma = (existingRelation: { id: string; status: string } | null) => ({
-  user: { findUnique: jest.fn(async () => ({ id: 'newcomer-1', createdAt: new Date() })), findFirst: jest.fn(async () => null) },
+  user: { findUnique: jest.fn(async () => ({ id: 'newcomer-1', createdAt: new Date(), displayName: 'Parrain', isActive: true, deletedAt: null })), findFirst: jest.fn(async () => null) },
   affiliateToken: {
     findUnique: jest.fn(async () => ({ id: 'tok-1', token: 'aff_X', isActive: true, createdBy: 'sponsor-1', expiresAt: null, maxUses: null, currentUses: 0 })),
     update: jest.fn(async () => ({})),

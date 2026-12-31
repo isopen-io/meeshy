@@ -88,6 +88,12 @@ struct ReelSceneView: View {
                                        isCallActive: isCallActive) && !isPaused
     }
 
+    /// L'horloge de la scène avance : le réel joue (#9837).
+    private func advance(to seconds: Double, of duration: Double) {
+        clock.progress = ReelSceneProgress.fraction(elapsed: seconds, duration: duration)
+        if isPlaying, seconds > 0 { ReelSwitchSignpost.mediaStarted(reel.id, kind: "scene") }
+    }
+
     var body: some View {
         // Le Prisme du lecteur, UNE fois : la slide jouée et sa durée en
         // dépendent toutes deux (un texte long allonge le tour).
@@ -148,13 +154,8 @@ struct ReelSceneView: View {
                                       // montages du lecteur de stories (#6791).
                                       servesLetterboxFill: false,
                                       scrubber: clock.scrubber)
-                        .onPlaybackTime { seconds in
-                            clock.progress = ReelSceneProgress.fraction(elapsed: seconds, duration: duration)
-                            // L'horloge de la scène avance : le réel joue (#9837).
-                            if isPlaying, seconds > 0 {
-                                ReelSwitchSignpost.mediaStarted(reel.id, kind: "scene")
-                            }
-                        }
+                        .onPlaybackTime { advance(to: $0, of: duration) }
+                        .modifier(SceneOpeningsMount(document, accentColor: reel.authorColor, isOnScreen: isActive))
                 }
 
                 // **LE VOILE de lisibilité — celui de la STORY** (#6904 tour 5,

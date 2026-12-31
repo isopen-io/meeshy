@@ -9,10 +9,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.MyShareLink
 import me.meeshy.sdk.model.MyShareLinksPhase
 import me.meeshy.sdk.model.MyShareLinksState
@@ -37,10 +42,15 @@ import javax.inject.Inject
 class MyShareLinksViewModel @Inject constructor(
     private val repository: ShareLinkRepository,
     config: MeeshyConfig,
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MyShareLinksState())
     val state: StateFlow<MyShareLinksState> = _state.asStateFlow()
+
+    /** Ce que l'écran peint : [state], sans nommer un chat rangé dans le Kernel (#26785). */
+    val shown: StateFlow<MyShareLinksState> = combine(_state, locks.shelterFlow) { state, _ -> named(state) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, named(_state.value))
 
     /** Public web origin (e.g. `https://meeshy.me`) for user-facing join links. */
     val webOrigin: String =
@@ -57,6 +67,9 @@ class MyShareLinksViewModel @Inject constructor(
     init {
         load()
     }
+
+    private fun named(state: MyShareLinksState): MyShareLinksState =
+        state.nameableUnder(locks.shelterFor(state.links.mapNotNull { it.conversation?.id }))
 
     /** Shareable join URL for [link] under the resolved [webOrigin]. */
     fun joinUrlFor(link: MyShareLink): String = link.joinUrl(webOrigin)

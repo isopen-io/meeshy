@@ -66,6 +66,8 @@ jest.mock('../../../routes/users/presence-gate', () => ({
   presenceFor: () => ({ showOnline: false, showLastSeenTimestamp: false }),
 }));
 
+const mockMarkNotificationsRead = jest.fn<any>().mockResolvedValue(1);
+
 import { registerConversationDetailRoute } from '../../../routes/conversations/core-detail';
 import { conversationSchema } from '@meeshy/shared/types/api-schemas';
 import { conditionalGetOnSend } from '../../../utils/etag';
@@ -110,12 +112,15 @@ function makePrisma() {
   } as any;
 }
 
+
 async function buildApp(prisma: any): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   // Le crochet d'ETag GLOBAL, monté comme dans `server.ts` : c'est lui, et pas
   // la route, qui pose le validateur de `/conversations/:id`.
   app.addHook('onSend', conditionalGetOnSend);
-  app.decorate('notificationService', { markConversationNotificationsAsRead: async () => undefined } as never);
+  app.decorate('notificationService', {
+    markConversationNotificationsAsRead: (...a: any[]) => mockMarkNotificationsRead(...a),
+  } as never);
   app.decorate('presenceChecker', undefined as never);
   const optionalAuth = async (req: any) => {
     req.authContext = {
@@ -138,6 +143,7 @@ beforeEach(() => {
   mockResolveCallerParticipant.mockClear();
   mockGetUnreadCount.mockClear();
   mockResolveForTargets.mockClear();
+  mockMarkNotificationsRead.mockClear();
 });
 
 describe('#4173 c.5(a) — `fields` réduit la REQUÊTE, pas seulement la réponse', () => {
@@ -487,5 +493,40 @@ describe('#26649 — l’appel en cours est servi par la fiche, comme par la lig
     const without = jest.fn<any>();
     await read('?fields=id,type', CALL_ID, without);
     expect(without).not.toHaveBeenCalled();
+  });
+});
+
+describe('#26658, #26687 — lire un FAIT n’est pas ouvrir le fil : ses notifications restent non lues', () => {
+  const marksAfter = async (query: string) => {
+    const app = await buildApp(makePrisma());
+    const res = await app.inject({ method: 'GET', url: `/conversations/${CONV_ID}${query}` });
+    await app.close();
+    return { status: res.statusCode, data: res.json().data, calls: mockMarkNotificationsRead.mock.calls };
+  };
+
+  // Les trois faits que les applications demandent : la réponse depuis une
+  // notification (`encryptionMode`), la porte du Kernel (`isActive`), le premier
+  // « @ » d'un salon (`openCommunity`). Aucune n'affiche le fil.
+  it.each(['encryptionMode', 'isActive', 'openCommunity', 'title'])(
+    '`?fields=%s` sert le fait et ne marque rien',
+    async (field) => {
+      const { status, data, calls } = await marksAfter(`?fields=${field}`);
+      expect(status).toBe(200);
+      expect(data).toHaveProperty(field);
+      expect(data).not.toHaveProperty('participants');
+      expect(calls).toEqual([]);
+    }
+  );
+
+  it('sans `fields`, la fiche complète marque UNE fois, pour ce lecteur et ce fil — les clients livrés ne changent pas', async () => {
+    const { status, calls } = await marksAfter('');
+    expect(status).toBe(200);
+    expect(calls).toEqual([[USER_ID, CONV_ID]]);
+  });
+
+  it('`?fields=` VIDE sert la fiche complète : elle marque comme elle', async () => {
+    const { status, calls } = await marksAfter('?fields=');
+    expect(status).toBe(200);
+    expect(calls).toEqual([[USER_ID, CONV_ID]]);
   });
 });

@@ -11,6 +11,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isCommunitySteward } from './community-entries';
 import type { LinkActivityRelay } from '../socketio/linkActivityEvents';
+import { activeMembers, openCommunities } from './community-activity-reads';
 
 type AnnouncePrisma = {
   readonly community: Pick<PrismaClient['community'], 'findFirst'>;
@@ -25,17 +26,17 @@ export async function announceCommunityLinkEntry(params: {
 }): Promise<void> {
   try {
     const community = await params.prisma.community.findFirst({
-      where: { id: params.communityId, isActive: true },
+      where: { id: params.communityId, ...openCommunities },
       select: { id: true, identifier: true, createdBy: true },
     });
     if (!community) return;
 
     const [members, entries] = await Promise.all([
       params.prisma.communityMember.findMany({
-        where: { communityId: params.communityId, isActive: true, role: { in: ['admin', 'moderator'] } },
+        where: { communityId: params.communityId, ...activeMembers, role: { in: ['admin', 'moderator'] } },
         select: { userId: true, role: true },
       }),
-      params.prisma.communityMember.count({ where: { communityId: params.communityId, isActive: true, joinedVia: 'link' } }),
+      params.prisma.communityMember.count({ where: { communityId: params.communityId, ...activeMembers, joinedVia: 'link' } }),
     ]);
     const stewardship = { createdBy: community.createdBy, members };
     const recipientIds = [...new Set([community.createdBy, ...members.map((member) => member.userId)])]

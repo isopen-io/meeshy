@@ -14,8 +14,8 @@ extension FeedViewModel {
         socialSocket.connect()
         // stores-02 — connect() est un no-op si le socket est déjà connecté :
         // le handler .connect (seul émetteur de feed:subscribe) ne rejoue pas,
-        // et la room feed quittée par unsubscribeFromSocketEvents() n'était
-        // jamais rejointe. Émission idempotente (rejoindre une room déjà
+        // et une room feed que rien n'a encore jointe ne le serait
+        // jamais. Émission idempotente (rejoindre une room déjà
         // jointe = no-op) ; socket pas encore prêt → l'emit est perdu mais
         // rejoué par le handler .connect.
         socialSocket.subscribeFeed()
@@ -316,9 +316,9 @@ extension FeedViewModel {
     /// Coupe les sinks d'UI du feed. Le pont de persistance GRDB
     /// (`FeedSocketHandler`) N'EST PAS désarmé ici : il est armé une fois pour
     /// toutes au niveau app (`RootView`), parce que la persistance disque ne
-    /// doit dépendre d'aucun écran monté.
+    /// doit dépendre d'aucun écran monté. La salle du fil non plus n'est PAS quittée (#26655) : une publication
+    /// modifiée ou retirée doit se dire à la copie gardée quel que soit l'écran.
     func unsubscribeFromSocketEvents() {
         socketCancellables.removeAll()
-        socialSocket.unsubscribeFeed()
     }
 }

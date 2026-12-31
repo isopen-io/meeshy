@@ -1,23 +1,38 @@
 package me.meeshy.app.conversations
 
+import me.meeshy.sdk.model.lock.LockPinError
 import me.meeshy.sdk.model.lock.LockPinMode
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.InMemoryOpenAccount
 import me.meeshy.sdk.lock.EncryptedConversationLockStore
 import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.security.InMemorySecureStore
+import me.meeshy.sdk.model.security.SecureStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+
+/** Un code se juge ici sur place ; ailleurs, c'est `LockPinKeypadTest` qui le fait attendre. */
+private val onTheSpot = CoroutineScope(Dispatchers.Unconfined)
 
 class ConversationListLockCoordinatorTest {
 
     private class Harness(val store: InMemoryConversationLockStore) {
         val state = MutableStateFlow(ConversationListUiState())
         val opened = mutableListOf<String>()
-        val coordinator = ConversationListLockCoordinator(state, store) { opened += it }
+        val accepted = mutableListOf<String>()
+        val coordinator = ConversationListLockCoordinator(
+            onTheSpot,
+            state,
+            store,
+            openConversation = { opened += it },
+            onKernelCodeAccepted = { accepted += it },
+        )
         val prompt get() = state.value.lockPrompt
         fun enter(digits: String) = digits.forEach { coordinator.onLockDigit(it - '0') }
     }
@@ -61,6 +76,45 @@ class ConversationListLockCoordinatorTest {
 
         assertThat(h.opened).containsExactly("c1")
         assertThat(h.prompt).isNull()
+    }
+
+    @Test
+    fun `ranger dans le Kernel attend le code du chat, et un faux ne range rien`() {
+        val h = harness(InMemoryConversationLockStore().apply { setLock("c1", "4321") })
+
+        h.coordinator.askKernelCode("c1")
+        assertThat(h.prompt?.mode).isEqualTo(LockPinMode.MOVE_TO_KERNEL)
+        h.enter("0000")
+        assertThat(h.prompt?.error).isEqualTo(LockPinError.CODE_INCORRECT)
+        assertThat(h.accepted).isEmpty()
+
+        h.enter("4321")
+
+        assertThat(h.accepted).containsExactly("c1")
+        assertThat(h.opened).isEmpty()
+        assertThat(h.prompt).isNull()
+        assertThat(h.store.isLocked("c1")).isTrue()
+    }
+
+    @Test
+    fun `une reponse tardive du Kernel ne remplace pas un code en cours de saisie`() {
+        val h = harness(InMemoryConversationLockStore().apply { setLock("c1", "4321"); setLock("c2", "1111") })
+        h.coordinator.onConversationTap("c2")
+
+        h.coordinator.askKernelCode("c1")
+
+        assertThat(h.prompt?.mode).isEqualTo(LockPinMode.OPEN_CONVERSATION)
+        assertThat(h.prompt?.conversationId).isEqualTo("c2")
+    }
+
+    @Test
+    fun `un chat sans code n'en demande aucun pour le Kernel`() {
+        val h = harness()
+
+        h.coordinator.askKernelCode("c1")
+
+        assertThat(h.prompt).isNull()
+        assertThat(h.accepted).isEmpty()
     }
 
     @Test
@@ -135,11 +189,32 @@ class ConversationListLockCoordinatorTest {
     }
 
     @Test
+    fun `des codes perdus pour de bon se disent une fois, un coffre sain ne dit rien`() = runTest(UnconfinedTestDispatcher()) {
+        fun lossesSaid(store: InMemoryConversationLockStore): Int {
+            var said = 0
+            repeat(2) {
+                val coordinator = ConversationListLockCoordinator(
+                    scope = onTheSpot,
+                    state = MutableStateFlow(ConversationListUiState()),
+                    lockStore = store,
+                    onLocksLost = { said += 1 },
+                    openConversation = {},
+                )
+                backgroundScope.launch { coordinator.observe() }
+            }
+            return said
+        }
+
+        assertThat(lossesSaid(InMemoryConversationLockStore(vault = InMemorySecureStore(allUnreadable = true)))).isEqualTo(1)
+        assertThat(lossesSaid(InMemoryConversationLockStore().apply { setLock("c1", "1111") })).isEqualTo(0)
+    }
+
+    @Test
     fun `un code accepte depuis la liste ouvre la conversation pour la session`() {
         val store = InMemoryConversationLockStore().apply { setLock("c1", "1111") }
         val session = me.meeshy.sdk.lock.ConversationUnlockSessionStore()
         val opened = mutableListOf<String>()
-        val coordinator = ConversationListLockCoordinator(MutableStateFlow(ConversationListUiState()), store, session) { opened += it }
+        val coordinator = ConversationListLockCoordinator(onTheSpot, MutableStateFlow(ConversationListUiState()), store, session) { opened += it }
 
         coordinator.onConversationTap("c1")
         "1111".forEach { coordinator.onLockDigit(it - '0') }
@@ -150,10 +225,76 @@ class ConversationListLockCoordinatorTest {
     }
 
     @Test
+    fun `apres trop d'essais la feuille dit combien de temps attendre, et le bon code attend aussi`() {
+        val h = harness(InMemoryConversationLockStore().apply { setLock("c1", "4321") })
+        h.coordinator.onConversationTap("c1")
+        repeat(5) { h.enter("0000") }
+
+        assertThat(h.prompt?.retryInSeconds).isEqualTo(30)
+        h.enter("4321")
+
+        assertThat(h.prompt?.retryInSeconds).isGreaterThan(0)
+        assertThat(h.opened).isEmpty()
+    }
+
+    @Test
+    fun `un code que le coffre refuse de garder se dit, et le chat ne passe pas pour verrouille`() {
+        val vault = InMemorySecureStore()
+        InMemoryConversationLockStore(vault = vault).setMasterPin("123456")
+        val refusing = object : SecureStore by vault {
+            override fun put(key: String, value: String, account: String?): Boolean = false
+        }
+        val h = harness(InMemoryConversationLockStore(vault = refusing))
+        h.coordinator.onLockToggle("c1")
+        h.enter("123456")
+        h.enter("4321")
+        h.enter("4321")
+
+        assertThat(h.prompt?.error).isEqualTo(LockPinError.CODE_NOT_SAVED)
+        assertThat(h.prompt?.step).isEqualTo(1)
+        assertThat(h.store.isLocked("c1")).isFalse()
+    }
+
+    /** Un groupe que deux comptes de l'appareil ont : l'un le range dans son Kernel, l'autre ne peut pas lever son code. */
+    private fun keptByAda(): InMemoryConversationLockStore {
+        val account = InMemoryOpenAccount("ada")
+        return InMemoryConversationLockStore(MutableStateFlow(true), account = account).apply {
+            setMasterPin("123456")
+            setLock("c1", "4321")
+            moveToKernel("c1")
+            account.id = "bob"
+        }
+    }
+
+    @Test
+    fun `le code d'un chat qu'un autre compte range reste, et la feuille le dit apres le bon code`() {
+        val h = harness(keptByAda())
+        h.coordinator.onLockToggle("c1")
+        h.enter("0000")
+        assertThat(h.prompt?.error).isEqualTo(LockPinError.CODE_INCORRECT)
+
+        h.enter("4321")
+
+        assertThat(h.prompt?.mode).isEqualTo(LockPinMode.UNLOCK_CONVERSATION)
+        assertThat(h.prompt?.error).isEqualTo(LockPinError.KEPT_BY_ANOTHER_ACCOUNT)
+        assertThat(h.prompt?.pin).isEmpty()
+        assertThat(h.store.verifyLock("c1", "4321")).isTrue()
+    }
+
+    @Test
+    fun `tout deverrouiller ne se propose pas quand il ne leverait rien`() {
+        val h = harness(keptByAda())
+
+        h.coordinator.onUnlockAll()
+
+        assertThat(h.prompt).isNull()
+    }
+
+    @Test
     fun `un code faux n'ouvre pas la session`() {
         val store = InMemoryConversationLockStore().apply { setLock("c1", "1111") }
         val session = me.meeshy.sdk.lock.ConversationUnlockSessionStore()
-        val coordinator = ConversationListLockCoordinator(MutableStateFlow(ConversationListUiState()), store, session) { }
+        val coordinator = ConversationListLockCoordinator(onTheSpot, MutableStateFlow(ConversationListUiState()), store, session) { }
 
         coordinator.onConversationTap("c1")
         "9999".forEach { coordinator.onLockDigit(it - '0') }
@@ -167,6 +308,7 @@ class ConversationListLockCoordinatorTest {
         val opened = mutableListOf<String>()
         val info = mutableListOf<String>()
         val coordinator = ConversationListLockCoordinator(
+            scope = onTheSpot,
             state = MutableStateFlow(ConversationListUiState()),
             lockStore = store,
             openInfo = { info += it },
@@ -185,6 +327,7 @@ class ConversationListLockCoordinatorTest {
         val state = MutableStateFlow(ConversationListUiState())
         val info = mutableListOf<String>()
         val coordinator = ConversationListLockCoordinator(
+            scope = onTheSpot,
             state = state,
             lockStore = InMemoryConversationLockStore(),
             openInfo = { info += it },
@@ -200,7 +343,7 @@ class ConversationListLockCoordinatorTest {
     @Test
     fun `la liste ouverte reconnait un coffre de verrous perdu, la banniere cesse d'etre scellee`() = runTest {
         val store = EncryptedConversationLockStore(InMemorySecureStore(allUnreadable = true))
-        val coordinator = ConversationListLockCoordinator(MutableStateFlow(ConversationListUiState()), store) {}
+        val coordinator = ConversationListLockCoordinator(onTheSpot, MutableStateFlow(ConversationListUiState()), store) {}
         assertThat(store.sealsContentOf("c1")).isTrue()
 
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { coordinator.observe() }

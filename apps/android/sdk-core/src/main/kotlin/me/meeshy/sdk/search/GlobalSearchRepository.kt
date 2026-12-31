@@ -218,7 +218,9 @@ public class GlobalSearchRepository @Inject constructor(
 
     /** Une conversation verrouillee ne laisse rien paraitre de ses messages, comme dans la liste. */
     private fun visible(hits: List<MessageSearchHit>): List<MessageSearchHit> =
-        locks?.let { store -> hits.filterNot { store.isLocked(it.message.conversationId) } } ?: hits
+        locks?.shelterFor(hits.map { it.message.conversationId }.distinct())
+            ?.let { shelter -> hits.filterNot { shelter.isPutAway(it.message.conversationId) } }
+            ?: hits
 
     private suspend fun fanOut(
         conversations: List<ApiConversation>,

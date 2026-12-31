@@ -22,6 +22,8 @@ data class ApiAuthor(
     /** Présence embarquée par le fil de stories (visibilité décidée par la passerelle) ; absente = aucun point. */
     val isOnline: Boolean? = null,
     val lastActiveAt: String? = null,
+    /** L'empreinte de son identité (#23242), seule servie avec l'identifiant quand il est réduit ([identityRef]). */
+    val identityVersion: String? = null,
 ) {
     /** Le contour d'avatar équipé, ou `null`. */
     val avatarRing: PostServedRing? get() = profileDecor?.avatarRing
@@ -67,6 +69,9 @@ data class ApiPostMedia(
     /** D4 — variantes WebP réduites, plus étroites que l'original (miroir iOS) ; absent = `null`, l'original reste. */
     @Serializable(with = LossyMeeshyImageVariantsSerializer::class)
     val imageVariants: List<MeeshyImageVariant>? = null,
+    /** La nature d'un son (`PostMedia.audioKind`, #21810) : voice, file ou talkie. Absente ou inconnue : un vocal, comme avant. */
+    @Serializable(with = TolerantWireStringSerializer::class)
+    val audioKind: String? = null,
 )
 
 /**

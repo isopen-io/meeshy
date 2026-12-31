@@ -5,6 +5,7 @@ import type { CommunityAdmission, SalonCommunity } from './communityMembershipSy
 import type { ConversationEntryDeparture } from './conversationEntryAdmission';
 import { salonWithdrawalBacklog } from './salonWithdrawalBacklog';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
+import { activeMembers } from '../community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'SalonEntryConfirmation' });
 
@@ -70,7 +71,7 @@ async function rereadMembership(
 ): Promise<MembershipReread> {
   try {
     const row = await prisma.communityMember.findFirst({
-      where: { communityId: entry.community.communityId, userId: entry.userId, isActive: true },
+      where: { communityId: entry.community.communityId, userId: entry.userId, ...activeMembers },
       select: { id: true },
     });
     return row === null ? 'absent' : 'member';

@@ -19,18 +19,9 @@ extension LoginView {
 
     private var savedAccountsList: some View {
         VStack(spacing: MeeshySpacing.md) {
-            ForEach(authManager.savedAccounts) { account in
-                savedAccountRow(account)
-                    .contextMenu {
-                        Button(role: .destructive) {
-                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                                authManager.removeSavedAccount(userId: account.id)
-                            }
-                        } label: {
-                        Label(String(localized: "auth.login.remove_account", bundle: .main), systemImage: "trash")
-                        }
-                    }
-            }
+            // Plus de comptes que l'écran n'en montre : la liste prend la place laissée par les autres (`layoutPriority`), puis défile ;
+            // « Autre compte » reste dessous.
+            LoginFittingScroll { savedAccountRows }
 
             errorRow
 
@@ -47,6 +38,23 @@ extension LoginView {
             }
             .bounceOnTap(scale: 0.94)
             .padding(.top, MeeshySpacing.xs)
+        }
+    }
+
+    private var savedAccountRows: some View {
+        VStack(spacing: MeeshySpacing.md) {
+            ForEach(authManager.savedAccounts) { account in
+                savedAccountRow(account)
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                                authManager.removeSavedAccount(userId: account.id)
+                            }
+                        } label: {
+                            Label(String(localized: "auth.login.remove_account", bundle: .main), systemImage: "trash")
+                        }
+                    }
+            }
         }
     }
 
@@ -73,8 +81,8 @@ extension LoginView {
                 stroke: theme.inputBorder.opacity(0.3)
             )
         }
-        .buttonStyle(.plain)
-        .bounceOnTap()
+        // L'appui se dit par le style : le geste de `bounceOnTap` retenait le défilement de la liste.
+        .buttonStyle(MeeshyPointerButtonStyle())
         .accessibilityIdentifier("auth.login.account.\(account.username)")
     }
 
@@ -170,5 +178,24 @@ extension LoginView {
             // Login button
             loginButton(action: attemptAccountLogin, disabled: !LoginDoor.acceptsPassword(accountPassword))
         }
+    }
+}
+
+/// Aussi haut que son contenu, il défile dès que la place manque. Il se mesure au lieu de choisir entre deux candidats : iOS 26
+/// les construirait sur le rendu asynchrone, où l'isolation des avatars au main actor arrête l'app (#9135).
+struct LoginFittingScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var natural: CGFloat = .infinity
+    @State private var room: CGFloat = 0
+
+    private var overflows: Bool { natural.isFinite && natural > room + 1 }
+
+    var body: some View {
+        ScrollView(showsIndicators: overflows) {
+            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { natural = $0 }
+        }
+        .scrollDisabled(!overflows)
+        .frame(maxHeight: natural)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
     }
 }

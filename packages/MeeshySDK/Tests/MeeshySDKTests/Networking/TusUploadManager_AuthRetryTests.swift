@@ -506,7 +506,7 @@ final class TusUploadManager_AuthRetryTests: XCTestCase {
 
         TusAuthRetryStubURLProtocol.exchanges = [
             .init(status: 201, headers: ["Location": "https://stub.meeshy.test/api/v1/uploads/e"], body: Data()),
-            .init(status: 404, headers: [:], body: Data())
+            .init(status: 404, headers: ["Tus-Resumable": "1.0.0"], body: Data())
         ]
 
         do {

@@ -49,6 +49,8 @@ export type OnboardingLandingDeps = {
   readonly queryClient: QueryClient;
   readonly load: () => Promise<OnboardingState>;
   readonly navigate: (path: string) => void;
+  /** Encore sur l'accueil ? La réponse peut mettre une minute à venir quand la passerelle redémarre (#26657). */
+  readonly stillHome: () => boolean;
 };
 
 export type OnboardingLanding = {
@@ -79,7 +81,7 @@ export function createOnboardingLanding(deps: OnboardingLandingDeps): Onboarding
         return;
       }
       const state = await stateOf();
-      if (state === undefined || decided.has(input.viewerId)) return;
+      if (state === undefined || decided.has(input.viewerId) || !deps.stillHome()) return;
       decided.add(input.viewerId);
       if (shouldOfferOnboarding({ ...input, state })) deps.navigate(ONBOARDING_PATH);
     },

@@ -1,7 +1,5 @@
 import { useState, type MouseEvent } from 'react';
 
-import type { ContentKind } from '@meeshy/shared/utils/content-link';
-
 import type { ContentCardModel } from '@/lib/feed/content-card';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { translate } from '@/lib/i18n-catalog';
@@ -9,8 +7,8 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { compactCount } from '@/lib/view/compact-count';
 import { Link } from '@/routes/route-table';
 
+import { TYPE_GLYPH, TYPE_LABEL } from './content-card-type';
 import { GlyphSvg, type GlyphShape } from './glyph';
-import { GLYPHS } from './glyphs';
 import { CONTENT_CARD_GLYPHS } from './glyphs-content-card';
 import { PeerAvatar } from './peer-avatar';
 
@@ -29,22 +27,6 @@ import { PeerAvatar } from './peer-avatar';
  * liste des spectateurs), sinon le toucher tombe sur le lien de la carte.
  * Un clic sur une commande ne remonte jamais jusqu'aux gestes de la bulle.
  */
-
-/** Mêmes mots que le reste de l'application pour les quatre types. */
-export const TYPE_LABEL = {
-  POST: 'post.detail.title',
-  REEL: 'feed.post.reel.chip',
-  STORY: 'feed.post.repost.embed.story',
-  STATUS: 'message.mood.label',
-} as const satisfies Record<ContentKind, string>;
-
-/** Mêmes icônes : celles de la feuille d'envoi, et la face des humeurs. */
-export const TYPE_GLYPH: Readonly<Record<ContentKind, GlyphShape>> = {
-  POST: CONTENT_CARD_GLYPHS.article,
-  REEL: CONTENT_CARD_GLYPHS.filmStrip,
-  STORY: CONTENT_CARD_GLYPHS.circleDashed,
-  STATUS: GLYPHS.smiley,
-};
 
 const AVATAR_SIDE = 20;
 const STAT_GLYPH_SIDE = 14;

@@ -13,7 +13,8 @@ import { localMessage, threadPages } from '@/test-support/thread-cache';
 import { releaseAllPreviewUrls } from './attachment-preview-url';
 import { attachmentPreviewOf, pendingAttachmentOf, type PendingAttachment } from './attachments';
 import { memoryDeviceRecords } from './device-records';
-import { createOutboxDurability, outboxRecordKey } from './outbox-durability';
+import { createOutboxDurability } from './outbox-durability';
+import { outboxRowsOf, readStoredOutbox } from './outbox-records';
 import { createOutboxStore, entriesOf, type OutboxEntry } from './outbox-store';
 import { performSend, retrySend, UPLOAD_PARTIAL, type SendDeps } from './perform-send';
 
@@ -59,7 +60,7 @@ function device() {
   const durabilityOf = (store = outbox) => createOutboxDurability({ outbox: store, records, threads: queryClient, activeViewer: () => 'u-lea', deps: () => ({ ...deps, outbox: store }) });
   const everything = async (): Promise<string> => {
     queryClient.persist();
-    const rows = await records.load(outboxRecordKey('u-lea'));
+    const rows = await readStoredOutbox(records, 'u-lea');
     return JSON.stringify([[...disk], rows], (_, value: unknown) => (value instanceof File ? { name: value.name, size: value.size } : value));
   };
   return { deps, records, outbox, session, durabilityOf, everything };
@@ -181,7 +182,7 @@ describe('le serveur a accepté le message, l’onglet s’est fermé avant sa r
     d.deps.queryClient.setQueryData(messagesQueryKey('c-a'), served(cid));
     expect(entriesOf(store.getState(), 'c-a')).toEqual([]);
     await reopenedFile.settled();
-    expect(await d.records.load(outboxRecordKey('u-lea'))).toBeUndefined();
+    expect(await readStoredOutbox(d.records, 'u-lea')).toBeUndefined();
   });
 
   test('le fil est servi avant que la file ne soit relue : même issue', async () => {
@@ -285,8 +286,9 @@ describe('une ligne de l’appareil qui a perdu une partie de ses pièces ne par
     const photo = (name: string) => pendingAttachmentOf(new File(['a'], name, { type: 'image/jpeg' }));
     await send(d.deps, 'à table', [photo('menu.jpg'), photo('carte.jpg')]);
     await writer.settled();
-    const rows = await d.records.load(outboxRecordKey('u-lea')) as Record<string, readonly OutboxEntry[]>;
-    await d.records.save(outboxRecordKey('u-lea'), { 'c-a': (rows['c-a'] ?? []).map(change) });
+    const rows = outboxRowsOf(d.records, 'u-lea');
+    const held = (await readStoredOutbox(d.records, 'u-lea'))?.['c-a'] ?? [];
+    await Promise.all(held.map((entry) => rows.update(entry.message.clientMessageId, { conversationId: 'c-a', entry: change(entry) })));
     return reopened(d, 1);
   };
 

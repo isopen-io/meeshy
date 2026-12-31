@@ -11,6 +11,9 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { AdminUserConversationsSection, AdminUserMediaSection } from './admin-user-lists';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/me/permissions');
 
 /**
  * **UNE LIGNE DE CONVERSATION OUVRE LA VRAIE VUE** (#6862, lot C).

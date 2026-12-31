@@ -25,7 +25,7 @@ const journalText = (): string =>
 const originalEnv = { ...process.env };
 const mockAxiosPost = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
-const loggerModule = () => ({ enhancedLogger: { child: jest.fn(() => childLogger) } });
+const loggerModule = () => ({ enhancedLogger: { ...childLogger, child: jest.fn(() => childLogger) } });
 
 async function emailService(env: Record<string, string | undefined>) {
   delete process.env.MEESHY_ENV;
@@ -62,10 +62,14 @@ const verification = {
 
 const PHONE = '+33612345678';
 
+/** « Un AUTRE compte porte-t-il ce numéro ? » — la relecture écarte le compte lui-même (#26845). */
+const excludesItself = (args: unknown): boolean => 'id' in (args as { where: Record<string, unknown> }).where;
+
 const prismaReturning = (user: Record<string, unknown> | null) => ({
   user: {
-    findFirst: jest.fn(async () => user),
+    findFirst: jest.fn(async (args: unknown) => (excludesItself(args) ? null : user)),
     update: jest.fn(async () => user),
+    updateMany: jest.fn(async () => ({ count: user ? 1 : 0 })),
   },
 });
 

@@ -98,6 +98,7 @@ export function FeedSceneCarousel({ document, carrier, preferredLanguages, accen
                   preferredLanguages={preferredLanguages}
                   active={active && index === current}
                   frame="page"
+                  isRead
                   {...(authorName !== undefined ? { authorName } : {})}
                   {...(onOpenScene !== undefined ? { onOpen: (openedIndex: number) => onOpenScene(carrier.postId, openedIndex) } : {})}
                 />

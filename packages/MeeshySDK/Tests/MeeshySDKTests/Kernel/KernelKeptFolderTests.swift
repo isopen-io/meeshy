@@ -40,6 +40,7 @@ private actor FakeKeptGateway: KernelKeptServiceProviding {
     func loseDeleteAnswers(_ count: Int) { unansweredDeletes = count }
     /// La passerelle s'arrête à mi-chemin : les parts sont effacées, la ligne reste.
     func dropParts() { parts = [:] }
+    func dropPart(_ index: Int) { parts = parts.filter { !$0.key.hasSuffix("/\(index)") } }
     func repeatCursor(_ cursor: String) { repeatedCursor = cursor }
     func whenUploading(_ hook: @escaping @Sendable () async -> Void) { onUpload = hook }
     func whenCommitting(_ hook: @escaping @Sendable () async -> Void) { onCommit = hook }
@@ -174,6 +175,26 @@ struct KernelKeptFolderTests {
         #expect(contents.message.text == message.text)
         #expect(try await bytes(contents.message.pieces[0], contents, other) == photo)
         #expect(try await bytes(contents.message.pieces[1], contents, other) == voice)
+    }
+
+    @Test("une ligne porte tout ce qu'une recherche lit : le texte entier dans la langue du lecteur, les fichiers, le lieu, le sondage")
+    func searchText() async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let end = String(repeating: "mot ", count: 100) + "dernier"
+        var message = KeptSample.message(pieces: [KeptSample.piece("billet.pdf")])
+        message.text = KernelKeptText(content: "origine", language: "fr", translations: [KernelKeptTranslation(language: "en", text: end)])
+        message.pieces[0].transcript = KernelKeptCaption(text: "ce que dit la voix", language: "fr")
+        message.place = KernelKeptPlace(latitude: 1, longitude: 2, name: "La gare")
+        message.poll = KernelKeptPoll(question: "On part ?", options: [.init(text: "Demain", mine: true)])
+        _ = try await folder.keep(KeptSample.draft(message, files: [Data([1])])) { nil }
+
+        let entry = try #require(try await folder.page(preferredLanguages: ["en"]).entries.first)
+        let text = try #require(entry.searchText)
+        for expected in ["dernier", "billet.pdf", "ce que dit la voix", "La gare", "On part ?", "Demain"] {
+            #expect(text.contains(expected), "\(expected)")
+        }
+        #expect(!text.contains("origine"))
     }
 
     @Test("un signet se garde, se liste, s'ouvre et se retire comme un message, et son lien n'atteint pas la passerelle")
@@ -765,5 +786,18 @@ struct KernelKeptFolderTests {
         #expect(await !folder.stands(deleted))
         await gateway.dropParts()
         #expect(await !folder.stands(emptied))
+    }
+
+    @Test("une ligne dont seule la fin est partie ne tient lieu de rien non plus")
+    func shortenedLine() async throws {
+        let gateway = FakeKeptGateway(), folder = try await folder(gateway)
+        let long = Data(repeating: 4, count: KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize + 10)
+        _ = try await folder.keep(KeptSample.draft(KeptSample.message(pieces: [KeptSample.piece("a.mov")]), files: [long])) { nil }
+        let entry = try #require(try await folder.page(preferredLanguages: []).entries.first)
+        #expect(await folder.stands(entry))
+
+        await gateway.dropPart(1)
+
+        #expect(await !folder.stands(entry))
     }
 }

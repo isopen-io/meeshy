@@ -159,7 +159,7 @@ export function localMessageOf(input: {
  * — § 0 de la spécification, `data` peut omettre `content`).
  *
  * `createdAt`/`timestamp` restent la CHAÎNE que l'accusé a servie — jamais
- * décodés ICI : `decodeMessagesPage` (`api/messages.ts:69-71`) est le SEUL
+ * décodés ICI : `flattenMessagePages` (`api/messages-pages.ts`) est le SEUL
  * site qui revit une date depuis le cache (D-26, « cache = forme du fil »).
  * Le cast reflète cet écart de forme, exactement comme `decodeMessage`
  * (`api/decode.ts:65-68`) le fait déjà pour les champs nullables du fil —

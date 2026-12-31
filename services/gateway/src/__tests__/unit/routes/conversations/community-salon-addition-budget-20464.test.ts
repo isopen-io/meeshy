@@ -52,6 +52,7 @@ jest.mock('../../../../services/achievements/CerclesAchievements', () => ({
   })),
 }));
 
+import { matchesMongoWhere } from '../../../helpers/mongo-where';
 import { registerCreateConversationRoute } from '../../../../routes/conversations/core-lifecycle';
 import * as rateLimiter from '../../../../utils/rate-limiter';
 import { sharedParticipations } from '../../../helpers/direct-pair-world';
@@ -69,7 +70,7 @@ const idOf = (prefix: string, n: number) => `${prefix}${n.toString(16).padStart(
 const personne = (n: number) => idOf('a1', n);
 const acteur = (n: number) => idOf('b2', n);
 
-type Ligne = { readonly userId: string; readonly role: string; readonly isActive: boolean };
+type Ligne = { readonly userId: string; readonly role: string; readonly leftAt: Date | null };
 
 type Monde = {
   readonly lignes: Ligne[];
@@ -79,13 +80,13 @@ type Monde = {
 
 function prismaDouble(monde: Monde) {
   const garde = (ligne: Ligne, where: Record<string, unknown> | undefined) =>
-    !where || Object.entries(where).every(([k, v]) => (ligne as unknown as Record<string, unknown>)[k] === v);
+    matchesMongoWhere(ligne as unknown as Record<string, unknown>, where);
   return {
     community: {
       findFirst: jest.fn<any>(async (args: any) => {
         const relation = args?.include?.members ?? args?.select?.members;
         const where = typeof relation === 'object' ? relation.where : undefined;
-        return { id: COMMUNITY, createdBy: CREATEUR, isPrivate: monde.isPrivate, members: monde.lignes.filter((l) => garde(l, where)) };
+        return { id: COMMUNITY, createdBy: CREATEUR, isPrivate: monde.isPrivate, deletedAt: null, members: monde.lignes.filter((l) => garde(l, where)) };
       }),
     },
     communityMember: {
@@ -153,7 +154,7 @@ function banc(options: { readonly isPrivate?: boolean; readonly morts?: readonly
       monde.lignes.splice(0, monde.lignes.length, ...monde.lignes.map((l) => (l.userId === actorId ? { ...l, role: 'admin' } : l)));
     },
     async creer(actorId, participantIds, type = 'group') {
-      if (!monde.lignes.some((l) => l.userId === actorId)) monde.lignes.push({ userId: actorId, role: 'member', isActive: true });
+      if (!monde.lignes.some((l) => l.userId === actorId)) monde.lignes.push({ userId: actorId, role: 'member', leftAt: null });
       const reply = replyDouble();
       await handler(
         {
@@ -209,7 +210,7 @@ describe('#20464 — POST /conversations dans une communauté débite le budget 
 
   it('ne compte que les ENTRANTS : un participant déjà membre actif ne coûte rien', async () => {
     const membres = personnes(0, COMMUNITY_ADDITION_BUDGET.actorPerHour + 5);
-    const b = banc({ lignes: membres.map((userId) => ({ userId, role: 'member', isActive: true })) });
+    const b = banc({ lignes: membres.map((userId) => ({ userId, role: 'member', leftAt: null })) });
     const moi = acteur(3);
     expect((await b.creer(moi, membres)).status).not.toBe(429);
     expect((await b.creer(moi, personnes(500, COMMUNITY_ADDITION_BUDGET.actorPerHour))).status).not.toBe(429);
@@ -337,6 +338,23 @@ describe('#20464 — POST /conversations dans une communauté débite le budget 
     expect(onzieme.status).not.toBe(429);
     expect(b.prisma.conversation.create).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay + 1);
     expect(b.prisma.communityMember.createMany).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay + 1);
+  });
+
+  it('#20705 — une admission interrompue à MOITIÉ ne rend que ceux qui ne sont pas entrés', async () => {
+    const b = banc();
+    const moi = acteur(5000);
+    const [entre, reste] = [personne(5001), personne(5002)];
+    b.prisma.communityMember.createMany.mockRejectedValue(Object.assign(new Error('doublon'), { code: 'P2002' }));
+    b.prisma.communityMember.create.mockImplementation(async (args: any) => {
+      if (args.data.userId === reste) throw new Error('panne');
+      return args.data;
+    });
+    for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.pairPerDay; i += 1) {
+      expect((await b.creer(moi, [entre, reste])).status).toBe(500);
+    }
+    b.prisma.communityMember.createMany.mockResolvedValue({ count: 1 });
+    expect((await b.creer(moi, [entre])).status).toBe(429);
+    expect((await b.creer(moi, [reste])).status).not.toBe(429);
   });
 
   it('#20740 — un tête-à-tête vers un compte bloqué est une tentative non ajoutable : elle coûte à l’acteur, jamais à la paire', async () => {

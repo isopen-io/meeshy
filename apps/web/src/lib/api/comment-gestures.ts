@@ -9,6 +9,7 @@ import type { DataSource } from './config';
 import type { ApiResult, HttpTransport } from './http';
 import { outcomeOf } from './outcome';
 import { commentRepliesQueryKey } from './comment-replies';
+import { rereadCommentRows } from './comment-reply-previews';
 import { writeCommentsDisabled } from './comment-settings';
 import {
   COMMENT_MAX_LENGTH,
@@ -19,7 +20,6 @@ import {
   type CommentInfiniteData,
   type PostComment,
 } from './publication-comments';
-import { rereadWhole } from './whole-reads';
 
 /**
  * LES GESTES D'UNE RANGÉE DE COMMENTAIRE (#7135, première tranche de #7118) —
@@ -386,7 +386,7 @@ export async function performCommentLike(
       return current === undefined ? data : replaceCommentAt(data, current, withReactionOf(current.comment, site.comment, emoji));
     });
     if (result.status === 409) {
-      void rereadWhole(deps.queryClient, { queryKey: cacheKeyOf(params) });
+      void rereadCommentRows(deps.queryClient, { rows: cacheKeyOf(params), page: commentsQueryKey(postId) });
       return refused(COMMENT_LIKE_FAILED_MESSAGE, 'comment.like.limit');
     }
     return refusalOf(result.status, COMMENT_LIKE_FAILED_MESSAGE);

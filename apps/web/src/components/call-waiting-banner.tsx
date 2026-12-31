@@ -46,7 +46,7 @@ export function CallWaitingBanner({ waiting }: { readonly waiting: WaitingCall }
       <button type="button" onClick={press(() => callActions.declineWaiting())} className="call-button-press min-h-11 rounded-full px-3 text-body font-semibold" style={{ background: 'var(--ios-error-strong)' }}>
         {translate(language, 'call.waiting.decline')}
       </button>
-      <button type="button" onClick={press(() => callActions.answerWaiting())} className="call-button-press min-h-11 rounded-full px-3 text-body font-semibold" style={{ background: 'var(--ios-success)' }}>
+      <button type="button" onClick={press(() => callActions.answerWaiting())} className="call-button-press min-h-11 rounded-full px-3 text-body font-semibold" style={{ background: 'var(--ios-success)', color: 'var(--ios-indigo-950)' }}>
         {translate(language, 'call.waiting.answer')}
       </button>
     </MeeshyGlass>

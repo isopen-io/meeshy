@@ -127,9 +127,9 @@ describe('quotedPreviewOf — un média SANS légende se cite par son genre (#75
     expect(result.media?.durationLabel).toBe('0:12');
   });
 
-  test('un DOCUMENT sans légende cite « Fichier », et n’invente aucune durée', () => {
+  test('un DOCUMENT sans légende cite son NOM (#6122), et n’invente aucune durée', () => {
     const result = preview(quoted({ attachments: [DOCUMENT] }));
-    expect(result.text).toBe('Fichier');
+    expect(result.text).toBe('contrat.pdf');
     expect(result.media?.kind).toBe('file');
     expect(result.media?.durationLabel).toBeNull();
   });
@@ -221,6 +221,28 @@ describe('quotedPreviewOf — une citation protégée ne décrit pas son secret 
     expect(result.text).toBe('👁️ 🖼️');
     expect(result.media?.thumbnailSrc).toBeNull();
     expect(result.media?.durationLabel).toBeNull();
+  });
+
+  /* Une citation SERVIE arrive déjà masquée ; le bandeau de réponse, lui, cite le message EN MÉMOIRE, texte entier. */
+  const SECRET = 'Le code est 4821';
+  const voiles: ReadonlyArray<readonly [string, Partial<Message>, string]> = [
+    ['le champ « flouté »', { isBlurred: true }, '🌫️'],
+    ['le bit « flouté » seul', { effectFlags: MESSAGE_EFFECT_FLAGS.BLURRED }, '🌫️'],
+    ['le champ « vue unique »', { isViewOnce: true }, '👁️'],
+    ['le bit « vue unique » seul', { effectFlags: MESSAGE_EFFECT_FLAGS.VIEW_ONCE }, '👁️'],
+  ];
+  for (const [dit, voile, icone] of voiles) {
+    test(`un message en mémoire, masqué par ${dit}, ne livre ni son texte ni sa traduction`, () => {
+      const nu = { isViewOnce: false, isBlurred: false, attachments: [], content: SECRET, translations: [{ language: 'fr', content: SECRET }] as unknown as Message['translations'] };
+      const texte = preview(quoted({ ...nu, ...voile }));
+      expect([texte.text, texte.language, texte.isProtected]).toEqual([`${icone} 💬`, '', true]);
+      expect(preview(quoted({ ...nu, ...voile, attachments: [PHOTO] })).text).toBe(`${icone} 🖼️`);
+    });
+  }
+
+  test('un texte qui IMITE un masque sans en être un ne passe pas', () => {
+    expect(preview(quoted({ content: `👁️ 🖼️ ${SECRET}`, isBlurred: true })).text).not.toContain(SECRET);
+    expect(preview(quoted({ content: '❤️', isBlurred: true })).text).not.toContain('❤️');
   });
 
   test('aucune langue déclarée sur un placeholder — ce n’est pas du contenu', () => {
@@ -574,5 +596,118 @@ describe('#17441 — la citation d’un avis se dit dans la langue du lecteur', 
   test('un message ordinaire qui porterait une clé d’avis n’est pas un avis', () => {
     const text = quoted({ messageType: 'text', content: 'Salut', originalLanguage: 'en', notice: { kind: 'member-left', actor: { participantId: 'p-b', displayName: 'Bob' } } } as Partial<Message>);
     expect(cite(text).text).toBe('Salut');
+  });
+});
+
+/**
+ * #6122 — UNE CITATION SANS TEXTE DIT CE QUE LA PIÈCE PORTE : le nom d'un
+ * fichier, la transcription d'un vocal dans la langue du lecteur. Jamais
+ * pour une pièce protégée : ni nom, ni durée, ni transcription.
+ */
+describe('quotedPreviewOf — une citation sans texte dit ce que la pièce porte (#6122)', () => {
+  const vocalTraduit = attachment({
+    id: 'a-vocal-fr',
+    mimeType: 'audio/mp4',
+    fileName: 'note.m4a',
+    originalName: 'note.m4a',
+    fileUrl: 'https://cdn.meeshy.me/note.m4a',
+    duration: 12_000,
+    transcription: {
+      type: 'audio',
+      transcribedText: 'Hello world',
+      language: 'en',
+      confidence: 0.9,
+      source: 'whisper',
+    },
+    translations: {
+      fr: {
+        type: 'audio',
+        transcription: 'Bonjour le monde',
+        createdAt: new Date('2026-09-23T09:00:00.000Z'),
+      },
+    },
+  });
+
+  test('un vocal cité sans texte montre sa transcription française pour un lecteur [de, fr] — rang ≠ 1', () => {
+    const result = preview(quoted({ attachments: [vocalTraduit] }), ['de', 'fr']);
+    expect(result.text).toBe('Bonjour le monde');
+    expect(result.media?.kind).toBe('audio');
+    expect(result.media?.durationLabel).toBe('0:12');
+  });
+
+  test('un fichier sans aucun nom retombe sur « Fichier »', () => {
+    const piece = attachment({ id: 'a-anonyme', mimeType: 'application/pdf', fileName: '', originalName: '' });
+    expect(preview(quoted({ attachments: [piece] })).text).toBe('Fichier');
+  });
+
+  test('sans originalName, le nom servi est fileName', () => {
+    const piece = attachment({
+      id: 'a-note',
+      mimeType: 'application/pdf',
+      fileName: 'note.pdf',
+      originalName: '',
+      fileUrl: 'https://cdn.meeshy.me/note.pdf',
+    });
+    expect(preview(quoted({ attachments: [piece] })).text).toBe('note.pdf');
+  });
+
+  test('une pièce protégée ne fuit ni nom, ni durée, ni transcription', () => {
+    const secret = attachment({
+      ...vocalTraduit,
+      id: 'a-vocal-secret',
+      isViewOnce: true,
+    } as Partial<Attachment>);
+    const result = preview(quoted({ attachments: [secret] }));
+    expect(result.text).toBe('Audio');
+    expect(result.text).not.toContain('Bonjour');
+    expect(result.media?.durationLabel).toBeNull();
+    expect(result.media?.thumbnailSrc).toBeNull();
+
+    const fichierSecret = attachment({ ...DOCUMENT, isViewOnce: true } as Partial<Attachment>);
+    expect(preview(quoted({ attachments: [fichierSecret] })).text).toBe('Fichier');
+  });
+
+  /* La loi de sortie (`contentExitLaw`) dit la nature, pas la date : l'échéance servie est ABSENTE tant que le
+     décompte du lecteur n'a pas démarré, et la transcription est une copie durable qui survivrait au message. */
+  const { EPHEMERAL, EPHEMERAL_AFTER_READ } = MESSAGE_EFFECT_FLAGS;
+  const flames: ReadonlyArray<readonly [string, Partial<Message>]> = [
+    ['le bit éphémère seul', { effectFlags: EPHEMERAL }],
+    ['le bit « après lecture » seul', { effectFlags: EPHEMERAL_AFTER_READ }],
+    ['une durée sans échéance', { ephemeralDuration: 30 }],
+    ['une échéance à venir', { expiresAt: new Date('2099-01-01T00:00:00.000Z') }],
+    ['une échéance illisible', { expiresAt: 'bientôt' as unknown as Date }],
+  ];
+
+  for (const [dit, flame] of flames) {
+    test(`un message éphémère, dit par ${dit}, ne livre ni transcription ni nom de fichier`, () => {
+      expect(preview(quoted({ attachments: [vocalTraduit], ...flame })).text).toBe('Audio');
+      expect(preview(quoted({ attachments: [DOCUMENT], ...flame })).text).toBe('Fichier');
+    });
+  }
+
+  test('les bits éphémères portés par la SEULE pièce la font taire aussi', () => {
+    const flamme = (piece: Attachment) => attachment({ ...piece, effectFlags: EPHEMERAL_AFTER_READ } as Partial<Attachment>);
+    expect(preview(quoted({ attachments: [flamme(vocalTraduit)] })).text).toBe('Audio');
+    expect(preview(quoted({ attachments: [flamme(DOCUMENT)] })).text).toBe('Fichier');
+  });
+
+  /* Le nom d'un contact est le contenu même de sa carte : retenu avec le reste, il ne se dit ni en texte ni à côté. */
+  const CARTE = attachment({ id: 'a-carte', mimeType: 'text/vcard', fileName: 'contact_0E9D_Awa Diop.vcf', originalName: 'contact_0E9D8F4C-1111-4222-8333-944455556666_Awa Diop.vcf' });
+  const retenues: ReadonlyArray<readonly [string, Partial<Message>]> = [...flames, ['une vue unique', { isViewOnce: true }], ['un flou', { isBlurred: true }]];
+  for (const [dit, retenue] of retenues) {
+    test(`une carte de visite citée, retenue par ${dit}, ne nomme pas le contact`, () => {
+      const result = preview(quoted({ attachments: [CARTE], ...retenue }));
+      expect(result.media?.label).toBe('Contact partagé');
+      expect(result.text).not.toContain('Awa');
+    });
+  }
+
+  test('une carte de visite ordinaire dit toujours son contact', () => {
+    const result = preview(quoted({ attachments: [CARTE] }));
+    expect([result.text, result.media?.label]).toEqual(['Awa Diop', 'Awa Diop']);
+  });
+
+  test('le texte ÉCRIT d’un éphémère reste cité : il meurt avec le fil', () => {
+    expect(preview(quoted({ content: 'à tout de suite', attachments: [vocalTraduit], effectFlags: EPHEMERAL })).text).toBe('à tout de suite');
   });
 });

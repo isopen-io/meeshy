@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_preparing">Preparando a mídia…</string>
+    <string name="media_unreadable">Não é possível abrir esta mídia. Escolha outra.</string>
+    <string name="media_sending">Enviando a imagem…</string>
+</resources>

@@ -3,8 +3,8 @@ import * as socialEndpoints from '@meeshy/shared/api/endpoints/social';
 
 import { unwrap } from './client';
 import type { DataSource } from './config';
-import { CANVAS_CAPS_HEADERS } from './feed-pages';
-import type { ApiResult, HttpRequest, HttpTransport } from './http';
+import { CANVAS_CAPS_HEADERS, requestPublications, type IdentityRefDeps } from './feed-pages';
+import type { ApiResult, HttpRequest } from './http';
 import { rereadsStoriesByDelta, type DeltaStory } from './stories-delta';
 
 /**
@@ -98,7 +98,7 @@ export type StoryTrayPost = {
   readonly id: string;
   readonly type: string;
   readonly createdAt: string | Date;
-  readonly expiresAt?: string | Date;
+  readonly expiresAt?: string | Date | null;
   /** L'AUDIENCE (`trayStorySelect.visibility`, servie par la passerelle) — lue par
    * « Lui envoyer un contenu » pour frapper une story PUBLIQUE seulement (#20245). */
   readonly visibility?: string | null;
@@ -108,34 +108,36 @@ export type StoryTrayPost = {
   readonly media?: readonly StoryTrayMedia[];
 };
 
-export type StoriesDeps = {
-  readonly source: DataSource;
-  readonly transport: HttpTransport;
-};
+export type StoriesDeps = IdentityRefDeps & { readonly source: DataSource };
 
 const TRAY_REQUEST: HttpRequest = { method: 'GET', path: `${socialEndpoints.posts}?scope=stories&projection=tray&limit=50`, headers: CANVAS_CAPS_HEADERS };
 const FEED_REQUEST: HttpRequest = { ...TRAY_REQUEST, path: `${socialEndpoints.posts}?scope=stories&limit=50` };
+
+/**
+ * CE QUI EST PARTI DANS CET ONGLET PASSE DEVANT (#7707, même motif que `loadStatusMoods` § « CE QUE J'AI POSÉ… ») — une
+ * story de plusieurs pages publiée sous fixtures ENTRE dans les deux corpus, une entrée par page, comme la passerelle
+ * les sert : le rail lit le plateau, « Mes stories » le corpus complet.
+ */
+async function postedInThisTab(): Promise<readonly StoryTrayPost[]> {
+  const { fixtureStories } = await import('./stories-publish');
+  return fixtureStories().map((s) => ({
+    id: s.id,
+    type: 'STORY',
+    createdAt: s.createdAt,
+    isViewedByMe: true,
+    author: { id: s.authorId, username: 'vous', displayName: 'Moi' },
+  }));
+}
 
 export async function loadStoryTray(
   params: StoriesDeps & { readonly signal?: AbortSignal },
 ): Promise<ApiResult<readonly StoryTrayPost[]>> {
   if (__FIXTURES__ && params.source === 'fixtures') {
     const { STORY_TRAY } = await import('./fixtures-stories');
-    /* CE QUI EST PARTI DANS CET ONGLET PASSE DEVANT (#7707, même motif que
-       `loadStatusMoods` § « CE QUE J'AI POSÉ… ») — une story de plusieurs
-       pages publiée sous fixtures ENTRE dans le rail, une entrée par page. */
-    const { fixtureStories } = await import('./stories-publish');
-    const posted: readonly StoryTrayPost[] = fixtureStories().map((s) => ({
-      id: s.id,
-      type: 'STORY',
-      createdAt: s.createdAt,
-      isViewedByMe: true,
-      author: { id: s.authorId, username: 'vous', displayName: 'Moi' },
-    }));
     const { withoutFixtureRemovals } = await import('./fixture-story-removals');
-    return { ok: true, data: withoutFixtureRemovals([...posted, ...STORY_TRAY]) };
+    return { ok: true, data: withoutFixtureRemovals([...(await postedInThisTab()), ...STORY_TRAY]) };
   }
-  return params.transport.request<readonly StoryTrayPost[]>({
+  return requestPublications<StoryTrayPost>(params, {
     ...TRAY_REQUEST,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
@@ -143,7 +145,7 @@ export async function loadStoryTray(
 
 /** Un corpus déjà tenu ne redemande que ce qui a changé (`stories-delta.ts`) ; les fixtures se relisent entières. */
 const byDelta = <T extends DeltaStory>(deps: StoriesDeps, request: HttpRequest, now?: () => number) =>
-  deps.source === 'fixtures' ? {} : { persister: rereadsStoriesByDelta<T>(deps.transport, request, now) };
+  deps.source === 'fixtures' ? {} : { persister: rereadsStoriesByDelta<T>(deps, request, now) };
 
 export function storyTrayQueryOptions(deps: StoriesDeps, now?: () => number) {
   return {
@@ -168,6 +170,10 @@ export const STATUS_MOODS_QUERY_KEY = [...STORIES_QUERY_PREFIX, 'moods'] as cons
  * (`schema.prisma`, « Emoji mood (ex: "😴", "🎉", "💪", "☕") »). */
 export type StatusMoodPost = {
   readonly id: string;
+  /** Servi avec la ligne (`postScalarSelect`) : une humeur échue ne se montre plus. */
+  readonly expiresAt?: string | Date | null;
+  /** Le rang d'un auteur sans story dans le rail (#6182). */
+  readonly createdAt?: string | Date;
   readonly authorId?: string;
   readonly moodEmoji?: string | null;
   readonly author?: StoryTrayAuthor;
@@ -196,7 +202,7 @@ export async function loadStatusMoods(
     }));
     return { ok: true, data: [...posted, ...STATUS_MOODS] };
   }
-  return params.transport.request<readonly StatusMoodPost[]>({
+  return requestPublications<StatusMoodPost>(params, {
     method: 'GET',
     path: `${socialEndpoints.posts}?scope=statuses&limit=50`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
@@ -297,9 +303,9 @@ export async function loadStoryFeed(
   if (__FIXTURES__ && params.source === 'fixtures') {
     const { STORY_FEED } = await import('./fixtures-stories');
     const { withoutFixtureRemovals } = await import('./fixture-story-removals');
-    return { ok: true, data: withoutFixtureRemovals(STORY_FEED) };
+    return { ok: true, data: withoutFixtureRemovals([...(await postedInThisTab()), ...STORY_FEED]) };
   }
-  return params.transport.request<readonly StoryFeedPost[]>({
+  return requestPublications<StoryFeedPost>(params, {
     ...FEED_REQUEST,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
@@ -348,7 +354,7 @@ export async function loadStoryPost(
   if (__FIXTURES__ && params.source === 'fixtures') {
     const { STORY_FEED } = await import('./fixtures-stories');
     const { withoutFixtureRemovals } = await import('./fixture-story-removals');
-    const found = withoutFixtureRemovals(STORY_FEED).find((story) => story.id === params.postId);
+    const found = withoutFixtureRemovals([...(await postedInThisTab()), ...STORY_FEED]).find((story) => story.id === params.postId);
     if (found === undefined) {
       return { ok: false, status: 404, error: 'Post not found', code: 'POST_NOT_FOUND' };
     }

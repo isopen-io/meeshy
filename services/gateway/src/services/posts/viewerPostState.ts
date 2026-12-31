@@ -52,9 +52,7 @@ import { loadViewerViewedForPage, servedViewerViewed } from './viewerViewed';
  * `audienceList.ts`). C'est ici qu'elle se projette parce que c'est le seul
  * point où une liste connaît à la fois sa page et son lecteur ; sans lecteur,
  * elle ne part pour personne. Une lecture dont le résultat ROUTE encore une
- * diffusion ne doit donc pas passer par ici telle quelle : `getPostById` nourrit
- * la relecture d'une création (`routes/posts/core.ts`, `onDuplicate` →
- * `runPublicationEffects`), qui adresse la diffusion avec cette liste.
+ * diffusion ne doit donc pas passer par ici telle quelle.
  *
  * ## Republication simple → l'état sur l'ORIGINAL
  *
@@ -69,9 +67,7 @@ import { loadViewerViewedForPage, servedViewerViewed } from './viewerViewed';
  * et écriture (like/unlike posés sur le repost lui-même) divergeraient.
  * Favori et `isRepostedByMe` restent ceux de la publication AFFICHÉE.
  *
- * `isLikedByMe` dérive de la table `PostReaction`, jamais du Json legacy
- * `post.reactions` (jamais mis à jour par le chemin socket : `isLikedByMe`
- * était faux après un like socket, et iOS lit `isLiked = isLikedByMe`).
+ * `isLikedByMe` dérive de la table `PostReaction` (iOS lit `isLiked = isLikedByMe`).
  */
 export type ViewerPostState = {
   readonly isLikedByMe: boolean;
@@ -115,10 +111,16 @@ function reactionTargetId(post: ViewerStateSubject): string {
   return isSimpleRepost ? (post.originalRepostOfId ?? post.repostOfId!) : post.id;
 }
 
+export type ViewerPostStateOptions = {
+  /** Défaut `true` ; `false` supprime toute lecture `engagement*` et la clé `viewerPoints`. */
+  readonly viewerPoints?: boolean;
+};
+
 export async function withViewerPostState<T extends ViewerStateSubject>(
   prisma: ViewerStatePrisma,
   viewerUserId: string | undefined,
   posts: readonly T[],
+  options?: ViewerPostStateOptions,
 ): Promise<Array<ViewerServedPost<T>>> {
   if (!viewerUserId || posts.length === 0) return posts.map(withoutViewer);
 
@@ -138,7 +140,9 @@ export async function withViewerPostState<T extends ViewerStateSubject>(
       where: { authorId: viewerUserId, repostOfId: { in: postIds }, deletedAt: NOT_DELETED },
       select: { repostOfId: true },
     }),
-    loadViewerPostPointsOrNone(prisma, viewerUserId, posts),
+    options?.viewerPoints === false
+      ? Promise.resolve<ReadonlyMap<string, number> | null>(null)
+      : loadViewerPostPointsOrNone(prisma, viewerUserId, posts),
     loadViewerViewedForPage(prisma, viewerUserId, postIds),
   ]);
 

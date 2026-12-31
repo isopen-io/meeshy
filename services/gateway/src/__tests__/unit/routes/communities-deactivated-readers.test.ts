@@ -3,10 +3,9 @@
  * publics (#8876, § 6.5 — « loi 4 côté produit »).
  *
  * `PATCH /admin/communities/:id { isActive: false }` pose `isActive: false` et
- * `deletedAt`. Sans ce lot, aucun lecteur public ne lisait la colonne : le geste
- * aurait été INERTE — un bouton qui écrit une valeur que personne ne regarde.
+ * `deletedAt`, et c'est la DATE que chaque lecteur public regarde (#21110).
  *
- * Le double Prisme ci-dessous HONORE `where.isActive` (et `where.id`,
+ * Le double Prisme ci-dessous HONORE le filtre « ouverte » (et `where.id`,
  * `where.identifier`) sur un jeu de communautés dont une est désactivée : une
  * garde qui vit dans un `where` n'est visible d'un témoin que si le faux Prisma
  * applique ce `where` — sinon le témoin atteste un `findFirst` qui renvoie ce
@@ -31,6 +30,8 @@ jest.mock('../../../utils/sanitize', () => ({
   SecuritySanitizer: { sanitizeText: jest.fn((text: string) => text) },
 }));
 
+import { openCommunitiesAsked } from '../../helpers/community-activity-asked';
+import { openCommunities } from '../../../services/community-activity-reads';
 import { registerCoreRoutes } from '../../../routes/communities/core';
 import { registerMembershipRoutes } from '../../../routes/communities/membership';
 import { registerSearchRoutes } from '../../../routes/communities/search';
@@ -51,6 +52,7 @@ const community = (id: string, over: Row = {}): Row => ({
   avatar: null,
   isPrivate: false,
   isActive: id === ALIVE,
+  deletedAt: id === ALIVE ? null : new Date('2026-11-01T00:00:00Z'),
   createdBy: USER,
   createdAt: new Date('2026-01-01'),
   updatedAt: new Date('2026-01-01'),
@@ -62,12 +64,13 @@ const community = (id: string, over: Row = {}): Row => ({
 
 const CORPUS = [community(ALIVE), community(DEACTIVATED)];
 
-/** Applique les seuls opérateurs que les lecteurs posent : id, identifier, isActive, isPrivate, OR/AND de recherche ignorés. */
+/** Applique les seuls opérateurs que les lecteurs posent : id, identifier, « ouverte », isPrivate, OR/AND de recherche ignorés. */
 function matches(row: Row, where: Row | undefined): boolean {
   if (!where) return true;
   if (where.id !== undefined && row.id !== where.id) return false;
   if (where.identifier !== undefined && row.identifier !== where.identifier) return false;
-  if (where.isActive !== undefined && row.isActive !== where.isActive) return false;
+  const asked = openCommunitiesAsked(where);
+  if (asked !== undefined && (row.deletedAt === null) !== asked) return false;
   if (where.isPrivate !== undefined && row.isPrivate !== where.isPrivate) return false;
   const clauses = Array.isArray(where.AND) ? (where.AND as Row[]) : [];
   return clauses.every((clause) => matches(row, clause));
@@ -86,9 +89,9 @@ function makePrisma() {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       groupBy: jest.fn<any>().mockResolvedValue([]),
       findMany: jest.fn<any>(async (args: { where?: Row }) => {
-        const asked = (args.where?.community as Row | undefined)?.isActive;
+        const asked = openCommunitiesAsked(args.where?.community);
         return [ALIVE, DEACTIVATED]
-          .filter((id) => asked === undefined || CORPUS.find((row) => row.id === id)?.isActive === asked)
+          .filter((id) => asked === undefined || (CORPUS.find((row) => row.id === id)?.deletedAt === null) === asked)
           .map((id) => ({
             id: `m-${id}`,
             role: 'member',
@@ -274,13 +277,13 @@ describe('communauté désactivée — les six autres portes répondent 404 et n
     await app.close();
   });
 
-  it.each(doors)('$name — la requête de lecture exige isActive: true', async ({ register, request }) => {
+  it.each(doors)('$name — la requête de lecture exige une communauté ouverte', async ({ register, request }) => {
     const app = await build(register);
     const prisma = (app as any).prisma;
     await app.inject(request(ALIVE) as any);
 
     const where = prisma.community.findFirst.mock.calls[0]?.[0]?.where;
-    expect(where).toMatchObject({ id: ALIVE, isActive: true });
+    expect(where).toMatchObject({ id: ALIVE, ...openCommunities });
     await app.close();
   });
 });

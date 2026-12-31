@@ -65,11 +65,11 @@ extension ConversationViewModel {
     // MARK: - La fabrique unique
 
     /// La citation OPTIMISTE d'un message en mémoire : `QuotedReferenceFactory` la compose, ce site lui
-    /// fournit le texte que la bulle rend (Prisme du lecteur, bascule manuelle comprise).
+    /// fournit le texte que la bulle rend (Prisme du lecteur, bascule manuelle comprise) et celui du vocal qu'elle joue.
     func optimisticReplyReference(quoting quoted: Message,
                                   citing named: MessageAttachment? = nil) -> ReplyReference {
         QuotedReferenceFactory.reference(
-            quoting: quoted, citing: named, viewerId: currentUserId,
+            quoting: quoted, citing: named, viewerId: currentUserId, servedTranscript: { self.servedAudioTrack(for: $0, message: quoted).transcript },
             servedText: { self.preferredTranslation(for: quoted.id)?.translatedContent }
         )
     }

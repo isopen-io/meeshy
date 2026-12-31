@@ -10,6 +10,9 @@ import { servedPagination } from '@/test-support/served-pagination';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { AdminAgentPanel } from './admin-agent-parts';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/me/permissions');
 
 /**
  * **LA SECTION AGENT DE L'ADMINISTRATION** (#6733) — les cinq témoins que le

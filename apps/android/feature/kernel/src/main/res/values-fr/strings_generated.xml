@@ -35,6 +35,9 @@
     <string name="kernel_category_empty">Rien ici pour l\'instant</string>
     <string name="kernel_category_image">Images</string>
     <string name="kernel_category_video">Vidéos</string>
+    <string name="kernel_chats_empty">Dans « Chats protégés », balaie un chat vers la droite pour le ranger ici</string>
+    <string name="kernel_chats_folder">Chats</string>
+    <string name="kernel_chats_unread">Ce chat n\'a pas pu être lu</string>
     <string name="kernel_close">Fermer</string>
     <string name="kernel_code_date">Une date, comme une date de naissance, se devine trop vite.</string>
     <string name="kernel_code_repeated">Un code fait d\'un seul caractère se devine trop vite.</string>
@@ -56,11 +59,13 @@
     <string name="kernel_destroyed_request">Le %1$s, à ta demande.</string>
     <string name="kernel_destroyed_title">Ton Kernel a été détruit</string>
     <string name="kernel_destroyed_unknown">Le %1$s.</string>
+    <string name="kernel_error_attemptPending">Une ouverture précédente n\'est pas terminée. Réessaie dans %1$s.</string>
     <string name="kernel_error_categoryClosed">Cette catégorie a son propre code.</string>
     <string name="kernel_error_codeChanges">Trop de changements de code. Rien n\'a changé. Réessaie plus tard.</string>
     <string name="kernel_error_codeNotProven">Ce code n’a pas pu être vérifié. Rien n’a changé : réessaie.</string>
     <string name="kernel_error_destroyed">Ce Kernel a été détruit.</string>
     <string name="kernel_error_generic">Une erreur est survenue. Réessaie.</string>
+    <string name="kernel_error_interrupted_wait">Plusieurs ouvertures ont été interrompues. Réessaie dans %1$s.</string>
     <string name="kernel_error_locked">Ton Kernel s\'est verrouillé. Ouvre-le à nouveau.</string>
     <string name="kernel_error_password">Mot de passe du compte incorrect.</string>
     <string name="kernel_error_unavailable">My Kernel n\'est pas disponible pour le moment.</string>
@@ -118,11 +123,13 @@
     <string name="kernel_keep_unconfirmed">Impossible de vérifier si le média est gardé. Regarde dans ton Kernel.</string>
     <string name="kernel_keep_unreadable">Fichier introuvable</string>
     <string name="kernel_kept_already">Déjà dans ton Kernel</string>
+    <string name="kernel_kept_apartNotEmptied">Certains éléments ne s\'ouvrent pas. Enlève-les d\'abord, ou garde ce code.</string>
+    <string name="kernel_kept_apartNotice">Ajouts rangés à l\'ouverture. Meeshy voit alors leur nombre, pas leur contenu.</string>
     <string name="kernel_kept_author_guest">Invité</string>
     <string name="kernel_kept_author_unknown">Auteur inconnu</string>
     <string name="kernel_kept_conversationGone">Cette conversation n\'existe plus. Ta copie reste dans le Kernel.</string>
     <string name="kernel_kept_conversationUnreachable">Impossible d\'ouvrir la conversation. Vérifie ta connexion.</string>
-    <string name="kernel_kept_delete_question">Supprimer définitivement ce message du Kernel ? Sans récupération possible.</string>
+    <string name="kernel_kept_delete_question">Enlever ce message du Kernel ? Ta copie sera perdue.</string>
     <string name="kernel_kept_done">Message gardé dans le Kernel</string>
     <string name="kernel_kept_editedOn">Modifié le %1$s</string>
     <string name="kernel_kept_empty">Appuie longuement sur un message pour le garder ici</string>
@@ -158,6 +165,7 @@
     <string name="kernel_kept_opensWithKernelCode">Gardés dans un message, photos et fichiers s\'ouvrent avec le code du Kernel.</string>
     <string name="kernel_kept_poll_closed">Sondage terminé</string>
     <string name="kernel_kept_poll_mine">Ton choix</string>
+    <string name="kernel_kept_poll_unavailable">Sondage indisponible</string>
     <string name="kernel_kept_quote_mood">Réponse à une humeur</string>
     <string name="kernel_kept_quote_story">Réponse à une story</string>
     <string name="kernel_kept_quote_withheld">Message cité non gardé</string>
@@ -290,6 +298,7 @@
     <string name="kernel_setup_title">Créer le Kernel</string>
     <string name="kernel_setup_welcome_body">Garde tes images, vidéos, documents et musiques sans les publier.</string>
     <string name="kernel_setup_welcome_title">Un coffre que toi seul peux ouvrir</string>
+    <string name="kernel_takeOut">Enlever du Kernel</string>
     <string name="kernel_title">Kernel</string>
     <string name="kernel_unavailable">My Kernel n\'est pas encore disponible sur cet appareil.</string>
     <plurals name="kernel_unlock_beforeDestroy">

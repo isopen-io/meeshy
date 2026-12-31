@@ -12,6 +12,7 @@ import me.meeshy.sdk.model.UploadedMedia
 import me.meeshy.sdk.model.composer.look.ComposerPhotoRecipe
 import me.meeshy.sdk.model.media.TusUploadContext
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.ui.component.composer.ComposerPickedMedia
 import me.meeshy.ui.component.retouch.ComposerLookAuthor
 
 /**
@@ -23,7 +24,8 @@ data class CommentPieceRetouch(val original: MediaUploadItem, val recipe: Compos
 
 /**
  * Une pièce du bandeau : ce qui se téléverse ([item]) et, une fois téléversée, son média ; une photo retouchée garde à
- * côté son original et sa recette ([retouch]).
+ * côté son original et sa recette ([retouch]). Choisie, elle paraît avant que sa copie existe ([isArriving], #26812) : [item]
+ * n'en dit alors que le nom et le type, et sa vignette se lit à [origin], l'adresse choisie.
  */
 @Immutable
 data class CommentPendingPiece(
@@ -31,6 +33,8 @@ data class CommentPendingPiece(
     val item: MediaUploadItem,
     val uploaded: UploadedMedia? = null,
     val retouch: CommentPieceRetouch? = null,
+    val origin: String? = null,
+    val isArriving: Boolean = false,
 ) {
     /** Ce que la retouche rouvre : l'original, jamais la cuisson. */
     val source: MediaUploadItem get() = retouch?.original ?: item
@@ -57,8 +61,20 @@ data class CommentAttachmentTray(val pieces: List<CommentPendingPiece> = emptyLi
     val isFull: Boolean get() = pieces.size >= MAX_PIECES
     val attachmentIds: List<String> get() = pieces.mapNotNull { it.uploaded?.id }
 
-    fun adding(id: String, item: MediaUploadItem): CommentAttachmentTray =
-        if (isFull) this else copy(pieces = pieces + CommentPendingPiece(id, item))
+    fun adding(id: String, item: MediaUploadItem, origin: String? = null, isArriving: Boolean = false): CommentAttachmentTray =
+        if (isFull) this else copy(pieces = pieces + CommentPendingPiece(id, item, origin = origin, isArriving = isArriving))
+
+    /** Une pièce vient d'être choisie à [origin] : sa tuile paraît, sa copie suit. */
+    fun arriving(id: String, origin: String?, described: ComposerPickedMedia.Description): CommentAttachmentTray =
+        adding(id, described.awaited(), origin, isArriving = true)
+
+    /** Le fournisseur a dit ce qu'est la pièce [id], qui se copie encore. */
+    fun described(id: String, described: ComposerPickedMedia.Description): CommentAttachmentTray =
+        copy(pieces = pieces.map { if (it.id == id && it.isArriving) it.copy(item = described.awaited()) else it })
+
+    /** La copie de la pièce [id] est faite : elle peut se téléverser et se retoucher. */
+    fun landed(id: String, item: MediaUploadItem): CommentAttachmentTray =
+        copy(pieces = pieces.map { if (it.id == id) it.copy(item = item, isArriving = false) else it })
 
     fun uploaded(id: String, media: UploadedMedia): CommentAttachmentTray =
         copy(pieces = pieces.map { if (it.id == id) it.copy(uploaded = media) else it })
@@ -70,21 +86,20 @@ data class CommentAttachmentTray(val pieces: List<CommentPendingPiece> = emptyLi
     fun replacing(id: String, item: MediaUploadItem, retouch: CommentPieceRetouch? = null): CommentAttachmentTray =
         copy(pieces = pieces.map { if (it.id == id) CommentPendingPiece(id, item, retouch = retouch) else it })
 
-    /** Ce que la zone dit d'une pièce qui frappe à la porte : le plafond du serveur et ce qui n'est pas une pièce (iOS `CommentAttachmentIntake.admit`). */
-    fun admission(item: MediaUploadItem, nextPieceId: String): CommentAttachmentIntake.Outcome =
-        CommentAttachmentIntake.admit(
-            incoming = listOf(CommentAttachmentIntake.Candidate(nextPieceId, item.mimeType, item.fileName, isReady = false)),
-            staged = pieces.map { CommentAttachmentIntake.Candidate(it.id, it.item.mimeType, it.item.fileName, isReady = it.uploaded != null) },
-            limit = MAX_PIECES,
-        )
-
     fun piece(id: String): CommentPendingPiece? = pieces.firstOrNull { it.id == id }
 
     companion object {
         /** Le plafond des médias d'un commentaire est celui d'un post (`MAX_POST_MEDIA`, #6578). */
         const val MAX_PIECES: Int = MAX_POST_MEDIA
+
+        /** Ce qui ne dit ni son nom ni son type n'est pas une pièce (iOS `CommentAttachmentIntake.admit`). */
+        fun admits(item: MediaUploadItem): Boolean =
+            CommentAttachmentIntake.isCommentPiece(CommentAttachmentIntake.Candidate(id = "", mimeType = item.mimeType, fileName = item.fileName))
     }
 }
+
+/** Ce qu'on sait d'une pièce avant sa copie, sans aucun octet. */
+private fun ComposerPickedMedia.Description.awaited(): MediaUploadItem = MediaUploadItem(ByteArray(0), fileName, mimeType)
 
 /** Les pièces d'un commentaire se téléversent sous le contexte `comment` : la passerelle les réclame comme telles. */
 @Singleton

@@ -14,6 +14,7 @@ import type { PhotoEnv } from '@/lib/game-photo/env';
 import { photoMomentFromCard, photoMomentOfEmblemV2, startMoment, type PhotoMoment } from '@/lib/game-photo/moments';
 import { useGamePrefs } from '@/lib/game/preferences';
 import { useAtmosphereGate } from '@/lib/game/use-atmosphere-gate';
+import { INFORM_FADE, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { gameText } from '@/lib/view/game-copy';
 import { useViewerId } from '@/routes/game-friends';
 import { useGameGuide } from '@/routes/progression-guide';
@@ -129,23 +130,27 @@ export function GameLead({
   }, [painted, shown]);
 
   const flow = photo.active === null ? null : <GamePhotoFlow moment={photo.active} env={env()} flameDays={game?.flame.days ?? null} atmosphere={atmosphere} onClose={photo.close} />;
-  if (collapsed) return flow;
+  const lead = useLayerPresence(collapsed ? null : true);
 
   return (
     <>
-      {card === null ? null : (
-        <GameGuideCard
-          key={card.key}
-          card={card}
-          onAction={act}
-          onDismiss={guide.dismiss}
-          {...(card.step === undefined ? {} : { onSkipAll: guide.skipAll })}
-          {...(cardPhoto === null ? {} : { onPhoto: () => photo.start(cardPhoto) })}
-        />
+      {lead.value === null || (card === null && offers.length === 0) ? null : (
+        <div className="flex flex-col gap-4" {...layerMotion(lead.leaving, INFORM_FADE)}>
+          {card === null ? null : (
+            <GameGuideCard
+              key={card.key}
+              card={card}
+              onAction={act}
+              onDismiss={guide.dismiss}
+              {...(card.step === undefined ? {} : { onSkipAll: guide.skipAll })}
+              {...(cardPhoto === null ? {} : { onPhoto: () => photo.start(cardPhoto) })}
+            />
+          )}
+          {offers.map((offer) => (
+            <GamePhotoOffer key={offer.id} moment={offer} onStart={photo.start} onLater={later} />
+          ))}
+        </div>
       )}
-      {offers.map((offer) => (
-        <GamePhotoOffer key={offer.id} moment={offer} onStart={photo.start} onLater={later} />
-      ))}
       {flow}
     </>
   );

@@ -72,11 +72,17 @@ function Line({ item, incoming }: LineProps) {
       <span className="sr-only">{text.say('kernel.keep.filedIn', folder)}</span>
       <span aria-hidden="true" className="flex shrink-0 items-center gap-1 text-caption" style={INK_2}>
         <GlyphSvg glyph={CATEGORY_GLYPHS[place]} size={14} />
-        {folder}
+        <span className="kernel-keep-folder">{folder}</span>
       </span>
     </>
   );
 }
+
+/** Ce que le lecteur d'écran dit d'un lot avant le code : son nombre et ses premiers médias. La liste a les autres. */
+const SPOKEN = 5;
+const lineId = (summaryId: string, index: number): string => `${summaryId}-${index}`;
+export const spokenIds = (summaryId: string, waiting: number, kept: number): string =>
+  [...(kept + waiting > 1 ? [summaryId] : []), ...Array.from({ length: Math.min(waiting, SPOKEN) }, (_, index) => lineId(summaryId, index))].join(' ');
 
 /** Ce qu'on ajoute, sous le code (#26100) : vignette, nom, dossier. La liste défile seule, les touches ne bougent pas. */
 export function KernelKeepList({ items, hasOwnCode, incoming, kept, summaryId }: { readonly items: readonly KernelKeepItem[]; /** Un des dossiers où iraient ses pièces a son propre code : un message entier s'ouvre pourtant avec celui du Kernel. */ readonly hasOwnCode: (item: KernelKeepItem) => boolean; /** Le premier de la liste, une fois lu. */ readonly incoming: KernelIncoming | null; readonly kept: number; /** Ce que la feuille annonce en s'ouvrant. */ readonly summaryId: string }) {
@@ -90,9 +96,9 @@ export function KernelKeepList({ items, hasOwnCode, incoming, kept, summaryId }:
           {kept === 0 ? text.count('kernel.keep.mediaCount', total) : text.say('kernel.keep.partial', kept, total)}
         </p>
       ) : null}
-      <ul className={`kernel-keep-lines ${FOCUS}`} style={{ outlineColor: 'var(--color-ios-brand)' }} {...(isMany ? { tabIndex: 0, 'aria-labelledby': summaryId } : { id: summaryId })}>
+      <ul className={`kernel-keep-lines ${FOCUS}`} style={{ outlineColor: 'var(--color-ios-brand)' }} {...(isMany ? { tabIndex: 0, 'aria-labelledby': summaryId } : {})}>
         {items.map((item, index) => (
-          <li key={item.id} data-kernel-keep-line={item.id} className="kernel-keep-line">
+          <li key={item.id} id={lineId(summaryId, index)} data-kernel-keep-line={item.id} className="kernel-keep-line">
             {item.message === undefined ? <Line item={item} incoming={index === 0 ? incoming : null} /> : <MessageLine message={item.message} hasOwnCode={hasOwnCode(item)} />}
           </li>
         ))}

@@ -1,14 +1,17 @@
 import type { KernelDepositGrant, KernelDepositPair, KernelDepositSettingReply, KernelDepositStatus, KernelUnconvertedDeposit } from '@meeshy/shared/types/kernel-deposit';
-import { isKernelCategory, isKernelFolder, KERNEL_KEPT_FOLDER, type KernelCategory, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
+import { isKernelCategory, isKernelFolder, isKernelSeparateFolder, KERNEL_KEPT_FOLDER, type KernelCategory, type KernelFolder, type KernelSeparateFolder } from '@meeshy/shared/types/kernel-kept';
 
-export type { KernelCategory, KernelFolder };
+export type { KernelCategory, KernelFolder, KernelSeparateFolder };
+
+/** Ce qui peut avoir son propre code : un dossier de médias, ou un genre gardé à part (#26896). */
+export type KernelCodeFolder = KernelCategory | KernelSeparateFolder;
 
 /** L'ordre des dossiers à l'écran, le même que sur les apps. */
 export const KERNEL_FOLDER_ORDER: readonly KernelCategory[] = ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'];
 
 export type KernelCategoryMode = 'INHERITED' | 'OWN_CODE';
 export type KernelCodeKind = 'digits' | 'alphanumeric';
-export type KernelTarget = 'VAULT' | KernelCategory;
+export type KernelTarget = 'VAULT' | KernelCodeFolder;
 
 export type KernelStatus = {
   readonly state: 'NONE' | 'ACTIVE' | 'DESTROYED';
@@ -26,6 +29,10 @@ export type KernelStatus = {
   readonly kept: { readonly ready: boolean; readonly itemCount: number } | null;
   /** Cette passerelle garde les messages, les publications et les communautés : elle le dit avant même que le coffre existe. */
   readonly keepsMessages: boolean;
+  /** Les genres gardés que cette passerelle sait ranger à part, sous leur propre code (#26896) ; vide : une passerelle plus ancienne. */
+  readonly separates: readonly KernelSeparateFolder[];
+  /** Les dossiers à part qui existent. */
+  readonly apart: readonly { readonly folder: KernelSeparateFolder; readonly mode: KernelCategoryMode; readonly itemCount: number }[];
   readonly destroyedAt: number | null;
   readonly destroyedByFailures: boolean;
   /** Absente d'une passerelle plus ancienne ou d'un coffre d'avant #22929 : le pavé garde sa bascule. */
@@ -47,6 +54,8 @@ export type KernelGrant = {
   readonly categories: readonly { readonly category: KernelCategory; readonly mode: KernelCategoryMode; readonly wrappedKey: string | null }[];
   /** La clé du dossier des éléments gardés, s'il existe déjà. */
   readonly keptKey: string | null;
+  /** Les clés des dossiers à part ; `null` : à code propre, elle ne sort qu'à SON ouverture. */
+  readonly apart: readonly { readonly folder: KernelSeparateFolder; readonly wrappedKey: string | null }[];
   readonly epoch: number | null;
   readonly deposit: KernelDepositGrant | null;
 };
@@ -143,6 +152,7 @@ const servedVaultOf = (s: Fields): KernelStatus['vault'] => {
 };
 
 const knownFolders = (value: unknown): readonly Fields[] => (Array.isArray(value) ? value.map(fieldsOf).filter((row) => isKernelFolder(row.folder)) : []);
+const separateRows = (value: unknown): readonly (Fields & { readonly folder: KernelSeparateFolder })[] => knownFolders(value).flatMap((row) => (isKernelSeparateFolder(row.folder) ? [{ ...row, folder: row.folder }] : []));
 const keptFolderOf = (value: unknown): Fields | null => knownFolders(value).find((row) => row.folder === KERNEL_KEPT_FOLDER) ?? null;
 
 const depositPairOf = (row: Fields): KernelDepositPair => ({ folder: folderOf(row.folder), keyId: textOf(row.keyId), publicKey: textOf(row.publicKey), sealedPrivateKey: textOf(row.sealedPrivateKey) });
@@ -200,6 +210,8 @@ export function decodeStatus(value: unknown): KernelStatus {
     categories: knownRows(s.categories).map((row) => ({ category: categoryOf(row.category), mode: modeOf(row.mode), itemCount: countOf(row.itemCount) })),
     kept: kept === null ? null : { ready: kept.ready === true, itemCount: countOf(kept.itemCount) },
     keepsMessages: Array.isArray(s.supportedFolders) && s.supportedFolders.includes(KERNEL_KEPT_FOLDER),
+    separates: Array.isArray(s.supportedFolders) ? s.supportedFolders.filter(isKernelSeparateFolder) : [],
+    apart: separateRows(s.folders).map((row) => ({ folder: row.folder, mode: modeOf(row.mode), itemCount: countOf(row.itemCount) })),
     destroyedAt: dateOf(s.destroyedAt),
     destroyedByFailures: s.reason === 'FAILURES',
     codeKind: kindOf(s.codeKind),
@@ -217,6 +229,7 @@ export function decodeGrant(value: unknown): KernelGrant {
     wrappedMasterKey: optionalText(g.wrappedMasterKey),
     categories: knownRows(g.categories).map((row) => ({ category: categoryOf(row.category), mode: modeOf(row.mode), wrappedKey: optionalText(row.wrappedKey) })),
     keptKey: optionalText(keptFolderOf(g.folders)?.wrappedKey),
+    apart: separateRows(g.folders).map((row) => ({ folder: row.folder, wrappedKey: optionalText(row.wrappedKey) })),
     epoch: epochOf(g.epoch),
     deposit: depositGrantOf(g.deposit),
   };

@@ -1,5 +1,8 @@
 package me.meeshy.ui.component.lock
 
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
 import me.meeshy.ui.icons.MeeshyIcons
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -30,12 +33,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.sdk.model.feedback.FeedbackToastKind
+import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.feedback.LocalFeedbackToastCenter
 import me.meeshy.ui.component.feedback.refusalSaidByToast
@@ -46,6 +53,7 @@ import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
+import java.util.Locale
 
 /** Libelles deja resolus de la feuille de code : le module appelant porte ses chaines. */
 public data class LockPinSheetTexts(
@@ -54,6 +62,8 @@ public data class LockPinSheetTexts(
     val errorText: String?,
     val dotsDescription: String,
     val deleteDescription: String,
+    /** Trop d'essais : la feuille dit combien de temps attendre, et le garde à l'écran jusqu'au prochain chiffre. */
+    val retryInSeconds: Long? = null,
 )
 
 /**
@@ -105,10 +115,12 @@ public fun LockPinSheet(
                     color = MeeshyTheme.tokens.textSecondary,
                 )
             }
-            ShakingDots(filled = filledCount, total = pinLength, texts = texts, accent = accent)
-            val said = refusalSaidByToast(texts.errorText)
+            val wait = texts.retryInSeconds?.let { stringResource(R.string.lock_pin_wait, lockWaitLabel(it, LocalConfiguration.current.locales[0])) }
+            val refusal = wait ?: texts.errorText
+            ShakingDots(filled = filledCount, total = pinLength, refusal = refusal, description = texts.dotsDescription, accent = accent)
+            val said = refusalSaidByToast(refusal, if (wait == null) FeedbackToastKind.WARNING else FeedbackToastKind.ERROR)
             MeeshyAnimatedVisibility(
-                value = texts.errorText.takeUnless { said },
+                value = refusal.takeUnless { said && wait == null },
                 enter = fadeIn(errorSpring()) + scaleIn(errorSpring(), initialScale = ERROR_SCALE),
                 exit = fadeOut(errorSpring()) + scaleOut(errorSpring(), targetScale = ERROR_SCALE),
                 label = "lock-pin-error",
@@ -132,13 +144,13 @@ public fun LockPinSheet(
 
 /** Secousse horizontale + haptique d'erreur a chaque nouvelle erreur ; fondu discret si animations reduites. */
 @Composable
-private fun ShakingDots(filled: Int, total: Int, texts: LockPinSheetTexts, accent: Color) {
+private fun ShakingDots(filled: Int, total: Int, refusal: String?, description: String, accent: Color) {
     val shake = remember { Animatable(0f) }
     val haptics = rememberMeeshyHaptics()
     val reduceMotion = LocalReduceMotion.current
     val toastBuzzes = LocalFeedbackToastCenter.current != null
-    LaunchedEffect(texts.errorText) {
-        if (texts.errorText == null) return@LaunchedEffect
+    LaunchedEffect(refusal) {
+        if (refusal == null) return@LaunchedEffect
         if (!toastBuzzes) haptics.error()
         if (reduceMotion) return@LaunchedEffect
         SHAKE_KEYFRAMES.forEach { target -> shake.animateTo(target, tween(durationMillis = 45)) }
@@ -148,7 +160,7 @@ private fun ShakingDots(filled: Int, total: Int, texts: LockPinSheetTexts, accen
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
         modifier = Modifier
             .offset { IntOffset(shake.value.dp.roundToPx(), 0) }
-            .clearAndSetSemantics { contentDescription = texts.dotsDescription },
+            .clearAndSetSemantics { contentDescription = description },
     ) {
         repeat(total) { index ->
             Box(
@@ -162,6 +174,16 @@ private fun ShakingDots(filled: Int, total: Int, texts: LockPinSheetTexts, accen
             )
         }
     }
+}
+
+/** « 30 secondes », « 1 heure », « 2 minutes 5 secondes » : les unités nulles se taisent (iOS `MediaFormat.duration(.spoken)`). */
+internal fun lockWaitLabel(seconds: Long, locale: Locale): String {
+    val spans = listOf(
+        Measure(seconds / 3_600, MeasureUnit.HOUR),
+        Measure(seconds % 3_600 / 60, MeasureUnit.MINUTE),
+        Measure(seconds % 60, MeasureUnit.SECOND),
+    ).filter { it.number.toLong() > 0 }
+    return MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.WIDE).formatMeasures(*spans.toTypedArray())
 }
 
 private val SHAKE_KEYFRAMES = listOf(-10f, 10f, -8f, 8f, -4f, 4f, 0f)

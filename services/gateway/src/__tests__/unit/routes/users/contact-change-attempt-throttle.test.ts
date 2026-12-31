@@ -53,6 +53,8 @@ jest.mock('../../../../services/CacheStore', () => ({
     get: async (k: string) => { if (cacheLeve) throw new Error('cache indisponible'); return memoire.get(k) ?? null; },
     set: async (k: string, v: string) => { if (cacheLeve) throw new Error('cache indisponible'); memoire.set(k, v); },
     del: async (k: string) => { memoire.delete(k); },
+    setnxStrict: async () => true,
+    delIfStrict: async () => undefined,
   }),
 }));
 
@@ -65,7 +67,11 @@ import { createHash } from 'crypto';
 const hache = (v: string) => createHash('sha256').update(v).digest('hex');
 
 function prismaAvecDemandeEnAttente() {
-  return {
+  const prisma: any = {
+    passwordResetToken: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    phonePasswordResetToken: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    securityEvent: { create: jest.fn<any>().mockResolvedValue({}), findFirst: jest.fn<any>().mockResolvedValue(null) },
+    $transaction: jest.fn<any>((ecrire: any) => ecrire(prisma)),
     user: {
       findUnique: jest.fn<any>().mockResolvedValue({
         id: USER_ID,
@@ -78,7 +84,8 @@ function prismaAvecDemandeEnAttente() {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       update: jest.fn<any>().mockResolvedValue({}),
     },
-  } as any;
+  };
+  return prisma;
 }
 
 async function monter(prisma: any): Promise<FastifyInstance> {

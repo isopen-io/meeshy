@@ -81,7 +81,7 @@ function harness() {
       }),
     },
     passwordHistory: { findMany: jest.fn(async (_args: Row) => []) },
-    securityEvent: { create: jest.fn(async (_args: Row) => ({})) },
+    securityEvent: { create: jest.fn(async (_args: Row) => ({})), findFirst: jest.fn(async () => null) },
     $transaction: jest.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
   };
   const cache = {

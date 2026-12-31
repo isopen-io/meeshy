@@ -1,5 +1,6 @@
 package me.meeshy.sdk.story
 
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.lang.LanguageResolver.ContentLanguagePreferences
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.STORY_COMMENT_HEART
@@ -28,6 +29,7 @@ import javax.inject.Singleton
 class StoryCommentsRepository @Inject constructor(
     private val storyApi: StoryApi,
     private val cache: StoryCommentsCache,
+    private val identities: SurfaceIdentities = SurfaceIdentities.None,
 ) {
     /** La liste locale, sans réseau ; `null` à froid. */
     suspend fun cachedRoots(storyId: String, prefs: ContentLanguagePreferences): StoryCommentPage? =
@@ -41,7 +43,7 @@ class StoryCommentsRepository @Inject constructor(
         prefs: ContentLanguagePreferences,
         limit: Int = StoryCommentThreadState.ROOTS_PAGE_SIZE,
     ): NetworkResult<StoryCommentPage> =
-        when (val result = pagedApiCall { storyApi.comments(storyId, cursor, limit) }) {
+        when (val result = pagedApiCall { identities.comments { storyApi.comments(storyId, cursor, limit) } }) {
             is NetworkResult.Failure -> result
             is NetworkResult.Success -> {
                 val page = result.data.toPage(limit)
@@ -57,7 +59,7 @@ class StoryCommentsRepository @Inject constructor(
         prefs: ContentLanguagePreferences,
         limit: Int = StoryCommentThreadState.REPLIES_PAGE_SIZE,
     ): NetworkResult<StoryCommentPage> =
-        pagedApiCall { storyApi.commentReplies(storyId, rootId, cursor, limit) }.map { paged ->
+        pagedApiCall { identities.comments { storyApi.commentReplies(storyId, rootId, cursor, limit) } }.map { paged ->
             paged.toPage(limit).toStoryPage(prefs)
         }
 

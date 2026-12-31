@@ -185,7 +185,9 @@ private fun CallMontageLiveStage(
     constrained: Boolean,
 ) {
     val call = frameViewModel.controller.callContext()
-    val texts by produceState(frameViewModel.texts.immediate(call), call) { value = frameViewModel.texts.texts(call) }
+    val texts by produceState(frameViewModel.texts.immediate(call), call) {
+        frameViewModel.texts.nameChanges.collect { value = frameViewModel.texts.texts(call) }
+    }
     val sources = remember(people, localTrack, remoteTrack, state.isCameraOn, state.isFrontCamera, state.isPeerCameraOff) {
         CallLiveFrameSources.of(people, localTrack, remoteTrack, state.isCameraOn, state.isFrontCamera, state.isPeerCameraOff)
     }

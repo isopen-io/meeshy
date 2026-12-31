@@ -14,7 +14,7 @@ public enum ShareLimits {
     public static let maxTotalBytes = 5 * 1024 * 1024 * 1024
     /// Destinataires, publications comprises.
     public static let maxRecipients = 10
-    public static let maxPublicationMedia = 10
+    public static let maxPublicationMedia = MAX_POST_MEDIA
     /// La légende d'un envoi (`MAX_SHARE_CAPTION`).
     public static let maxCaptionLength = 5000
 }

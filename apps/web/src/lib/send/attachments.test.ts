@@ -387,10 +387,50 @@ describe('acceptPendingFiles — un invité restreint à .txt et audio', () => {
     expect(outcome.refusal).toBe('« guide.pdf » n’est pas accepté ici : seuls les fichiers texte (.txt) et audio passent.');
   });
 
-  test('un refus dans la sélection n’ajoute rien d’autre', () => {
+  test('un refus dans la sélection n’emporte pas les autres : l’admis entre, le refusé se dit (#26812)', () => {
     const outcome = acceptPendingFiles({ current: [], files: [typed('voix.mp3', 'audio/mpeg'), typed('plage.jpg', 'image/jpeg')], guest });
-    expect(outcome.list).toHaveLength(0);
+    expect(outcome.list.map((piece) => piece.name)).toEqual(['voix.mp3']);
     expect(outcome.refusal).toContain('plage.jpg');
+  });
+});
+
+describe('acceptPendingFiles — une sélection mêlée (#26812)', () => {
+  const heavy = (name: string): File =>
+    Object.defineProperty(file(name, 'video/quicktime'), 'size', { value: SMALL_FILE_THRESHOLD + 1, configurable: true });
+
+  test('dix photos et une vidéo trop lourde : les dix photos entrent, dans l’ordre du choix', () => {
+    const photos = Array.from({ length: 10 }, (_, i) => file(`p${i}.jpg`, 'image/jpeg'));
+    const outcome = acceptPendingFiles({ current: [], files: [...photos.slice(0, 4), heavy('film.mov'), ...photos.slice(4)] });
+    expect(outcome.list.map((piece) => piece.name)).toEqual(photos.map((photo) => photo.name));
+    expect(outcome.refusal).toBe('« film.mov » dépasse 50 Mo — trop lourd pour un envoi direct');
+  });
+
+  test('un type sans droit s’écarte seul', () => {
+    const outcome = acceptPendingFiles({
+      current: [],
+      files: [file('plage.jpg', 'image/jpeg'), file('voix.mp3', 'audio/mpeg')],
+      rights: { ...DEFAULT_USER_PERMISSIONS, canSendImages: false },
+    });
+    expect(outcome.list.map((piece) => piece.name)).toEqual(['voix.mp3']);
+    expect(outcome.refusal).toContain('plage.jpg');
+  });
+
+  test('chaque fichier écarté est nommé ; au-delà de trois, le reste est compté', () => {
+    const two = acceptPendingFiles({ current: [], files: [heavy('a.mov'), heavy('b.mov')] });
+    expect(two.refusal).toContain('a.mov');
+    expect(two.refusal).toContain('b.mov');
+    const five = acceptPendingFiles({ current: [], files: ['a', 'b', 'c', 'd', 'e'].map((name) => heavy(`${name}.mov`)) });
+    expect(five.refusal).toContain('c.mov');
+    expect(five.refusal).not.toContain('d.mov');
+    expect(five.refusal).toContain('+2');
+  });
+
+  test('un refus et un doublon dans le même choix : les deux se disent', () => {
+    const chat = file('chat.jpg', 'image/jpeg');
+    const outcome = acceptPendingFiles({ current: [], files: [chat, chat, heavy('film.mov')] });
+    expect(outcome.list).toHaveLength(1);
+    expect(outcome.refusal).toContain('film.mov');
+    expect(outcome.refusal).toContain('chat.jpg');
   });
 });
 

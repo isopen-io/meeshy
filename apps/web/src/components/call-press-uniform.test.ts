@@ -11,6 +11,8 @@ const SITES = [
   'call-moderation-menu.tsx',
   'call-people-sheet.tsx',
   'call-capture-studio.tsx',
+  'call-floating-pill.tsx',
+  'call-pip-window.tsx',
 ] as const;
 
 const sourceOf = (file: string): string => readFileSync(new URL(`./${file}`, import.meta.url), 'utf8');

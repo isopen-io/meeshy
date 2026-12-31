@@ -1,11 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 
 import { unwrap } from './client';
 import { CONVERSATION_CATEGORIES_QUERY_KEY, type ConversationsDeps } from './conversations';
 import { FIXTURE_CONVERSATION_CATEGORIES } from './fixtures-categories';
 import type { ApiResult } from './http';
+import { staleWhileLive } from './return-rereads';
 
 export { CONVERSATION_CATEGORIES_QUERY_KEY };
 
@@ -107,15 +108,17 @@ const NO_CATEGORIES: readonly ConversationCategory[] = [];
 /**
  * Le hook de la liste. `enabled` faux (invité, compte anonyme) ⇒ aucune
  * requête, aucune catégorie : les conversations tombent toutes par date.
- * Soixante secondes de fraîcheur — une catégorie change par un geste de
- * l'utilisateur, que la socket (`category:*`) annonce à ses autres appareils.
+ * Une catégorie change par un geste de l'utilisateur, que la socket
+ * (`category:*`) annonce à ses autres appareils : connecté, cinq minutes de
+ * fraîcheur (#26647), soixante secondes sinon.
  */
 export function useConversationCategories(deps: ConversationsDeps, enabled: boolean, client?: QueryClient): readonly ConversationCategory[] {
+  const provided = useQueryClient(client);
   const query = useQuery(
     {
       queryKey: CONVERSATION_CATEGORIES_QUERY_KEY,
       queryFn: ({ signal }) => loadConversationCategories({ ...deps, signal }).then(unwrap),
-      staleTime: 60_000,
+      staleTime: staleWhileLive(provided, 60_000),
       enabled,
     },
     client,

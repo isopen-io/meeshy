@@ -28,6 +28,33 @@ nonisolated enum ShareItemRepresentation: Equatable, Sendable {
 
     static let fileURLTypeIdentifier = UTType.fileURL.identifier
 
+    /// Un fichier à copier : il a sa tuile dès l'ouverture de l'écran (#26812).
+    var isPiece: Bool {
+        switch self {
+        case .media, .file: return true
+        case .fileURL, .link, .text, .unsupported: return false
+        }
+    }
+
+    /// Le texte joint, ou le lien partagé.
+    var isText: Bool { self == .link || self == .text }
+
+    /// La nature d'un fichier avant qu'il soit là : sa tuile et ce que l'écran
+    /// offre ne changent pas quand il arrive. Un type abstrait n'a pas de MIME à
+    /// lui ; la famille suffit.
+    var announcedMime: String? {
+        switch self {
+        case .media(let identifier):
+            let mime = ShareMediaStaging.mimeType(typeIdentifier: identifier, fileExtension: "")
+            if mime.hasPrefix("image/") || mime.hasPrefix("video/") { return mime }
+            return Self.conforms(identifier, to: .image) ? "image/jpeg" : "video/mp4"
+        case .file(let identifier):
+            return ShareMediaStaging.mimeType(typeIdentifier: identifier, fileExtension: "")
+        case .fileURL, .link, .text, .unsupported:
+            return nil
+        }
+    }
+
     /// Les identifiants usuels, nommés pour qu'aucun ne dépende de la base de
     /// types de l'appareil ; tout autre type conforme à `public.image` ou
     /// `public.movie` est aussi un média.

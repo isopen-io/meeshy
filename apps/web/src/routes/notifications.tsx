@@ -24,7 +24,7 @@ import type { NotificationRecord } from '@/lib/notifications/record';
 import { notificationQuickActions, type NotificationQuickAction } from '@/lib/notifications/row-presentation';
 import { useSearch } from '@/lib/router';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
-import { ExitPresence } from '@/lib/view/exit-presence';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
 import { useFocusSuccessor } from '@/lib/view/focus-successor';
 import { impact } from '@/lib/view/haptics';
 import { useListReorderFlip } from '@/lib/view/list-reorder-flip';
@@ -99,6 +99,27 @@ function categoryFromSearch(raw: string | null): NotificationCategory {
   return NOTIFICATION_CATEGORIES.find((category) => category === raw) ?? 'all';
 }
 
+/** À zéro, il fond sur place avant de quitter l'en-tête (#18330). */
+function MarkAllRead({ language, onPress }: { readonly language: InterfaceLanguage; readonly onPress: () => void }) {
+  const ref = useRef<HTMLButtonElement | null>(null);
+  useExitMotion(ref, 'lift');
+  return (
+    <button
+      ref={ref}
+      type="button"
+      data-mark-all-read
+      onClick={() => {
+        impact('light');
+        onPress();
+      }}
+      className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${BRAND_INK}`}
+      style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
+    >
+      {translate(language, 'notifications.markAllRead')}
+    </button>
+  );
+}
+
 export function NotificationsHeader({
   language,
   unread,
@@ -109,7 +130,7 @@ export function NotificationsHeader({
   readonly onMarkAllRead: () => void;
 }) {
   return (
-    <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: NOTIFICATIONS_HEADER_HEIGHT }}>
+    <header className="relative flex shrink-0 items-center gap-1 px-2" style={{ height: NOTIFICATIONS_HEADER_HEIGHT }}>
       <Link
         to="list"
         aria-label={translate(language, 'pending.back')}
@@ -123,20 +144,7 @@ export function NotificationsHeader({
       <h1 data-notifications-title tabIndex={-1} className="min-w-0 flex-1 truncate text-body font-semibold outline-none" style={{ color: 'var(--color-ios-ink)' }}>
         {translate(language, 'root.menu.notifications')}
       </h1>
-      {unread > 0 ? (
-        <button
-          type="button"
-          data-mark-all-read
-          onClick={() => {
-            impact('light');
-            onMarkAllRead();
-          }}
-          className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${BRAND_INK}`}
-          style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
-        >
-          {translate(language, 'notifications.markAllRead')}
-        </button>
-      ) : null}
+      <ExitPresence scope="mark-all-read">{unread > 0 ? <MarkAllRead key="mark-all-read" language={language} onPress={onMarkAllRead} /> : null}</ExitPresence>
     </header>
   );
 }
@@ -189,7 +197,7 @@ function CategoryPill({
       {...(expanded === undefined ? { 'aria-pressed': pressed } : { 'aria-expanded': expanded })}
       {...(ariaLabel === undefined ? {} : { 'aria-label': ariaLabel })}
       onClick={onPress}
-      className={`chip-pop grid shrink-0 place-items-center rounded-chip focus-visible:outline-2${rises ? ' chip-rise' : ''}`}
+      className={`btn-press chip-pop grid shrink-0 place-items-center rounded-chip focus-visible:outline-2${rises ? ' chip-rise' : ''}`}
       style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...(rises ? ({ '--list-chip-rank': String(riseRank) } as CSSProperties) : {}) }}
     >
       <span

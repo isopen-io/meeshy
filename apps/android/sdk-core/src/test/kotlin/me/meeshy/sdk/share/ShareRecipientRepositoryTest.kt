@@ -2,7 +2,10 @@ package me.meeshy.sdk.share
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiCommunity
 import me.meeshy.sdk.model.ApiCommunitySearchResult
 import me.meeshy.sdk.model.ApiConversation
@@ -48,8 +51,34 @@ class ShareRecipientRepositoryTest {
         override fun blockedUserIds() = blocked
     }
 
-    private fun repository(sources: FakeSources, online: Boolean = true) =
-        ShareRecipientRepository(sources, InMemoryNetworkMonitor(initialOnline = online))
+    private fun repository(
+        sources: FakeSources,
+        online: Boolean = true,
+        locks: ConversationLockStore = InMemoryConversationLockStore(),
+    ) = ShareRecipientRepository(sources, InMemoryNetworkMonitor(initialOnline = online), locks)
+
+    private fun locksKeeping(conversationId: String) = InMemoryConversationLockStore(MutableStateFlow(true)).apply {
+        setMasterPin("123456")
+        setLock(conversationId, "1111")
+        check(moveToKernel(conversationId))
+    }
+
+    @Test
+    fun `a chat kept in the Kernel is never a destination, from the cache, the server or a search`() = runTest {
+        val sources = FakeSources(
+            cached = listOf(group("kept", "Secret"), group("c1", "A")),
+            fresh = listOf(group("kept", "Secret"), group("c1", "A"), group("c2", "B")),
+            foundConversations = listOf(group("kept", "Secret"), group("c2", "B")),
+        )
+        val repository = repository(sources, locks = locksKeeping("kept"))
+
+        repository.open(me).test {
+            assertThat(awaitItem().conversations.map { it.id }).containsExactly("conv:c1")
+            assertThat(awaitItem().conversations.map { it.id }).containsExactly("conv:c1", "conv:c2")
+            awaitComplete()
+        }
+        assertThat(repository.search("se", me).conversations.map { it.id }).containsExactly("conv:c2")
+    }
 
     @Test
     fun `cached conversations are served first, then the fresh page goes ahead of them`() = runTest {

@@ -75,12 +75,13 @@ function useSleepConsent(deps: SleepDeps, client: QueryClient, enabled = true) {
     const optimistic: SleepConsentSettings = consented
       ? { ...before, consentedAt: new Date().toISOString(), consentVersion: before.currentVersion }
       : { ...before, consentedAt: null, consentVersion: null };
+    void client.cancelQueries({ queryKey });
     client.setQueryData<SleepConsentSettings>(queryKey, optimistic);
     const result = await saveSleepConsent(deps, consented ? { consented: true, version: before.currentVersion } : { consented: false });
     if (result.ok) return void client.setQueryData<SleepConsentSettings>(queryKey, result.data);
     client.setQueryData<SleepConsentSettings>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(failureOf(result));
-    if (result.code === 'SLEEP_CONSENT_VERSION_STALE') void client.invalidateQueries({ queryKey });
   };
   return { settings: query.data ?? null, current: isSleepConsentCurrent(query.data ?? null), problem, setProblem, save };
 }
@@ -93,10 +94,12 @@ function usePersonSettings(userId: string, deps: SleepDeps, client: QueryClient,
     const before = client.getQueryData<SleepPersonShare>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    await client.cancelQueries({ queryKey });
     client.setQueryData<SleepPersonShare>(queryKey, { shared });
     const result = await saveSleepPersonSettings(deps, userId, shared);
     if (result.ok) return void client.setQueryData<SleepPersonShare>(queryKey, result.data);
     client.setQueryData<SleepPersonShare>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(failureOf(result));
   };
   return { settings: query.data ?? null, problem, save };

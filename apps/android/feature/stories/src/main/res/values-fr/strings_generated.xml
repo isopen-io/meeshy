@@ -163,7 +163,7 @@
     <string name="composer_selection_selected_text">Texte sélectionné</string>
     <string name="composer_selection_selected_video">Vidéo sélectionnée</string>
     <string name="composer_slide_rail">Scènes de la publication</string>
-    <string name="composer_slide_rail_capReached">Dix scènes au maximum — supprimez-en une pour en créer une autre</string>
+    <string name="composer_slide_rail_capReached">Publication pleine — supprimez une scène pour en créer une autre</string>
     <string name="composer_slide_rail_delete">Supprimer la scène %1$d</string>
     <string name="composer_slide_rail_position">Scène %1$d sur %2$d</string>
     <string name="composer_socle_audience">Audience</string>
@@ -443,6 +443,7 @@
     <string name="story_notification_expired_back">Retour aux notifications</string>
     <string name="story_notification_expired_cta_create">Créer une story</string>
     <string name="story_notification_expired_title">Story expirée</string>
+    <string name="story_object_next_style">Changer de style</string>
     <string name="story_reader_buffering">Chargement de la story en cours</string>
     <string name="story_reader_loading">Chargement de la story…</string>
     <string name="story_repost_error_forbidden">Cette story ne peut pas être repartagée</string>
@@ -502,6 +503,7 @@
     <string name="story_sound_library_use">Utiliser</string>
     <string name="story_sound_sheet_browse">Parcourir…</string>
     <string name="story_sticker_make">Faire un sticker</string>
+    <string name="story_text_became_link">Le texte est devenu un lien</string>
     <string name="story_timeline_transport_zoomReset">Réinitialiser le zoom</string>
     <string name="story_tool_audio">Son</string>
     <string name="story_tool_drawing">Dessin</string>

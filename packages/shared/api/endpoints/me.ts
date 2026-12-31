@@ -280,6 +280,9 @@ export const kernelItemsByIdCommit = (id: string): string => `/api/v1/me/kernel/
 /** GET · PUT /api/v1/me/kernel/items/:id/parts/:n */
 export const kernelItemsByIdPartsByN = (id: string, n: string): string => `/api/v1/me/kernel/items/${encodeURIComponent(id)}/parts/${encodeURIComponent(n)}`;
 
+/** POST /api/v1/me/kernel/items/move */
+export const kernelItemsMove = '/api/v1/me/kernel/items/move';
+
 /** POST /api/v1/me/kernel/lock */
 export const kernelLock = '/api/v1/me/kernel/lock';
 

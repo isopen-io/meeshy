@@ -3,6 +3,8 @@ package me.meeshy.app.stories
 import kotlinx.coroutines.CancellationException
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.UploadedMedia
+import me.meeshy.sdk.model.scene.SceneLink
+import me.meeshy.sdk.model.scene.SceneLinkPose
 import me.meeshy.sdk.model.sticker.StickerTemplateCatalog
 import me.meeshy.sdk.net.NetworkResult
 
@@ -58,13 +60,17 @@ internal class StickerImageUploads {
             }
 }
 
-/** Un sticker à GABARIT : son emoji de repli et son mouvement viennent du catalogue ; hors catalogue, rien ne se pose. */
+/**
+ * Un sticker à GABARIT : son emoji de repli et son mouvement viennent du catalogue ; hors catalogue, rien ne se pose. Un lien
+ * se pose à une échelle où un long titre tient dans la scène ([SceneLinkPose.scale]).
+ */
 internal object StickerTemplatePose {
     fun element(templateId: String, slots: Map<String, String>, id: String): StoryStickerElement? {
         val template = StickerTemplateCatalog.template(templateId) ?: return null
         return StoryStickerElement(
             id = id,
             emoji = template.fallbackEmoji,
+            scale = if (SceneLink.isLinkTemplate(template.id)) SceneLinkPose.scale(slots).toFloat() else StoryTextElement.DEFAULT_SCALE,
             templateId = template.id,
             slots = slots,
             animation = template.animation?.wireName,

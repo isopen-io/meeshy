@@ -9,6 +9,7 @@ import { isMediaAbsent, noteMediaAbsent } from '@/lib/api/media-absent';
 import { watchMediaStall } from '@/lib/media/media-stall';
 import { feedMediaKindOf } from '@/lib/feed/layout';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { readerCardBoxStyle, type ReaderCardFraming } from '@/lib/stories/framing';
 import type { StoryPlaybackGroup } from '@/lib/stories/playback';
 import { translate } from '@/lib/i18n-catalog';
 
@@ -94,6 +95,9 @@ export type StoryMediaLayerProps = {
    * `false` quand la vidéo attend ses octets, `true` quand elle reprend :
    * l'hôte y gèle SA barre. */
   readonly onPlaybackProgressing?: ((progressing: boolean) => void) | undefined;
+  /** Le plateau du lecteur, le MÊME que celui de la scène v3 (#6926). Absent ⇒
+   * la couche remplit son conteneur. */
+  readonly framing?: ReaderCardFraming;
 };
 
 /** La vidéo d'une story suit la lecture DEMANDÉE et annonce son buffer. */
@@ -122,10 +126,20 @@ function useStoryVideoPlayback(params: {
   }, [ref, source]);
 }
 
+/** La couche média posée sur le plateau du lecteur (#6926). */
+export function StoryMediaLayer({ framing, ...content }: StoryMediaLayerProps) {
+  if (framing === undefined) return <StoryMediaContent {...content} />;
+  return (
+    <div data-story-media-box style={readerCardBoxStyle(framing)}>
+      <StoryMediaContent {...content} />
+    </div>
+  );
+}
+
 /**
  * LA COUCHE MÉDIA DE LA SCÈNE — l'image, la vidéo, ou le repli dessiné.
  */
-export function StoryMediaLayer({
+function StoryMediaContent({
   storyId,
   mediaSrc,
   mimeType,
@@ -139,7 +153,7 @@ export function StoryMediaLayer({
   onDurationKnown,
   playing = true,
   onPlaybackProgressing,
-}: StoryMediaLayerProps) {
+}: Omit<StoryMediaLayerProps, 'framing'>) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   /**
    * LA MÉMOIRE DE L'ÉCHEC, ET NON SEULEMENT SON ÉTAT (#7022). `showsMedia`

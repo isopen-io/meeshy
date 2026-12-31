@@ -55,7 +55,7 @@ async function detail({ message, piece, deadline, opened }: State = {}) {
   const requiredAuth = async (request: FastifyRequest) => {
     Object.assign(request, { authContext: { isAuthenticated: true, isAnonymous: false, type: 'registered', userId: READER, registeredUser: { id: READER, role: 'USER' } } });
   };
-  registerMessagesReadRoutes(app, { prisma, requiredAuth } as never);
+  registerMessagesReadRoutes(app, { prisma, requiredAuth, readerAuth: requiredAuth } as never);
   const response = await app.inject({ method: 'GET', url: `/messages/${MESSAGE}` });
   await app.close();
   const pieces = response.json().data?.attachments as readonly Row[] | undefined;

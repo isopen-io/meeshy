@@ -19,61 +19,39 @@
 import { join } from 'node:path';
 
 import { assertRiverBelowThreshold } from './check-river-menu.mjs';
+import { pageAtFrozenInstant } from './instant.mjs';
+import { MODE_CHOICE_COUNT, modeChoiceInks, unreadableLines } from './mode-choice-inks.mjs';
 import { chooseReadingMode, closeReadingModeChoices, openReadingModeChoices, readingModeChoice } from './reading-mode-choice.mjs';
 
-/** Le rapport de contraste du sous-titre de la ligne `title`, sur son fond réel, opacités des ancêtres comprises. */
-const subtitleInks = (page) =>
-  page.evaluate(() => {
-    const parse = (v) => {
-      const n = (v.match(/[\d.]+/g) ?? []).map(Number);
-      return n.length >= 3 ? { r: n[0], g: n[1], b: n[2], a: n.length > 3 ? n[3] : 1 } : null;
-    };
-    const over = (t, b) => ({
-      r: t.r * t.a + b.r * (1 - t.a),
-      g: t.g * t.a + b.g * (1 - t.a),
-      b: t.b * t.a + b.b * (1 - t.a),
-      a: 1,
-    });
-    const lum = (c) => {
-      const f = (v) => {
-        const s = v / 255;
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-      };
-      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
-    };
-    const backdrop = (el) => {
-      const layers = [];
-      for (let n = el; n; n = n.parentElement) {
-        const bg = parse(getComputedStyle(n).backgroundColor);
-        if (bg && bg.a > 0) layers.push(bg);
-        if (bg && bg.a === 1) break;
-      }
-      return layers.reduceRight((u, l) => over(l, u), { r: 255, g: 255, b: 255, a: 1 });
-    };
-    const alpha = (el) => {
-      let a = 1;
-      for (let n = el; n; n = n.parentElement) {
-        const o = Number(getComputedStyle(n).opacity);
-        if (!Number.isNaN(o)) a *= o;
-      }
-      return a;
-    };
-    const ratio = (el) => {
-      const bd = backdrop(el);
-      const raw = parse(getComputedStyle(el).color);
-      const text = over({ ...raw, a: raw.a * alpha(el) }, bd);
-      const [a, b] = [lum(text), lum(bd)].sort((x, y) => y - x);
-      return Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100;
-    };
-    const subtitleOf = (key) => {
-      const subtitle = document.querySelector(`[data-appearance-reading-mode] [data-reading-mode-choice="${key}"] .text-mini`);
-      return subtitle ? ratio(subtitle) : null;
-    };
-    // « Résumé » est DISPONIBLE (#5695) : le témoin d'encre mesure « Rivière », la seule ligne désactivée et motivée.
-    return { available: subtitleOf('script'), unavailable: subtitleOf('river') };
-  });
+/** Chaque ligne du choix ouvert tient AA, titre et sous-titre, ligne grisée comprise (#5788) ; rend les mesures. */
+async function assertEveryLineReads({ page, expect, AA_THRESHOLD, scheme }) {
+  const lines = (await modeChoiceInks(page)) ?? [];
+  expect(lines.length === MODE_CHOICE_COUNT, `schéma ${scheme} : l'encre des ${MODE_CHOICE_COUNT} lignes du choix est mesurée (${lines.length})`);
+  const failing = unreadableLines(lines, AA_THRESHOLD);
+  expect(
+    failing.length === 0,
+    `schéma ${scheme} : chaque ligne du choix tient AA, titre et sous-titre (${JSON.stringify(failing.length === 0 ? lines : failing)})`,
+  );
+  return lines;
+}
 
-export async function checkModeChoice({ page, expect, CAPTURES }) {
+/** Le même choix en schéma CLAIR, capturé et mesuré ligne à ligne (#5788). */
+export async function checkModeChoiceInLight({ browser, BASE, CAPTURES, setScheme, expect, AA_THRESHOLD }) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
+  await setScheme(context, 'light');
+  const page = await pageAtFrozenInstant(context);
+  await page.goto(`${BASE}/c/c-deploiement`, { waitUntil: 'load' });
+  await page.waitForSelector('main li');
+  const choices = await openReadingModeChoices(page);
+  expect(choices !== null, 'schéma clair : le choix du mode s’ouvre depuis les détails du fil');
+  if (choices !== null) {
+    await assertEveryLineReads({ page, expect, AA_THRESHOLD, scheme: 'clair' });
+    await page.screenshot({ path: join(CAPTURES, 'thread-menu-light.png') });
+  }
+  await context.close();
+}
+
+export async function checkModeChoice({ page, expect, CAPTURES, AA_THRESHOLD }) {
   // --- 2 : le choix du mode s'ouvre depuis les détails du fil, dans « Fond et couleur ».
   const choices = await openReadingModeChoices(page);
   expect(choices !== null, 'les détails du fil ouvrent « Fond et couleur », qui porte le choix du mode (#24154)');
@@ -114,7 +92,10 @@ export async function checkModeChoice({ page, expect, CAPTURES }) {
    * même page : un mode indisponible dit pourquoi dans la même encre qu'un
    * mode disponible.
    */
-  const reasonInk = await subtitleInks(page);
+  const lines = await assertEveryLineReads({ page, expect, AA_THRESHOLD, scheme: 'sombre' });
+  const subtitleOf = (key) => lines.find((line) => line.key === key)?.subtitle ?? null;
+  // « Résumé » est DISPONIBLE (#5695) : « Rivière » est la seule ligne désactivée et motivée.
+  const reasonInk = { available: subtitleOf('script'), unavailable: subtitleOf('river') };
   expect(
     reasonInk.unavailable !== null && reasonInk.unavailable === reasonInk.available,
     `la raison d'un mode indisponible est écrite dans la MÊME encre qu'une ligne disponible (${JSON.stringify(reasonInk)})`,

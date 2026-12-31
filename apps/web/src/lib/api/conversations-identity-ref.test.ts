@@ -7,7 +7,7 @@ import { IDENTITY_REF_CAPABILITY, type IdentityRefPort } from '@/lib/people/iden
 import { createKnownPeopleStore } from '@/lib/people/known-people-store';
 import { pathOf, routedTransport } from '@/test-support/routed-transport';
 
-import { CAPABILITIES_HEADER } from './capabilities';
+import { CAPABILITIES_HEADER, CLIENT_CAPABILITIES } from './capabilities';
 import { loadConversationsPage } from './conversations';
 import { loadConversationsDelta } from './conversations-delta';
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
@@ -58,10 +58,22 @@ describe('GET /conversations sous identity-ref (#23274)', () => {
     expect(announces(calls()[0] as HttpRequest)).toBe(true);
   });
 
-  test('sans port, la liste part comme avant, sans la capacité', async () => {
+  test('une ligne qui ARRIVE entière enseigne le nouveau nom de qui était déjà connu (#26651)', async () => {
+    const renamed = { ...account, displayName: 'Ada King', identityVersion: 'v2' };
+    const { transport } = routedTransport((req) =>
+      pathOf(req) === conversationsEndpoints.root ? { ok: true, data: [{ id: 'c1', participants: [{ userId: ADA, displayName: 'Ada King', avatar: 'ada.png', user: renamed }] }] } : undefined,
+    );
+    const identityRefs = portOn(transport);
+    identityRefs.store.remember([account]);
+    await loadConversationsPage({ source: 'gateway', transport, identityRefs });
+    expect(identityRefs.store.person(ADA)).toMatchObject({ displayName: 'Ada King', identityVersion: 'v2' });
+  });
+
+  test('sans port, la liste part sans la capacité et garde toutes les autres (#26643)', async () => {
     const { transport, calls } = routedTransport(gateway);
     await loadConversationsPage({ source: 'gateway', transport });
     expect(calls().map(announces)).toEqual([false]);
+    expect(calls().map((req) => req.headers)).toEqual([{ [CAPABILITIES_HEADER]: CLIENT_CAPABILITIES.join(',') }]);
   });
 });
 

@@ -26,6 +26,7 @@ import type { ConversationViewerCapabilities } from '@meeshy/shared/types/conver
 import { ROOMS, SERVER_EVENTS, type ConversationNewEventData, type ParticipantRoleUpdatedEventData } from '@meeshy/shared/types/socketio-events';
 import { actorHasMinimumRole } from '@meeshy/shared/utils/conversation-authority';
 import { NOT_YET_ACCEPTED } from '../messaging/messageRequests';
+import { withExistingConversations } from './existingConversations';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import type { ConversationRoomEmitter } from '../../socketio/emitToConversationParticipants';
 
@@ -361,7 +362,7 @@ function inTargetLane(key: string, task: () => Promise<void>): Promise<void> {
  * (`inTargetLane`) : promu puis rétrogradé, il reçoit en dernier le `false`.
  */
 export async function announcePlatformRoleCapabilities(
-  prisma: ObsoleteReader,
+  prisma: ObsoleteReader & Pick<PrismaClient, 'conversation'>,
   params: {
     readonly io: ServerEmitIO;
     readonly userId: string;
@@ -374,18 +375,13 @@ export async function announcePlatformRoleCapabilities(
   const { io, userId, updatedBy, onError } = params;
   return inTargetLane(`platform:${userId}`, async () => {
     try {
-      const memberships = await prisma.participant.findMany({
-        where: { userId, isActive: true },
-        select: {
-          conversationId: true,
-          userId: true,
-          role: true,
-          type: true,
-          leftAt: true,
-          bannedAt: true,
-          conversation: { select: { type: true, identifier: true } },
-        },
-      });
+      const memberships = await withExistingConversations(
+        await prisma.participant.findMany({
+          where: { userId, isActive: true },
+          select: { conversationId: true, userId: true, role: true, type: true, leftAt: true, bannedAt: true },
+        }),
+        (ids) => prisma.conversation.findMany({ where: { id: { in: ids } }, take: ids.length, select: { id: true, type: true, identifier: true } }),
+      );
       const conversationIds = memberships.map((row) => row.conversationId);
       const viewerAs = (platformRole: string): ObsoleteViewer => ({ userId, isAnonymous: false, hasRegisteredUser: true, platformRole });
       const [before, after] = await Promise.all([

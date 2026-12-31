@@ -29,6 +29,7 @@ import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.CategoryEvent
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.conversationlist.ConversationShelf
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.CategorySocketManager
 import me.meeshy.sdk.socket.MessageSocketManager
@@ -56,7 +57,10 @@ class ConversationLockFlowViewModelTest {
 
     private val workManager: WorkManager = mockk(relaxed = true)
 
-    private fun viewModel(lockStore: InMemoryConversationLockStore) = ConversationListViewModel(
+    private fun viewModel(
+        lockStore: InMemoryConversationLockStore,
+        reader: MutableStateFlow<MeeshyUser?> = MutableStateFlow(null),
+    ) = ConversationListViewModel(
         repository = mockk<ConversationRepository>(relaxed = true).also {
             every { it.conversationsStream(any(), any()) } returns flowOf(CacheResult.Empty)
         },
@@ -98,7 +102,7 @@ class ConversationLockFlowViewModelTest {
             every { connectionState } returns MutableStateFlow(SocketConnectionState.DISCONNECTED)
         },
         sessionRepository = mockk<SessionRepository> {
-            every { currentUser } returns MutableStateFlow<MeeshyUser?>(null)
+            every { currentUser } returns reader
         },
         lockStore = lockStore,
         unlockSession = ConversationUnlockSessionStore(),
@@ -117,6 +121,23 @@ class ConversationLockFlowViewModelTest {
 
     private fun ConversationListViewModel.enter(digits: String) {
         digits.forEach { onLockDigit(it - '0') }
+    }
+
+    @Test
+    fun leaving_the_session_closes_everything_a_code_had_opened() = runTest(dispatcher) {
+        val reader = MutableStateFlow<MeeshyUser?>(MeeshyUser(id = "ada", username = "ada"))
+        val vm = viewModel(InMemoryConversationLockStore().apply { setLock("c1", "1111") }, reader)
+        advanceUntilIdle()
+        vm.shelves.onTap(ConversationShelf.PROTECTED)
+        vm.onConversationTap("c1")
+        assertThat(vm.state.value.scope.showsProtected).isTrue()
+        assertThat(vm.state.value.lockPrompt).isNotNull()
+
+        reader.value = null
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.scope.showsProtected).isFalse()
+        assertThat(vm.state.value.lockPrompt).isNull()
     }
 
     @Test

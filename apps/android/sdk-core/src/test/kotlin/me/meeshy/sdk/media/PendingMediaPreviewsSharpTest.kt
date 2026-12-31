@@ -2,8 +2,13 @@ package me.meeshy.sdk.media
 
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import me.meeshy.sdk.composer.AttachmentThumbnail
 import me.meeshy.sdk.composer.AttachmentThumbnailing
 import me.meeshy.sdk.model.ApiMessageAttachment
@@ -59,6 +64,42 @@ class PendingMediaPreviewsSharpTest {
         assertThat(sharp.parentFile?.canonicalPath).isEqualTo(dir.canonicalPath)
         assertThat(sharp.readBytes()).isEqualTo(SANITIZED)
         assertThat(sanitizer.received.single()).isEqualTo(original)
+    }
+
+    @Test
+    fun `the sharp copy is read from the sealed copy, the picked file being gone once its batch left`() = runBlocking {
+        val sanitizer = Sanitizer()
+        val released = photo().also { (it.source as MediaUploadSource.OnDisk).file.delete() }
+        val previews = PendingMediaPreviews(dir, NoThumbnails, Dispatchers.Unconfined, sanitizer) { cmid -> photo().takeIf { cmid == "cmid_1" } }
+
+        previews.keepSharp("cmid_1", released, MessageEffects())
+
+        assertThat(previews.sharpUrlFor("cmid_1")).isNotNull()
+        assertThat(sanitizer.received.single()).isEqualTo(original)
+    }
+
+    @Test
+    fun `ten photos sent together are sharpened one at a time, without holding the send`() = runBlocking {
+        val gate = CountDownLatch(1)
+        val running = AtomicInteger()
+        val most = AtomicInteger()
+        val previews = PendingMediaPreviews(
+            dir,
+            NoThumbnails,
+            Dispatchers.IO,
+            Sanitizer(during = {
+                most.accumulateAndGet(running.incrementAndGet()) { a, b -> maxOf(a, b) }
+                gate.await(10, TimeUnit.SECONDS)
+                running.decrementAndGet()
+            }),
+        )
+
+        repeat(10) { previews.keepSharp("cmid_$it", photo(), MessageEffects()) }
+        assertThat((0 until 10).mapNotNull { previews.sharpUrlFor("cmid_$it") }).isEmpty()
+        gate.countDown()
+
+        withTimeout(10_000) { while ((0 until 10).any { previews.sharpUrlFor("cmid_$it") == null }) delay(10) }
+        assertThat(most.get()).isEqualTo(1)
     }
 
     @Test

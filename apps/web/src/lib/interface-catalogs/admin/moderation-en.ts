@@ -17,6 +17,7 @@ const f = {
   'admin.moderation.stats.open': 'Statistics',
   'admin.moderation.tab.reports': 'Reports',
   'admin.moderation.tab.lens': 'Lenses',
+  'admin.moderation.tab.packs': 'Packs',
   'admin.moderation.stats.average': 'Average time to resolve',
   'admin.moderation.stats.averageNote': 'Excludes reports closed without action, which have no resolution date.',
   'admin.moderation.stats.averageNone': 'No resolved or rejected report yet.',

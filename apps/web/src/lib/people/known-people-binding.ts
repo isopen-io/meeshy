@@ -9,9 +9,9 @@ import type { KnownPeopleStore } from './known-people-store';
  * web de l'alimentation de `KnownPeopleCache` par le `CacheCoordinator` iOS :
  *
  * - **UN endroit l'alimente** : toute réponse que le cache de requêtes reçoit
- *   (`queryCache`, évènement de succès) est lue par `observedPeople`. Une
- *   nouvelle charge qui sert une personne nourrit le cache sans qu'aucun écran
- *   ait à le faire. Les écritures locales (`setQueryData`) ne l'alimentent pas :
+ *   (`queryCache`, évènement de succès) est lue par `observedPeople`, aux
+ *   positions où la passerelle verse une personne (`person-positions.ts`) :
+ *   aucun écran n'a à le faire. Les écritures locales (`setQueryData`) ne l'alimentent pas :
  *   elles réécrivent d'anciennes données. La lecture est REPORTÉE hors de la
  *   réponse (un minuteur, les réponses regroupées).
  * - **Persisté par compte**, relu à l'ouverture et à chaque changement de compte
@@ -30,6 +30,8 @@ export type KnownPeopleBinding = {
   readonly accounts: AccountSource;
   readonly queryClient: QueryClient;
   readonly saveDelayMs?: number;
+  /** Reçoit chaque relecture de l'appareil : une page réduite l'attend avant de demander des personnes déjà gardées. */
+  readonly onRestoring?: (done: Promise<void>) => void;
 };
 
 const SAVE_DELAY_MS = 1_000;
@@ -47,9 +49,10 @@ export function bindKnownPeople(binding: KnownPeopleBinding): () => void {
   };
 
   const restore = (owner: string): void => {
-    void records.load(owner).then((entries) => {
+    const done = records.load(owner).then((entries) => {
       if (accounts.current() === owner) store.restore(entries);
     });
+    binding.onRestoring?.(done);
   };
 
   const unsubscribeStore = store.subscribe(() => {
@@ -90,6 +93,7 @@ export function bindKnownPeople(binding: KnownPeopleBinding): () => void {
   });
 
   if (account !== null) restore(account);
+  else binding.onRestoring?.(Promise.resolve());
 
   return () => {
     unsubscribeStore();

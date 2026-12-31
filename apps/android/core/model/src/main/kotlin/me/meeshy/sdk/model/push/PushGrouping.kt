@@ -10,13 +10,22 @@ import me.meeshy.sdk.model.UserNotificationPreferences
 public object PushGrouping {
 
     public fun groupKey(payload: PushPayload): String? =
-        payload.conversationId?.let { "conversation:$it" } ?: payload.postId?.let { "post:$it" }
+        payload.conversationId?.let { "$CONVERSATION_PREFIX$it" } ?: payload.postId?.let { "post:$it" }
+
+    /** La conversation d'un groupe, celui d'un autre compte (`conversation:{id}:{compte}`) compris ; `null` pour tout autre groupe. */
+    public fun conversationOf(groupKey: String?): String? = groupKey
+        ?.takeIf { it.startsWith(CONVERSATION_PREFIX) }
+        ?.removePrefix(CONVERSATION_PREFIX)
+        ?.substringBefore(':')
+        ?.takeIf { it.isNotBlank() }
 
     public fun groupKey(payload: PushPayload, preferences: UserNotificationPreferences): String? =
         if (preferences.groupNotifications) groupKey(payload) else null
 
     /** The stable `NotificationManager` id of a group's summary. */
     public fun summaryNotificationId(groupKey: String): Int = "summary:$groupKey".hashCode()
+
+    private const val CONVERSATION_PREFIX = "conversation:"
 }
 
 /**

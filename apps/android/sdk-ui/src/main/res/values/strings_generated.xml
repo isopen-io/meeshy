@@ -51,6 +51,7 @@
     <string name="audio_editor_use">Use audio</string>
     <string name="audio_editor_volume_normal">Normal</string>
     <string name="audio_fullscreen_airplay">Stream to a device</string>
+    <string name="audio_fullscreen_autoplay">Autoplay</string>
     <string name="audio_fullscreen_dial">Position in the voice message</string>
     <string name="audio_fullscreen_language_choose">Translate audio</string>
     <string name="audio_fullscreen_transcription_action">Transcribe</string>
@@ -216,6 +217,14 @@
     <string name="contacts_phonebook_write">Send a message</string>
     <string name="contacts_skeleton_loading">Loading</string>
     <string name="contacts_tab_prefix">Tab</string>
+    <plurals name="content_card_a11y_comments">
+        <item quantity="one">%1$d comment</item>
+        <item quantity="other">%1$d comments</item>
+    </plurals>
+    <plurals name="content_card_a11y_likes">
+        <item quantity="one">%1$d like</item>
+        <item quantity="other">%1$d likes</item>
+    </plurals>
     <string name="content_card_a11y_open">Opens the content</string>
     <string name="content_card_a11y_post_by">Post by %1$s</string>
     <string name="content_card_a11y_reel_by">Reel by %1$s</string>
@@ -368,6 +377,8 @@
     <string name="location_fullscreen_directions">Directions</string>
     <string name="location_fullscreen_mapStyle">Map style</string>
     <string name="location_fullscreen_sharedPosition">Shared position</string>
+    <string name="lock_pin_kept_by_another_account">Another account keeps it in its Kernel: its code stays.</string>
+    <string name="lock_pin_wait">Too many attempts. Try again in %1$s</string>
     <string name="media_audio_open_fullscreen">Open full screen, playback %1$d%%</string>
     <string name="media_audio_open_fullscreen_hint">Shows the full-screen view with saving options</string>
     <string name="media_audio_original">Original</string>
@@ -383,7 +394,6 @@
     <string name="media_caption_see_more">see more</string>
     <string name="media_caption_see_more_hint">Shows the full caption</string>
     <string name="media_compose_hint">Opens the composer with this media placed.</string>
-    <string name="media_compose_title">Create with this media</string>
     <string name="media_crop_a11y_handle_bottom">Bottom edge</string>
     <string name="media_crop_a11y_handle_bottomLeft">Bottom left corner</string>
     <string name="media_crop_a11y_handle_bottomRight">Bottom right corner</string>
@@ -401,6 +411,7 @@
     <string name="media_crop_a11y_size">Width %1$s, height %2$s</string>
     <string name="media_download">Download</string>
     <string name="media_forward_rail_hint">Sends this media to another conversation.</string>
+    <string name="media_imager_rail_hint">Turns the message and this media into an image card.</string>
     <string name="media_imager_title">Picture it</string>
     <string name="media_label_audio">Audio</string>
     <string name="media_label_file">File</string>
@@ -424,6 +435,7 @@
     <string name="media_react_title">React</string>
     <string name="media_reply_hint_inPlace">Opens the composer above this media, quoting it.</string>
     <string name="media_reply_title">Reply</string>
+    <string name="media_save_rail_hint">Saves this media to the device.</string>
     <string name="media_skipBack10s">Back 10 seconds</string>
     <string name="media_skipForward10s">Forward 10 seconds</string>
     <string name="media_summary_file">📎 File</string>
@@ -438,6 +450,7 @@
     <string name="media_voice_message">Voice message</string>
     <string name="media_voice_recording">Voice message (%1$s)</string>
     <string name="message_long_read_more">Read more</string>
+    <string name="message_postIt_title">Post it</string>
     <string name="mini_player_a11y_now_playing">Audio from %1$s, %2$s</string>
     <string name="mini_player_a11y_open_hint">Open the conversation</string>
     <string name="mini_player_close">Close the player</string>
@@ -474,6 +487,18 @@
     </plurals>
     <string name="presence_offline">Offline</string>
     <string name="presence_online">Online</string>
+    <string name="protected_chats_code_access">Access by code</string>
+    <string name="protected_chats_code_change">Change the code</string>
+    <string name="protected_chats_code_confirm">Confirm</string>
+    <string name="protected_chats_code_done">Code on: type it in the chat search</string>
+    <string name="protected_chats_code_first">Your code</string>
+    <string name="protected_chats_code_forgotten">Forgot the code? Settings, Security, “Manage”, then your master PIN.</string>
+    <string name="protected_chats_code_mismatch">The codes don\'t match</string>
+    <string name="protected_chats_code_not_saved">The code couldn\'t be saved. Try again.</string>
+    <string name="protected_chats_code_off">Pull the list down twice to see them</string>
+    <string name="protected_chats_code_on">Type your code in the search to see them</string>
+    <string name="protected_chats_code_rule">At least 4 characters: a word or digits you never search for.</string>
+    <string name="protected_chats_code_second">The same code again</string>
     <string name="publication_keeping_allow">Allow keeping in the Kernel</string>
     <string name="publication_keeping_error">Couldn’t change this permission</string>
     <string name="pull_refresh_armed">Release to refresh</string>
@@ -559,6 +584,8 @@
     <string name="retouch_tool_sound">Sound</string>
     <string name="retouch_tool_text">Text</string>
     <string name="retouch_tool_trim">Trim</string>
+    <string name="scene_open_link">Open link</string>
+    <string name="scene_open_profile">Open profile</string>
     <string name="skeleton_feed_post_loading">Loading a post</string>
     <string name="skeleton_profile_loading">Loading the profile</string>
     <string name="skeleton_stories_loading">Loading stories</string>
@@ -568,6 +595,8 @@
     <string name="sticker_flat_chip_duo">Duo</string>
     <string name="sticker_flat_chip_gif">GIF</string>
     <string name="sticker_flat_chip_instant">Instant</string>
+    <string name="sticker_flat_chip_link">Link</string>
+    <string name="sticker_flat_chip_mention">Mention</string>
     <string name="sticker_flat_chip_normal">Normal</string>
     <string name="sticker_flat_chips_label">Sticker types</string>
     <string name="sticker_flat_filter_all">All categories</string>
@@ -585,6 +614,11 @@
     <string name="sticker_instant_field_heure">Time</string>
     <string name="sticker_instant_field_lieu">Place</string>
     <string name="sticker_instant_field_meteo">Weather</string>
+    <string name="sticker_link_field_a11y">Link address</string>
+    <string name="sticker_link_placeholder">Paste or type an address…</string>
+    <string name="sticker_link_refused">Only web addresses (https) can be placed on the scene</string>
+    <string name="sticker_link_specimen_host">your-link.com</string>
+    <string name="sticker_link_specimen_title">The page title</string>
     <string name="sticker_ref_media_unavailable">GIF unavailable</string>
     <string name="sticker_sheet_close">Close</string>
     <string name="sticker_sheet_instants_hint">What you type appears on the sticker</string>
@@ -616,6 +650,13 @@
     <string name="sticker_sheet_tab_shop">Shop</string>
     <string name="sticker_sheet_tab_smileys">Smileys</string>
     <string name="sticker_sheet_unpin">Remove from favorites</string>
+    <string name="sticker_template_link_button">Link button</string>
+    <string name="sticker_template_link_card">Link card</string>
+    <string name="sticker_template_link_dark">Link on dark background</string>
+    <string name="sticker_template_link_note">Link on a note</string>
+    <string name="sticker_template_link_outline">Outlined link</string>
+    <string name="sticker_template_link_pill">Link pill</string>
+    <string name="sticker_text_is_link">It\'s a link: choose its look</string>
     <string name="story_sticker_a11y">Sticker %1$s</string>
     <string name="story_sticker_title">Stickers</string>
     <string name="story_voiceRecorder_fromFiles">Files</string>

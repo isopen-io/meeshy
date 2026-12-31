@@ -17,6 +17,10 @@ import { sessionStore } from '@/lib/api/session';
 import type { StoryTrayPost } from '@/lib/api/stories';
 import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
+import { useFlip } from '@/lib/use-flip';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
+import { useLayerPresence } from '@/lib/view/layer-presence';
+import { REORDER_FLIP_DURATION_MS, REORDER_FLIP_EASING } from '@/lib/view/list-reorder-flip';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import * as storySaveStore from '@/lib/stories/save-store';
@@ -144,8 +148,11 @@ export function MyStoryCard({
   deleteDisabled,
   reactionCount,
   commentCount,
+  order = null,
 }: {
   readonly story: StoryTrayPost;
+  /** L'ordre de la grille : la carte glisse vers sa nouvelle place quand il change (#18335). */
+  readonly order?: string | null;
   /** Les comptes de la story, lus du flux (`useStoryFeed`) : le plateau ne sert que les vues. */
   readonly reactionCount?: number | undefined;
   readonly commentCount?: number | undefined;
@@ -158,6 +165,9 @@ export function MyStoryCard({
   readonly onRequestDelete: (postId: string) => void;
   readonly deleteDisabled: boolean;
 }) {
+  const card = useRef<HTMLLIElement | null>(null);
+  const leaving = useExitMotion(card, 'lift');
+  useFlip(card, { key: leaving ? null : order, duration: REORDER_FLIP_DURATION_MS, easing: REORDER_FLIP_EASING });
   const saving = useSyncExternalStore(storySaveStore.subscribe, () => storySaveStore.getState(story.id), () => null);
   const cancelSave = useCallback(() => storySaveStore.cancel(story.id), [story.id]);
   const thumbnail = myStoryThumbnail(story.media);
@@ -173,7 +183,7 @@ export function MyStoryCard({
      rogne la vignette — jamais une vignette arrondie seule, avec une bande et
      une date posées à côté, sur le fond de la page. */
   return (
-    <li data-my-story={story.id} className="flex flex-col rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+    <li ref={card} data-my-story={story.id} className="flex flex-col rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
       <div className="relative">
         <Link
           to="story"
@@ -299,27 +309,31 @@ export function MyStoriesList({
   readonly onRequestDelete: (postId: string) => void;
   readonly deleteDisabled: boolean;
 }) {
+  const order = stories.map((story) => story.id).join('\n');
   return (
     <ul
-      className="grid gap-3 py-2 pb-6"
+      className="relative grid gap-3 py-2 pb-6"
       style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}
       data-my-stories-list
     >
-      {stories.map((story) => (
-        <MyStoryCard
-          key={story.id}
-          story={story}
-          language={language}
-          now={now}
-          onOpenViews={onOpenViews}
-          onOpenComments={onOpenComments}
-          onSend={onSend}
-          onSave={saveOf?.(story.id)}
-          {...countsOf?.(story.id)}
-          onRequestDelete={onRequestDelete}
-          deleteDisabled={deleteDisabled}
-        />
-      ))}
+      <ExitPresence scope="my-stories">
+        {stories.map((story) => (
+          <MyStoryCard
+            key={story.id}
+            order={order}
+            story={story}
+            language={language}
+            now={now}
+            onOpenViews={onOpenViews}
+            onOpenComments={onOpenComments}
+            onSend={onSend}
+            onSave={saveOf?.(story.id)}
+            {...countsOf?.(story.id)}
+            onRequestDelete={onRequestDelete}
+            deleteDisabled={deleteDisabled}
+          />
+        ))}
+      </ExitPresence>
     </ul>
   );
 }
@@ -334,7 +348,6 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
   const language = currentInterfaceLanguage();
   const session = useStore(sessionStore, (s) => s.session);
   const viewer = useMemo(() => resolveViewer({ source: apiDeps.source, session }), [session]);
-  const tray = useStoryTray();
   const online = useOnline();
   const viewsHost = useCommentsSheetHost(undefined);
   const commentsHost = useCommentsSheetHost(undefined);
@@ -344,7 +357,12 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [focusTitleTick, setFocusTitleTick] = useState(0);
 
+  /* UNE SEULE LECTURE (#26655) — le corpus complet porte tout ce que l'écran montre. Le plateau déjà en cache se peint en
+     attendant s'il est plus récent (une story tout juste publiée), sans se relire. */
   const feed = useStoryFeed();
+  const tray = useStoryTray({ enabled: false });
+  const feedLeads = feed.isFetchedAfterMount || feed.dataUpdatedAt >= tray.dataUpdatedAt;
+  const stories: readonly StoryTrayPost[] | undefined = feedLeads ? (feed.data ?? tray.data) : (tray.data ?? feed.data);
   const saveOf = useCallback(
     (postId: string) =>
       storySaveOffer({ story: feed.data?.find((post) => post.id === postId), online, announce, language }),
@@ -360,8 +378,8 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
   );
 
   const mine = useMemo(
-    () => myActiveStories({ stories: tray.data ?? [], viewerId: viewer.id ?? undefined, now: Date.now() }),
-    [tray.data, viewer.id],
+    () => myActiveStories({ stories: stories ?? [], viewerId: viewer.id ?? undefined, now: Date.now() }),
+    [stories, viewer.id],
   );
 
   /* LE FOCUS NE TOMBE PAS SUR `<body>` : le bouton qui avait ouvert la
@@ -388,7 +406,9 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
     });
   }, [pendingDeleteId, online, remove, announce, language]);
 
-  const chargement = tray.data === undefined && !tray.isError;
+  /* La dernière carte supprimée sort AVANT que l'état vide paraisse (#18335). */
+  const list = useLayerPresence(mine.length === 0 ? null : true, REORDER_FLIP_DURATION_MS);
+  const chargement = stories === undefined && !feed.isError;
   const openViewCount = mine.find((story) => story.id === viewsHost.postId)?.viewCount ?? null;
 
   return (
@@ -409,9 +429,9 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
       <div className="scrollbar-none flex-1 overflow-y-auto px-4 pb-safe">
         {chargement ? (
           <StoriesLoading language={language} />
-        ) : tray.isError && tray.data === undefined ? (
-          <StoriesLoadError language={language} onRetry={() => void tray.refetch()} retrying={tray.isFetching} />
-        ) : mine.length === 0 ? (
+        ) : feed.isError && stories === undefined ? (
+          <StoriesLoadError language={language} onRetry={() => void feed.refetch()} retrying={feed.isFetching} />
+        ) : list.value === null ? (
           <MyStoriesEmpty language={language} />
         ) : (
           <MyStoriesList

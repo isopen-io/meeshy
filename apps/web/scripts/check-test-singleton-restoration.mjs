@@ -101,8 +101,9 @@
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const WEB_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = 'src';
@@ -504,7 +505,6 @@ const TOLERES = new Map([
   ['src/lib/api/realtime-message-reactions.test.ts', 1],
   ['src/lib/api/socket-message-mutations-realtime.test.ts', 1],
   ['src/lib/api/story-viewed-store.test.ts', 1],
-  ['src/lib/api/use-typists.test.tsx', 1],
   ['src/lib/calls/call-self-tile.test.ts', 1],
   ['src/lib/calls/shell-call-runtime.test.ts', 1],
   ['src/lib/calls/video-effects.test.ts', 1],
@@ -515,7 +515,6 @@ const TOLERES = new Map([
   ['src/lib/view/sync-pill-announcements.test.ts', 1],
   ['src/lib/view/use-message-menu-followups.test.tsx', 1],
   ['src/lib/view/use-send-discard.test.tsx', 1],
-  ['src/lib/view/use-thread-typing.test.tsx', 1],
 ]);
 
 const selfTest = (ts) => {
@@ -700,8 +699,8 @@ const main = (ts) => {
 
 // Ce fichier est à la fois un SCRIPT (la CI l'invoque) et un MODULE (son
 // self-test et les sondes importent `collectSingletonSites` / `verdict`).
-const estPointDEntree = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (estPointDEntree) {
+const invokedDirectly = isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] });
+if (invokedDirectly) {
   const ts = loadTypeScript();
   process.exit(process.argv.includes('--self-test') ? selfTest(ts) : main(ts));
 }

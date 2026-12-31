@@ -216,6 +216,14 @@ class StickerSheetPagesRobolectricTest {
     }
 
     @Test
+    fun `une image choisie paraît dans Mes stickers sous son anneau, avant d'etre prete`() {
+        show(library = StickerLibraryShelf(items = emptyList(), onPaste = {}, onLift = null, arriving = listOf(StickerLibraryThumb("a1", model = "file:///a1"))))
+        reach(hasContentDescription("Preparing the media…"))
+        compose.onNodeWithContentDescription("Preparing the media…").assertIsDisplayed()
+        compose.onNodeWithText("Paste an image to start your library").assertDoesNotExist()
+    }
+
+    @Test
     fun `la boutique montre le pack et son auteur, installer remet le geste a l'hote`() {
         val toggles = mutableListOf<String>()
         show(shopToggles = toggles)

@@ -16,6 +16,8 @@ final class MockSleepService: SleepServiceProviding, @unchecked Sendable {
     var updatePersonSettingsResult: Result<SleepPersonSettings, Error>?
     /// Joué PENDANT le changement d'accord, avant sa réponse : ce que montre l'écran pendant que l'envoi est en vol.
     var updateConsentHook: (@MainActor @Sendable () -> Void)?
+    /// Joué PENDANT la lecture de l'accord, avant sa réponse : ce qui est déjà parti pendant qu'elle est en vol.
+    var consentSettingsHook: (@Sendable () async -> Void)?
 
     static let version = "2026-11-19"
     static let unconsented = SleepConsentSettings(consentedAt: nil, consentVersion: nil, currentVersion: version)
@@ -25,11 +27,13 @@ final class MockSleepService: SleepServiceProviding, @unchecked Sendable {
     private var reports: [SleepReport] = []
     private var consentUpdates: [SleepConsentUpdate] = []
     private var consentReads = 0
+    private var personReads = 0
     private var personUpdates: [Bool] = []
 
     var reportCalls: [SleepReport] { lock.withLock { reports } }
     var updateConsentCalls: [SleepConsentUpdate] { lock.withLock { consentUpdates } }
     var consentSettingsCallCount: Int { lock.withLock { consentReads } }
+    var personSettingsCallCount: Int { lock.withLock { personReads } }
     var updatePersonSettingsCalls: [Bool] { lock.withLock { personUpdates } }
 
     func report(_ report: SleepReport) async -> SleepReportOutcome {
@@ -46,6 +50,7 @@ final class MockSleepService: SleepServiceProviding, @unchecked Sendable {
             consentReads += 1
             return consentSettingsResult
         }
+        if let consentSettingsHook { await consentSettingsHook() }
         return try result.get()
     }
 
@@ -56,7 +61,10 @@ final class MockSleepService: SleepServiceProviding, @unchecked Sendable {
         return .saved(update.version == nil ? Self.unconsented : Self.consented)
     }
 
-    func personSettings(userId: String) async throws -> SleepPersonSettings { try personSettingsResult.get() }
+    func personSettings(userId: String) async throws -> SleepPersonSettings {
+        lock.withLock { personReads += 1 }
+        return try personSettingsResult.get()
+    }
 
     func updatePersonSettings(userId: String, isShared: Bool) async throws -> SleepPersonSettings {
         lock.withLock { personUpdates.append(isShared) }

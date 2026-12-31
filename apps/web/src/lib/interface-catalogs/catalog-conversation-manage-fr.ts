@@ -6,6 +6,10 @@
  * (`i18n-conversation-manage-catalog.ts`), jamais au démarrage.
  */
 const fr = {
+  'conversationManage.tab.members': 'Membres',
+  'conversationManage.tab.media': 'Médias',
+  'conversationManage.tab.stats': 'Stats',
+  'conversationManage.tab.options': 'Options',
   'conversationManage.members.search': 'Rechercher un membre…',
   'conversationManage.members.no_results': 'Aucun résultat',
   'conversationManage.members.manage': 'Gérer {name}',

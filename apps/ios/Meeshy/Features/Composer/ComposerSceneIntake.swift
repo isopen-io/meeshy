@@ -36,6 +36,8 @@ nonisolated struct ComposerSceneIntake: Equatable, Sendable {
     let foundsScene: Bool
     /// La vignette de la photo qui entre, posée sur l'espace réservé (#13906).
     var thumbnail: UIImage? = nil
+    /// Ce qu'iCloud a déjà remis du média en cours (#26814) ; repart à zéro au suivant.
+    private(set) var received: Double = 0
 
     static func starting(kind: Kind, total: Int, isOffline: Bool, foundsScene: Bool,
                          id: UUID = UUID()) -> ComposerSceneIntake {
@@ -46,6 +48,15 @@ nonisolated struct ComposerSceneIntake: Equatable, Sendable {
     func advanced(done: Int) -> ComposerSceneIntake {
         guard case let .preparing(_, total) = phase else { return self }
         return with(.preparing(done: min(max(0, done), total), total: total))
+    }
+
+    /// La part reçue du média de rang `rang` de l'ajout `id` ; dite dans le désordre, ou après son média, elle ne
+    /// change rien et l'anneau ne recule pas.
+    func receiving(_ part: Double, for id: UUID, rang: Int) -> ComposerSceneIntake {
+        guard id == self.id, case let .preparing(done, _) = phase, done == rang, part > received else { return self }
+        var vu = self
+        vu.received = min(1, part)
+        return vu
     }
 
     func failing() -> ComposerSceneIntake {
@@ -74,11 +85,11 @@ nonisolated struct ComposerSceneIntake: Equatable, Sendable {
 
     var isWaiting: Bool { isPreparing && isOffline }
 
-    /// La part prête d'une SÉRIE, ou `nil` tant que l'anneau tourne sans
-    /// mesure : un seul élément n'a pas de progression lisible avant d'être là.
+    /// La part prête d'une SÉRIE et la part reçue du média en cours, ou `nil` tant que l'anneau tourne sans mesure :
+    /// un seul élément déjà sur l'appareil n'a pas de progression lisible avant d'être là.
     var ringFraction: Double? {
-        guard case let .preparing(done, total) = phase, total > 1, done > 0 else { return nil }
-        return min(1, Double(done) / Double(total))
+        guard case let .preparing(done, total) = phase, received > 0 || (total > 1 && done > 0) else { return nil }
+        return min(1, (Double(done) + received) / Double(total))
     }
 
     static func canStart(over current: ComposerSceneIntake?) -> Bool {

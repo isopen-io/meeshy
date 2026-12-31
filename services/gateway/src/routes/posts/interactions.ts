@@ -17,8 +17,10 @@ import {
   createSharedWriteRateLimitPreHandler,
   hardenedRateLimitConfig,
 } from './socialRateLimit';
-import { resolveInteractionTarget } from '../../services/posts/postVisibility';
+import { resolveOwnReactionTarget, resolveReactionTarget } from '../../services/posts/postVisibility';
 import { idlePostRemovalSeparated } from '../../services/posts/idlePostRemovalGate';
+import { OnlyUnlinkedBudgetRefused, refuseOnlyUnlinkedBudget } from './onlyUnlinkedBudget';
+import { withOnlyUnlinkedBudget } from './onlyUnlinkedBudgetOnCreate';
 import { registerPinRoutes } from './interactions-pin';
 import { mayRepostSource } from '../../services/posts/moderationHold';
 import { DailyGestureLimitReached } from '../../services/engagement/DailyGestureGate';
@@ -27,6 +29,8 @@ import { withMutationLog, withMutationOutcome } from '../../utils/withMutationLo
 import { MutationInFlight } from '../../services/MutationLogService';
 import { validatePagination } from '../../utils/pagination';
 import { withMentions } from '../../services/posts/postReferences';
+import { servedWireReader } from '../../services/posts/separatedReader';
+import { hasSeparableCompanions } from '../../services/posts/separatedCompanions';
 import { withAudienceListFor } from '../../services/posts/audienceList';
 import { servePublishedPost, hoistLocation } from './publication';
 import { WIRE_BROADCAST, wireReaderFromRequest } from '../../services/posts/storyEffectsV3';
@@ -110,13 +114,13 @@ export function registerInteractionRoutes(
 
       // Aimer est une INTERACTION. Un repost SIMPLE (`isQuote:false`,
       // `repostOfId` renseigné) n'a pas de vie sociale propre : la cible
-      // réelle est sa RACINE (`resolveInteractionTarget`, point unique
+      // réelle est sa RACINE (`resolveReactionTarget`, point unique
       // partagé avec le chemin socket) — une citation ou un post normal
       // garde sa propre cible. La redirection ne dépasse jamais la
       // visibilité de la racine (refus standard sinon, jamais un crédit
       // silencieux). Même refus indistinct que le jumeau socket
       // `post:reaction-add` — sinon l'ACL dépendrait du transport.
-      const target = await resolveInteractionTarget(prisma, postId, authContext.registeredUser.id);
+      const target = await resolveReactionTarget(prisma, postId, authContext.registeredUser.id);
       if (!target) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }
@@ -153,6 +157,18 @@ export function registerInteractionRoutes(
       // résultat de `withMentions` (`Omit<…, 'mentions'|'postMentions'> & …`) et
       // non celui de `likePost`. L'écrire à la main ici invitait à nommer le
       // mauvais des deux — c'est ce que la première version de ce lot a fait.
+      const op = async () => {
+        // #9584 — venu d'une republication simple, le like la crédite AUSSI,
+        // pour de vrai : la résolution ci-dessus l'a traversée et la rend.
+
+        const res = await postService.likePost(targetPostId, authContext.registeredUser.id, emoji, { through: target.redirectedFrom });
+        if (!res) throw new Error('POST_NOT_FOUND');
+        // Les deux branches rendent la MÊME forme de post : `likePost` porte
+        // la relation brute `postMentions`, `getPostById` sa forme aplatie et
+        // projetée. Aplatir les deux ici, plutôt que d'assertion en assertion,
+        // c'est la seule façon que le rejeu ne se distingue pas de l'écriture.
+        return withMentions(res as typeof res & { id: string }, wireReaderFromRequest(request as UnifiedAuthRequest));
+      };
       const outcome = await withMutationOutcome({
         request,
         fastify,
@@ -160,21 +176,16 @@ export function registerInteractionRoutes(
         kind: 'toggleLikePost',
         // `converges` — voir `ReplayCost` : rejouer cette op rend le même état.
         replayCost: 'converges',
-        op: async () => {
-          // #9584 — venu d'une republication simple, le like la crédite AUSSI,
-          // pour de vrai : la résolution ci-dessus l'a traversée et la rend.
-
-          const res = await postService.likePost(targetPostId, authContext.registeredUser.id, emoji, { through: target.redirectedFrom });
-          if (!res) throw new Error('POST_NOT_FOUND');
-          // Les deux branches rendent la MÊME forme de post : `likePost` porte
-          // la relation brute `postMentions`, `getPostById` sa forme aplatie et
-          // projetée. Aplatir les deux ici, plutôt que d'assertion en assertion,
-          // c'est la seule façon que le rejeu ne se distingue pas de l'écriture.
-          return withMentions(res as typeof res & { id: string }, wireReaderFromRequest(request as UnifiedAuthRequest));
-        },
+        op,
         onDuplicate: async (_resultId) => {
           const res = await postService.getPostById(targetPostId, authContext.registeredUser.id);
-          return res ? withMentions(res as typeof res & { id: string }, wireReaderFromRequest(request as UnifiedAuthRequest)) : null;
+          if (!res) return null;
+          // La fiche projette `visibilityUserIds` (auteur non-repost seul, #7408)
+          // là où `likePost` rend la ligne brute : le rejeu diffère de `op` sur
+          // cette seule clé, que ni la diffusion (via `target`) ni la réponse
+          // ne lisent — il se type donc sur la forme de `op`, sans réinjecter
+          // la liste.
+          return withMentions(res as typeof res & { id: string }, wireReaderFromRequest(request as UnifiedAuthRequest)) as unknown as Awaited<ReturnType<typeof op>>;
         },
       }).catch((err) => {
         if (err instanceof Error && err.message === 'POST_NOT_FOUND') return null;
@@ -225,7 +236,7 @@ export function registerInteractionRoutes(
           }, post.authorId, activiteSeparee);
         } else {
           // L'audience du broadcast vient de `target`, la tranche ACL de la
-          // CIBLE réelle déjà chargée plus haut par `resolveInteractionTarget`
+          // CIBLE réelle déjà chargée plus haut par `resolveReactionTarget`
           // — pas d'un cast sur la forme rendue par `likePost`, qui laissait
           // un `?? 'PUBLIC'` décider de la diffusion si le champ manquait.
           socialEvents.broadcastPostLiked({
@@ -310,9 +321,9 @@ export function registerInteractionRoutes(
       const requestedEmoji = parsed.data.emoji;
 
       // Retirer reste une interaction avec le post — même garde et même
-      // redirection repost simple → racine que la pose (`resolveInteractionTarget`),
-      // pour que ni l'ACL ni la cible ne dépendent du sens du geste.
-      const target = await resolveInteractionTarget(prisma, postId, authContext.registeredUser.id);
+      // redirection repost simple → racine que la pose, plus sa propre réaction :
+      // `resolveOwnReactionTarget` laisse toujours défaire ce qu'on a posé.
+      const target = await resolveOwnReactionTarget(prisma, postId, authContext.registeredUser.id, requestedEmoji);
       if (!target) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }
@@ -333,6 +344,11 @@ export function registerInteractionRoutes(
       // la ligne `PostReaction` n'existe plus — et il rend donc `null`, ce qui
       // vaut « rien à annoncer ». C'est exactement ce que le commentaire
       // ci-dessus promettait déjà et que le code ne faisait pas.
+      const op = async () => {
+        const res = await postService.unlikePost(targetPostId, authContext.registeredUser.id, requestedEmoji);
+        if (!res) throw new Error('POST_NOT_FOUND');
+        return { ...res, post: withMentions(res.post, wireReaderFromRequest(request as UnifiedAuthRequest)) };
+      };
       const outcome = await withMutationLog({
         request,
         fastify,
@@ -340,14 +356,18 @@ export function registerInteractionRoutes(
         kind: 'toggleLikePost',
         // `converges` — voir `ReplayCost` : rejouer cette op rend le même état.
         replayCost: 'converges',
-        op: async () => {
-          const res = await postService.unlikePost(targetPostId, authContext.registeredUser.id, requestedEmoji);
-          if (!res) throw new Error('POST_NOT_FOUND');
-          return { ...res, post: withMentions(res.post, wireReaderFromRequest(request as UnifiedAuthRequest)) };
-        },
+        op,
         onDuplicate: async (_resultId) => {
           const res = await postService.getPostById(targetPostId, authContext.registeredUser.id);
-          return res ? { id: res.id, post: withMentions(res, wireReaderFromRequest(request as UnifiedAuthRequest)), removedEmoji: null } : null;
+          if (!res) return null;
+          // Même projection que le like : la fiche ne porte `visibilityUserIds`
+          // que pour l'auteur non-repost (#7408), là où `unlikePost` rend la
+          // ligne brute — le rejeu se type sur `op`, sans réinjecter la liste.
+          return {
+            id: res.id,
+            post: withMentions(res, wireReaderFromRequest(request as UnifiedAuthRequest)),
+            removedEmoji: null,
+          } as unknown as Awaited<ReturnType<typeof op>>;
         },
       }).catch((err) => {
         if (err instanceof Error && err.message === 'POST_NOT_FOUND') return null;
@@ -753,7 +773,9 @@ export function registerInteractionRoutes(
       // (F3 : une seule charge pour une audience hétérogène).
       const payload = withMentions(
         withAudienceListFor(republished, authContext.registeredUser.id),
-        wireReaderFromRequest(request as UnifiedAuthRequest),
+        hasSeparableCompanions(republished)
+          ? await servedWireReader(prisma, request as UnifiedAuthRequest)
+          : wireReaderFromRequest(request as UnifiedAuthRequest),
       );
       const broadcastPayload = withMentions(republished, WIRE_BROADCAST);
 
@@ -867,16 +889,15 @@ export function registerInteractionRoutes(
         kind: 'repostPost',
         replayCost: 'diverges',
         op: async () => {
-          const r = await postService.repostPost(
-            postId,
-            authContext.registeredUser.id,
-            {
+          const authorId = authContext.registeredUser.id;
+          const visibility = data.visibility as PostVisibility | undefined;
+          const r = await withOnlyUnlinkedBudget({ fastify, prisma, authorId, visibility, repostOfId: postId }, () =>
+            postService.repostPost(postId, authorId, {
               targetType: data.targetType as PostType | undefined,
               content: data.content,
               isQuote: data.isQuote,
-              visibility: data.visibility as PostVisibility | undefined,
-            },
-          );
+              visibility,
+            }));
           if (!r) throw new Error('POST_NOT_FOUND');
           return r as RepostResult & { id: string };
         },
@@ -950,8 +971,10 @@ export function registerInteractionRoutes(
       if (error instanceof MutationInFlight) {
         return sendConflict(reply, 'Repost already in flight', { code: 'MUTATION_IN_FLIGHT' });
       }
-      if (error instanceof Error && (error as any).statusCode === 403) {
-        return sendForbidden(reply, error.message);
+      if (error instanceof OnlyUnlinkedBudgetRefused) return refuseOnlyUnlinkedBudget(reply, error.verdict);
+      if (error instanceof Error && (error as { statusCode?: unknown }).statusCode === 403) {
+        const { code } = error as { code?: unknown };
+        return sendForbidden(reply, error.message, typeof code === 'string' ? { code } : undefined);
       }
       enhancedLogger.error('[POST /posts/:postId/repost]', error);
       return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });

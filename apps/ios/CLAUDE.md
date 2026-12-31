@@ -330,6 +330,7 @@ La marque       MeeshyTranslationMark (K51, MeeshyUI)  → montée par Translati
 La feuille      MeeshyTranslationSheet (K58, MeeshyUI) → la SEULE feuille de traduction ; sa loi : TranslationSheetLaw
 Les demandes    TranslationRequestCenter + TranslationRequestLedger → gardées par compte, relancées au retour de l'app et du réseau
 Le contenu      TranslatableContent                    → ce qui se traduit : message, vocal, légende, post, commentaire, réel, story
+L'écriture      ConversationWritingLanguage            → la langue sur laquelle la barre d'une conversation s'ouvre, et ce qu'un envoi lui apprend
 ```
 
 ### Helper de normalisation locale appareil
@@ -343,7 +344,7 @@ Toute évolution de la logique de normalisation doit toucher les **trois** sites
 
 ### UX Translation Flow
 - **Affichage par defaut** : l'ORIGINAL. Une traduction ne s'affiche que par le geste du lecteur ou par un réglage qu'il a allumé (compte, conversation).
-- **La marque** : au pied du texte qu'elle traduit, un glyphe et un verbe (« Voir en français », « Voir l'original », « Traduction en cours… »). Rien sur un contenu écrit dans une langue du lecteur.
+- **La marque** : au pied du texte qu'elle traduit. Dans une conversation, le DRAPEAU de la langue que le toucher donne, avec un petit signe quand la demande court, attend, échoue ou n'aboutira pas (`TranslationActionMark.Face.flag`, #26779) ; la phrase reste dite par VoiceOver. Sous un vocal sans texte, elle s'efface quand un drapeau du lecteur fait déjà son geste (`VoiceTranscriptLaw.flagsOffer`, `VoiceTranslationMark`) ; le message suit pourtant le geste de sa suite, qu'un texte porte alors. Ailleurs, un glyphe et un verbe (« Voir en français », « Voir l'original », « Traduction en cours… »). Rien sur un contenu écrit dans une langue du lecteur.
 - **Un toucher** bascule la version ; **un appui long** ouvre la feuille K58 (autres langues, raison d'un échec, « Traduction incorrecte »).
 - **Dans une suite de messages**, la marque est portée par le dernier message traduisible et le geste vaut pour toute la suite, en bulles comme en rangées plates (#24663, #26424) : le fil remet le porteur à la rangée (`MessageCellInputs.carriesGroupLanguageFlags`) et forme le geste une fois (`MessageCellHandlers.setActiveDisplayLanguageForGroup`). Hors du fil (menu d'appui long, aperçus), une bulle porte la sienne et agit sur son seul message.
 - **Menu du message** : « Traduire » ouvre la même feuille K58, pour ce message seul.
@@ -356,6 +357,7 @@ Toute évolution de la logique de normalisation doit toucher les **trois** sites
 - Le contenu traduit s'affiche EXACTEMENT comme du contenu natif (meme style, meme layout) ; seule la marque dit qu'il est traduit
 - La resolution automatique de langue doit etre instantanee (pas de loading pour les traductions deja cachees)
 - `MeeshyTranslationSheet` (K58) est la SEULE feuille de traduction : aucune feuille de langue propre à un écran
+- **Une conversation retient la dernière langue qu'on y a écrite (#26727).** Sa barre s'ouvre par `ConversationWritingLanguage.opening(draft:)` : brouillon repris, langue retenue, interface. Les rangs sont ceux de `ComposeLanguageMemory` (SDK) et de lui seul. Un texte parti apprend sa langue à la conversation (`noteSent`, jamais en édition, jamais sans texte), et la barre la garde (`languageAfterSend: .keepsSent`) : l'écrire de nouveau ne se redemande pas, une AUTRE langue reconnue se demande toujours. La mémoire (`ComposeLanguageMemoryStore`) tient par compte, sur l'appareil, ne garde qu'un code de langue, et part à la sortie de session pour tout compte qui ne garde pas de session. Commentaires, réponses à un média et autres hôtes gardent `.returnsToDeclared`. La pastille nomme la langue en cours même hors de sa sélection rapide (`LanguageOption.shown(for:among:)`), jamais la première de la liste à sa place.
 
 ## Attachment Size Display Before Download
 
@@ -996,6 +998,8 @@ Meeshy a **deux** systemes de toasts in-app, separes par **source d'evenement**.
 3. Les deux ne **doivent jamais** s'afficher en meme temps pour le meme evenement. Si un evenement declenche les deux, c'est une violation des regles 1 ou 2.
 4. **Aucun appel cross-domain** : un ViewModel n'appelle JAMAIS `NotificationToastManager`, un socket listener n'appelle JAMAIS `FeedbackToastManager`.
 5. **Une annonce de proche SANS entité Notification passe par la PASTILLE DE SYNCHRONISATION** (#25336, qui retourne le toast d'une ligne de #21977 et #22045), derrière ses coutures : `PhoneReachabilityAnnouncing` pour le téléphone injoignable ou de nouveau joignable, `CloseOneAnnouncing` (`apps/ios/Meeshy/Features/CloseOnes/CloseOneToast.swift`) pour la batterie, l'appel en cours, le sommeil, l'heure locale, la disponibilité aux appels, la position, le malaise, l'inactivité et la chute. Les deux écrivent dans `SyncPillAnnouncements` (famille « Mes proches », ou « alerte » pour chute, malaise et inactivité : jamais muette, en tête de rotation). Le toucher mène là où l'on agit : la fiche, la carte de la personne (chute, inactivité) ou notre conversation (malaise, disponibilité aux appels) — `CloseOneToastDestination`. C'est la seule exception à la règle 1.
+
+6. **Une conversation protégée ne s'annonce jamais app ouverte, et toucher une notification mène toujours au FIL** (#26802, directive porteur du 2026-12-29). À code ou rangée dans le Kernel, directe ou de groupe : ni bannière de l'app (`NotificationToastManager.conversationIsProtected`), ni bannière système au premier plan (`NotificationPresentationResolver`), ni « X écrit » (`TypingEntriesSource`). La cloche et le compteur la gardent ; un appel sonne toujours. La question posée au verrou est `mayBeLocked`, jamais `isLocked`. Toute ouverture passe par `Router.admitConversation` : le code du chat, ou celui du Kernel (`KernelChatRequest`), puis le fil et ce que l'appelant avait armé. Décision : `decisions/2026-12-29-une-conversation-protegee-ne-s-annonce-pas-dans-l-app-et-sa-notification-mene-au-fil-26802.md`.
 
 ### La pastille de synchronisation porte SEULE les signaux d'état (#25336)
 

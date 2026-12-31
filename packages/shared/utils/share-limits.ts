@@ -13,7 +13,7 @@ import { MAX_POST_MEDIA } from '../types/attachment.js';
  * borné par les plafonds par type et par rôle (`types/upload-limits.ts`, #11266) et un message par
  * `MAX_ATTACHMENTS_PER_MESSAGE` (199) ;
  * - `maxRecipients` : 10 destinataires, publications comprises ;
- * - `maxPublicationMedia` : une publication porte au plus 10 médias — la borne
+ * - `maxPublicationMedia` : ce qu'une publication porte au plus — la borne
  *   que la passerelle applique déjà aux posts (`MAX_POST_MEDIA`), citée, jamais
  *   redite.
  *

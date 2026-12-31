@@ -45,6 +45,7 @@ internal object ReadAcknowledgement {
         is CacheResult.Stale -> result.value.isNotEmpty()
         is CacheResult.Syncing -> result.value.orEmpty().isNotEmpty()
         CacheResult.Empty -> false
+        is CacheResult.Failed -> result.value.orEmpty().isNotEmpty()
     }
 
     private fun ApiMessage.isFromOthers(ownUserId: String?): Boolean = senderId != ownUserId

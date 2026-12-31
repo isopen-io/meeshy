@@ -127,7 +127,7 @@ try {
       await page.fill('[data-keypad-input]', 'Amin');
       const byName = await page.waitForSelector('[data-keypad-result="u-amina"]', { timeout: 3000 }).then(() => true, () => false);
       check(byName, `${label} : un NOM trouve Amina`);
-      check((await page.getAttribute('[data-keypad-result="u-amina"] a', 'href')) === '/u/amina.diallo', `${label} : un résultat mène à la fiche de la personne`);
+      check((await page.getAttribute('[data-keypad-result="u-amina"] a', 'href')) === '/u/amina_diallo', `${label} : un résultat mène à la fiche de la personne`);
       await page.fill('[data-keypad-input]', '');
       for (const digit of PHONE) await page.click(`[data-keypad-key="${digit}"]`);
       check((await page.inputValue('[data-keypad-input]')) === PHONE, `${label} : le pavé compose le numéro touche par touche`);

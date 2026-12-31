@@ -256,4 +256,18 @@ final class SeenMessageAccumulatorTests: XCTestCase {
         XCTAssertEqual(acc.drain(at: dwell).count, 20)
         XCTAssertEqual(acc.drain(at: dwell + 1), [])
     }
+
+    // #26647 : app en arrière-plan, socket vivant — la liste monte ce qui arrive sans que personne le voie.
+    func test_coveredIfAppearedAfter_dropsOnlyWhatAppearedAfterTheDeparture() {
+        var acc = makeAccumulator()
+        acc.appeared("lu-avant", at: 0)
+        acc.appeared("arrive-apres", at: 500)
+
+        for id in ["lu-avant", "arrive-apres"] { acc.covered(id, ifAppearedAfter: 100) }
+
+        XCTAssertEqual(acc.promoteAndDrain(at: 5_000), ["lu-avant"])
+
+        acc.uncovered("arrive-apres", at: 6_000)
+        XCTAssertEqual(acc.drain(at: 6_000 + dwell), ["arrive-apres"], "au retour, il se lit comme un autre")
+    }
 }

@@ -60,11 +60,113 @@ import { callNoticeTarget } from '@/lib/calls/call-notice';
 import { Badges, Check, EditedMark, ExternalOriginMark, Quote, reactionEntries, RowQuote } from './message-blocks';
 import { carriesExternalOrigin } from '@/lib/view/content-origin';
 import { messageTextScaleStyle } from '@/lib/view/message-text-scale';
+import { sameDeadline } from '@/lib/view/ephemeral-reception';
+import { countRender } from '@/lib/view/render-counts';
 import { FailedSendBand } from './failed-send-band';
 import { OwnRowRail } from './own-row-rail';
 import { useMessageTranslation } from './message-translation-mark';
 
 const defaultNow = (): number => Date.now();
+
+export type FocalRowProps = {
+  mode: FlatRowMode;
+  /** Une conversation de GROUPE (#10004) : le nom d'un autre auteur y prend SA teinte. */
+  group?: boolean;
+  place: PlacedMessage;
+  languages: readonly string[];
+  viewerId: string;
+  /** Traduire (#5814) — une langue IMPOSÉE au rang 0 du Prisme, `undefined`
+   * ⇒ la résolution ordinaire (`languages`) décide seule. UN résolveur,
+   * `resolvePrismTranslation` (D-14) : jamais une seconde loi. */
+  displayLanguage?: string;
+  /** Le passage des drapeaux de la suite (#25180, `lib/view/flag-handoff.ts`). */
+  flagMotion?: FlagMotionKind;
+  /** Les emojis que CE lecteur a posés sur CE message (`reaction-store.ts`)
+   * — marque `ReactionChip mine` (#5814, T12). */
+  myReactions?: readonly string[];
+  /** Bascule MA réaction en tapant une capsule — la mienne se retire (#5865),
+   * celle d'autrui pose la même (#10583). `undefined` ⇒ `<span>` inerte (loi 4). */
+  /** Reçoit l'id du message, comme `onOpenDetail` : la même référence sert à toutes les rangées, sinon `memo` ne retient rien (#5789). */
+  onReact?: (messageId: string, emoji: string) => void;
+  /**
+   * OUVRE LA FICHE DU MESSAGE (#8536) — le MÊME panneau que « Plus… » au menu
+   * du message (`useMessageMenu.setDetailFor`). Le tampon de l'ÉLU le porte :
+   * « quand je touche la date : ça n'ouvre pas les détails du message ».
+   * `undefined` ⇒ le tampon reste une heure lisible, sans geste (loi 4).
+   */
+  onOpenDetail?: (messageId: string) => void;
+  /** Mode sélection ACTIF (`undefined` hors sélection) — `false` = rangée
+   * non cochée, `true` = cochée (#5814, question 5). */
+  selected?: boolean;
+  /** VA AVEC `selected` — sans elle, la coche serait un contrôle INERTE
+   * (loi 4). Prend l'id plutôt qu'une fermeture par rangée : une référence
+   * STABLE (`useCallback` chez l'hôte) est ce qui laisse `memo` faire son
+   * travail quand cinquante rangées sont montées. */
+  onToggleSelect?: (messageId: string) => void;
+  /** L'opinion de CE client sur l'envoi, tant que le transport n'a pas tranché. */
+  localDelivery?: LocalDelivery;
+  /** Epoch ms du début de la tentative en cours — l'horloge des 200 ms
+   * (§5 étape 9 de la spécification #5813), transmise à la fois à la
+   * colonne méta ordinaire et à `FocusStamp` (rangée élue). */
+  sendStartedAt?: number;
+  sendProgressKey?: string;
+  /** LA CAUSE de l'échec, en clair (`sendFailureReason`) — portée par la
+   * bande elle-même : `lastError` était capturé et lu par PERSONNE. */
+  sendFailureReason?: string;
+  onRetry?: () => void;
+  onDiscard?: () => void;
+  /**
+   * LE CONTENU EST-IL SEULEMENT LA ? (#6862) — `false` quand la charge ne
+   * PORTE PAS le texte : la lecture souveraine de l'administration retient
+   * `content`, `translations` et les URL des pieces AU SERVEUR. Le voile
+   * offrirait alors un tap qui decouvre une bulle VIDE (loi 4). `true` par
+   * defaut : le fil ordinaire recoit le texte, seulement masque a l'affichage.
+   * Couvre aussi le CHIFFREMENT, que `protectionOf` ne connait pas — d'ou le
+   * `|| !revealable` sur `isProtected` ci-dessous.
+   */
+  revealable?: boolean;
+  /** Saute au message cité (défaut #5566 défaut 10 : le bouton ne faisait rien). */
+  /** `pieceId` (#9911) — la pièce que la citation nomme : le saut met sa tuile en évidence. */
+  onJumpToMessage: (messageId: string, pieceId?: string) => void;
+  /**
+   * Ouvre la story citée (#5936) — `undefined` ⇒ la carte se rend quand même
+   * (« la citation qui subsiste »), mais AUCUN geste ne s'arme (loi 4,
+   * `StoryCitationCard`) : aucune route story n'existe encore côté hôte.
+   */
+  onOpenStory?: (messageId: string) => void;
+  /** Mis en évidence brièvement après un saut de citation. */
+  highlighted?: boolean;
+  /** Élue par la scène du fil (`reading-mode/scene.ts`) — Focal seul, jamais Script. */
+  elected?: boolean;
+  /**
+   * FORCÉ par l'hôte (`thread.tsx`, état `expiredIds`) quand
+   * `EphemeralBadge.onExpired` s'est déclenché pour CE message — jamais un
+   * `setInterval` posé ici : une seconde horloge dans cette rangée est le
+   * défaut que D-23 interdit (« écrire une seconde horloge de révélation
+   * dans une peau »).
+   */
+  expired?: boolean;
+  /**
+   * L'ÉCHÉANCE DE CE LECTEUR (#7454) — composée par l'HÔTE
+   * (`thread-modes.tsx`, `resolveEphemeralDeadline`) et jamais recalculée ici :
+   * la règle est partagée (`@meeshy/shared/utils/ephemeral-deadline`) et la
+   * RÉCEPTION locale qui l'alimente est un état du client, hors de cette
+   * rangée. OBLIGATOIRE : c'est ce qui rend impossible de monter une peau de
+   * message sans décider ce qu'elle fait d'un éphémère.
+   */
+  ephemeralDeadline: EphemeralDeadline;
+  /** Consomme une vue unique (D-10, `lib/api/view-once.ts`) ; `undefined` en environnement sans réseau. */
+  onConsumeViewOnce?: ConsumeViewOnceHandler;
+  onEphemeralExpired?: (messageId: string) => void;
+  /** Horloge injectable — jamais `Date.now()` lu directement (déterminisme des témoins). */
+  now?: () => number;
+  /**
+   * L'ANNEAU DE STORY DE L'EXPÉDITEUR (#7528) — lu par l'HÔTE dans le corpus
+   * du plateau. Présent, l'avatar ET le nom ouvrent sa story ; absent, son
+   * profil (`identityTarget`).
+   */
+  senderStoryRing?: AuthorStoryRing;
+};
 
 /**
  * LA RANGÉE PLATE DU FIL (Focal / Script) — miroir de `FocalRow.swift`
@@ -162,104 +264,8 @@ export const FocalRow = memo(function FocalRow({
   selected,
   onToggleSelect,
   group = false,
-}: {
-  mode: FlatRowMode;
-  /** Une conversation de GROUPE (#10004) : le nom d'un autre auteur y prend SA teinte. */
-  group?: boolean;
-  place: PlacedMessage;
-  languages: readonly string[];
-  viewerId: string;
-  /** Traduire (#5814) — une langue IMPOSÉE au rang 0 du Prisme, `undefined`
-   * ⇒ la résolution ordinaire (`languages`) décide seule. UN résolveur,
-   * `resolvePrismTranslation` (D-14) : jamais une seconde loi. */
-  displayLanguage?: string;
-  /** Le passage des drapeaux de la suite (#25180, `lib/view/flag-handoff.ts`). */
-  flagMotion?: FlagMotionKind;
-  /** Les emojis que CE lecteur a posés sur CE message (`reaction-store.ts`)
-   * — marque `ReactionChip mine` (#5814, T12). */
-  myReactions?: readonly string[];
-  /** Bascule MA réaction en tapant une capsule — la mienne se retire (#5865),
-   * celle d'autrui pose la même (#10583). `undefined` ⇒ `<span>` inerte (loi 4). */
-  onReact?: (emoji: string) => void;
-  /**
-   * OUVRE LA FICHE DU MESSAGE (#8536) — le MÊME panneau que « Plus… » au menu
-   * du message (`useMessageMenu.setDetailFor`). Le tampon de l'ÉLU le porte :
-   * « quand je touche la date : ça n'ouvre pas les détails du message ».
-   * `undefined` ⇒ le tampon reste une heure lisible, sans geste (loi 4).
-   */
-  onOpenDetail?: (messageId: string) => void;
-  /** Mode sélection ACTIF (`undefined` hors sélection) — `false` = rangée
-   * non cochée, `true` = cochée (#5814, question 5). */
-  selected?: boolean;
-  /** VA AVEC `selected` — sans elle, la coche serait un contrôle INERTE
-   * (loi 4). Prend l'id plutôt qu'une fermeture par rangée : une référence
-   * STABLE (`useCallback` chez l'hôte) est ce qui laisse `memo` faire son
-   * travail quand cinquante rangées sont montées. */
-  onToggleSelect?: (messageId: string) => void;
-  /** L'opinion de CE client sur l'envoi, tant que le transport n'a pas tranché. */
-  localDelivery?: LocalDelivery;
-  /** Epoch ms du début de la tentative en cours — l'horloge des 200 ms
-   * (§5 étape 9 de la spécification #5813), transmise à la fois à la
-   * colonne méta ordinaire et à `FocusStamp` (rangée élue). */
-  sendStartedAt?: number;
-  sendProgressKey?: string;
-  /** LA CAUSE de l'échec, en clair (`sendFailureReason`) — portée par la
-   * bande elle-même : `lastError` était capturé et lu par PERSONNE. */
-  sendFailureReason?: string;
-  onRetry?: () => void;
-  onDiscard?: () => void;
-  /**
-   * LE CONTENU EST-IL SEULEMENT LA ? (#6862) — `false` quand la charge ne
-   * PORTE PAS le texte : la lecture souveraine de l'administration retient
-   * `content`, `translations` et les URL des pieces AU SERVEUR. Le voile
-   * offrirait alors un tap qui decouvre une bulle VIDE (loi 4). `true` par
-   * defaut : le fil ordinaire recoit le texte, seulement masque a l'affichage.
-   * Couvre aussi le CHIFFREMENT, que `protectionOf` ne connait pas — d'ou le
-   * `|| !revealable` sur `isProtected` ci-dessous.
-   */
-  revealable?: boolean;
-  /** Saute au message cité (défaut #5566 défaut 10 : le bouton ne faisait rien). */
-  /** `pieceId` (#9911) — la pièce que la citation nomme : le saut met sa tuile en évidence. */
-  onJumpToMessage: (messageId: string, pieceId?: string) => void;
-  /**
-   * Ouvre la story citée (#5936) — `undefined` ⇒ la carte se rend quand même
-   * (« la citation qui subsiste »), mais AUCUN geste ne s'arme (loi 4,
-   * `StoryCitationCard`) : aucune route story n'existe encore côté hôte.
-   */
-  onOpenStory?: (messageId: string) => void;
-  /** Mis en évidence brièvement après un saut de citation. */
-  highlighted?: boolean;
-  /** Élue par la scène du fil (`reading-mode/scene.ts`) — Focal seul, jamais Script. */
-  elected?: boolean;
-  /**
-   * FORCÉ par l'hôte (`thread.tsx`, état `expiredIds`) quand
-   * `EphemeralBadge.onExpired` s'est déclenché pour CE message — jamais un
-   * `setInterval` posé ici : une seconde horloge dans cette rangée est le
-   * défaut que D-23 interdit (« écrire une seconde horloge de révélation
-   * dans une peau »).
-   */
-  expired?: boolean;
-  /**
-   * L'ÉCHÉANCE DE CE LECTEUR (#7454) — composée par l'HÔTE
-   * (`thread-modes.tsx`, `resolveEphemeralDeadline`) et jamais recalculée ici :
-   * la règle est partagée (`@meeshy/shared/utils/ephemeral-deadline`) et la
-   * RÉCEPTION locale qui l'alimente est un état du client, hors de cette
-   * rangée. OBLIGATOIRE : c'est ce qui rend impossible de monter une peau de
-   * message sans décider ce qu'elle fait d'un éphémère.
-   */
-  ephemeralDeadline: EphemeralDeadline;
-  /** Consomme une vue unique (D-10, `lib/api/view-once.ts`) ; `undefined` en environnement sans réseau. */
-  onConsumeViewOnce?: ConsumeViewOnceHandler;
-  onEphemeralExpired?: (messageId: string) => void;
-  /** Horloge injectable — jamais `Date.now()` lu directement (déterminisme des témoins). */
-  now?: () => number;
-  /**
-   * L'ANNEAU DE STORY DE L'EXPÉDITEUR (#7528) — lu par l'HÔTE dans le corpus
-   * du plateau. Présent, l'avatar ET le nom ouvrent sa story ; absent, son
-   * profil (`identityTarget`).
-   */
-  senderStoryRing?: AuthorStoryRing;
-}) {
+}: FocalRowProps) {
+  countRender(`row:${place.message.id}`);
   const { message, head } = place;
   const rhythm = rowRhythmOf(mode);
   const nowMs = now();
@@ -530,7 +536,7 @@ export const FocalRow = memo(function FocalRow({
            DEUX côtés à la fois : soit le libellé porte le texte (et ce masque
            reste juste), soit le DOM le rend pour cet état — jamais les deux,
            jamais aucun. */
-        <MessageEmbeddedLinkText original={message.content} served={rendered.text} trackingLinks={message.trackingLinks} enabled={links !== 'plain'}>
+        <MessageEmbeddedLinkText messageId={message.id} original={message.content} served={rendered.text} trackingLinks={message.trackingLinks} enabled={links !== 'plain'}>
           {(text) => (
             <LongMessageText
               messageId={threadRowKeyOf(message)}
@@ -842,7 +848,7 @@ export const FocalRow = memo(function FocalRow({
               reactions={reactions}
               {...(myReactions === undefined ? {} : { myReactions })}
               {...(flagMotion === undefined ? {} : { flagMotion })}
-              {...(onReact === undefined ? {} : { onReact, reactorsFor: message.id })}
+              {...(onReact === undefined ? {} : { onReact: (emoji) => onReact(message.id, emoji), reactorsFor: message.id })}
             />
           </div>
 
@@ -949,7 +955,7 @@ export const FocalRow = memo(function FocalRow({
                   translation={translation}
                   reactions={reactions}
                   {...(myReactions === undefined ? {} : { myReactions })}
-                  {...(onReact === undefined ? {} : { onToggleReaction: onReact, reactorsFor: message.id })}
+                  {...(onReact === undefined ? {} : { onToggleReaction: (emoji) => onReact(message.id, emoji), reactorsFor: message.id })}
                 />
               ) : null}
               <FocusStamp
@@ -969,4 +975,14 @@ export const FocalRow = memo(function FocalRow({
       </div>
     </div>
   );
-});
+}, sameFocalRowProps);
+
+/**
+ * Par RÉFÉRENCE, sauf l'échéance éphémère : l'hôte la recalcule à chaque rendu,
+ * et comparer son objet re-rendait toutes les rangées montées à chaque image
+ * d'un défilement (#5789).
+ */
+export function sameFocalRowProps(prev: FocalRowProps, next: FocalRowProps): boolean {
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]) as ReadonlySet<keyof FocalRowProps>;
+  return [...keys].every((key) => prev[key] === next[key] || (key === 'ephemeralDeadline' && sameDeadline(prev[key], next[key])));
+}

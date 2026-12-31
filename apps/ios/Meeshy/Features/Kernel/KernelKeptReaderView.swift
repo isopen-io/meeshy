@@ -28,14 +28,14 @@ struct KernelKeptReaderView: View {
                     }
                     ToolbarItem(placement: .destructiveAction) {
                         if deletes {
-                            Button(role: .destructive) { confirmsDelete = true } label: { Label(KernelHomeCopy.delete, systemImage: "trash") }
+                            Button(role: .destructive) { confirmsDelete = true } label: { Label(KernelItemCopy.takeOut, systemImage: KernelItemCopy.takeOutSymbol) }
                         }
                     }
                 }
         }
         .task(id: attempt) { await open() }
         .alert(KernelKeptCopy.deleteQuestion, isPresented: $confirmsDelete) {
-            Button(KernelHomeCopy.delete, role: .destructive) {
+            Button(KernelItemCopy.takeOut, role: .destructive) {
                 dismiss()
                 Task { await model.deleteKept(entry) }
             }
@@ -163,10 +163,17 @@ struct KernelKeptTextView: View {
     let text: String
     @Environment(\.colorScheme) private var scheme
 
+    /// Là où l'écran mènerait : c'est l'analyseur qui affiche le texte qui répond, pas une seconde lecture.
+    static func opensTracked(_ text: String) -> Bool {
+        MessageTextRenderer.attributed(text, color: .primary, validUsernames: [], webOrigin: "https://meeshy.me").runs.contains { run in
+            run.link.map { KernelKeptLinks.tracks($0.absoluteString) } ?? false
+        }
+    }
+
     var body: some View {
         MessageTextRenderer.render(text, fontSize: MeeshyFont.bodySize, color: MeeshyColors.textPrimary(isDark: scheme == .dark),
                                    accentColor: MeeshyColors.brandPrimary, usesRelativeFont: true,
-                                   validUsernames: [], linksAreInert: KernelKeptLinks.tracks(text))
+                                   validUsernames: [], linksAreInert: Self.opensTracked(text))
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
     }

@@ -20,6 +20,7 @@ import java.io.OutputStream;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -37,34 +38,61 @@ import java.util.concurrent.TimeUnit;
  * Une WebView ne lit pas un {@code content://} d'une autre application, et la
  * permission de lecture que l'intent accorde n'est valable que le temps de la
  * tache : les contenus sont donc COPIES, des la reception, en fichiers
- * temporaires du cache de la coque (dix fichiers, 100 Mo au plus —
- * {@link ShareIntentRules}), hors du fil principal. Le web les lit par l'adresse
+ * temporaires du cache de la coque (bornes : {@link ShareIntentRules}), hors
+ * du fil principal. Le web les lit par l'adresse
  * locale de la WebView, comme le fait {@code @capacitor/camera} pour ses photos.
  *
- * Deux methodes, separees pour que rien ne soit supprime avant d'etre lu :
- * {@code consume} rend le partage en attente UNE fois (un lancement a froid
- * l'attend), {@code release} efface les temporaires. L'evenement
- * {@code shareReceived} — RETENU jusqu'a ce que le web s'abonne, comme
- * {@code appUrlOpen} de {@link MeeshyLinksPlugin} — reveille le web quand un
- * partage arrive application ouverte.
+ * Copier peut prendre des minutes : le web montre d'abord les fichiers, puis
+ * les recoit (#26812). L'evenement {@code shareReceived} — RETENU jusqu'a ce que
+ * le web s'abonne, comme {@code appUrlOpen} de {@link MeeshyLinksPlugin} — part
+ * des la reception ; {@code announce} nomme les fichiers sans en lire un octet ;
+ * {@code sharePiece} dit chacun des qu'il est copie ; {@code consume} rend le
+ * partage entier UNE fois ; {@code release} efface les temporaires, separee pour
+ * que rien ne soit supprime avant d'etre lu. Chaque partage a son lot
+ * ({@link ShareBatches}) : un second n'efface pas les fichiers du premier.
  *
  * Non compile dans l'environnement qui a ecrit ce fichier : les regles pures
- * sont testees sur la JVM ({@code ShareIntentRulesTest}), le reste suit le
- * patron de {@link MeeshyClipboardPlugin} et {@link MeeshyLinksPlugin}.
+ * sont testees sur la JVM ({@code ShareIntentRulesTest}, {@code ShareBatchesTest}),
+ * le reste suit le patron de {@link MeeshyClipboardPlugin} et
+ * {@link MeeshyLinksPlugin}.
  */
 @CapacitorPlugin(name = "MeeshyShareIntent")
 public class MeeshyShareIntentPlugin extends Plugin {
 
     private static final String DIRECTORY = "share-incoming";
-    private static final long CONSUME_TIMEOUT_SECONDS = 60;
+    private static final long ANSWER_TIMEOUT_MINUTES = 30;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService background = Executors.newCachedThreadPool();
 
-    // Le partage en attente et le dossier de SON lot, sous verrou : un second
-    // partage remplace le premier, et `release` ne doit jamais effacer un lot
-    // qui n'a pas encore ete pris.
-    private Future<JSObject> pending;
-    private File pendingBatch;
+    private final ShareBatches<Future<JSObject>> batches = new ShareBatches<>();
+
+    /** Un contenu partage, et ce qu'on en sait avant d'en copier un octet. */
+    private static final class Piece {
+
+        final int rank;
+        final Uri uri;
+        final String name;
+        final String mimeType;
+        final long size;
+
+        Piece(int rank, Uri uri, String name, String mimeType, long size) {
+            this.rank = rank;
+            this.uri = uri;
+            this.name = name;
+            this.mimeType = mimeType;
+            this.size = size;
+        }
+
+        JSObject described(long bytes) {
+            JSObject file = new JSObject();
+            file.put("rank", rank);
+            file.put("name", name);
+            file.put("mimeType", mimeType);
+            file.put("size", bytes);
+            return file;
+        }
+    }
 
     @Override
     protected void handleOnNewIntent(Intent intent) {
@@ -84,54 +112,59 @@ public class MeeshyShareIntentPlugin extends Plugin {
         intent.removeExtra(Intent.EXTRA_TEXT);
         intent.setClipData(null);
 
-        final File batch = new File(new File(getContext().getCacheDir(), DIRECTORY), Long.toString(System.nanoTime()));
-        FutureTask<JSObject> copy = new FutureTask<>(() -> {
-            JSObject share = copied(batch, streams, intentType, text, subject);
-            notifyListeners("shareReceived", new JSObject(), true);
-            return share;
+        final File batch = new File(incomingDirectory(), Long.toString(System.nanoTime()));
+        FutureTask<List<Piece>> pieces = new FutureTask<>(() -> piecesOf(streams, intentType));
+        FutureTask<JSObject> announcement = new FutureTask<>(() -> announcementOf(batch, pieces.get(), text, subject));
+        FutureTask<JSObject> copy = new FutureTask<>(() -> copied(batch, pieces.get(), text, subject));
+        // Publie AVANT de reveiller le web : il reagit en appelant `announce` puis
+        // `consume`, qui doivent deja trouver le partage en attente.
+        batches.open(batch.getName(), announcement, copy);
+        background.execute(() -> {
+            pieces.run();
+            announcement.run();
         });
-        // Publie AVANT de lancer : l'evenement part a la fin de la copie, et le web
-        // qui reagit en appelant `consume` doit deja trouver le partage en attente.
-        synchronized (this) {
-            pending = copy;
-            pendingBatch = batch;
-        }
         executor.execute(copy);
+        getBridge().execute(() -> notifyListeners("shareReceived", new JSObject(), true));
     }
 
-    /** Le partage en attente, une seule fois ; un objet vide quand il n'y en a pas. */
+    /** Les fichiers du partage en attente, nommes avant leur copie ; un objet vide quand il n'y en a pas. */
+    @PluginMethod
+    public void announce(PluginCall call) {
+        resolveWith(call, batches.announce());
+    }
+
+    /** Le partage que {@code batch} nomme, une seule fois, ou celui qui attend ; un objet vide quand il n'y en a pas. */
     @PluginMethod
     public void consume(PluginCall call) {
-        Future<JSObject> taken;
-        synchronized (this) {
-            taken = pending;
-            pending = null;
-        }
-        if (taken == null) {
-            call.resolve(new JSObject());
-            return;
-        }
-        try {
-            call.resolve(taken.get(CONSUME_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            call.resolve(new JSObject());
-        } catch (Exception e) {
-            call.resolve(new JSObject());
-        }
+        resolveWith(call, batches.consume(call.getString("batch")));
     }
 
-    /** Efface les temporaires deja lus — tous, sauf le lot d'un partage qui attend encore. */
+    /** Attend HORS du fil des appels : il est commun a tous les ponts, une copie de plusieurs minutes les figerait tous. */
+    private void resolveWith(PluginCall call, Future<JSObject> answer) {
+        background.execute(() -> {
+            try {
+                call.resolve(answer == null ? new JSObject() : answer.get(ANSWER_TIMEOUT_MINUTES, TimeUnit.MINUTES));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                call.resolve(new JSObject());
+            } catch (Exception e) {
+                call.resolve(new JSObject());
+            }
+        });
+    }
+
+    /** Efface les temporaires du partage que {@code batch} nomme ; sans nom, ceux de tous les partages deja pris. */
     @PluginMethod
     public void release(PluginCall call) {
+        batches.release(call.getString("batch"));
         executor.execute(() -> {
-            File keep;
-            synchronized (this) {
-                keep = pendingBatch != null && pending != null ? pendingBatch : null;
-            }
-            deleteChildrenExcept(new File(getContext().getCacheDir(), DIRECTORY), keep);
+            deleteLeftovers();
             call.resolve();
         });
+    }
+
+    private File incomingDirectory() {
+        return new File(getContext().getCacheDir(), DIRECTORY);
     }
 
     private static List<Uri> streamsOf(Intent intent) {
@@ -156,28 +189,64 @@ public class MeeshyShareIntentPlugin extends Plugin {
         return uris;
     }
 
-    private JSObject copied(File batch, List<Uri> streams, String intentType, String text, String subject) {
-        deleteChildrenExcept(batch.getParentFile(), batch);
+    private List<Piece> piecesOf(List<Uri> streams, String intentType) {
+        ContentResolver resolver = getContext().getContentResolver();
+        String ownPackage = getContext().getPackageName();
+        List<Piece> pieces = new ArrayList<>();
+        for (Uri uri : streams) {
+            if (ShareIntentRules.isForeignContent(uri.getScheme(), uri.getAuthority(), ownPackage)) {
+                pieces.add(pieceOf(resolver, uri, intentType, pieces.size()));
+            }
+        }
+        return pieces;
+    }
+
+    private static Piece pieceOf(ContentResolver resolver, Uri uri, String intentType, int rank) {
+        String mimeType = intentType;
+        String displayName = null;
+        long size = 0;
+        try {
+            String declared = resolver.getType(uri);
+            mimeType = declared == null ? intentType : declared;
+            String[] columns = { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE };
+            try (Cursor cursor = resolver.query(uri, columns, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    displayName = displayNameOf(cursor);
+                    size = sizeOf(cursor);
+                }
+            }
+        } catch (RuntimeException e) {
+            // Un fournisseur qui refuse la requete : le fichier sera numerote.
+        }
+        return new Piece(rank, uri, ShareIntentRules.fileNameFor(displayName, mimeType, rank), mimeType, size);
+    }
+
+    private static JSObject announcementOf(File batch, List<Piece> pieces, String text, String subject) {
+        JSArray files = new JSArray();
+        for (Piece piece : pieces) {
+            files.put(piece.described(piece.size));
+        }
+        JSObject announcement = new JSObject();
+        announcement.put("batch", batch.getName());
+        announcement.put("files", files);
+        announcement.put("text", text);
+        announcement.put("subject", subject);
+        return announcement;
+    }
+
+    private JSObject copied(File batch, List<Piece> pieces, String text, String subject) {
+        deleteLeftovers();
         batch.mkdirs();
         ContentResolver resolver = getContext().getContentResolver();
         JSArray files = new JSArray();
         long used = 0;
-        String ownPackage = getContext().getPackageName();
-        for (int i = 0; i < streams.size() && files.length() < ShareIntentRules.MAX_FILES; i++) {
-            Uri uri = streams.get(i);
-            if (!ShareIntentRules.isForeignContent(uri.getScheme(), uri.getAuthority(), ownPackage)) {
+        for (int i = 0; i < pieces.size() && files.length() < ShareIntentRules.MAX_FILES; i++) {
+            Piece piece = pieces.get(i);
+            if (!ShareIntentRules.isAcceptedMime(piece.mimeType)) {
                 continue;
             }
-            String mimeType = resolver.getType(uri);
-            if (mimeType == null) {
-                mimeType = intentType;
-            }
-            if (!ShareIntentRules.isAcceptedMime(mimeType)) {
-                continue;
-            }
-            String name = ShareIntentRules.fileNameFor(displayNameOf(resolver, uri), mimeType, i);
-            File target = new File(batch, i + "-" + name);
-            long size = copyCapped(resolver, uri, target, ShareIntentRules.remainingBytes(used));
+            File target = new File(batch, piece.rank + "-" + piece.name);
+            long size = copyCapped(resolver, piece.uri, target, ShareIntentRules.remainingBytes(used));
             ShareIntentRules.CopyVerdict verdict = ShareIntentRules.verdictOf(size);
             if (verdict == ShareIntentRules.CopyVerdict.STOP) {
                 break;
@@ -186,12 +255,10 @@ public class MeeshyShareIntentPlugin extends Plugin {
                 continue;
             }
             used += size;
-            JSObject file = new JSObject();
+            JSObject file = piece.described(size);
             file.put("path", target.getAbsolutePath());
-            file.put("name", name);
-            file.put("mimeType", mimeType);
-            file.put("size", size);
             files.put(file);
+            sayCopied(batch, file);
         }
         JSObject share = new JSObject();
         share.put("files", files);
@@ -200,15 +267,22 @@ public class MeeshyShareIntentPlugin extends Plugin {
         return share;
     }
 
-    private static String displayNameOf(ContentResolver resolver, Uri uri) {
-        try (Cursor cursor = resolver.query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) {
-                return cursor.getString(0);
-            }
-        } catch (RuntimeException e) {
-            // Un fournisseur qui refuse la requete : le fichier sera numerote.
-        }
-        return null;
+    /** RETENU jusqu'a l'abonnement : les premiers fichiers sont souvent copies avant que le web n'ecoute. */
+    private void sayCopied(File batch, JSObject file) {
+        JSObject event = new JSObject();
+        event.put("batch", batch.getName());
+        event.put("file", file);
+        getBridge().execute(() -> notifyListeners("sharePiece", event, true));
+    }
+
+    private static String displayNameOf(Cursor cursor) {
+        int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+        return column < 0 || cursor.isNull(column) ? null : cursor.getString(column);
+    }
+
+    private static long sizeOf(Cursor cursor) {
+        int column = cursor.getColumnIndex(OpenableColumns.SIZE);
+        return column < 0 || cursor.isNull(column) ? 0 : cursor.getLong(column);
     }
 
     /**
@@ -237,20 +311,22 @@ public class MeeshyShareIntentPlugin extends Plugin {
                 target.delete();
             }
             return copied;
-        } catch (IOException | SecurityException e) {
-            // Une URI revoquee ou illisible : le fichier est ecarte, les autres partent.
+        } catch (IOException | RuntimeException e) {
+            // Une URI revoquee ou un fournisseur en panne : le fichier est ecarte, les autres partent.
             target.delete();
             return ShareIntentRules.UNREADABLE;
         }
     }
 
-    private static void deleteChildrenExcept(File directory, File keep) {
-        File[] children = directory == null ? null : directory.listFiles();
+    /** Tout ce qui n'est pas un lot encore utile : les partages lus, et ceux d'un processus qui n'est plus. */
+    private void deleteLeftovers() {
+        File[] children = incomingDirectory().listFiles();
         if (children == null) {
             return;
         }
+        Set<String> alive = batches.alive();
         for (File child : children) {
-            if (keep == null || !child.equals(keep)) {
+            if (!alive.contains(child.getName())) {
                 deleteTree(child);
             }
         }

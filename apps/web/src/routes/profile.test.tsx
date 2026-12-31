@@ -47,7 +47,7 @@ const profileOf = (overrides: Partial<MyProfile> = {}): MyProfile => ({
 describe('l’en-tête', () => {
   test('lecture : un retour NOMMÉ, le titre, et « Modifier »', () => {
     const html = renderToStaticMarkup(
-      <ProfileHeaderBar language="fr" editing={false} saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />,
+      <ProfileHeaderBar language="fr" editing={false} saving={false} ready onEdit={noop} onCancel={noop} onSave={noop} />,
     );
     expect(html).toContain('aria-label="Retour"');
     expect(html).toContain('Profil');
@@ -55,38 +55,31 @@ describe('l’en-tête', () => {
     expect(html).not.toContain('disabled');
   });
 
-  test('hors ligne, « Modifier » est désactivé', () => {
-    const html = renderToStaticMarkup(
-      <ProfileHeaderBar language="fr" editing={false} saving={false} online={false} ready onEdit={noop} onCancel={noop} onSave={noop} />,
-    );
-    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-profile-edit/);
-  });
-
   /* #6343 — sans profil servi (démarrage à froid, lecture en erreur), aucun
      brouillon ne peut naître : « Modifier » actif serait un bouton sans effet. */
   test('profil pas encore servi, « Modifier » est désactivé — en ligne', () => {
     const html = renderToStaticMarkup(
-      <ProfileHeaderBar language="fr" editing={false} saving={false} online ready={false} onEdit={noop} onCancel={noop} onSave={noop} />,
+      <ProfileHeaderBar language="fr" editing={false} saving={false} ready={false} onEdit={noop} onCancel={noop} onSave={noop} />,
     );
     expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-profile-edit/);
   });
 
   test('les trois actions sont des boutons du kit, qui s’enfoncent sous le doigt', () => {
-    const reading = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing={false} saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />);
+    const reading = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing={false} saving={false} ready onEdit={noop} onCancel={noop} onSave={noop} />);
     expect(reading).toMatch(/<button[^>]*data-kit-button=""[^>]*data-profile-edit/);
-    const editing = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />);
+    const editing = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving={false} ready onEdit={noop} onCancel={noop} onSave={noop} />);
     expect(editing).toMatch(/<button[^>]*data-kit-button=""[^>]*data-profile-cancel/);
     expect(editing).toMatch(/<button[^>]*data-kit-button=""[^>]*data-profile-save/);
   });
 
   test('pendant l’enregistrement, « Enregistrer » montre son attente et la dit', () => {
-    const html = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving online ready onEdit={noop} onCancel={noop} onSave={noop} />);
+    const html = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving ready onEdit={noop} onCancel={noop} onSave={noop} />);
     expect(html).toMatch(/<button[^>]*aria-busy="true"[^>]*data-profile-save/);
   });
 
   test('édition : « Annuler » et « Enregistrer »', () => {
     const html = renderToStaticMarkup(
-      <ProfileHeaderBar language="fr" editing saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />,
+      <ProfileHeaderBar language="fr" editing saving={false} ready onEdit={noop} onCancel={noop} onSave={noop} />,
     );
     expect(html).toContain('Annuler');
     expect(html).toContain('Enregistrer');
@@ -115,6 +108,26 @@ describe('la bannière et l’avatar', () => {
       expect(ring).toContain(`width:${diameter}px`);
       expect(veil.indexOf('data-kit-progress-ring')).toBeLessThan(veil.indexOf(`data-profile-cancel-upload="${kind}"`));
     }
+  });
+
+  test('#26812 — le cercle suit la part montée de SON image ; l’autre, qui se prépare, tourne sans part', () => {
+    const html = renderToStaticMarkup(
+      <ProfileHero
+        language="fr"
+        profile={profileOf()}
+        editing
+        pending={{ avatar: 'blob:a', banner: 'blob:b' }}
+        progress={{ avatar: 0.4, banner: null }}
+        onPick={noop}
+        onCancelUpload={noop}
+      />,
+    );
+    const veilOf = (kind: string) => {
+      const veil = html.slice(html.indexOf(`data-profile-upload-veil="${kind}"`));
+      return veil.slice(0, veil.indexOf('data-profile-cancel-upload'));
+    };
+    expect(veilOf('avatar')).toContain('data-form="determinate"');
+    expect(veilOf('banner')).toContain('data-form="indeterminate"');
   });
 
   test('une bannière et une photo servies se peignent', () => {
@@ -289,16 +302,39 @@ describe('le plancher des noms (#13825)', () => {
     });
   }
 
+  test('un emoji dans le prénom se DIT sous le champ, dans la langue du lecteur (#6331)', () => {
+    const html = edit({ firstName: 'Awa 🌍', lastName: 'Lovelace', displayName: 'Ada 🌍' });
+    expect(html.match(/role="alert"/gu)).toHaveLength(1);
+    expect(html).toContain('Pas d’emoji dans ce champ.');
+  });
+
   test('« Al » passe : aucun refus', () => {
     const html = edit({ firstName: 'Al', lastName: 'Li', displayName: 'Ly', });
     expect(html).not.toContain('role="alert"');
   });
 
   test('Enregistrer est inactif tant qu\'un nom est trop court', () => {
-    const blocked = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} saveBlocked />);
+    const blocked = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving={false} ready onEdit={noop} onCancel={noop} onSave={noop} saveBlocked />);
     expect(blocked).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-profile-save/u);
-    const free = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />);
+    const free = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving={false} ready onEdit={noop} onCancel={noop} onSave={noop} />);
     expect(free).not.toMatch(/<button[^>]*aria-disabled="true"[^>]*data-profile-save/u);
+  });
+});
+
+describe('changer ce qui m’identifie (#6326)', () => {
+  test('chaque rangée ouvre son changement, et dit laquelle', () => {
+    const identity = renderToStaticMarkup(
+      <IdentitySection language="fr" profile={profileOf()} editing={false} draft={null} onDraft={noop} onChangeUsername={noop} />,
+    );
+    const contact = renderToStaticMarkup(<ContactSection language="fr" email={profileOf().email} phone={null} onChangeContact={noop} />);
+    expect(identity).toContain('aria-label="Modifier · Pseudo"');
+    expect(contact).toContain('aria-label="Modifier · Email"');
+    expect(contact).toContain('aria-label="Modifier · Téléphone"');
+    expect(`${identity}${contact}`.replace(/<[^>]*>/gu, ' ')).not.toContain('Modifier');
+  });
+
+  test('sans porte à ouvrir, aucun contrôle inerte', () => {
+    expect(renderToStaticMarkup(<ContactSection language="fr" email={null} phone={null} />)).not.toContain('<button');
   });
 });
 
@@ -356,7 +392,7 @@ describe('les langues du Prisme', () => {
     expect(html).not.toContain('Retirer la langue personnalisée');
   });
 
-  test('hors ligne, les rangs se lisent mais ne s’ouvrent pas', () => {
+  test('désactivés, les rangs se lisent mais ne s’ouvrent pas', () => {
     const html = renderToStaticMarkup(
       <LanguagesSection
         language="fr"

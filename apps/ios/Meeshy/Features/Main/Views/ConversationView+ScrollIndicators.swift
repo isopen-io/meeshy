@@ -57,7 +57,7 @@ extension ConversationView {
             unreadAttachmentTypeLabel: UnreadPillAttachment.typeLabel(piece),
             unreadAttachmentThumbHash: piece?.thumbHash,
             unreadAttachmentThumbnailUrl: piece?.thumbnailUrl,
-            unreadAttachmentFullUrl: piece?.type == .image ? piece?.fileUrl : nil,
+            unreadAttachmentFullUrl: piece.flatMap { FeedImageSource.miniature(of: $0) },
             unreadAttachmentIsAudio: piece?.type == .audio,
             unreadAttachmentDetail: UnreadPillAttachment.detail(piece),
             unreadAttachmentSymbol: UnreadPillAttachment.symbol(piece),

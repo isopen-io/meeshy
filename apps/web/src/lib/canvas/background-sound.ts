@@ -1,4 +1,5 @@
 import { attachmentSrc } from '@/lib/api/media-url';
+import type { BackgroundFades } from '@/lib/canvas/background-envelope';
 import { objectMediaIdentity, type SceneCarrier } from '@/lib/canvas/carrier';
 import { backgroundAudioOf, type CanvasDocument } from '@/lib/canvas/document';
 import { backgroundMedia } from '@/lib/feed/scene-framing';
@@ -18,9 +19,9 @@ import { isVideoObject } from '@/lib/feed/scene-motion';
  *    la voie d'un son EMPRUNTÉ à une bibliothèque, sans identité de post) ;
  * 2. `CanvasV3.sound` (`canvas-v3.ts:BackgroundSoundSchema`), au niveau du
  *    DOCUMENT — `source.t === 'original'` élit le premier média AUDIO du
- *    porteur ; `'library'` reste HORS PÉRIMÈTRE (question 9.2 de la
- *    spécification : la bibliothèque de sons n'est pas encore branchée à ce
- *    lecteur) et rend `null`, jamais une piste inventée.
+ *    porteur ; `'library'` rend `null` ICI, faute d'adresse : c'est
+ *    `libraryBackgroundSound` qui la déclare, et l'hôte qui la charge
+ *    (`useLibraryTrack`, #6924).
  *
  * `null` sur toute scène sans son de fond — jamais une source devinée.
  */
@@ -36,6 +37,9 @@ export type BackgroundTrack = {
   /** Recopié ssi `end >= start` — même garantie que `TimingSchema`/
    * `BackgroundSoundSchema.bounds` (`canvas-v3.ts`). */
   readonly bounds?: BackgroundTrackBounds;
+  /** Les fondus posés par l'auteur (`payload.fadeIn`/`fadeOut`) — ils
+   * remplacent l'enveloppe par défaut (#6923). */
+  readonly fades?: BackgroundFades;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -47,6 +51,14 @@ function boundsOf(start: unknown, end: unknown): BackgroundTrackBounds | undefin
   const e = finiteNumber(end);
   if (s === undefined || e === undefined || e < s) return undefined;
   return { startMs: s * 1000, endMs: e * 1000 };
+}
+
+function fadesOf(payload: Readonly<Record<string, unknown>>): BackgroundFades | undefined {
+  const inMs = Math.max(0, finiteNumber(payload.fadeIn) ?? 0) * 1000;
+  const outMs = Math.max(0, finiteNumber(payload.fadeOut) ?? 0) * 1000;
+  if (inMs === 0 && outMs === 0) return undefined;
+  const clip = finiteNumber(payload.duration);
+  return { inMs, outMs, ...(clip !== undefined && clip > 0 ? { clipMs: clip * 1000 } : {}) };
 }
 
 export function electBackgroundTrack(params: {
@@ -66,12 +78,14 @@ export function electBackgroundTrack(params: {
     const src = fromCarrier ?? (typeof mediaURL === 'string' && mediaURL !== '' ? attachmentSrc(mediaURL) : undefined);
     if (src === undefined) return null;
     const bounds = boundsOf(backgroundAudio.payload.sourceStart, backgroundAudio.payload.sourceEnd);
+    const fades = fadesOf(backgroundAudio.payload);
     return {
       src,
       volume: clampVolume(finiteNumber(backgroundAudio.payload.volume)),
       startOffsetMs: (finiteNumber(backgroundAudio.payload.startTime) ?? 0) * 1000,
       loop: backgroundAudio.payload.loop === true,
       ...(bounds !== undefined ? { bounds } : {}),
+      ...(fades !== undefined ? { fades } : {}),
     };
   }
 
@@ -87,6 +101,28 @@ export function electBackgroundTrack(params: {
     loop: false,
     ...(bounds !== undefined ? { bounds } : {}),
   };
+}
+
+export type LibraryBackgroundSound = {
+  readonly soundId: string;
+  readonly volume: number;
+  readonly bounds?: BackgroundTrackBounds;
+};
+
+/** Le son de BIBLIOTHÈQUE que le document déclare (#6924), ou `null`. */
+export function libraryBackgroundSound(document: CanvasDocument): LibraryBackgroundSound | null {
+  const sound = document.sound;
+  if (!isRecord(sound) || !isRecord(sound.source) || sound.source.t !== 'library') return null;
+  const soundId = sound.source.soundId;
+  if (typeof soundId !== 'string' || soundId === '') return null;
+  const bounds = isRecord(sound.bounds) ? boundsOf(sound.bounds.start, sound.bounds.end) : undefined;
+  return { soundId, volume: clampVolume(finiteNumber(sound.volume)), ...(bounds !== undefined ? { bounds } : {}) };
+}
+
+/** Le son de bibliothèque que joue CETTE scène : un objet audio posé en fond par l'auteur prime sur le son du document. */
+export function sceneLibrarySound(params: { readonly document: CanvasDocument; readonly sceneIndex: number }): LibraryBackgroundSound | null {
+  const scene = params.document.scenes[params.sceneIndex];
+  return scene !== undefined && backgroundAudioOf(scene.objects) === undefined ? libraryBackgroundSound(params.document) : null;
 }
 
 /**

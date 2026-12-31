@@ -58,6 +58,7 @@ public fun UniversalComposerHost(
             onCancelReply = {},
             onRemoveClipboard = {},
             onPickFile = spec.onAttachFile ?: ::discardUnreceived,
+            onStageVoiceFile = spec.onAttachVoice,
             hasPendingAttachments = spec.hasPendingAttachments,
             onPickUris = spec.onAttachUris,
             pendingSlot = pendingSlotOf(spec),

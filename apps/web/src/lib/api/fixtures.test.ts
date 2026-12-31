@@ -8,7 +8,7 @@
  * rendrait le même résultat qu'une absence de traduction) : ce témoin
  * garde tout le corpus, pas seulement `c-salon-riviere`.
  */
-import { expect, test } from 'bun:test';
+import { expect, test, setSystemTime } from 'bun:test';
 
 import {
   BLURRED_WITNESS_ID,
@@ -167,11 +167,15 @@ test('VIEW_ONCE_WITNESS_ID est le DERNIER de son groupe — sans quoi le témoin
   expect(placed.find((p) => p.message.id === VIEW_ONCE_WITNESS_ID)?.tail).toBe(true);
 });
 
-test('EPHEMERAL_WITNESS_ID : expiresAt dans le futur', () => {
-  const witness = messagesOf(PROTECTION_CONVERSATION_ID).find((m) => m.id === EPHEMERAL_WITNESS_ID);
-  expect(witness?.expiresAt).toBeDefined();
-  const fixtureNow = new Date(witness!.createdAt).getTime() + 14 * 60_000;
-  expect(new Date(witness!.expiresAt!).getTime()).toBeGreaterThan(fixtureNow);
+test('EPHEMERAL_WITNESS_ID : encore vivant quand on le lit longtemps après le chargement (#6969)', () => {
+  const later = Date.now() + 10 * 60_000;
+  setSystemTime(new Date(later));
+  try {
+    const witness = messagesOf(PROTECTION_CONVERSATION_ID).find((m) => m.id === EPHEMERAL_WITNESS_ID);
+    expect(new Date(witness?.expiresAt ?? 0).getTime()).toBe(later + 2 * 60_000);
+  } finally {
+    setSystemTime();
+  }
 });
 
 test('DELETED_WITNESS_ID : deletedAt posé ET contenu NON VIDE (la fuite doit pouvoir rougir)', () => {
@@ -183,6 +187,29 @@ test('DELETED_WITNESS_ID : deletedAt posé ET contenu NON VIDE (la fuite doit po
 test('BURNED_WITNESS_ID : viewOnceCount >= maxViewOnceCount (brûlé à l’arrivée)', () => {
   const witness = messagesOf(PROTECTION_CONVERSATION_ID).find((m) => m.id === BURNED_WITNESS_ID);
   expect(witness?.viewOnceCount ?? 0).toBeGreaterThanOrEqual(witness?.maxViewOnceCount ?? Infinity);
+});
+
+/**
+ * LE FLOUTÉ AVEC PIÈCE JOINTE (#5779) — `prot-2` ne porte que du texte : sans
+ * `prot-9`, aucun gate ne peut rougir si l'adresse d'une pièce floutée part À
+ * CÔTÉ du texte. Cette adresse n'est employée nulle part ailleurs dans la
+ * salle : le gate qui la cherche ne peut pas la trouver sur une autre rangée.
+ */
+test('prot-9 : flouté AVEC une image dont l’adresse n’est qu’à lui, sans déplacer le dernier message (#5779)', () => {
+  const room = messagesOf(PROTECTION_CONVERSATION_ID);
+  const witness = room.find((m) => m.id === 'prot-9');
+  const photo = witness?.attachments?.[0];
+
+  expect(witness?.isBlurred).toBe(true);
+  expect(witness?.messageType).toBe('image');
+  expect(photo?.mimeType.startsWith('image/')).toBe(true);
+  expect(photo?.fileUrl).toBeTruthy();
+  expect(room.flatMap((m) => m.attachments ?? []).filter((a) => a.fileUrl === photo?.fileUrl)).toHaveLength(1);
+  expect(JSON.stringify(room.flatMap((m) => m.sender?.avatar ?? []))).not.toContain(photo?.fileUrl ?? '');
+
+  expect(room.at(-1)?.id).toBe('prot-8');
+  const times = room.map((m) => m.createdAt.getTime());
+  expect(times).toEqual([...times].sort((a, b) => a - b));
 });
 
 test('l’aperçu de liste de la Salle sécurisée a un sujet flouté', () => {

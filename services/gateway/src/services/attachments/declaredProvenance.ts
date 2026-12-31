@@ -1,9 +1,9 @@
 import {
   capturedInAppOf,
+  parseDeclaredAttachmentOrigin,
   parseDeclaredAudioKind,
-  parseDeclaredOrigin,
   type AudioKind,
-  type DeclarableOrigin,
+  type DeclarableAttachmentOrigin,
 } from '@meeshy/shared/types/content-origin';
 import { parseDeclaredVoicemailCallId } from '@meeshy/shared/utils/voicemail';
 import type { AttachmentType } from '@meeshy/shared/types/attachment-type';
@@ -18,7 +18,7 @@ export type DeclaredProvenanceInput = {
 
 export type DeclaredProvenanceFields = {
   readonly capturedInApp: boolean;
-  readonly origin?: DeclarableOrigin;
+  readonly origin?: DeclarableAttachmentOrigin;
   readonly audioKind?: AudioKind;
   readonly voicemailCallId?: string;
 };
@@ -28,8 +28,8 @@ export type DeclaredProvenanceFields = {
  * par les deux portes d'upload (multipart et TUS), chiffrées comprises.
  *
  * Une déclaration invalide est IGNORÉE, jamais refusée : l'upload passe sans
- * origine. `forwarded` n'est pas déclarable. L'ancien `capturedInApp` vrai
- * seul vaut `captured`, et `capturedInApp` stocké vaut vrai exactement quand
+ * origine. `forwarded` n'est pas déclarable, ni `suggested` (un texte
+ * seulement, D8 #22890). L'ancien `capturedInApp` vrai seul vaut `captured`, et `capturedInApp` stocké vaut vrai exactement quand
  * l'origine est `captured`. Les clés absentes ne sont pas écrites : la ligne
  * d'un ancien client reste identique à celle d'hier.
  *
@@ -38,7 +38,7 @@ export type DeclaredProvenanceFields = {
  * `voicemailAdmission.ts` le juge quand la pièce rejoint son message.
  */
 export const declaredProvenanceFields = (input: DeclaredProvenanceInput): DeclaredProvenanceFields => {
-  const origin = parseDeclaredOrigin(input.declaredOrigin) ?? (input.legacyCapturedInApp ? 'captured' : null);
+  const origin = parseDeclaredAttachmentOrigin(input.declaredOrigin) ?? (input.legacyCapturedInApp ? 'captured' : null);
   const declaredKind = parseDeclaredAudioKind(input.declaredAudioKind, input.attachmentType);
   const voicemailCallId = declaredKind === 'voicemail' ? parseDeclaredVoicemailCallId(input.declaredVoicemailCallId) : null;
   const audioKind = declaredKind === 'voicemail' && !voicemailCallId ? 'voice' : declaredKind;

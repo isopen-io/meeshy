@@ -396,7 +396,7 @@ nonisolated enum ComposerSceneThumbnailRefresh {
 
 /// **Toucher (+) crée une scène — ou dit pourquoi non** (#5009).
 ///
-/// Au plafond de dix (`StoryComposerViewModel.canAddSlide`), `addSlide()` est un
+/// Au plafond (`StoryComposerViewModel.canAddSlide`), `addSlide()` est un
 /// no-op : un geste dont l'effet est invisible se lit exactement comme un
 /// bouton inerte. Le refus s'ANNONCE donc, il ne se tait pas.
 nonisolated enum ComposerSceneAddition: Equatable {
@@ -443,10 +443,10 @@ enum ComposerSlideRailCopy {
                bundle: .main)
     }
 
-    /// Le refus du onzième `(+)` (#5009) — dit, jamais tu.
+    /// Le refus du `(+)` de trop (#5009) — dit, jamais tu.
     static var capReached: String {
         String(localized: "composer.slide.rail.capReached",
-               defaultValue: "Dix scènes au maximum — supprimez-en une pour en créer une autre",
+               defaultValue: "Publication pleine — supprimez une scène pour en créer une autre",
                bundle: .main)
     }
 

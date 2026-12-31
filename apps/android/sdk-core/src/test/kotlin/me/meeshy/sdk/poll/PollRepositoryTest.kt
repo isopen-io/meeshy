@@ -16,6 +16,7 @@ import me.meeshy.sdk.model.poll.PollCreateOutcome
 import me.meeshy.sdk.model.poll.PollCreateRequest
 import me.meeshy.sdk.model.poll.PollCreated
 import me.meeshy.sdk.model.poll.PollOptionResult
+import me.meeshy.sdk.model.poll.PollReading
 import me.meeshy.sdk.model.poll.PollResults
 import me.meeshy.sdk.model.poll.PollVoteOutcome
 import me.meeshy.sdk.model.poll.PollVoteRequest
@@ -83,6 +84,25 @@ class PollRepositoryTest {
 
         assertThat(repository.refresh("c1", "m1")).isFalse()
         assertThat(repository.polls.value).isEmpty()
+    }
+
+    /** #26612 : garder un sondage au Kernel doit savoir s'il n'est pas venu faute de réseau, ou parce qu'on l'a refusé. */
+    @Test
+    fun `une lecture rend le sondage, ou dit si c'est le réseau ou le serveur qui l'a retenu`() = runTest {
+        val repository = repository()
+        val served = poll(mine = listOf("o1"))
+        coEvery { api.results("c1", "m1") } returns ApiResponse(success = true, data = served)
+        assertThat(repository.read("c1", "m1")).isEqualTo(PollReading.Served(served))
+        assertThat(repository.polls.value["m1"]).isEqualTo(served)
+
+        coEvery { api.results("c1", "m1") } throws IOException("hors ligne")
+        assertThat(repository.read("c1", "m1")).isEqualTo(PollReading.Offline)
+
+        coEvery { api.results("c1", "m1") } throws refusal(404, "POLL_NOT_FOUND")
+        assertThat(repository.read("c1", "m1")).isEqualTo(PollReading.Refused)
+
+        coEvery { api.results("c1", "m1") } returns ApiResponse(success = true, data = poll(messageId = "m2"))
+        assertThat(repository.read("c1", "m1")).isEqualTo(PollReading.Refused)
     }
 
     @Test

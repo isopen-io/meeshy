@@ -16,6 +16,7 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { sendSuccess, sendInternalError, sendNotFound, sendForbidden, sendBadRequest } from '../utils/response';
 import { writeConversationPreferences } from '../services/conversationPreferencesSync';
+import { withExistingConversations } from '../services/conversations/existingConversations';
 import { depreciee, dateDeRetrait } from '../utils/deprecation';
 import { deletedConversationsSchema } from './user-deletions-schemas';
 import { apiPath } from '@meeshy/shared/api/prefix';
@@ -847,27 +848,18 @@ export default async function userDeletionsRoutes(
         // `conversation` (mêmes six champs, rien de plus) : élargir la
         // charge de cette liste est un choix à part, pas un effet de bord
         // de ce correctif.
-        const deletedParticipants = await prisma.participant.findMany({
-          where: {
-            userId,
-            deletedForMe: { not: null },
-          },
-          select: {
-            conversationId: true,
-            deletedForMe: true,
-            conversation: {
-              select: {
-                id: true,
-                identifier: true,
-                title: true,
-                type: true,
-                avatar: true,
-                lastMessageAt: true,
-              },
-            },
-          },
-          orderBy: { deletedForMe: 'desc' },
-        });
+        const deletedParticipants = await withExistingConversations(
+          await prisma.participant.findMany({
+            where: { userId, deletedForMe: { not: null } },
+            select: { conversationId: true, deletedForMe: true },
+            orderBy: { deletedForMe: 'desc' },
+          }),
+          (ids) => prisma.conversation.findMany({
+            where: { id: { in: ids } },
+            take: ids.length,
+            select: { id: true, identifier: true, title: true, type: true, avatar: true, lastMessageAt: true },
+          }),
+        );
 
         return sendSuccess(reply, deletedParticipants.map((p) => ({
           conversationId: p.conversationId,

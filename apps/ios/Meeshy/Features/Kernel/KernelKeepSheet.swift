@@ -372,7 +372,7 @@ struct KernelKeepSheet: View {
         guard let message else { return items.contains(where: \.isPieceOnly) ? KernelKeptCopy.pieceOnly : nil }
         guard message.subject == .message else { return KernelBookmarkCopy.linkOnly }
         // Le dossier d'un fichier du message a son propre code : gardé dans un message, c'est celui du Kernel qui l'ouvre.
-        return message.categories.contains { model.mode(of: $0) == .ownCode } ? KernelKeptCopy.opensWithKernelCode : nil
+        return !model.isApart(.conversations) && message.categories.contains { model.mode(of: $0) == .ownCode } ? KernelKeptCopy.opensWithKernelCode : nil
     }
 
     private var tallestStage: CGFloat {
@@ -470,7 +470,7 @@ struct KernelKeepableDocument: View {
     @Environment(\.contentExitGate) private var exitGate
 
     var body: some View {
-        sheet.offering(action).mediaSaveFlow(coordinator).environment(\.composerPanelTint, Color(hex: sheet.accentColor))
+        ArrivingDocument(sheet: sheet.offering(action)).mediaSaveFlow(coordinator).environment(\.composerPanelTint, Color(hex: sheet.accentColor))
     }
 
     /// Ce qui se garde de ce document ; `nil` : rien ne s'offre.

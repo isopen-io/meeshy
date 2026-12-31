@@ -151,9 +151,11 @@ final class ProfileMotionViewModel: ObservableObject {
     /// L'interrupteur ne s'ouvre que si le partage global est actif ; le refermer reste toujours possible.
     var canShare: Bool { isGloballyEnabled }
 
+    /// Le réglage se demande AVEC ceux des autres rangées de la fiche (#26646), sans attendre d'abord la coupure globale.
     func load() async {
+        async let person = try? service.personSettings(userId: userId)
         await sharing.loadIfUnknown(from: service)
-        guard let served = try? await service.personSettings(userId: userId) else { return }
+        guard let served = await person else { return }
         settings = served
         sharing.note(shared: served.isShared, with: userId)
     }

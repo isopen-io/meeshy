@@ -66,20 +66,34 @@ const expectedBottom = (height: number) => {
   return `${threadInsets({ bottomEdgeHeight: height, safeAreaTop: safe.top, safeAreaBottom: safe.bottom }).bottom}px`;
 };
 
-function mount(params: { readonly withEdge: () => boolean; readonly height: number }) {
+function mount(params: {
+  readonly withEdge: () => boolean;
+  readonly height: number;
+  readonly withHeader?: () => boolean;
+  readonly headerHeight?: number;
+  readonly reserveHeader?: () => boolean;
+}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   mounted.push({ root, container });
   const seen = { renders: 0 };
   const host: { current: HTMLDivElement | null } = { current: null };
-  function Harness({ edge }: { readonly edge: boolean }) {
+  function Harness({ edge, header, reserve }: { readonly edge: boolean; readonly header: boolean; readonly reserve: boolean }) {
     seen.renders += 1;
     const ref = useRef<HTMLDivElement | null>(null);
     host.current = ref.current;
-    const { bottomEdgeRef } = useThreadInsets(ref);
+    const { bottomEdgeRef } = useThreadInsets(ref, { reserveHeader: reserve });
     return (
       <div ref={ref} data-testid="host">
+        {header ? (
+          <header
+            className="thread-header"
+            ref={(node) => {
+              if (node !== null) setHeight(node, params.headerHeight ?? 60);
+            }}
+          />
+        ) : null}
         {edge ? (
           <div
             ref={(node) => {
@@ -91,11 +105,19 @@ function mount(params: { readonly withEdge: () => boolean; readonly height: numb
       </div>
     );
   }
-  const render = () => act(() => root.render(<Harness edge={params.withEdge()} />));
+  const render = () =>
+    act(() =>
+      root.render(<Harness edge={params.withEdge()} header={params.withHeader?.() ?? false} reserve={params.reserveHeader?.() ?? false} />),
+    );
   render();
   const hostNode = () => container.querySelector<HTMLElement>('[data-testid="host"]');
   return { renders: () => seen.renders, host: hostNode, render };
 }
+
+const expectedTop = (headerHeight: number, reserve: boolean) => {
+  const safe = safeAreaInsets();
+  return reserve ? `${Math.max(headerHeight, safe.top)}px` : `${safe.top}px`;
+};
 
 test("la réserve basse est posée sur l'hôte dès le montage, mesurée sur le bord bas", () => {
   const probe = mount({ withEdge: () => true, height: 64 });
@@ -121,4 +143,64 @@ test('le bord bas qui se démonte rend la réserve de repli (Résumé Vivant)', 
   edge = false;
   probe.render();
   expect(probe.host()?.style.getPropertyValue('--thread-pad-bottom')).toBe(expectedBottom(0));
+});
+
+test('en Résumé, la réserve haute vaut la hauteur mesurée de l’en-tête dès le montage (#6358)', () => {
+  const probe = mount({ withEdge: () => false, height: 0, withHeader: () => true, headerHeight: 60, reserveHeader: () => true });
+  expect(probe.host()?.style.getPropertyValue('--thread-pad-top')).toBe(expectedTop(60, true));
+});
+
+test('hors Résumé, la même en-tête mesurée ne réserve rien de plus que l’encoche', () => {
+  const probe = mount({ withEdge: () => false, height: 0, withHeader: () => true, headerHeight: 60, reserveHeader: () => false });
+  expect(probe.host()?.style.getPropertyValue('--thread-pad-top')).toBe(expectedTop(60, false));
+});
+
+test('l’en-tête qui se déplie puis se replie met la réserve à jour sans re-rendre le fil', () => {
+  const probe = mount({ withEdge: () => false, height: 0, withHeader: () => true, headerHeight: 60, reserveHeader: () => true });
+  const renders = probe.renders();
+  const header = probe.host()?.querySelector('.thread-header');
+  expect(header).not.toBeNull();
+  const observed = observers.find((entry) => entry.target === header);
+  expect(observed).toBeDefined();
+  setHeight(header!, 132);
+  act(() => observed!.callback([], observed as unknown as ResizeObserver));
+  expect(probe.host()?.style.getPropertyValue('--thread-pad-top')).toBe(expectedTop(132, true));
+  expect(probe.renders()).toBe(renders);
+  setHeight(header!, 60);
+  act(() => observed!.callback([], observed as unknown as ResizeObserver));
+  expect(probe.host()?.style.getPropertyValue('--thread-pad-top')).toBe(expectedTop(60, true));
+  expect(probe.renders()).toBe(renders);
+});
+
+test('sans en-tête monté (squelette), la réserve retombe sur l’encoche, puis suit l’en-tête qui apparaît', () => {
+  let header = false;
+  const probe = mount({ withEdge: () => false, height: 0, withHeader: () => header, headerHeight: 60, reserveHeader: () => true });
+  expect(probe.host()?.style.getPropertyValue('--thread-pad-top')).toBe(expectedTop(60, false));
+  header = true;
+  probe.render();
+  expect(probe.host()?.style.getPropertyValue('--thread-pad-top')).toBe(expectedTop(60, true));
+});
+
+test('l’en-tête qui se démonte rend la réserve de repli, jamais l’ancienne hauteur', () => {
+  let header = true;
+  const probe = mount({ withEdge: () => false, height: 0, withHeader: () => header, headerHeight: 60, reserveHeader: () => true });
+  expect(probe.host()?.style.getPropertyValue('--thread-pad-top')).toBe(expectedTop(60, true));
+  header = false;
+  probe.render();
+  expect(probe.host()?.style.getPropertyValue('--thread-pad-top')).toBe(expectedTop(60, false));
+});
+
+test('bascule hors Résumé puis retour : la réserve suit le drapeau, sans constante', () => {
+  let reserve = false;
+  const probe = mount({ withEdge: () => false, height: 0, withHeader: () => true, headerHeight: 60, reserveHeader: () => reserve });
+  expect(probe.host()?.style.getPropertyValue('--thread-pad-top')).toBe(expectedTop(60, false));
+  reserve = true;
+  probe.render();
+  expect(probe.host()?.style.getPropertyValue('--thread-pad-top')).toBe(expectedTop(60, true));
+  reserve = false;
+  probe.render();
+  expect(probe.host()?.style.getPropertyValue('--thread-pad-top')).toBe(expectedTop(60, false));
+  reserve = true;
+  probe.render();
+  expect(probe.host()?.style.getPropertyValue('--thread-pad-top')).toBe(expectedTop(60, true));
 });

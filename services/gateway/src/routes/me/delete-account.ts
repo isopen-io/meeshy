@@ -12,6 +12,7 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { buildDeletionPageUrl } from '../../utils/email-secret-link';
 import { withdrawRitualSharesOfUser } from '../../services/relations/ritualShareWithdrawal';
+import { returnWithOwnNumber } from '../../services/auth/returning-number';
 
 const logger = enhancedLogger.child({ module: 'DeleteAccount' });
 
@@ -61,7 +62,7 @@ export async function deleteAccountRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const authContext = (request as unknown as UnifiedAuthRequest).authContext;
 
-      if (!authContext?.isAuthenticated || !authContext?.registeredUser) {
+      if (!authContext?.isAuthenticated || !authContext?.registeredUser || !authContext.userId) {
         return sendUnauthorized(reply, 'Authentication required', { code: 'UNAUTHORIZED' });
       }
 
@@ -91,16 +92,16 @@ export async function deleteAccountRoutes(fastify: FastifyInstance) {
         if (expiredRequests > 0) {
           // #14924 — le compte revient : une purge de fin de grâce en panne ne lui rend aucun partage du rituel.
           await withdrawRitualSharesOfUser(fastify.prisma, { userId });
-          await fastify.prisma.$transaction([
+          await returnWithOwnNumber(fastify.prisma, userId, (number) => fastify.prisma.$transaction([
             fastify.prisma.accountDeletionRequest.updateMany({
               where: { userId, status: 'GRACE_PERIOD_EXPIRED' },
               data: { status: 'CANCELLED', cancelledAt: new Date(), confirmTokenHash: 'revoked', cancelTokenHash: 'revoked' }
             }),
             fastify.prisma.user.update({
               where: { id: userId },
-              data: { isActive: true, deletedAt: null }
+              data: { isActive: true, deletedAt: null, ...number }
             })
-          ]);
+          ]));
         }
 
         const confirmToken = crypto.randomBytes(32).toString('base64url');

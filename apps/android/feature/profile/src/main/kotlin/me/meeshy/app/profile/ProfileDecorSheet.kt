@@ -112,7 +112,7 @@ fun ProfileDecorSheet(
     val uploadError = upload.error?.let { stringResource(it.messageRes()) }
     val haptics = rememberMeeshyHaptics()
     val bannerRetouch = rememberEntityImageRetouch(uploadViewModel::onImagePicked)
-    val pickImage = rememberEntityImagePicker(bannerRetouch::offer)
+    val pickImage = rememberEntityImagePicker(bannerRetouch)
     val pickBanner = { pickImage(ImageUploadTarget.BANNER) }
     val errorText = stringResource(R.string.profile_decor_error)
     val view = LocalView.current

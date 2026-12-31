@@ -7,6 +7,8 @@ import os
 extension MeeshyApp {
     func runLaunchSequence() async {
         prepareProcess()
+        // De nouveau : un réveil avant le premier déverrouillage n'a pas pu lire les codes.
+        ReinstalledSessionGate().settle()
         await wireNotificationToasts()
         await bootCaches()
         let bootSession = dependencies.storeRouter.current
@@ -43,6 +45,8 @@ extension MeeshyApp {
         NotificationToastManager.shared.conversationPresentationProvider = { conversationId in
             WidgetDataManager.shared.conversationToastPresentation(forId: conversationId)
         }
+        // À code ou rangée dans le Kernel, directe ou de groupe : jamais annoncée dans l'app (#26802).
+        NotificationToastManager.shared.conversationIsProtected = { ConversationLockManager.shared.mayBeLocked($0) }
         NotificationToastManager.shared.hapticPlayer = {
             HapticFeedback.light()
         }
@@ -74,6 +78,7 @@ extension MeeshyApp {
         Task { await SharePendingSendConsumer.shared.consumeAll() }
         Task { await ShareComposeHandoffConsumer.shared.consumeNext() }
         ShareRelayConsumer.shared.consumeNext()
+        KernelQueueRunner.shared.recall()
         UserPreferencesManager.shared.onSettingsMutationEnqueued = {
             Task { await OutboxFlushTrigger.flushNow() }
         }

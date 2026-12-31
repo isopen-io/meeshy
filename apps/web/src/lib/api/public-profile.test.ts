@@ -300,3 +300,125 @@ describe('PUBLIC_PROFILE_STALE_TIME', () => {
     expect(PUBLIC_PROFILE_STALE_TIME).toBe(60_000);
   });
 });
+
+/**
+ * **LES ADRESSES SERVIES D'UN AUTRE** (#19177, lot #18879) — le serveur sert
+ * `addresses` par défaut (`withServedAddresses`) ; le décodeur doit les
+ * laisser entrer dans la vue, revalidées, et rien de plus.
+ * Champ absent (ancien serveur, rien servi) ⇒ `undefined` : la fiche actuelle.
+ */
+describe('decodePublicProfileView — les adresses servies (#19177)', () => {
+  const WIRE_ADDRESS_TRACKED = {
+    id: 'a1',
+    title: 'Portfolio',
+    url: 'https://leomarchetti.photo',
+    glyph: 'site',
+    trackedPath: '/l/Ab3xYz',
+  } as const;
+  const WIRE_ADDRESS_DIRECT = {
+    id: 'a2',
+    title: 'Musique',
+    url: 'https://soundcloud.com/aissa',
+    glyph: 'music',
+  } as const;
+
+  test('les adresses servies entrent dans l’ordre servi, glyphe et `trackedPath` compris', () => {
+    const view = decodePublicProfileView({ ...WIRE_THIRD_PARTY, addresses: [WIRE_ADDRESS_DIRECT, WIRE_ADDRESS_TRACKED] });
+    expect(view?.addresses).toEqual([
+      { id: 'a2', title: 'Musique', url: 'https://soundcloud.com/aissa', glyph: 'music' },
+      { id: 'a1', title: 'Portfolio', url: 'https://leomarchetti.photo/', glyph: 'site', trackedPath: '/l/Ab3xYz' },
+    ]);
+    /* Le reste de la vue ne bouge pas : la relation et les compteurs y sont. */
+    expect(view?.relation).toBe('none');
+    expect(view?.stats?.postsCount).toBe(7);
+  });
+
+  test('une URL sans schéma est normalisée en `https`, comme à l’écriture', () => {
+    const view = decodePublicProfileView({ ...WIRE_THIRD_PARTY, addresses: [{ id: 'a3', title: 'Studio', url: 'aissandiaye.studio', glyph: 'site' }] });
+    expect(view?.addresses).toEqual([{ id: 'a3', title: 'Studio', url: 'https://aissandiaye.studio/', glyph: 'site' }]);
+  });
+
+  test('le cercle, la position, les clics et le masquage ne partent pas dans la vue', () => {
+    const view = decodePublicProfileView({
+      ...WIRE_THIRD_PARTY,
+      addresses: [{ ...WIRE_ADDRESS_TRACKED, circle: 'PUBLIC', position: 0, clicks: 42, isShown: true }],
+    });
+    expect(view?.addresses).toEqual([
+      { id: 'a1', title: 'Portfolio', url: 'https://leomarchetti.photo/', glyph: 'site', trackedPath: '/l/Ab3xYz' },
+    ]);
+  });
+
+  test('champ absent (ancien serveur, rien servi) ⇒ `undefined`, jamais une liste inventée', () => {
+    expect(decodePublicProfileView(WIRE_THIRD_PARTY)?.addresses).toBeUndefined();
+    expect(decodePublicProfileView({ ...WIRE_THIRD_PARTY, addresses: null })?.addresses).toBeUndefined();
+    expect(decodePublicProfileView({ ...WIRE_THIRD_PARTY, addresses: 'https://leomarchetti.photo' })?.addresses).toBeUndefined();
+  });
+
+  test('une URL invalide écarte la ligne, les autres passent', () => {
+    for (const url of ['javascript:alert(1)', 'https://127.0.0.1/site', 'https://localhost/site', 'https://user:secret@exemple.com/', 'ftp://exemple.com/fichier', 'https://exemple']) {
+      const view = decodePublicProfileView({ ...WIRE_THIRD_PARTY, addresses: [{ id: 'bad', title: 'Piège', url, glyph: 'site' }, WIRE_ADDRESS_DIRECT] });
+      expect(view?.addresses).toEqual([{ id: 'a2', title: 'Musique', url: 'https://soundcloud.com/aissa', glyph: 'music' }]);
+    }
+  });
+
+  test('un glyphe inconnu ou absent retombe sur le défaut partagé : une adresse ne disparaît pas pour une icône plus récente que nous', () => {
+    for (const glyph of ['banane', undefined]) {
+      const view = decodePublicProfileView({ ...WIRE_THIRD_PARTY, addresses: [{ id: 'a9', title: 'Studio', url: 'https://exemple.com', glyph }] });
+      expect(view?.addresses?.map((address) => address.glyph)).toEqual(['site']);
+    }
+  });
+
+  test('un titre vide ou un identifiant vide écarte la ligne', () => {
+    const view = decodePublicProfileView({
+      ...WIRE_THIRD_PARTY,
+      addresses: [
+        { id: 'bad1', title: '', url: 'https://exemple.com', glyph: 'site' },
+        { id: 'bad2', title: '   ', url: 'https://exemple.com', glyph: 'site' },
+        { id: '', title: 'Sans identifiant', url: 'https://exemple.com', glyph: 'site' },
+        WIRE_ADDRESS_DIRECT,
+      ],
+    });
+    expect(view?.addresses).toEqual([{ id: 'a2', title: 'Musique', url: 'https://soundcloud.com/aissa', glyph: 'music' }]);
+  });
+
+  test('un `trackedPath` hors de `/l/<jeton>` est abandonné, l’adresse reste sur son URL', () => {
+    for (const trackedPath of ['/l/', '/l/Ab3xYz/extra', '//evil.example/l/Ab3xYz', 'https://meeshy.me/l/Ab3xYz', '/u/kwame-mensah', 'javascript:alert(1)']) {
+      const view = decodePublicProfileView({ ...WIRE_THIRD_PARTY, addresses: [{ ...WIRE_ADDRESS_TRACKED, trackedPath }] });
+      expect(view?.addresses).toEqual([{ id: 'a1', title: 'Portfolio', url: 'https://leomarchetti.photo/', glyph: 'site' }]);
+    }
+  });
+
+  test('le décodage est borné à douze adresses servies, dans l’ordre servi', () => {
+    const thirteen = Array.from({ length: 13 }, (_, index) => ({ id: `a${index + 1}`, title: `Adresse ${index + 1}`, url: `https://exemple${index + 1}.com`, glyph: 'site' as const }));
+    const view = decodePublicProfileView({ ...WIRE_THIRD_PARTY, addresses: thirteen });
+    expect(view?.addresses?.map((address) => address.id)).toEqual(thirteen.slice(0, 12).map((address) => address.id));
+  });
+});
+
+describe('decodePublicProfileView — ce qui est fermé (#19177, loi 4 #19674)', () => {
+  test('les adresses fermées par cercle ne traversent pas : ni compte, ni cercle, ni titre', () => {
+    const view = decodePublicProfileView({ ...WIRE_THIRD_PARTY, lockedAddresses: [{ circle: 'FRIEND', count: 2, title: 'Cache', url: 'https://cache.example' }] });
+    expect(JSON.stringify(view)).not.toContain('lockedAddresses');
+    expect(JSON.stringify(view)).not.toContain('Cache');
+    expect(view?.addresses).toBeUndefined();
+  });
+});
+
+describe('decodePublicProfileView — les communautés ouvertes (#19340)', () => {
+  const PHOTO = { id: 'c1', identifier: 'mshy_1', name: 'Photographes', avatar: null, memberCount: 42, isMember: true } as const;
+
+  test('elles entrent dans l’ordre servi, effectif et appartenance compris', () => {
+    const music = { id: 'c2', identifier: 'mshy_2', name: 'Musiciens', avatar: 'media:avatar', memberCount: 7, isMember: false } as const;
+    expect(decodePublicProfileView({ ...WIRE_THIRD_PARTY, openCommunities: [PHOTO, music] })?.openCommunities).toEqual([PHOTO, music]);
+  });
+
+  test('une ligne illisible est écartée ; seul un `true` servi vaut membre', () => {
+    const view = decodePublicProfileView({ ...WIRE_THIRD_PARTY, openCommunities: [{ ...PHOTO, isMember: 'oui' }, { identifier: 'mshy_2', name: 'Sans id' }, null] });
+    expect(view?.openCommunities).toEqual([{ ...PHOTO, isMember: false }]);
+  });
+
+  test('champ absent (ancien serveur) ou vide ⇒ `undefined`', () => {
+    expect(decodePublicProfileView(WIRE_THIRD_PARTY)?.openCommunities).toBeUndefined();
+    expect(decodePublicProfileView({ ...WIRE_THIRD_PARTY, openCommunities: [] })?.openCommunities).toBeUndefined();
+  });
+});

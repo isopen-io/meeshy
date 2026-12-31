@@ -29,6 +29,8 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
   },
 }));
 
+import { activeMembersAsked, openCommunitiesAsked } from '../../../helpers/community-activity-asked';
+import { activeMembers, closedCommunities, departedMembers } from '../../../../services/community-activity-reads';
 import { registerCommunityOversightRoutes } from '../../../../routes/admin/communities-oversight';
 import { registerContentRoutes } from '../../../../routes/admin/content';
 
@@ -69,7 +71,7 @@ function makePrisma(row: Row | null = communityRow()) {
       update: jest.fn<any>().mockResolvedValue({}),
     },
     communityMember: {
-      count: jest.fn<any>(async (args: { where: Row }) => (args.where.isActive === true ? 42 : 7)),
+      count: jest.fn<any>(async (args: { where: Row }) => (activeMembersAsked(args.where) ? 42 : 7)),
       findMany: jest.fn<any>(),
     },
     conversation: {
@@ -211,7 +213,7 @@ describe('GET /admin/communities/:communityId — la fiche', () => {
 
     const args = prisma.communityMember.findMany.mock.calls[0][0];
     expect(args.take).toBe(20);
-    expect(args.where).toMatchObject({ communityId: COMMUNITY, isActive: true });
+    expect(args.where).toMatchObject({ communityId: COMMUNITY, ...activeMembers });
     expect(args.where.role.in.sort()).toEqual(['admin', 'moderator']);
     await app.close();
   });
@@ -378,7 +380,7 @@ describe('GET /admin/communities/:communityId/members — les membres', () => {
     expect(args.where).toEqual({
       communityId: COMMUNITY,
       role: 'moderator',
-      isActive: false,
+      ...departedMembers,
       user: {
         OR: [
           { username: { contains: 'awa', mode: 'insensitive' } },
@@ -593,14 +595,15 @@ describe('GET /admin/communities — la liste étendue', () => {
     const prisma = makePrisma();
     await (await buildApp(prisma)).inject({ method: 'GET', url: '/communities' });
     const select = prisma.community.findMany.mock.calls[0][0].select;
-    expect(select._count.select.members).toEqual({ where: { isActive: true } });
+    expect(select._count.select.members).toEqual({ where: activeMembers });
   });
 
   it('filtre par activation', async () => {
     const prisma = makePrisma();
     const app = await buildApp(prisma);
     await app.inject({ method: 'GET', url: '/communities?isActive=false' });
-    expect(prisma.community.findMany.mock.calls[0][0].where.isActive).toBe(false);
+    expect(prisma.community.findMany.mock.calls[0][0].where).toEqual({ AND: [closedCommunities] });
+    expect(prisma.community.count.mock.calls[0][0].where).toEqual({ AND: [closedCommunities] });
     await app.close();
   });
 
@@ -633,9 +636,9 @@ describe('communautés — le geste se voit chez les membres (#18435)', () => {
   async function buildWithSocket(row: Row) {
     const prisma = makePrisma(row);
     prisma.community.findFirst = jest.fn<any>(async (args: { where: Row }) =>
-      args.where.isActive === true && row.isActive === true ? { ...row, isPrivate: true } : null);
+      openCommunitiesAsked(args.where) && row.deletedAt === null ? { ...row, isPrivate: true } : null);
     prisma.communityMember.findMany = jest.fn<any>(async (args: { where: Row }) =>
-      args.where.isActive === true ? [{ userId: JEAN }] : []);
+      activeMembersAsked(args.where) ? [{ userId: JEAN }] : []);
     const emitted: Array<{ room: string; event: string; payload: any }> = [];
     const app = Fastify({ logger: false });
     app.decorate('prisma', prisma);
@@ -662,7 +665,7 @@ describe('communautés — le geste se voit chez les membres (#18435)', () => {
   });
 
   it("une communauté désactivée n'annonce rien", async () => {
-    const { app, emitted } = await buildWithSocket(communityRow({ isActive: false }));
+    const { app, emitted } = await buildWithSocket(communityRow({ isActive: false, deletedAt: new Date('2026-09-20') }));
     await patch(app, { isActive: false, isPrivate: true, reason: REASON_TEXT });
     await settle();
 

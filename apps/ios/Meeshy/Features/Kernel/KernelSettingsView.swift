@@ -22,7 +22,7 @@ struct KernelSettingsView: View {
     @ObservedObject var model: KernelVaultModel
     var accountHasPassword: @MainActor () async -> Bool? = { try? await AuthService.shared.hasPassword() }
     @State private var changingCode = false
-    @State private var ownCodeFor: KernelCategory?
+    @State private var ownCodeFor: KernelFolderDoor?
     @State private var removal = KernelOwnCodeRequest()
     @State private var refusal: String?
     @State private var destroying = false
@@ -43,12 +43,16 @@ struct KernelSettingsView: View {
             if model.servesMessages, KernelStay.served.count > 1 { KernelStaySection(account: model.account()) }
             Section {
                 ForEach(KernelCategory.allCases) { category in
-                    Toggle(KernelCategoryLabel.title(category), isOn: ownCodeBinding(category))
+                    Toggle(KernelCategoryLabel.title(category), isOn: ownCodeBinding(.media(category)))
                 }
-                // Sans second code possible : la ligne dit lequel les ouvre.
+                // Sans second code possible, la ligne dit lequel les ouvre.
                 if model.servesMessages {
                     ForEach(KernelKeptShelf.Folder.allCases, id: \.self) { folder in
-                        LabeledContent(KernelKeptLabel.title(folder), value: KernelSetupCopy.kernelCode)
+                        if model.status?.separates(folder.separate) == true {
+                            Toggle(KernelKeptLabel.title(folder), isOn: ownCodeBinding(.kept(folder.separate)))
+                        } else {
+                            LabeledContent(KernelKeptLabel.title(folder), value: KernelSetupCopy.kernelCode)
+                        }
                     }
                 }
             } header: {
@@ -57,7 +61,8 @@ struct KernelSettingsView: View {
                 // Un pied de section ne pose que sa première vue.
                 VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                     Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Un second code, même identique. Les échecs comptent pour tout le Kernel."))
-                    if model.servesMessages { Text(KernelKeptCopy.opensWithKernelCode) }
+                    if model.servesMessages, !model.isApart(.conversations) { Text(KernelKeptCopy.opensWithKernelCode) }
+                    if KernelSeparateFolder.allCases.contains(where: { model.status?.separates($0) == true }) { Text(KernelKeptCopy.apartNotice) }
                 }
             }
             Section {
@@ -71,17 +76,20 @@ struct KernelSettingsView: View {
         .navigationTitle(String(localized: "kernel.settings", defaultValue: "Réglages du Kernel"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } } }
         .sheet(isPresented: $changingCode) { KernelNewCodeSheet(title: String(localized: "kernel.settings.newCode", defaultValue: "Nouveau code")) { await model.changeVaultCode(to: $0, kind: $1) } }
-        .sheet(item: $ownCodeFor) { category in
-            KernelNewCodeSheet(title: String(localized: "kernel.settings.categoryCode", defaultValue: "Code de \(KernelCategoryLabel.title(category))")) { code, _ in
-                await model.setOwnCode(code, for: category)
+        .sheet(item: $ownCodeFor) { folder in
+            KernelNewCodeSheet(title: String(localized: "kernel.settings.categoryCode", defaultValue: "Code de \(folder.title)")) { code, _ in
+                switch folder {
+                case .media(let category): await model.setOwnCode(code, for: category)
+                case .kept(let folder): await model.apart.setCode(code, for: folder)
+                }
             }
         }
-        .sheet(item: $removal.asked, onDismiss: removeReopened) { category in
+        .sheet(item: $removal.asked, onDismiss: removeReopened) { folder in
             NavigationStack {
-                KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { removal.asked = nil }, onOpened: {
-                    if !removal.opened(category) { model.categoryLeft(category) }
+                KernelUnlockView(model: model, info: model.lockInfo, category: folder.category, kept: folder.kept, onCancel: { removal.asked = nil }, onOpened: {
+                    if !removal.opened(folder) { left(folder) }
                 })
-                .environment(\.kernelUnlockIsAbandoned) { removal.asked != category }
+                .environment(\.kernelUnlockIsAbandoned) { removal.asked != folder }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(KernelHomeCopy.cancel) { removal.asked = nil } } }
             }
         }
@@ -92,43 +100,64 @@ struct KernelSettingsView: View {
         .sheet(isPresented: $destroying) { KernelDestroyConfirmView(model: model, accountHasPassword: accountHasPassword) }
     }
 
-    private func ownCodeBinding(_ category: KernelCategory) -> Binding<Bool> {
+    private func ownCodeBinding(_ folder: KernelFolderDoor) -> Binding<Bool> {
         Binding(
-            get: { model.mode(of: category) == .ownCode },
+            get: { hasOwnCode(folder) },
             set: { enabled in
-                if enabled { ownCodeFor = category } else { turnOffOwnCode(of: category) }
+                if enabled { ownCodeFor = folder } else { turnOffOwnCode(of: folder) }
             })
     }
 
-    private func turnOffOwnCode(of category: KernelCategory) {
+    private func hasOwnCode(_ folder: KernelFolderDoor) -> Bool {
+        switch folder {
+        case .media(let category): model.mode(of: category) == .ownCode
+        case .kept(let folder): model.isApart(folder.chip)
+        }
+    }
+
+    private func left(_ folder: KernelFolderDoor) {
+        switch folder {
+        case .media(let category): model.categoryLeft(category)
+        case .kept(let folder): model.apart.left(folder)
+        }
+    }
+
+    private func removal(of folder: KernelFolderDoor) async -> KernelOwnCodeRemoval {
+        switch folder {
+        case .media(let category): await model.turnOffOwnCode(of: category)
+        case .kept(let folder): await model.apart.removeCode(of: folder)
+        }
+    }
+
+    private func turnOffOwnCode(of folder: KernelFolderDoor) {
         Task {
-            switch await model.turnOffOwnCode(of: category) {
+            switch await removal(of: folder) {
             case .removed: break
-            case .needsItsCode: removal.asked = category
+            case .needsItsCode: removal.asked = folder
             case .refused(let reason): refusal = reason
             }
         }
     }
 
     private func removeReopened() {
-        if let category = removal.takeReopened() { turnOffOwnCode(of: category) }
+        if let folder = removal.takeReopened() { turnOffOwnCode(of: folder) }
     }
 }
 
 /// Le dossier refermé dont on retire le code : ce code se demande d'abord. « Annuler » pendant qu'il se vérifie renonce au
 /// retrait, même si le code était bon.
 nonisolated struct KernelOwnCodeRequest: Equatable {
-    var asked: KernelCategory?
-    private(set) var reopened: KernelCategory?
+    var asked: KernelFolderDoor?
+    private(set) var reopened: KernelFolderDoor?
 
     /// `false` : plus personne ne l'attend.
-    mutating func opened(_ category: KernelCategory) -> Bool {
-        guard asked == category else { return false }
-        (asked, reopened) = (nil, category)
+    mutating func opened(_ folder: KernelFolderDoor) -> Bool {
+        guard asked == folder else { return false }
+        (asked, reopened) = (nil, folder)
         return true
     }
 
-    mutating func takeReopened() -> KernelCategory? {
+    mutating func takeReopened() -> KernelFolderDoor? {
         defer { reopened = nil }
         return reopened
     }

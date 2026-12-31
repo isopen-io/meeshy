@@ -209,11 +209,8 @@ extension ConversationViewModel {
         hasNewerMessages = false
         // Also clear any active in-conversation search state so the results
         // banner / filter never linger after returning to the latest window.
-        currentSearchQuery = nil
-        stateStore.currentSearchQuery = nil
-        searchResults = []
-        stateStore.searchResults = []
-        searchHasMore = false
+        searchHandler.clear()
+        publishSearchState()
 
         // Restore the latest window from GRDB; the store observation surfaces
         // the updated messages slice automatically — no snapshot-restore needed.

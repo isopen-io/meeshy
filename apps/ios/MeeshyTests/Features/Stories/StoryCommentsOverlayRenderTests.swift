@@ -69,6 +69,49 @@ final class StoryCommentsOverlayRenderTests: XCTestCase {
         XCTAssertNotEqual(Self.inputs(comments: comments), Self.inputs(comments: edited))
     }
 
+    /// La suite offerte, puis en route : le bouton paraît, et son anneau répond à l'appui (#26661).
+    func test_theNextPage_rebuildsTheOverlay() {
+        let comments = Self.comments()
+        var offered = Self.inputs(comments: comments)
+        offered.nextPage = .offered
+        var loading = offered
+        loading.nextPage = .loading
+        XCTAssertNotEqual(Self.inputs(comments: comments), offered)
+        XCTAssertNotEqual(offered, loading)
+    }
+
+    // MARK: - Qui fait descendre la liste (#26661)
+
+    private static func tail(_ ages: [Double]) -> StoryCommentsTail {
+        StoryCommentsTail(of: ages.map {
+            FeedComment(id: "c\($0)", author: "Ana", content: "x", timestamp: Date(timeIntervalSince1970: 1_000 - $0))
+        })
+    }
+
+    func test_theFirstRows_bringTheListToItsEnd() {
+        XCTAssertTrue(Self.tail([1, 2]).isFollowed(from: Self.tail([])))
+    }
+
+    func test_aSentComment_bringsTheListToIt() {
+        XCTAssertTrue(Self.tail([1, 2, 0]).isFollowed(from: Self.tail([1, 2])))
+    }
+
+    /// Lire la suite ne déplace pas le lecteur : les lignes plus anciennes arrivent sous lui.
+    func test_anOlderPage_leavesTheReaderWhereHeIs() {
+        XCTAssertFalse(Self.tail([1, 2, 3, 4]).isFollowed(from: Self.tail([1, 2])))
+        XCTAssertFalse(Self.tail([0, 1, 2]).isFollowed(from: Self.tail([1, 2])), "un nouveau en tête non plus")
+        XCTAssertFalse(Self.tail([1]).isFollowed(from: Self.tail([1, 2])), "ni une ligne supprimée")
+    }
+
+    /// The disk keeps dates to the second, the gateway serves milliseconds: the same last row, read again, is not a
+    /// newer one.
+    func test_theSameLastRow_readAgain_leavesTheReaderWhereHeIs() {
+        XCTAssertFalse(Self.tail([0, 1, 1.8]).isFollowed(from: StoryCommentsTail(of: [
+            FeedComment(id: "c1.0", author: "Ana", content: "x", timestamp: Date(timeIntervalSince1970: 999)),
+            FeedComment(id: "c1.8", author: "Ana", content: "x", timestamp: Date(timeIntervalSince1970: 998)),
+        ])))
+    }
+
     func test_aLike_rebuildsTheOverlay() {
         let comments = Self.comments()
         XCTAssertNotEqual(Self.inputs(comments: comments), Self.inputs(comments: comments, likedIds: ["c1"]))
@@ -174,170 +217,31 @@ final class StoryCommentsKitGuardTests: XCTestCase {
         XCTAssertTrue(mark.contains("meeshyWithMotion(.morph, reduceMotion: reduceMotion) { translation.show(language, of: content) }"))
     }
 
-    /// Une seule bannière de citation, son ✕ au verre du kit.
-    func test_bothQuoteBanners_areOneBanner_withAGlassCancel() throws {
+    /// #25588 — une seule bannière de citation, son ✕ au verre du kit : la réponse privée et la réponse à un commentaire
+    /// dans le lecteur de stories, dans un fil et dans le détail d'une publication.
+    func test_everyQuoteBanner_isTheSameBanner_withAGlassCancel() throws {
+        let shared = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/CommentSheetBanners.swift")
+        XCTAssertTrue(shared.contains("MeeshyGlassButton(systemImage: \"xmark\""))
+        XCTAssertTrue(shared.contains("size: .s32"))
         let bar = try source("StoryViewerView+CanvasComposerBar.swift")
         let reply = try source("StoryPrivateReply.swift")
-        XCTAssertTrue(bar.contains("StoryQuoteBanner("))
-        XCTAssertTrue(reply.contains("StoryQuoteBanner("))
-        XCTAssertTrue(reply.contains("MeeshyGlassButton(systemImage: \"xmark\""))
-        XCTAssertTrue(reply.contains("size: .s32"))
+        XCTAssertTrue(reply.contains("QuoteBanner("))
+        let hosts = try [bar, MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift"),
+                         MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift")]
+        for text in hosts {
+            XCTAssertTrue(text.contains("CommentReplyBanner(reply: reply, ground: "))
+            XCTAssertFalse(text.contains("a11y.comment.cancel_reply"), "aucune bannière recopiée à la main")
+        }
         for text in [bar, reply] {
             XCTAssertFalse(text.contains(".frame(width: 22, height: 22)"))
             XCTAssertFalse(text.contains(".spring("))
         }
         XCTAssertTrue(bar.contains("meeshyWithMotion(.rise, reduceMotion: reduceMotion)"))
     }
-}
 
-// MARK: - #25565 — les attentes et les actions des états du lecteur, par le kit
-
-final class StoryReaderWaitsAndActionsGuardTests: XCTestCase {
-
-    private func source(_ path: String) throws -> String {
-        MyStoriesSourceCorpus.strippingComments(try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/\(path)"))
-    }
-
-    /// Ouverture depuis une notification, conteneur qui cherche la story,
-    /// buffering : une seule attente, celle du contrôle de transfert du kit.
-    func test_everyReaderWait_isTheKitTransferControl() throws {
-        let ring = try source("Views/StoryPlaybackStallIndicator.swift")
-        XCTAssertTrue(ring.contains("MeeshyMediaTransferControl(state: .downloading(progress: nil)"))
-        for path in ["Views/StoryPlaybackStallIndicator.swift", "Views/StoryViewerContainer.swift",
-                     "Notifications/StoryNotificationLoadingView.swift"] {
-            let text = try source(path)
-            XCTAssertFalse(text.contains("ProgressView("), "\(path) : un spinner fait main")
-            XCTAssertTrue(text.contains("StoryReaderWaitingRing("), "\(path) : l'attente commune")
-        }
-    }
-
-    /// stories-36 : « Fermer » doublait le ✕ de la barre du haut.
-    func test_theNotFoundState_offersRetryOnly_besideTheTopBarClose() throws {
-        let container = try source("Views/StoryViewerContainer.swift")
-        XCTAssertFalse(container.contains("\"common.close\""))
-        XCTAssertTrue(container.contains("FullscreenTopBar(onClose:"))
-        XCTAssertTrue(container.contains("MeeshyButton(String(localized: \"story.viewer.retry\""))
-    }
-
-    /// stories-37 / 38 : les états d'absence et la sentinelle parlent par le bouton du kit.
-    func test_absenceStatesAndSentinel_useTheKitButton() throws {
-        for path in ["Notifications/StoryNotificationOfflineContent.swift",
-                     "Notifications/StoryExpiredContent.swift", "Views/StorySentinelView.swift"] {
-            let text = try source(path)
-            XCTAssertFalse(text.contains(".buttonStyle(.plain)"), "\(path) : un bouton fait main")
-            XCTAssertFalse(text.contains(".underline()"), "\(path) : un lien souligné à la main")
-            XCTAssertTrue(text.contains("MeeshyButton("), path)
-        }
-    }
-}
-
-// MARK: - #25565 — Mes stories, le plateau et l'enregistrement : anneaux et boutons du kit
-
-final class MyStoriesKitGuardTests: XCTestCase {
-
-    private func source(_ name: String) throws -> String {
-        MyStoriesSourceCorpus.strippingComments(
-            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/\(name)"))
-    }
-
-    /// stories-18 : l'anneau d'enregistrement est l'anneau K09 ; il ne garde
-    /// que sa loi accent ⇄ inerte (StorySaveProgressRingTests).
-    func test_theSaveRing_isTheKitRing() throws {
-        let ring = try source("StorySaveProgressRing.swift")
-        XCTAssertTrue(ring.contains("MeeshyProgressRing(progress: clamped"))
-        XCTAssertTrue(ring.contains("sweeps: appearance.showsIndeterminateSweep"))
-        XCTAssertFalse(ring.contains(".trim(from:"))
-        XCTAssertFalse(ring.contains("repeatForever"))
-    }
-
-    /// stories-19 : l'envoi en cours du plateau.
-    func test_theTrayUpload_isTheKitRingAndBadge() throws {
-        let tray = try source("StoryTrayView.swift")
-        XCTAssertTrue(tray.contains("MeeshyProgressRing(progress: displayedProgress"))
-        XCTAssertTrue(tray.contains("MeeshyBadge(.label(\"+\\(stackedCount)\")"))
-        XCTAssertFalse(tray.contains(".font(.system(size:"))
-        XCTAssertTrue(tray.contains(".allowsHitTesting(false)"), "l'overlay reste purement informatif")
-    }
-
-    /// stories-20 : une seule place — l'anneau déterminé, ou « Réessayer ».
-    func test_theQueueRow_hasOneRingOrRetry() throws {
-        let rows = try source("MyStoriesQueueRows.swift")
-        XCTAssertFalse(rows.contains("ProgressView("))
-        XCTAssertFalse(rows.contains("* 100))%\")"), "l'anneau porte lui-même le pourcentage")
-        XCTAssertFalse(rows.contains(".buttonStyle(.bordered"))
-        XCTAssertTrue(rows.contains("MeeshyProgressRing(progress: progress.fraction(for: upload.id)"))
-        XCTAssertTrue(rows.contains("MeeshyGlassButton(systemImage: \"arrow.clockwise\""))
-    }
-
-    /// stories-39 / 40 : le ⋯ de la carte et la barre de Mes stories.
-    func test_myStories_usesTheKitControls() throws {
-        let card = try source("MyStoryCard.swift")
-        XCTAssertTrue(card.contains("MeeshyGlassButtonFace(systemImage: MyStoryGlyph.more.systemImage, size: .s32"))
-        XCTAssertTrue(card.contains(".meeshyMotion(.morph, value: selectionIndicator)"))
-        let view = try source("MyStoriesView.swift")
-        XCTAssertFalse(view.contains(".buttonStyle(.plain)"))
-        XCTAssertFalse(view.contains("adaptiveGlassProminent"))
-        XCTAssertTrue(view.contains("MeeshyGlassButton(systemImage: \"plus\""))
-        XCTAssertTrue(view.contains("kind: .danger"))
-    }
-}
-
-// MARK: - #25565 — une attribution s'annonce une fois ; l'humeur sur le verre du kit
-
-final class StoryBackgroundAudioCreditTests: XCTestCase {
-
-    func test_canvasCredits_headerAlreadyCredits_staysSilent() {
-        XCTAssertFalse(StoryBackgroundAudioCredit.canvasCredits(
-            headerAnnouncement: .credit(title: "Nuit", username: "ana", duration: 12)))
-    }
-
-    /// Garde-fou : une story ancienne qui n'a que `backgroundAudio` garde son
-    /// attribution, l'en-tête ne disant alors que la présence.
-    func test_canvasCredits_headerSaysOnlyPresence_credits() {
-        XCTAssertTrue(StoryBackgroundAudioCredit.canvasCredits(headerAnnouncement: .original))
-        XCTAssertTrue(StoryBackgroundAudioCredit.canvasCredits(headerAnnouncement: .none))
-    }
-
-    /// Cache froid : l'en-tête n'écrit que « ♫ — ». Taire la carte effacerait le
-    /// seul titre lisible de l'écran — l'attribution disparaîtrait au lieu de
-    /// ne plus se dédoubler.
-    func test_canvasCredits_headerKnowsNothingYet_credits() {
-        XCTAssertTrue(StoryBackgroundAudioCredit.canvasCredits(
-            headerAnnouncement: .credit(title: nil, username: nil, duration: nil)))
-        XCTAssertTrue(StoryBackgroundAudioCredit.canvasCredits(
-            headerAnnouncement: .credit(title: "  ", username: "@", duration: 12)))
-    }
-
-    func test_text_joinsTitleAndUploader_orTitleAlone() {
-        XCTAssertEqual(StoryBackgroundAudioCredit.text(title: "Nuit", uploader: "ana"), "Nuit · ana")
-        XCTAssertEqual(StoryBackgroundAudioCredit.text(title: "Nuit", uploader: nil), "Nuit")
-        XCTAssertEqual(StoryBackgroundAudioCredit.text(title: "Nuit", uploader: ""), "Nuit")
-    }
-
-    func test_theCanvasCard_isAKitBadge_gatedByTheLaw() throws {
-        let caption = MyStoriesSourceCorpus.strippingComments(try MyStoriesSourceCorpus.text(
-            of: "Meeshy/Features/Stories/Views/StoryViewerView+CanvasCaption.swift"))
-        XCTAssertTrue(caption.contains("StoryBackgroundAudioCredit.canvasCredits(headerAnnouncement: backgroundSoundAnnouncement)"))
-        XCTAssertTrue(caption.contains("MeeshyBadge(.label(StoryBackgroundAudioCredit.text("))
-        XCTAssertFalse(caption.contains(".fill(.ultraThinMaterial)"))
-    }
-
-    func test_theIdentityMood_sitsOnTheKitGlass() throws {
-        let card = MyStoriesSourceCorpus.strippingComments(try MyStoriesSourceCorpus.text(
-            of: "Meeshy/Features/Stories/Views/StoryAuthorIdentityCard.swift"))
-        XCTAssertFalse(card.contains(".ultraThinMaterial"))
-        XCTAssertTrue(card.contains(".meeshyGlass(in: Capsule(), tone: .deep)"))
-        XCTAssertTrue(card.contains(".lineLimit(2)"), "le message tient deux lignes")
-    }
-}
-
-/// La fiche « Vues » ouverte depuis le rail de l'auteur attend par l'anneau du kit.
-final class PublicationViewersSheetWaitGuardTests: XCTestCase {
-
-    func test_theViewersSheet_waitsWithTheKitRing() throws {
-        let sheet = MyStoriesSourceCorpus.strippingComments(try MyStoriesSourceCorpus.text(
-            of: "Meeshy/Features/Main/Views/PublicationViewersSheet.swift"))
-        XCTAssertFalse(sheet.contains("ProgressView("))
-        XCTAssertTrue(sheet.contains("MeeshyProgressRing(progress: nil"))
+    /// Le ✕ se lit sur son fond : verre foncé sur le média du lecteur, verre du thème sur une feuille.
+    func test_theCancelGlass_followsTheGroundItSitsOn() {
+        XCTAssertEqual(QuoteBanner.Ground.media(showsBottomRule: false).closeTone, .deep)
+        XCTAssertEqual(QuoteBanner.Ground.sheet(tint: "6366F1").closeTone, .theme)
     }
 }

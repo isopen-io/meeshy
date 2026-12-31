@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import java.io.ByteArrayInputStream
+import java.io.InputStream
 import me.meeshy.sdk.model.composer.look.ComposerLookCanvas
 
 /**
@@ -13,16 +14,22 @@ import me.meeshy.sdk.model.composer.look.ComposerLookCanvas
  */
 public object RetouchSourceDecoder {
 
-    public fun decode(bytes: ByteArray, longSide: Int = ComposerLookCanvas.EXPORT_LONG_SIDE): Bitmap? {
+    public fun decode(bytes: ByteArray, longSide: Int = ComposerLookCanvas.EXPORT_LONG_SIDE): Bitmap? =
+        decode(longSide) { ByteArrayInputStream(bytes) }
+
+    /** La même lecture depuis un flux qui se rouvre ([open]) : le fichier d'origine ne monte jamais entier en mémoire. */
+    public fun decode(longSide: Int = ComposerLookCanvas.EXPORT_LONG_SIDE, open: () -> InputStream?): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        read(open) { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val options = BitmapFactory.Options().apply { inSampleSize = sampleSize(maxOf(bounds.outWidth, bounds.outHeight), longSide) }
-        val decoded = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }.getOrNull() ?: return null
-        val matrix = orientation(bytes)
+        val decoded = read(open) { BitmapFactory.decodeStream(it, null, options) } ?: return null
+        val matrix = orientation(open)
         if (matrix.isIdentity) return decoded
         return runCatching { Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true) }.getOrNull() ?: decoded
     }
+
+    private fun <T> read(open: () -> InputStream?, work: (InputStream) -> T?): T? = runCatching { open()?.use(work) }.getOrNull()
 
     /** La plus grande puissance de deux qui garde le grand côté au-dessus de [target]. */
     internal fun sampleSize(sourceLongest: Int, target: Int): Int {
@@ -31,10 +38,9 @@ public object RetouchSourceDecoder {
         return sample
     }
 
-    private fun orientation(bytes: ByteArray): Matrix {
-        val value = runCatching {
-            ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    private fun orientation(open: () -> InputStream?): Matrix {
+        val value = read(open) { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
+            ?: ExifInterface.ORIENTATION_NORMAL
         return Matrix().apply {
             when (value) {
                 ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)

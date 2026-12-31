@@ -55,14 +55,14 @@ extension CommentsSheetView {
     /// Le résultat de la scène (« Éditer » sur un média récent) rejoint la
     /// zone : c'est une image neuve, sans asset.
     func ingestCommentRecentMedia(_ pick: RecentMediaPick) {
-        CommentAttachmentIntake.ingest(pick, into: &commentAttachments)
+        CommentAttachmentIntake.ingest(pick, into: $commentAttachments)
     }
 
     // MARK: - Fichiers
 
     func handleCommentFileImport(_ result: Result<[URL], Error>) {
         guard case .success(let urls) = result else { return }
-        stageCommentAttachments(CommentComposerStaging.fileAttachments(from: urls))
+        CommentAttachmentIntake.stage(files: urls, into: $commentAttachments)
     }
 
     // MARK: - Ce qui n'est pas parti (#9743)

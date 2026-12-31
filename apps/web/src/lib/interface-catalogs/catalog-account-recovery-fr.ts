@@ -34,6 +34,8 @@ const fr = {
   'recovery.reset.error.locked': 'Ce compte est temporairement verrouillé. Contactez le support.',
   'recovery.reset.exhausted.title': 'Trop de codes incorrects',
   'recovery.reset.exhausted.text': 'Par sécurité, ce lien a été désactivé. Demandez-en un nouveau.',
+  'recovery.account.missing': 'Votre compte n’a pas encore de mot de passe. Créez-en un pour continuer.',
+  'recovery.account.linkSent': 'Lien envoyé par e-mail. Revenez ici une fois le mot de passe choisi.',
 } as const;
 
 export default fr;

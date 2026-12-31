@@ -71,8 +71,8 @@ class ApiPostDecodeTest {
     }
 
     @Test
-    fun `MAX_POST_MEDIA vaut 10 et PostType est ordonne`() {
-        assertThat(MAX_POST_MEDIA).isEqualTo(10)
+    fun `MAX_POST_MEDIA suit la borne d'un message et PostType est ordonne`() {
+        assertThat(MAX_POST_MEDIA).isEqualTo(199)
         assertThat(PostType.entries.map { it.wire }).containsExactly("POST", "REEL", "STORY", "STATUS").inOrder()
         assertThat(postTypeFromWire("WHATEVER")).isNull()
     }

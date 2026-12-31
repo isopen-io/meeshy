@@ -36,7 +36,7 @@ public struct CommunityLink: Codable, Identifiable, Sendable, CacheIdentifiable 
 
 extension CommunityLink {
     /// Ce que `encodeURIComponent` laisse en clair : la même adresse s'écrit à l'identique sur le web et sur Android.
-    private static let componentAllowed = CharacterSet(
+    static let componentAllowed = CharacterSet(
         charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.!~*'()")
 
     /// L'adresse PARTAGÉE d'une communauté (#20330) : sa page, marquée `?via=link` pour que l'entrée par elle se

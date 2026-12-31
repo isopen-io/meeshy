@@ -29,6 +29,7 @@ class TalkieSenderFactory @Inject constructor(
     private val copies: TalkieVoiceCopyFactory,
     private val sockets: RelationSocketEventsManager,
     private val toasts: FeedbackToastCenter,
+    private val openMic: TalkieOpenMic,
 ) {
     /** La portée qui survit aux écrans : une prise de parole se termine même quand son écran s'en va. */
     private val detached = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -38,7 +39,7 @@ class TalkieSenderFactory @Inject constructor(
 
     fun create(scope: CoroutineScope): TalkieSender = TalkieSender(
         emitter = emitter,
-        capture = TalkieMicCapture(context, recordingSession),
+        capture = openMic.marking(TalkieMicCapture(context, recordingSession)),
         copier = copies.create(),
         endedEvents = sockets.talkie.filterIsInstance<TalkieEvent.Closed>().map { it.ended },
         scope = scope,

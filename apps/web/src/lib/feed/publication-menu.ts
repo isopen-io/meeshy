@@ -1,3 +1,5 @@
+import { inMediaOrder } from '@/lib/view/media-actions';
+
 /**
  * **LES ENTRÉES DU MENU « ⋯ » D'UNE PUBLICATION** (#7533/#7534, directive
  * porteur du 2026-09-23) — miroir `FeedPostCard+Header.swift:164-241` et
@@ -9,7 +11,8 @@
  *
  * iOS décide par des rappels optionnels (`onPin != nil`, `onEdit != nil`…)
  * posés par l'hôte ; cette fonction reçoit les mêmes capacités, nommées, et
- * rend la liste. Un écart, assumé :
+ * rend la liste. Ses actes de média suivent l'ordre commun à toute surface
+ * (`lib/view/media-actions.ts`, #25205). Un écart, assumé :
  *
  * - **« Enregistrer » est le SIGNET, toujours** : iOS remplace l'entrée par
  *   « Sauvegarder le média » (écriture dans la photothèque) quand la carte en
@@ -115,11 +118,12 @@ export function postMenuEntries(params: {
     ...(isDetail ? [] : (['open'] as const)),
     ...(hasText ? (['copyText'] as const) : []),
     ...(params.canTranslate === true ? (['translate'] as const) : []),
-    ...(canShare && params.shareInRail !== true ? (['share'] as const) : []),
-    ...(params.canSaveScene === true ? (['saveMedia'] as const) : []),
-    ...(params.canImage === true && params.imagerInRail !== true ? (['imager'] as const) : []),
-    ...(canSave && signedIn && params.canSaveScene !== true && params.bookmarkInRail !== true ? (['save'] as const) : []),
-    ...(signedIn && params.canKeep === true ? (['keep'] as const) : []),
+    ...inMediaOrder<PostMenuEntry>({
+      forward: canShare && params.shareInRail !== true ? 'share' : undefined,
+      imager: params.canImage === true && params.imagerInRail !== true ? 'imager' : undefined,
+      save: params.canSaveScene === true ? 'saveMedia' : canSave && signedIn && params.bookmarkInRail !== true ? 'save' : undefined,
+      keep: signedIn && params.canKeep === true ? 'keep' : undefined,
+    }),
     ...(signedIn && viewerIsAdministrator ? (['views'] as const) : []),
     ...(isOwn ? (['pin', 'edit'] as const) : []),
     ...(signedIn && params.canToggleComments === true && (isOwn || params.viewerModerates === true) ? (['comments'] as const) : []),

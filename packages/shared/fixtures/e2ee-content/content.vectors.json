@@ -261,9 +261,79 @@
         "length": 1024,
         "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY2xpZW50TWVzc2FnZUlkIjoiY2lkXzZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwibGFuZ3VhZ2UiOiJmciIsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwic3RvcnlSZXBseVRvIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwZTAxIiwidGV4dCI6IlN1cGVyYmUgISIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
       }
+    },
+    {
+      "name": "suggested-reply",
+      "description": "Un texte né d’une réponse suggérée locale (D8, #22890) : sa provenance voyage DANS le chiffré, sous `origin`, jamais en clair à côté.",
+      "object": {
+        "v": 1,
+        "text": "Avec plaisir",
+        "language": "fr",
+        "conversationId": "64f0c0ffee00000000000c01",
+        "clientMessageId": "cid_6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "sentAt": 1790000000000,
+        "origin": "suggested",
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3
+      },
+      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"clientMessageId\":\"cid_6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"language\":\"fr\",\"origin\":\"suggested\",\"sentAt\":1790000000000,\"text\":\"Avec plaisir\",\"v\":1}",
+      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY2xpZW50TWVzc2FnZUlkIjoiY2lkXzZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwibGFuZ3VhZ2UiOiJmciIsIm9yaWdpbiI6InN1Z2dlc3RlZCIsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IkF2ZWMgcGxhaXNpciIsInYiOjF9",
+      "canonicalLength": 255,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 2,
+        "length": 256,
+        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY2xpZW50TWVzc2FnZUlkIjoiY2lkXzZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwibGFuZ3VhZ2UiOiJmciIsIm9yaWdpbiI6InN1Z2dlc3RlZCIsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IkF2ZWMgcGxhaXNpciIsInYiOjF9IA=="
+      }
     }
   ],
   "verdicts": [
+    {
+      "name": "origin-unknown",
+      "description": "L’origine se lit TOLÉRANTE (D8, #22890) : une valeur que ce lecteur ne connaît pas, ou que l’auteur ne déclare jamais (`forwarded`), tombe ; le texte reste lisible.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJvcmlnaW4iOiJkaWN0YXRlZCIsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IngiLCJ2IjoxfQ==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"origin\":\"dictated\",\"sentAt\":1790000000000,\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "text": "x",
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3
+      }
+    },
+    {
+      "name": "origin-of-another-type",
+      "description": "Une origine qui n’est pas une chaîne tombe (D8, #22890) ; elle ne rend jamais le contenu illisible.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJvcmlnaW4iOnsia2luZCI6InN1Z2dlc3RlZCJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiJ4IiwidiI6MX0=",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"origin\":{\"kind\":\"suggested\"},\"sentAt\":1790000000000,\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "text": "x",
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3
+      }
+    },
     {
       "name": "story-target-of-another-type",
       "description": "La cible d’une story se lit TOLÉRANTE (#26120) : une valeur qui n’est pas une chaîne tombe, le texte reste lisible.",

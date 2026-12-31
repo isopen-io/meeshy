@@ -38,12 +38,14 @@ import { INSTITUTIONAL_PAGES } from '../src/institutional/pages';
 import type { ContentPage } from '../src/institutional/type';
 import type { SitePage } from '../src/landing/site-chrome';
 import { meeViewFiles } from '../src/institutional/mee-views';
+import { shownShellBuildNumber } from '../src/lib/shell-build-number.js';
 import { INLINE_SCHEME_BOOTSTRAP } from '../src/lib/inline-scheme-bootstrap.js';
 import { loadInterfaceCatalog } from '../src/lib/i18n-catalog';
 import { LANDING_LANGUAGES } from '../src/landing/landing-languages';
 import { ACCOUNT_DELETION_GUIDE_KEYS, translateAccountDeletionGuide } from '../src/lib/i18n-account-deletion-guide';
 import { accountDeletionDocumentFile, deletionGuideDocument } from '../src/institutional/deletion-guide-document';
 import { pruneUnusedCustomProperties } from './lib/prune-custom-properties.mjs';
+import { pruneUnusedClassRules } from './lib/prune-unused-classes.mjs';
 import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
 
@@ -65,6 +67,9 @@ const DIST = resolveDistDir(HERE, process.argv);
  * l'application, au SEUL point de build qui compose ces pages (#5606, § E3).
  */
 const VERSION = packageJson.version;
+
+/** En coque, le numéro de l'artefact, posé par `build-shells.mjs` (#6263) ; `null` sur le web. */
+const BUILD_NUMBER = shownShellBuildNumber(process.env);
 
 /* Les pages sont des documents FRANÇAIS : le pied de marque lit l'annonce de
    son lien au catalogue d'interface (`brand.credit.hint`, #10827). */
@@ -125,15 +130,17 @@ const escape = (s: string): string =>
 const served = (s: string): string => escape(s).replace(/'/g, '&#x27;');
 
 function document(route: SitePage, page: ContentPage, sheet: string): string {
-  const body = renderToStaticMarkup(<InstitutionalPage page={page} route={route} version={VERSION} />);
+  const body = renderToStaticMarkup(<InstitutionalPage page={page} route={route} version={VERSION} buildNumber={BUILD_NUMBER} />);
   const url = `${ORIGIN}/${route}`;
   /* « À propos de Meeshy · Meeshy » : le suffixe de marque ne s'ajoute qu'aux
      titres qui ne la portent pas déjà. Un onglet qui bégaie le nom du produit
      est le premier signe qu'un gabarit a été appliqué sans être lu. */
   const title = page.title.includes('Meeshy') ? page.title : `${page.title} · Meeshy`;
   /* La table des jetons arrive entière dans la feuille inlinée ; seules les
-     propriétés que le document LIT voyagent, comme sur la landing (#21170). */
-  return pruneUnusedCustomProperties(`<!doctype html>
+     propriétés que le document LIT voyagent, comme sur la landing (#21170). De
+     même pour les règles : la feuille est commune aux neuf pages, chacune
+     n'emporte que celles que ses classes atteignent. */
+  return pruneUnusedCustomProperties(pruneUnusedClassRules(`<!doctype html>
 <html lang="fr" class="dark">
 <head>
 <meta charset="utf-8">
@@ -165,7 +172,7 @@ function document(route: SitePage, page: ContentPage, sheet: string): string {
 </head>
 <body>${body}</body>
 </html>
-`);
+`));
 }
 
 /**
@@ -337,6 +344,7 @@ for (const language of LANDING_LANGUAGES) {
       sheet: deletionSheet,
       schemeScript: INLINE_SCHEME_BOOTSTRAP,
       version: VERSION,
+      buildNumber: BUILD_NUMBER,
       ogImagePath: BRAND_OG_IMAGE_PATH,
       ogImageAlt: SHARE_PREVIEW_COPY[language].brandImageAlt,
     }),

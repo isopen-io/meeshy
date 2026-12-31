@@ -4,9 +4,11 @@ import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import type { HttpTransport } from '@/lib/api/http';
 import type { KernelKey } from '@/lib/i18n-kernel';
+import type { KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import type { KernelKeepRequest } from '@/lib/kernel/kernel-offer';
 import type { fetchPiece, SavableMedia } from '@/lib/media/save-piece';
 import type { PendingMark } from '@/lib/send/attachments';
+import { useDebouncedValue } from '@/lib/view/use-media-hub-index';
 
 import { INK_2, LoadProblem, useKernelText } from './kernel/kernel-parts';
 import { NextPage } from './kernel/kernel-paging';
@@ -22,7 +24,9 @@ export type OwnKernel = {
   readonly prepare: () => Promise<void>;
   /** Ouvre « Ajouter au Kernel » sur ce qu'une tuile montre. */
   readonly keep: (asked: KernelKeepRequest) => Promise<void>;
-  readonly Page: ComponentType<OwnPageProps & { readonly onExit: () => void }>;
+  /** D'un message gardé à sa conversation. */
+  readonly openConversation: (place: KernelChatsPlace) => void;
+  readonly Page: ComponentType<OwnPageProps & { readonly onExit: () => void; readonly onOpenConversation: (place: KernelChatsPlace) => void }>;
 };
 
 export type OwnMediaDeps = {
@@ -67,6 +71,32 @@ export function useJoining({ deps, attached, onJoin, onLeave }: OwnPageProps) {
   return { coming, hasFailed, join };
 }
 
+const TYPING_REST_MS = 300;
+
+/** Une recherche part quand la frappe se repose ; un champ vidé rend sa liste aussitôt, comme sur l'iPhone. */
+export function useSearchTerm(typed: string): string {
+  const term = typed.trim();
+  const rested = useDebouncedValue(term, term === '' ? 0 : TYPING_REST_MS);
+  return term === '' ? '' : rested;
+}
+
+export function SearchField({ label, value, onChange }: { readonly label: string; readonly value: string; readonly onChange: (value: string) => void }) {
+  return (
+    <input
+      type="search"
+      data-own-search
+      value={value}
+      onInput={(event) => onChange(event.currentTarget.value)}
+      onChange={() => undefined}
+      placeholder={label}
+      aria-label={label}
+      enterKeyHint="search"
+      className="min-h-11 w-full rounded-full px-4 text-body"
+      style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)', textOverflow: 'ellipsis' }}
+    />
+  );
+}
+
 export function JoinFailure() {
   const text = useKernelText();
   return (
@@ -90,12 +120,12 @@ export function Quiet({ children }: { readonly children: string }) {
 }
 
 /** Rien à montrer : ce qui bloque, la suite qui descend encore, ou rien du tout — le vide ne se dit que là. */
-export function EmptyListing({ listing, empty, problem }: { readonly listing: Listing; readonly empty: string; readonly problem: KernelKey }) {
+export function EmptyListing({ listing, empty, problem, isSettled = true }: { readonly listing: Listing; readonly empty: string; readonly problem: KernelKey; /** La réponse porte bien sur ce qui est demandé ; sinon elle descend encore. */ readonly isSettled?: boolean }) {
   const text = useKernelText();
   if (isCut(listing)) return <LoadProblem message={text.say('kernel.web.offline')} onRetry={null} />;
   if (listing.isError && !listing.isFetchNextPageError) return <LoadProblem message={text.say(problem)} onRetry={() => void listing.refetch()} data="scene-retry" />;
   if (listing.isFetchNextPageError) return null;
-  if (!listing.isPending && !listing.hasNextPage) return <Quiet>{empty}</Quiet>;
+  if (isSettled && !listing.isPending && !listing.hasNextPage) return <Quiet>{empty}</Quiet>;
   return (
     <div role="status" className="grid justify-items-center py-10">
       <MeeshyProgressRing label={text.say('kernel.web.space.loading')} diameter={40} tint={{ solid: 'var(--accent)' }} />

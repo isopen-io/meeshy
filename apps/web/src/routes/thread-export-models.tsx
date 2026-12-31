@@ -51,7 +51,7 @@ export function ModelRow({
         data-export-gallery=""
         onClick={onCombinations}
         aria-label={translateExportCard(language, 'export.card.gallery.title')}
-        className="grid shrink-0 place-items-center rounded-field px-3 text-center focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press grid shrink-0 place-items-center rounded-field px-3 text-center focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ minWidth: 76, minHeight: 72, color: 'var(--color-ios-ink)', backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }}
       >
         <span className="text-title font-bold leading-none">{ALL_TEMPLATE_IDS.length}</span>

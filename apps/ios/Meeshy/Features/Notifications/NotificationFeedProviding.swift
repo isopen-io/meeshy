@@ -12,6 +12,8 @@ protocol NotificationFeedProviding: AnyObject {
     var typeNotificationsRead: AnyPublisher<[String], Never> { get }
     var allNotificationsRead: AnyPublisher<Void, Never> { get }
     var notificationReadRolledBack: AnyPublisher<String, Never> { get }
+    /// Les lignes lues à l'ouverture d'un contenu, que la passerelle a refusées (#26645).
+    var notificationReadsGivenBack: AnyPublisher<[String], Never> { get }
     var notificationWasDeleted: AnyPublisher<String, Never> { get }
     var notificationArrivedQuietly: AnyPublisher<APINotification, Never> { get }
     var readNotificationsPurged: AnyPublisher<Void, Never> { get }
@@ -52,6 +54,7 @@ final class LiveNotificationFeed: NotificationFeedProviding {
     var typeNotificationsRead: AnyPublisher<[String], Never> { manager.typeNotificationsRead.eraseToAnyPublisher() }
     var allNotificationsRead: AnyPublisher<Void, Never> { manager.allNotificationsRead.eraseToAnyPublisher() }
     var notificationReadRolledBack: AnyPublisher<String, Never> { manager.notificationReadRolledBack.eraseToAnyPublisher() }
+    var notificationReadsGivenBack: AnyPublisher<[String], Never> { manager.notificationReadsGivenBack.eraseToAnyPublisher() }
     var notificationWasDeleted: AnyPublisher<String, Never> { manager.notificationWasDeleted.eraseToAnyPublisher() }
     var notificationArrivedQuietly: AnyPublisher<APINotification, Never> { manager.notificationArrivedQuietly.eraseToAnyPublisher() }
     var readNotificationsPurged: AnyPublisher<Void, Never> { manager.readNotificationsPurged.eraseToAnyPublisher() }

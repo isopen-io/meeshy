@@ -682,6 +682,20 @@ final class BloodLocationRecorderTests: XCTestCase {
         await fulfillment(of: [asked], timeout: 0.1)
     }
 
+    /// La table servie d'abord ; illisible, la dernière gardée sur l'appareil (#26653).
+    func test_theConfigurationThatCannotBeRead_fallsBackOnTheKeptOne() async {
+        let relations = MockRelationsService()
+        let cache = RelationsConfigMemoryCache()
+        cache.save(RelationsConfig(levels: [], services: RelationsServiceFlags(bloodLocation: true)))
+        relations.configResult = .success(RelationsConfig(levels: [], services: RelationsServiceFlags(bloodLocation: false)))
+        let served = await BloodLocationRecorderContext.isEnabled(relations, cache: cache)
+        XCTAssertFalse(served)
+
+        relations.configResult = .failure(NSError(domain: "test", code: 503))
+        let kept = await BloodLocationRecorderContext.isEnabled(relations, cache: cache)
+        XCTAssertTrue(kept)
+    }
+
     func test_ghostFlagOffNoPermissionOrNoAccount_nothingLeaves() async {
         let service = BloodLocationModelTests.FakeBloodLocation()
         await makeSUT(service: service, fix: FixedFix(lisbon), clock: Clock(), ghost: true).recordIfDue()

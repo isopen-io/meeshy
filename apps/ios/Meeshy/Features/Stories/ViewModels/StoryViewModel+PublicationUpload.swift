@@ -289,7 +289,7 @@ extension StoryViewModel {
                     }
                     let result = try await uploader.uploadFile(
                         fileURL: audioURL, mimeType: "audio/mp4",
-                        credential: .bearer(token), uploadContext: "story"
+                        credential: .bearer(token), uploadContext: "story", provenance: .published(fileURL: audioURL, mimeType: "audio/mp4")
                     )
                     // Seed the audio cache under the server URL — metadata-only
                     // reconciliation: viewer gets a cache hit, never re-downloads.

@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
+import { activeMembers } from '../../../services/community-activity-reads';
 import { deactivateCommunityMembershipsOfDeletedAccount } from '../../../services/deactivateDeletedAccountCommunityMemberships';
 import type { CommunityMemberChange } from '../../../services/community-member-broadcast';
 
@@ -36,7 +37,7 @@ describe('deactivateCommunityMembershipsOfDeletedAccount', () => {
     const summary = await deactivateCommunityMembershipsOfDeletedAccount(prisma, USER_ID, recordingAnnounce().announce);
 
     expect(prisma.communityMember.updateMany).toHaveBeenCalledWith({
-      where: { userId: USER_ID, isActive: true },
+      where: { userId: USER_ID, ...activeMembers },
       data: { isActive: false, leftAt: expect.any(Date) },
     });
     expect(summary.deactivated).toBe(3);
@@ -78,7 +79,7 @@ describe('deactivateCommunityMembershipsOfDeletedAccount', () => {
     await deactivateCommunityMembershipsOfDeletedAccount(prisma, USER_ID, recordingAnnounce().announce);
 
     expect(prisma.communityMember.findMany).toHaveBeenCalledWith({
-      where: { userId: USER_ID, isActive: true },
+      where: { userId: USER_ID, ...activeMembers },
       select: { communityId: true },
     });
     const readOrder = prisma.communityMember.findMany.mock.invocationCallOrder[0];

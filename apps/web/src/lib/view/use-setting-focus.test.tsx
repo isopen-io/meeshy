@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { SETTING_FOCUS_PARAM } from './setting-focus';
+import { SETTING_FOCUS_PARAM, SETTING_HIGHLIGHT_MS } from './setting-focus';
 import { useSettingFocusFromAddress } from './use-setting-focus';
 
 /**
@@ -70,6 +70,7 @@ describe('useSettingFocusFromAddress (#16339)', () => {
       });
       expect(container.querySelector('[data-row="gallery"]')?.hasAttribute('data-setting-highlight')).toBe(true);
       expect(container.querySelector('[data-row="other"]')?.hasAttribute('data-setting-highlight')).toBe(false);
+      expect(container.querySelector<HTMLElement>('[data-row="gallery"]')?.style.getPropertyValue('--setting-highlight-ms')).toBe(`${SETTING_HIGHLIGHT_MS}ms`);
       expect(scrolled).toEqual(['gallery']);
       expect(document.activeElement?.getAttribute('data-setting')).toBe('saveMediaToGallery');
       expect(new URLSearchParams(window.location.search).get(SETTING_FOCUS_PARAM)).toBeNull();

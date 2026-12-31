@@ -67,6 +67,31 @@ async function averageRgbOfClip(page, clip) {
   }, shot.toString('base64'));
 }
 
+/** La boîte de la scène, une fois son fond décodé et la page immobile : une carte voisine qui se charge entre la lecture
+ * de la boîte et la capture déplace la scène, et la mesure tombe alors sur l'aplat de la carte. Une page qui ne se pose
+ * jamais rend sa dernière boîte : l'épreuve rougit comme avant. */
+const settledSceneRect = (page, cardId) =>
+  page.evaluate(async (id) => {
+    const card = document.querySelector(`[data-feed-card-id="${id}"]`);
+    const scene = card?.querySelector('[data-scene-player]') ?? null;
+    if (scene === null) return null;
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const box = () => {
+      const { left, top, width, height } = scene.getBoundingClientRect();
+      return { x: left, y: top, width, height };
+    };
+    const images = [...card.querySelectorAll('img')];
+    await Promise.race([pause(5000), Promise.all(images.map((image) => image.decode().catch(() => undefined)))]);
+    const deadline = performance.now() + 5000;
+    let previous = box();
+    for (;;) {
+      await pause(150);
+      const current = box();
+      if (JSON.stringify(current) === JSON.stringify(previous) || performance.now() > deadline) return current;
+      previous = current;
+    }
+  }, cardId);
+
 /** Un pixel de bande par schéma — pour prouver que le SOL ne dépend pas du
  * schéma (`decoratedInvariants` tourne aussi sous `reducedMotion: 'reduce'` ;
  * un seul relevé par schéma suffit, capturé au premier passage). */
@@ -534,12 +559,7 @@ async function runScheme(colorScheme) {
      * (qu'il remplace) — l'épreuve inter-schémas plus bas prouve qu'il n'en
      * dépend pas. */
     if (colorSchemeCtx.reducedMotion !== 'reduce') {
-      const sceneRect = await page3.evaluate(() => {
-        const scene = document.querySelector('[data-feed-card-id="post-scene-decorated"] [data-scene-player]');
-        if (scene === null) return null;
-        const r = scene.getBoundingClientRect();
-        return { x: r.left, y: r.top, width: r.width, height: r.height };
-      });
+      const sceneRect = await settledSceneRect(page3, 'post-scene-decorated');
       check(sceneRect !== null, `[${colorScheme}] post-scene-decorated : [data-scene-player] introuvable pour l'échantillon de bande`);
       check(
         await page3.evaluate(

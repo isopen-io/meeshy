@@ -117,6 +117,36 @@ final class BlockServiceTests: XCTestCase {
         XCTAssertTrue(result.isEmpty)
     }
 
+    // MARK: - Un geste fait sur un autre de mes appareils (#19366)
+
+    func test_receive_blockedThenUnblocked_changesTheSetWithoutReading() async {
+        let svc = service!
+        await svc.receive(.blocked(userId: "u1"))
+        XCTAssertTrue(svc.isBlocked(userId: "u1"))
+
+        await svc.receive(.unblocked(userId: "u1"))
+
+        XCTAssertFalse(svc.isBlocked(userId: "u1"))
+        XCTAssertEqual(mock.requestCount, 0)
+    }
+
+    func test_listBlockedUsers_aGestureDuringTheRead_isNotUndoneByIt() async throws {
+        let svc = service!
+        await svc.receive(.blocked(userId: "u1"))
+        let served = BlockedUser(id: "u1", username: "one", displayName: nil, avatar: nil, blockedAt: nil)
+        mock.stub("/directory/blocks", result: APIResponse<[BlockedUser]>(success: true, data: [served], error: nil))
+        mock.beforeResponse = { _, _ in
+            await svc.receive(.unblocked(userId: "u1"))
+            await svc.receive(.blocked(userId: "u2"))
+        }
+
+        let listed = try await svc.listBlockedUsers()
+
+        XCTAssertEqual(listed.map(\.id), [])
+        XCTAssertFalse(svc.isBlocked(userId: "u1"))
+        XCTAssertTrue(svc.isBlocked(userId: "u2"))
+    }
+
     // MARK: - isBlocked
 
     func testIsBlockedReturnsFalseByDefault() {

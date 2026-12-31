@@ -134,8 +134,8 @@ import { isNamedByGateway } from './socket-payload-shape/gateway-event-names';
  * Les canaux montants qu'aucun client ne cite, par FAMILLE — et chaque famille
  * dit si la passerelle les ÉCOUTE, parce que c'est cela qui décide du coût.
  *
- * **Douze des dix-sept ont un écouteur VIVANT**, et c'est la mesure qui justifie ce
- * fichier : `socket-event-handler-gate` les voit tous les douze VERTS, par
+ * **Plusieurs ont un écouteur VIVANT** (`SERVIS_SANS_APPELANT`), et c'est la mesure qui justifie ce
+ * fichier : `socket-event-handler-gate` les voit tous VERTS, par
  * construction, puisque c'est exactement ce qu'il demande.
  */
 const SANS_EMETTEUR: readonly {
@@ -155,17 +155,6 @@ const SANS_EMETTEUR: readonly {
       'call:translation-request',
       'call:translation-response',
     ],
-  },
-  {
-    raison:
-      "ÉCOUTEUR VIVANT, aucun appelant — les transports SOCKET de l'édition, de la suppression et des "
-      + "deux sens de la réaction d'un MESSAGE. Les clients passent par REST : `/api/v1/reactions/"
-      + ":messageId` pour les réactions, et le `CLAUDE.md` de la passerelle énumère lui-même « les trois "
-      + "transports d'édition de message », dont celui-ci. Le coût est le plus élevé de l'inventaire : "
-      + "quatre `socket.on` avec leur validation, leur débit et leurs gardes, maintenus pour un appelant "
-      + "qui n'est dans aucun des trois clients. **Mesuré sur CE dépôt, pas sur le parc** : un client "
-      + "déployé peut les émettre, et c'est pourquoi aucun retrait n'est demandé (#9223).",
-    events: ['message:edit', 'message:delete', 'reaction:add', 'reaction:remove'],
   },
   {
     raison:
@@ -337,7 +326,7 @@ describe('every declared client→server channel has a client that names it', ()
   });
 });
 
-describe('the twelve served-without-caller channels are what makes this gate distinct', () => {
+describe('the served-without-caller channels are what makes this gate distinct', () => {
   /**
    * La mesure qui justifie ce fichier : DOUZE des dix-sept noms sans émetteur ont
    * un écouteur VIVANT côté passerelle, donc `socket-event-handler-gate` les
@@ -356,10 +345,6 @@ describe('the twelve served-without-caller channels are what makes this gate dis
     'e2ee:send-live-location-point',
     'e2ee:send-signal',
     'e2ee:send-verification',
-    'message:delete',
-    'message:edit',
-    'reaction:add',
-    'reaction:remove',
     'reaction:request-sync',
   ];
 

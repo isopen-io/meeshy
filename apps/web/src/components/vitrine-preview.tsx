@@ -1,16 +1,17 @@
 import '@/styles/profile-faces.css';
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 
+import type { ServedProfileDecor } from '@meeshy/shared/types/profile-decor';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import type { ProfileCircleView } from '@meeshy/shared/utils/profile-circle-view';
 
-import { Avatar } from '@/components/avatar';
 import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
 import { MeeshyLockedRow } from '@/components/kit/meeshy-locked-row';
+import { RingedAvatar } from '@/components/peer-avatar';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { relationLevelLabel } from '@/lib/relations/level-labels';
-import { VITRINE_LEVELS, localVitrineView, vitrinePreviewOf, type VitrineRow } from '@/lib/profile/vitrine-preview';
+import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
+import { VITRINE_LEVELS, vitrinePreviewOf, vitrineSteps, type VitrineRow } from '@/lib/profile/vitrine-preview';
 import { initialsOf } from '@/lib/view/conversation';
 
 /**
@@ -46,14 +47,10 @@ function LockedRow({ language, row }: Row) {
 export function VitrineCapabilities({
   language,
   view,
-  lockedOnly = false,
-  lockedTitleKey = 'userProfile.vitrine.locked.title',
   heading: Heading = 'h2',
 }: {
   readonly language: InterfaceLanguage;
   readonly view: ProfileCircleView;
-  readonly lockedOnly?: boolean;
-  readonly lockedTitleKey?: 'userProfile.vitrine.locked.title' | 'userProfile.vitrine.visitor.locked';
   /** `h2` sur une page ; `h3` dans une feuille, dont le titre est déjà un `h2`. */
   readonly heading?: 'h2' | 'h3';
 }) {
@@ -62,7 +59,7 @@ export function VitrineCapabilities({
   const lockedId = useId();
   return (
     <>
-      {lockedOnly || opened.length === 0 ? null : (
+      {opened.length === 0 ? null : (
         <section data-vitrine-opened="" aria-labelledby={openedId} className="grid gap-2">
           <Heading id={openedId} className="text-caption font-bold uppercase tracking-wide" style={{ color: 'var(--color-ios-ink-secondary, inherit)' }}>
             {translate(language, 'userProfile.vitrine.opened.title')}
@@ -79,7 +76,7 @@ export function VitrineCapabilities({
       {locked.length === 0 ? null : (
         <section data-vitrine-locked="" aria-labelledby={lockedId} className="grid gap-2">
           <Heading id={lockedId} className="text-caption font-bold uppercase tracking-wide" style={{ color: 'var(--color-ios-ink-secondary, inherit)' }}>
-            {translate(language, lockedTitleKey)}
+            {translate(language, 'userProfile.vitrine.locked.title')}
           </Heading>
           <div className="grid gap-2">
             {locked.map((row) => (
@@ -95,22 +92,15 @@ export function VitrineCapabilities({
 }
 
 /**
- * **LA PAGE D'UN VISITEUR SANS COMPTE EST LE NIVEAU PUBLIC** — le même verdict que l'onglet « Public »
- * de « Voir comme », calculé par la même loi : la personne voit exactement ce que son propriétaire
- * a vu en s'aperçevant « comme un inconnu ». Il n'a que ce qui est fermé à lui à montrer, en
- * rangées verrouillées qui disent le cercle qui les ouvre — et aucune action : un visiteur n'a pas de lien.
+ * **LA PAGE D'UN VISITEUR SANS COMPTE EST LE NIVEAU PUBLIC** — elle le dit, et rien de plus : ce qui est fermé à un
+ * visiteur est ABSENT, jamais annoncé comme réservé (loi 4 de la planche, #19169). « Voir comme » seul, chez le
+ * propriétaire, liste ce que chaque cercle ouvre.
  */
-export function VisitorVitrine({ language, targetId }: { readonly language: InterfaceLanguage; readonly targetId: string }) {
+export function VisitorVitrine({ language }: { readonly language: InterfaceLanguage }) {
   return (
-    <div data-vitrine-visitor="" className="grid gap-4">
-      <p className="text-caption font-semibold">{translate(language, 'userProfile.vitrine.visitor.badge')}</p>
-      <VitrineCapabilities
-        language={language}
-        view={localVitrineView({ level: 'PUBLIC', targetId })}
-        lockedOnly
-        lockedTitleKey="userProfile.vitrine.visitor.locked"
-      />
-    </div>
+    <p data-vitrine-visitor="" className="text-caption font-semibold">
+      {translate(language, 'userProfile.vitrine.visitor.badge')}
+    </p>
   );
 }
 
@@ -121,6 +111,52 @@ export type VitrinePreviewProfile = {
   readonly bio: string | null;
 };
 
+/** Le nombre de personnes de chaque cercle ; Public n'en a pas, et une lecture non servie n'en invente aucun. */
+export type VitrineCounts = Readonly<Partial<Record<RelationLevel, number>>>;
+
+const NO_COUNTS: VitrineCounts = {};
+
+const tabTitle = (language: InterfaceLanguage, level: RelationLevel, count: number | undefined): string =>
+  count === undefined ? relationLevelLabel(language, level) : `${relationLevelLabel(language, level)} ${new Intl.NumberFormat(language).format(count)}`;
+
+/**
+ * **« CE QUE CHAQUE CERCLE AJOUTE »** (#19169) — l'échelle entière sous l'aperçu : chaque cran ne nomme que ce
+ * qu'il ouvre DE PLUS que le précédent, avec le nombre de personnes qui s'y trouvent. Le cran regardé est marqué.
+ */
+function VitrineSteps({ language, level, counts }: { readonly language: InterfaceLanguage; readonly level: RelationLevel; readonly counts: VitrineCounts }) {
+  const steps = useMemo(vitrineSteps, []);
+  const titleId = useId();
+  return (
+    <section data-vitrine-steps="" aria-labelledby={titleId} className="grid gap-3">
+      <h3 id={titleId} className="text-caption font-bold uppercase tracking-wide" style={{ color: 'var(--color-ios-ink-2)' }}>
+        {translate(language, 'userProfile.vitrine.entry.hint')}
+      </h3>
+      <ol className="grid gap-3">
+        {steps.map((step) => (
+          <li key={step.level} data-vitrine-step={step.level} {...(step.level === level ? { 'aria-current': 'step' as const } : {})} className="flex items-start gap-3">
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full" style={{ backgroundColor: 'var(--color-ios-fill)', color: relationLevelTint(step.level) }}>
+              {relationLevelIcon(step.level)}
+            </span>
+            <div className="grid min-w-0 gap-0.5">
+              <p className="flex items-baseline gap-2">
+                <strong className="text-body font-bold">{relationLevelLabel(language, step.level)}</strong>
+                {counts[step.level] === undefined ? null : (
+                  <span data-vitrine-count="" className="text-caption tabular-nums" style={{ color: 'var(--color-ios-ink-2)' }}>
+                    {new Intl.NumberFormat(language).format(counts[step.level] ?? 0)}
+                  </span>
+                )}
+              </p>
+              <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+                {step.adds.length === 0 ? '—' : step.adds.map((row) => translate(language, row.labelKey)).join(', ')}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export function VitrinePreview({
   language,
   profile,
@@ -128,6 +164,8 @@ export function VitrinePreview({
   onLevel,
   view,
   accent = 'var(--color-ios-brand)',
+  decor,
+  counts = NO_COUNTS,
 }: {
   readonly language: InterfaceLanguage;
   readonly profile: VitrinePreviewProfile;
@@ -135,6 +173,9 @@ export function VitrinePreview({
   readonly onLevel: (next: RelationLevel) => void;
   readonly view: ProfileCircleView;
   readonly accent?: string;
+  /** Le décor équipé du profil : son contour se rejoue sur l'avatar de l'aperçu. */
+  readonly decor?: ServedProfileDecor;
+  readonly counts?: VitrineCounts;
 }) {
   const name = profile.displayName ?? profile.username;
   const seenById = useId();
@@ -146,7 +187,7 @@ export function VitrinePreview({
         mode="single"
         surface="theme"
         layout="scroll"
-        chips={VITRINE_LEVELS.map((entry) => ({ id: entry, title: relationLevelLabel(language, entry) }))}
+        chips={VITRINE_LEVELS.map((entry) => ({ id: entry, title: tabTitle(language, entry, counts[entry]) }))}
         selection={[level]}
         onChange={(next, tapped) => {
           if (next.includes(tapped)) onLevel(tapped as RelationLevel);
@@ -157,7 +198,7 @@ export function VitrinePreview({
           {translate(language, 'userProfile.vitrine.seenBy', { level: relationLevelLabel(language, level) })}
         </p>
         <header className="flex items-center gap-4">
-          <Avatar initials={initialsOf(name)} color={accent} size={64} name={name} {...(profile.avatar === null ? {} : { src: profile.avatar })} />
+          <RingedAvatar initials={initialsOf(name)} color={accent} size={64} name={name} ringRef={decor?.avatarRing ?? null} {...(profile.avatar === null ? {} : { src: profile.avatar })} />
           <div className="min-w-0">
             <h3 className="truncate text-screen font-bold">{name}</h3>
             <p className="truncate text-caption">@{profile.username}</p>
@@ -166,6 +207,7 @@ export function VitrinePreview({
         {profile.bio === null ? null : <p className="text-body">{profile.bio}</p>}
         <VitrineCapabilities language={language} view={view} heading="h3" />
       </div>
+      <VitrineSteps language={language} level={level} counts={counts} />
     </div>
   );
 }

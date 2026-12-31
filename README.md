@@ -511,6 +511,8 @@ Roll back (gateway and agent always together):
 gh workflow run promote-production.yml --ref dev -f action=rollback -f gateway=rollback -f agent=rollback
 ```
 
+Before rolling the web back (`-f webapp=rollback`) across commits `301545b7c25` or `c1828d489b8` (#8682): messages and shares still waiting to be sent are stored one row each since then, and the older version does not read those rows. They are kept on the device, not sent and not shown, and signing out of the older version does not erase them. They leave by themselves once the newer version is back. Prefer a corrective release to a long rollback.
+
 A promotion replaces images only. It does **not** copy the compose files, `dynamic.yaml` or `.env`: apply a setting on the server **before** the promotion that needs it.
 
 ## Staging and Production Configuration

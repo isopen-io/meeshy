@@ -1,10 +1,14 @@
+import '@/styles/circle-badge.css';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
+
+import { ringRadius } from './rail-tile';
 
 /**
  * **LA PASTILLE DE CERCLE D'UN AVATAR** (spec 2026-12-06 § 3, iso `AvatarCircleBadge` du SDK iOS, #20178) — une
  * personne de mes cercles porte, EN BAS À GAUCHE de son avatar, posée par-dessus, l'icône de son cercle ; la présence
- * garde le bas à droite, la batterie le haut à gauche. Pure, sans hook : `Avatar` est appelé comme une fonction par
+ * garde le bas à droite, la batterie le haut à gauche. Le Sang et le Proche reposent sur leur disque sombre, où leur
+ * rouge et leur feu ressortent ; les autres cercles gardent la couleur de marque (#20532). Pure, sans hook : `Avatar` est appelé comme une fonction par
  * des témoins. Toujours `aria-hidden` : l'avatar dit le cercle avec le nom.
  */
 
@@ -17,10 +21,11 @@ export const AVATAR_CIRCLE_MIN_SIZE = AVATAR_ADORNMENT_LAW.circle.minAvatar;
 export const avatarCircleDiameter = (size: number): number => resolveAvatarAdornments({ nominal: size }).circle.diameter;
 
 /**
- * Le miroir du point de présence : posé sur le cercle de l'empreinte, à 45° en bas à GAUCHE.
+ * Le miroir du point de présence : posé sur le cercle de l'empreinte, à 45° en bas à GAUCHE — hors du cadre quand
+ * l'avatar en porte un.
  */
-export function AvatarCircleBadge({ circle, size }: { readonly circle: AvatarCircle; readonly size: number }) {
-  const { circle: badge, rim } = resolveAvatarAdornments({ nominal: size });
+export function AvatarCircleBadge({ circle, size, outerRadius }: { readonly circle: AvatarCircle; readonly size: number; readonly outerRadius?: number | undefined }) {
+  const { circle: badge, rim } = resolveAvatarAdornments({ nominal: size, ...ringRadius(outerRadius) });
   if (!badge.drawn) return null;
   const diameter = badge.diameter;
   const top = badge.center.y - diameter / 2;
@@ -37,7 +42,7 @@ export function AvatarCircleBadge({ circle, size }: { readonly circle: AvatarCir
         width: diameter,
         height: diameter,
         fontSize: badge.glyph,
-        backgroundColor: 'var(--color-ios-brand)',
+        backgroundColor: 'var(--circle-plate, var(--color-ios-brand))',
         boxShadow: `0 0 0 ${rim}px var(--ios-surface)`,
       }}
     />

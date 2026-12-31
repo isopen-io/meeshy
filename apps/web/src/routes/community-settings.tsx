@@ -26,7 +26,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
-import { swapPreviewForServed } from '@/lib/communities/served-image';
+import { swapPreviewForServed } from '@/lib/media/served-image';
 import { findCachedCommunity } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCommunitySettings } from '@/lib/i18n-community-settings-catalog';
@@ -35,6 +35,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { PROFILE_IMAGE_ACCEPT } from '@/lib/profile/image-upload';
 import { useEntityImageEdit } from '@/lib/profile/use-entity-image-edit';
+import { useImagesInFlight } from '@/lib/profile/use-images-in-flight';
 import { useParams } from '@/lib/router';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { COMMUNITIES_HEADER_HEIGHT, CommunitiesOfflineNotice, CommunityDetailSkeleton, CommunityRefused, PrivacyToggle } from '@/routes/communities-parts';
@@ -73,15 +74,10 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 const FIELD_TINT = 'var(--color-ios-brand)';
 const ERROR_INK = 'var(--color-error)';
 
-type Previews = Readonly<Partial<Record<CommunityImageKind, string>>>;
-
 const UPLOADED: Readonly<Record<CommunityImageKind, 'community.settings.avatar.uploaded' | 'community.settings.banner.uploaded'>> = {
   avatar: 'community.settings.avatar.uploaded',
   banner: 'community.settings.banner.uploaded',
 };
-
-const withoutKind = (previews: Previews, kind: CommunityImageKind): Previews =>
-  Object.fromEntries(Object.entries(previews).filter(([key]) => key !== kind));
 
 export default function CommunitySettingsScreen() {
   const { community: communityId } = useParams<'/communities/$community/settings'>();
@@ -98,7 +94,7 @@ export default function CommunitySettingsScreen() {
   const [confirmingPrivacy, setConfirmingPrivacy] = useState(false);
   const [gone, setGone] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [previews, setPreviews] = useState<Previews>({});
+  const { images: inFlight, start: startUpload } = useImagesInFlight<CommunityImageKind>();
   const [images, setImages] = useState<Readonly<Partial<Record<CommunityImageKind, string>>>>({});
   const inputs = useRef<Partial<Record<CommunityImageKind, HTMLInputElement | null>>>({});
   const uploads = useRef<Partial<Record<CommunityImageKind, AbortController>>>({});
@@ -134,25 +130,23 @@ export default function CommunitySettingsScreen() {
 
   const uploadImage = async (kind: CommunityImageKind, file: File) => {
     if (community === undefined) return;
-    const preview = URL.createObjectURL(file);
+    const flight = startUpload(kind, file);
     const controller = new AbortController();
     uploads.current[kind]?.abort();
     uploads.current = { ...uploads.current, [kind]: controller };
-    setPreviews((current) => ({ ...current, [kind]: preview }));
     setNotice(null);
-    const outcome = await performCommunityImageUpload({ kind, file, deps, signal: controller.signal });
+    const outcome = await performCommunityImageUpload({ kind, file, deps, signal: controller.signal, onProgress: flight.report });
     if (outcome.status === 'uploaded') {
       const apply = () => {
-        setPreviews((current) => withoutKind(current, kind));
+        flight.land();
         setImages((current) => ({ ...current, [kind]: outcome.url }));
         setNotice({ key: UPLOADED[kind], tone: 'status', field: null });
       };
-      await swapPreviewForServed({ src: attachmentSrc(outcome.url), preview, signal: controller.signal, apply });
+      await swapPreviewForServed({ src: attachmentSrc(outcome.url), signal: controller.signal, isPlain: true, apply });
       return;
     }
-    URL.revokeObjectURL(preview);
+    flight.land();
     if (controller.signal.aborted) return;
-    setPreviews((current) => withoutKind(current, kind));
     if (outcome.status === 'cancelled') return;
     setNotice(
       outcome.status === 'offline'
@@ -202,10 +196,10 @@ export default function CommunitySettingsScreen() {
     notice !== null && notice.field === field ? noticeText(language, notice) : undefined;
   const general = notice !== null && notice.field === null ? notice : null;
   const uploading: UploadingImages = {
-    ...(previews.avatar === undefined ? {} : { avatar: true }),
-    ...(previews.banner === undefined ? {} : { banner: true }),
+    ...(inFlight.avatar === undefined ? {} : { avatar: true }),
+    ...(inFlight.banner === undefined ? {} : { banner: true }),
   };
-  const busy = saving || deleting || previews.avatar !== undefined || previews.banner !== undefined;
+  const busy = saving || deleting || inFlight.avatar !== undefined || inFlight.banner !== undefined;
 
   const editable = !gone && community !== undefined && draft !== null && canEditSettingsOf(community, viewerId);
 
@@ -230,10 +224,14 @@ export default function CommunitySettingsScreen() {
           <SettingsImages
             language={language}
             name={draft.name.trim() === '' ? community.name : draft.name}
-            shown={{ avatar: previews.avatar ?? draft.avatar, banner: previews.banner ?? draft.banner }}
+            shown={{ avatar: inFlight.avatar?.preview ?? draft.avatar, banner: inFlight.banner?.preview ?? draft.banner }}
             uploading={uploading}
+            progress={{ avatar: inFlight.avatar?.progress ?? null, banner: inFlight.banner?.progress ?? null }}
             disabled={saving || deleting || !online}
-            onPick={(kind) => inputs.current[kind]?.click()}
+            onPick={(kind) => {
+              retouch.warm();
+              inputs.current[kind]?.click();
+            }}
           />
           <GroupedSection id="community-settings-info" title={translateCommunitySettings(language, 'community.settings.section.info')} icon={<Glyph name="users" size={14} />} card={false}>
             <div className="grid gap-4">

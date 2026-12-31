@@ -42,6 +42,11 @@ public struct SyncDeltaRequest: Sendable, Equatable {
     /// serveur. Une passerelle qui ne connaît pas la demande l'ignore : la
     /// réponse le dit (`SyncDeltaCollection.servesListRows`).
     public let conversationRow: SyncConversationRow?
+    /// Avec `conversationRow` : joindre les N derniers messages des fils de la page (#26651). Une passerelle qui ne
+    /// connaît pas la demande l'ignore.
+    public let windows: Int?
+    /// Les langues de ces fenêtres ; `nil` les demande toutes.
+    public let languages: [String]?
     /// Le dernier `ETag` lu — posé en `if-none-match` pour que le 304 puisse tomber.
     public let validateur: String?
     /// L'ANCRE de pagination servie par la page précédente (`nextCursor` de la
@@ -56,6 +61,8 @@ public struct SyncDeltaRequest: Sendable, Equatable {
         seq: Int? = nil,
         fields: [String] = [],
         conversationRow: SyncConversationRow? = nil,
+        windows: Int? = nil,
+        languages: [String]? = nil,
         validateur: String? = nil,
         cursor: String? = nil
     ) {
@@ -65,8 +72,28 @@ public struct SyncDeltaRequest: Sendable, Equatable {
         self.seq = seq
         self.fields = fields
         self.conversationRow = conversationRow
+        self.windows = windows
+        self.languages = languages
         self.validateur = validateur
         self.cursor = cursor
+    }
+}
+
+/// UNE DISPARITION telle que la passerelle la sert : `{ id, conversationId,
+/// deletedAt }` (`syncTombstoneSchema`, `routes/sync/schema-shared.ts`). Seul
+/// `id` sert ici — pour une conversation, `id == conversationId`. Une chaîne
+/// nue se lit encore.
+private struct SyncTombstone: Decodable {
+    let id: String
+
+    private enum CodingKeys: String, CodingKey { case id }
+
+    init(from decoder: Decoder) throws {
+        if let nue = try? decoder.singleValueContainer().decode(String.self) {
+            id = nue
+        } else {
+            id = try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .id)
+        }
     }
 }
 
@@ -94,7 +121,7 @@ public struct SyncDeltaCollection<Row: Decodable & Sendable>: Decodable, Sendabl
         let conteneur = try decoder.container(keyedBy: CodingKeys.self)
         added = try conteneur.decodeIfPresent([Row].self, forKey: .added) ?? []
         modified = try conteneur.decodeIfPresent([Row].self, forKey: .modified) ?? []
-        deleted = try conteneur.decodeIfPresent([String].self, forKey: .deleted) ?? []
+        deleted = try conteneur.decodeIfPresent([SyncTombstone].self, forKey: .deleted)?.map(\.id) ?? []
         nextCursor = try conteneur.decodeIfPresent(String.self, forKey: .nextCursor)
         truncated = try conteneur.decodeIfPresent(Bool.self, forKey: .truncated) ?? false
         row = try conteneur.decodeIfPresent(String.self, forKey: .row)
@@ -108,8 +135,10 @@ public struct SyncDelta<Row: Decodable & Sendable>: Decodable, Sendable {
     public let hasGap: Bool
     public let hasMore: Bool
     public internal(set) var collections: [String: SyncDeltaCollection<Row>]
+    /// Les fenêtres jointes (`SyncDeltaRequest.windows`). Illisibles, elles manquent, et chaque fil se lit seul.
+    let windows: [String: SyncServedWindow]
 
-    private enum CodingKeys: String, CodingKey { case checkpoint, checkpointSeq, hasGap, hasMore, collections }
+    private enum CodingKeys: String, CodingKey { case checkpoint, checkpointSeq, hasGap, hasMore, collections, windows }
 
     public init(from decoder: Decoder) throws {
         let conteneur = try decoder.container(keyedBy: CodingKeys.self)
@@ -118,6 +147,7 @@ public struct SyncDelta<Row: Decodable & Sendable>: Decodable, Sendable {
         hasGap = try conteneur.decodeIfPresent(Bool.self, forKey: .hasGap) ?? false
         hasMore = try conteneur.decodeIfPresent(Bool.self, forKey: .hasMore) ?? false
         collections = try conteneur.decodeIfPresent([String: SyncDeltaCollection<Row>].self, forKey: .collections) ?? [:]
+        windows = (try? conteneur.decodeIfPresent([String: SyncServedWindow].self, forKey: .windows)) ?? [:]
     }
 }
 
@@ -244,6 +274,12 @@ public final class SyncDeltaClient: SyncDeltaClientProviding, Sendable {
         }
         if let row = demande.conversationRow {
             elements.append(URLQueryItem(name: "conversationRow", value: row.rawValue))
+            if let windows = demande.windows {
+                elements.append(URLQueryItem(name: "windows", value: String(windows)))
+                if let languages = demande.languages, !languages.isEmpty {
+                    elements.append(URLQueryItem(name: "languages", value: languages.joined(separator: ",")))
+                }
+            }
         }
         composants.queryItems = elements
         return composants.url

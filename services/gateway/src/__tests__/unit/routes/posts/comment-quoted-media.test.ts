@@ -14,6 +14,7 @@
  * @jest-environment node
  */
 
+import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -216,10 +217,10 @@ describe('#6578 — « ajouter d’autres média » : le bandeau ne ment plus', 
   it('le plafond est celui des médias d’un post (MAX_POST_MEDIA), pas un nombre neuf', async () => {
     const prisma = buildPrisma();
     const app = await buildApp(prisma);
-    const onze = Array.from({ length: 11 }, (_, i) => `507f1f77bcf86cd7994394${String(i).padStart(2, '0')}`);
+    const deTrop = Array.from({ length: MAX_POST_MEDIA + 1 }, (_, i) => `507f1f77bcf86cd799439${String(i).padStart(3, '0')}`);
     const res = await app.inject({
       method: 'POST', url: `/posts/${POST_ID}/comments`,
-      payload: { content: 'trop', attachmentIds: onze },
+      payload: { content: 'trop', attachmentIds: deTrop },
     });
     expect(res.statusCode).toBe(400);
     expect(mockAddComment).not.toHaveBeenCalled();

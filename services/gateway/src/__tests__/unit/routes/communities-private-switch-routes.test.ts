@@ -43,6 +43,7 @@ jest.mock('../../../services/conversations/communitySalonAdoption', () => {
   };
 });
 
+import { openCommunitiesAsked } from '../../helpers/community-activity-asked';
 import { registerSettingsRoutes } from '../../../routes/communities/settings';
 import { registerCommunityOversightRoutes } from '../../../routes/admin/communities-oversight';
 
@@ -65,7 +66,7 @@ function prismaDouble(monde: Monde) {
     banner: null,
     isPrivate: monde.isPrivate,
     isActive: monde.isActive ?? true,
-    deletedAt: null,
+    deletedAt: monde.isActive === false ? new Date('2026-09-20T00:00:00Z') : null,
     createdBy: CREATEUR,
     createdAt: new Date('2026-01-10T08:00:00.000Z'),
     updatedAt: new Date('2026-09-01T08:00:00.000Z'),
@@ -74,7 +75,7 @@ function prismaDouble(monde: Monde) {
   };
   return {
     community: {
-      findFirst: jest.fn<any>(async (args: any) => (args.where.isActive === true && monde.isActive === false ? null : row)),
+      findFirst: jest.fn<any>(async (args: any) => (openCommunitiesAsked(args.where) && monde.isActive === false ? null : row)),
       findUnique: jest.fn<any>(async () => row),
       update: jest.fn<any>(async () => {
         order.push('update');

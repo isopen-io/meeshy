@@ -4,6 +4,7 @@ import { isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
 import type { IdentityRefPort } from '@/lib/people/identity-ref-read';
 
 import { unwrap } from './client';
+import type { ThreadLanguages } from './thread-languages';
 import { deltaWatermark, FULL_RECONCILE_INTERVAL_MS, loadConversationsDelta, mergeConversationsDelta } from './conversations-delta';
 import type { ConversationsInfiniteData, ConversationsPage, ConversationsPageParam } from './conversations-pages';
 import { flattenConversationPages, nextConversationsCursor } from './conversations-pages';
@@ -51,11 +52,18 @@ export type ConversationsDeps = {
   /** L'horloge de l'intervalle de réconciliation (#6261) — `Date.now` par défaut. */
   readonly now?: () => number;
   /**
-   * Le cache de personnes et la capacité `identity-ref` (#23274) — absent,
+   * Le cache de personnes et les capacités `identity-ref` (#23274) — absent,
    * celui de l'application pour le transport de la session
-   * (`list-identity-refs.ts`), et aucun pour un autre transport.
+   * (`list-identity-refs.ts`, `message-identity-refs.ts`), et aucun pour un
+   * autre transport.
    */
   readonly identityRefs?: IdentityRefPort;
+  /**
+   * Les langues qu'une fenêtre de messages demande (`?languages=`, #26651) —
+   * absent, celles de la session pour le transport de l'application
+   * (`thread-languages.ts`), et aucune pour un autre transport.
+   */
+  readonly threadLanguages?: (conversationId: string) => ThreadLanguages;
 };
 
 /**
@@ -102,7 +110,7 @@ export async function loadConversationsPage(
     params.transport.request<readonly Conversation[]>({
       method: 'GET',
       path: `${conversationsEndpoints.root}?${query.toString()}`,
-      ...(headers !== undefined ? { headers } : {}),
+      headers,
       ...(params.signal !== undefined ? { signal: params.signal } : {}),
     }),
   );
@@ -360,6 +368,21 @@ export function refreshConversations(queryClient: QueryClient, deps: Conversatio
 }
 
 /**
+ * LA PAGE SUIVANTE, SANS PERDRE LA RELECTURE QU'ELLE INTERROMPT (#26643) —
+ * `fetchNextPage` abandonne celle qui court (ouverture, rattrapage), et son
+ * succès tient ensuite la liste ENTIÈRE pour fraîche : ce que la relecture
+ * allait rapporter à la page 1 ne revenait qu'à la suivante. Interrompue, ou
+ * échouée juste avant, elle repart dès la page reçue.
+ */
+export async function loadNextConversations(queryClient: QueryClient, list: { readonly fetchNextPage: () => Promise<unknown> }): Promise<void> {
+  const before = queryClient.getQueryState(CONVERSATIONS_QUERY_KEY);
+  const owed = before !== undefined && (before.isInvalidated || before.fetchStatus !== 'idle');
+  await list.fetchNextPage();
+  if (!owed || queryClient.getQueryState(CONVERSATIONS_QUERY_KEY)?.status !== 'success') return;
+  await queryClient.refetchQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
+}
+
+/**
  * `createDirectConversation` (#5652, bloc D) — `POST conversations.root`
  * (`services/gateway/src/routes/conversations/core-lifecycle.ts:77-91`,
  * `requiredAuth`), § 3.5 de la spécification. IDEMPOTENT côté serveur : un
@@ -442,6 +465,8 @@ export function createGroupConversation(
     readonly description?: string;
     readonly participantIds: readonly string[];
     readonly encryptionMode?: CreationEncryptionMode;
+    /** `X-Client-Mutation-Id` — la même à chaque reprise d'une création dont l'accusé s'est perdu (#8682). */
+    readonly mutationId?: string;
   },
 ): Promise<ApiResult<Conversation>> {
   if (__FIXTURES__ && deps.source === 'fixtures') {
@@ -457,6 +482,7 @@ export function createGroupConversation(
       participantIds: [...body.participantIds],
       ...(body.encryptionMode === undefined ? {} : { encryptionMode: body.encryptionMode }),
     },
+    ...(body.mutationId === undefined ? {} : { headers: { 'X-Client-Mutation-Id': body.mutationId } }),
   });
 }
 

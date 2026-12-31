@@ -13,7 +13,7 @@ extension AffiliateView {
         if let hero {
             MeeshyTicket(
                 title: ReferralCopy.yourCode,
-                code: hero.displayLink,
+                code: "",
                 tint: accent,
                 systemImage: "gift.fill",
                 figure: hero.code,
@@ -21,7 +21,6 @@ extension AffiliateView {
                 isFlipped: false,
                 isSelected: false,
                 isDragging: false,
-                label: ReferralCopy.heroLabel(code: hero.code, link: hero.displayLink),
                 onPress: nil,
                 stub: { heroActions(hero) },
                 leading: { EmptyView() },
@@ -34,18 +33,22 @@ extension AffiliateView {
                 back: { EmptyView() }
             )
             .accessibilityIdentifier("referral.hero")
-        } else if !viewModel.isLoading {
-            MeeshyNote(ReferralCopy.noCode, lead: .systemImage("gift"), tint: accent)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("referral.hero.empty")
+        } else if viewModel.codeIsUnavailable {
+            MeeshyStateBlock(kind: networkIsOffline == true ? .offline : .error, title: ReferralCopy.codeUnavailable,
+                             primary: MeeshyStateBlockAction(title: ShareLinkDetailCopy.retry, systemImage: "arrow.clockwise",
+                                                             perform: { Task { await viewModel.loadReferralCode() } }),
+                             art: .none, size: .compact, tint: accent)
+                .accessibilityIdentifier("referral.hero.unavailable")
+        } else {
+            MeeshySkeleton(shape: .card(aspect: 1.8, radius: Double(MeeshyRadius.lg)))
         }
     }
 
     private func heroActions(_ hero: ReferralPage.Hero) -> some View {
         MeeshyActionGrid(columns: .fixed(4)) {
             MeeshyLabeledAction(title: TrackingDetailCopy.copy, systemImage: "doc.on.doc", tint: accent,
-                                hint: hero.displayLink, action: {
-                LinksClipboard.copy(hero.link, confirmation: .inline, message: ReferralCopy.linkCopied)
+                                hint: hero.code, action: {
+                LinksClipboard.copy(hero.code, confirmation: .inline, message: ReferralCopy.codeCopied)
             })
             MeeshyLabeledAction(title: TrackingDetailCopy.qr, systemImage: "qrcode", tint: accent,
                                 action: { qrShareImage = LinkQRCode.shareImage(for: hero.link) })

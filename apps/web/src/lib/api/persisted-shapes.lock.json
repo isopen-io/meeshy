@@ -1,5 +1,5 @@
 {
- "schema": 3,
+ "schema": 4,
  "families": {
   "bookmarks": {
    "named": "@tanstack#InfiniteData<FeedPage, FeedPageParam>"
@@ -3196,6 +3196,32 @@
             ]
            }
           },
+          "mediaCount": {
+           "optional": true,
+           "type": {
+            "union": [
+             {
+              "primitive": "number"
+             },
+             {
+              "primitive": "undefined"
+             }
+            ]
+           }
+          },
+          "mediaIndex": {
+           "optional": true,
+           "type": {
+            "union": [
+             {
+              "primitive": "number"
+             },
+             {
+              "primitive": "undefined"
+             }
+            ]
+           }
+          },
           "postedAt": {
            "optional": false,
            "type": {
@@ -3271,6 +3297,19 @@
      "type": {
       "named": "lib.es5.d.ts#Readonly<Partial<Record<SceneKind, string | null>>>"
      }
+    },
+    "term": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
     }
    }
   },
@@ -3289,11 +3328,47 @@
       ]
      }
     },
+    "languages": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
     "messages": {
      "optional": false,
      "type": {
       "array": {
-       "ref": "Message"
+       "intersection": [
+        {
+         "object": {
+          "availableLanguages": {
+           "optional": true,
+           "type": {
+            "union": [
+             {
+              "array": {
+               "primitive": "string"
+              }
+             },
+             {
+              "primitive": "undefined"
+             }
+            ]
+           }
+          }
+         }
+        },
+        {
+         "ref": "Message"
+        }
+       ]
       }
      }
     },
@@ -3418,6 +3493,47 @@
      "optional": false,
      "type": {
       "primitive": "string"
+     }
+    },
+    "city": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "cityCircle": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "\"ACQUAINTANCE\""
+       },
+       {
+        "primitive": "\"BLOOD\""
+       },
+       {
+        "primitive": "\"CLOSE\""
+       },
+       {
+        "primitive": "\"COMMUNITY\""
+       },
+       {
+        "primitive": "\"FRIEND\""
+       },
+       {
+        "primitive": "\"PUBLIC\""
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
      }
     },
     "createdAt": {
@@ -3567,6 +3683,48 @@
      "type": {
       "primitive": "string"
      }
+    },
+    "voicePublic": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "false"
+       },
+       {
+        "primitive": "true"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "voiceSampleDurationMs": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "number"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "voiceSampleUrl": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
     }
    }
   },
@@ -3617,6 +3775,22 @@
         }
        }
       }
+     }
+    },
+    "preview": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "\"head\""
+       },
+       {
+        "primitive": "\"read\""
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
      }
     }
    }

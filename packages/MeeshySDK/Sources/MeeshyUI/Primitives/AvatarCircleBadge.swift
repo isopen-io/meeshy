@@ -33,7 +33,7 @@ public enum AvatarCircleBadge {
     }
 
     /// L'icône du cercle, la même que celle de l'audience qui le vise (`PostVisibility.icon`).
-    public static func glyph(_ level: RelationLevel) -> String {
+    public nonisolated static func glyph(_ level: RelationLevel) -> String {
         switch level {
         case .public: return PostVisibility.public.icon
         case .community: return PostVisibility.community.icon
@@ -52,23 +52,20 @@ public enum AvatarCircleBadge {
 
 }
 
-/// La pastille elle-même : un rond de la couleur de marque, cerné du fond, l'icône du cercle en blanc. Son diamètre,
-/// son icône et son liseré sont ceux de la loi pour l'empreinte de l'avatar. Décorative pour VoiceOver — l'avatar dit
-/// le cercle dans son libellé.
+/// La pastille elle-même : un rond de la couleur de marque, cerné du fond, l'icône du cercle en blanc — sauf Sang et
+/// Proche, qui portent LEUR couleur sur un disque neutre sombre (`CircleLevelPaint`, #20532). Son diamètre, son icône
+/// et son liseré sont ceux de la loi pour l'empreinte de l'avatar. Décorative pour VoiceOver — l'avatar dit le cercle
+/// dans son libellé.
 struct AvatarCircleBadgeView: View, Equatable {
     let level: RelationLevel
     let layout: AvatarBadgeLayout
     let ringColor: Color
 
     var body: some View {
-        Image(meeshySymbol: AvatarCircleBadge.glyph(level))
-            .resizable()
-            .scaledToFit()
+        CircleLevelGlyph(level: level, side: layout.circleGlyph)
             .fontWeight(.bold)
-            .foregroundStyle(Color.white)
-            .frame(width: layout.circleGlyph, height: layout.circleGlyph)
             .frame(width: layout.circleDiameter, height: layout.circleDiameter)
-            .background(Circle().fill(MeeshyColors.brandPrimary))
+            .background(Circle().fill(CircleLevelPaint.of(level)?.plate ?? MeeshyColors.brandPrimary))
             .avatarBadgeRim(ringColor, width: layout.rim)
             .accessibilityHidden(true)
     }

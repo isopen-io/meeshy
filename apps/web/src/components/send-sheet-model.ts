@@ -6,9 +6,11 @@ import type { PersonSummary } from '@/lib/api/friend-requests';
 import type { Conversation } from '@/lib/api/types';
 import { candidatesFor } from '@/lib/conversation-new/candidates';
 import type { SendSheetCatalogKey } from '@/lib/i18n-send-sheet-catalog';
+import type { ShownPayload } from '@/lib/send/arriving-file';
 import { sendRefusalOf, type SendRefusal } from '@/lib/send/forward-refusal';
 import { conversationEncrypted } from '@/lib/send/share-entry';
-import { targetKeyOf, type SendPayload, type SendPlanError, type SendPreview, type SendTarget } from '@/lib/send/send-sheet-plan';
+import type { QueuedSend } from '@/lib/send/send-queue';
+import { targetKeyOf, type PublishFormat, type SendPlanError, type SendPreview, type SendTarget } from '@/lib/send/send-sheet-plan';
 import type { TargetStatus } from '@/lib/send/send-sheet-run';
 import { avatarOf, initialsOf, participantAvatarOf, peerOf, presenceKeyOf, titleOf } from '@/lib/view/conversation';
 
@@ -118,6 +120,37 @@ function personRow(person: PersonSummary, friend: boolean): RecipientRow {
   };
 }
 
+/** Le visage d'une destination déjà choisie, tel que l'envoi l'a gardé : la feuille rouverte ne le cherche pas. */
+function rowOfTarget(target: SendTarget): RecipientRow | undefined {
+  if (target.kind !== 'conversation' && target.kind !== 'contact') return undefined;
+  return {
+    key: targetKeyOf(target),
+    target,
+    label: target.label,
+    initials: initialsOf(target.label),
+    color: colorForName(target.label),
+    isGroup: target.kind === 'conversation' && target.isGroup === true,
+    encrypted: target.kind === 'conversation' && target.encrypted === true,
+    ...avatarProp(target.avatarUrl),
+  };
+}
+
+export type StatusEntry = {
+  readonly key: string;
+  readonly label: string;
+  readonly row: RecipientRow | undefined;
+  readonly format: PublishFormat | undefined;
+};
+
+/** Les destinations d'un envoi lancé, dans son ordre — `selected` : les visages encore sous la main. */
+export const statusEntriesOf = ({ entries, labels }: Pick<QueuedSend, 'entries' | 'labels'>, selected: readonly RecipientRow[]): readonly StatusEntry[] =>
+  entries.map(({ key, target }) => ({
+    key,
+    row: selected.find((row) => row.key === key) ?? rowOfTarget(target),
+    format: target.kind === 'publish' ? target.as : undefined,
+    label: labels[key] ?? key,
+  }));
+
 const uniqueRows = (rows: readonly RecipientRow[]): readonly RecipientRow[] => [...new Map(rows.map((row) => [row.key, row])).values()];
 
 export type CommunityNames = Readonly<Record<string, { readonly name: string; readonly avatar?: string | null }>>;
@@ -222,6 +255,8 @@ export function statusViewOf(status: TargetStatus | undefined, started: boolean)
       return { tone: 'sending', label: 'sendSheet.state.sending', retry: false };
     case 'queued':
       return { tone: 'queued', label: 'sendSheet.state.queued', retry: false };
+    case 'cancelled':
+      return null;
     case 'sent':
       return { tone: 'sent', label: 'sendSheet.state.sent', retry: false };
     case 'failed': {
@@ -322,7 +357,7 @@ function fromPreview(preview: SendPreview): PreviewView {
 }
 
 /** L'aperçu de CE QUI PART — `leaving` : combien de messages restent après le retrait (D6). */
-export function previewOf(payload: SendPayload, leaving?: number): PreviewView {
+export function previewOf(payload: ShownPayload, leaving?: number): PreviewView {
   switch (payload.kind) {
     case 'messages': {
       const count = leaving ?? payload.preview.count ?? payload.messages.length;
@@ -350,9 +385,6 @@ export function previewOf(payload: SendPayload, leaving?: number): PreviewView {
       return { kind: 'invitation', label: { key: 'sendSheet.preview.invitation' }, text: payload.title };
   }
 }
-
-/** Le titre de l'écran : « Transférer » quand la source est un message, « Envoyer » sinon (vocabulaire commun). */
-export const titleKeyOf = (plan: SharePlan): SendSheetCatalogKey => (plan.title === 'forward' ? 'sendSheet.title.forward' : 'sendSheet.title.send');
 
 /** Le nom d'un groupe neuf (D12) : les prénoms, dans l'ordre choisi. */
 export const newGroupTitleOf = (rows: readonly RecipientRow[]): string => rows.map((row) => row.label.split(/\s+/)[0] ?? row.label).join(', ');

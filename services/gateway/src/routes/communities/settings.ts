@@ -23,6 +23,7 @@ import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../u
 import { scheduleCommunityUpdatedBroadcastFrom } from '../../services/community-updated-broadcast';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
 import { readCommunityDeletedAudience, scheduleCommunityDeletedBroadcastFrom, servedCommunityDeletedAudience } from '../../services/community-deleted-broadcast';
+import { openCommunities } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunitySettingsRoutes' });
 
@@ -104,7 +105,7 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
       // Verifier que l'utilisateur est le createur de la communaute
       // #8876 — communauté désactivée par l'administration : 404, comme pour les lecteurs publics.
       const community = await fastify.prisma.community.findFirst({
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           createdBy: true,
           identifier: true,
@@ -278,7 +279,7 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
       // #6377 — une communauté désactivée par l'administration n'existe plus
       // pour son créateur (#8876) : la supprimer effacerait ce que l'équipe a retenu.
       const community = await fastify.prisma.community.findFirst({
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           createdBy: true,
           isPrivate: true,

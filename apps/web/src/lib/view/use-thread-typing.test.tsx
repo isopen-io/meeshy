@@ -17,7 +17,8 @@ import { useThreadTyping } from './use-thread-typing';
  *
  * `typingStore` est le magasin PARTAGÉ (module-level, comme en production) —
  * chaque test utilise une conversation UNIQUE pour ne jamais lire l'état
- * laissé par un autre (motif isolation par identifiant, `fixtures.ts`).
+ * laissé par un autre (motif isolation par identifiant, `fixtures.ts`), et le
+ * fichier le rend vide (une frappe laissée allumée arme la pastille des suivants).
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -28,6 +29,7 @@ beforeAll(() => {
 
 afterAll(async () => {
   await act(async () => {});
+  typingStore.setState({ byConversation: {} });
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });

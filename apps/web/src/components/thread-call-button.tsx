@@ -15,6 +15,7 @@ import { conversationActiveCallQuery, knownActiveCall } from '@/lib/calls/conver
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { useCoveredPoll } from '@/lib/view/use-covered-poll';
 
 /** Le compteur « appel en cours » (`returnToCallIndicator` d'iOS) : point vert, combiné, durée quand l'appel est établi. */
@@ -84,6 +85,7 @@ export function ThreadCallButton({
   const language = currentInterfaceLanguage();
   const [open, setOpen] = useState(false);
   const presence = useLayerPresence(open ? true : null);
+  useBackDismiss(() => setOpen(false), { escape: true, active: open });
   const root = useRef<HTMLDivElement | null>(null);
   const live = useStore(callStore, (state) => liveCallIn(state, conversationId) !== null);
   /* La passerelle refuse l'appel à un invité anonyme (`CallEventsHandler.ts`,
@@ -111,15 +113,8 @@ export function ThreadCallButton({
     const onPointer = (event: PointerEvent) => {
       if (root.current !== null && event.target instanceof Node && !root.current.contains(event.target)) setOpen(false);
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
     document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
+    return () => document.removeEventListener('pointerdown', onPointer);
   }, [open]);
 
   const call = (media: CallMedia) => {

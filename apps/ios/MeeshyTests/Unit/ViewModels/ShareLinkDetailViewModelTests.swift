@@ -46,6 +46,29 @@ final class ShareLinkDetailViewModelTests: XCTestCase {
         return (sut, service, recorder)
     }
 
+    // MARK: - Ce que le lien nomme (#26777)
+
+    private func link(to conversation: ShareLinkConversationSummary?) -> MyShareLink {
+        MyShareLink(id: "row-2", linkId: "mshy_studio", identifier: nil, name: "Invités", isActive: true, currentUses: 0,
+                    maxUses: nil, expiresAt: nil, createdAt: Date(timeIntervalSince1970: 1_756_800_000),
+                    conversationTitle: "Nova Club", conversation: conversation)
+    }
+
+    /// Un lien vers un chat rangé dans le Kernel reste gérable, sans en dire ni le nom ni le visage.
+    func test_aLink_neverNamesAKernelChat() {
+        let sut = link(to: ShareLinkConversationSummary(id: "g1", title: "Studio", avatar: "https://meeshy.me/a.png"))
+
+        XCTAssertEqual(sut.namedConversation(keptInKernel: [])?.title, "Studio")
+        XCTAssertEqual(sut.namedConversation(keptInKernel: ["g2"])?.avatar, "https://meeshy.me/a.png")
+        XCTAssertNil(sut.namedConversation(keptInKernel: ["g1"]))
+    }
+
+    /// Gardé d'une version antérieure, il ne dit pas de quelle conversation il s'agit : dans le doute, il se tait.
+    func test_aLinkWithoutItsConversation_isNamedOnlyWhileTheKernelHoldsNoChat() {
+        XCTAssertEqual(link(to: nil).namedConversation(keptInKernel: [])?.title, "Nova Club")
+        XCTAssertNil(link(to: nil).namedConversation(keptInKernel: ["g1"]))
+    }
+
     // MARK: - Cache-first
 
     func test_init_showsTheCachedLinkImmediately_withADraftOfItsSettings() {

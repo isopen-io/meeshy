@@ -14,6 +14,7 @@ import {
   REVALIDATION_LIMIT,
 } from './interlocutor-revalidation';
 import { repaintKnownIdentity } from './identity-updated';
+import type { SafeStorage } from '@/lib/storage';
 import { createKnownPeopleStore, type KnownPeopleStore, type ObservedPerson } from './known-people-store';
 
 /**
@@ -58,12 +59,18 @@ const recordingLoad = (people: readonly ObservedPerson[] = [served]) => {
   return { calls, load };
 };
 
-const subject = (params: { readonly queryClient: QueryClient; readonly store?: KnownPeopleStore; readonly load: Load; readonly now?: () => number }) =>
+const memoryStorage = (): SafeStorage => {
+  const kept = new Map<string, string>();
+  return { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value), removeItem: (key) => void kept.delete(key) };
+};
+
+const subject = (params: { readonly queryClient: QueryClient; readonly store?: KnownPeopleStore; readonly load: Load; readonly now?: () => number; readonly storage?: SafeStorage; readonly viewerId?: string }) =>
   createInterlocutorRevalidation({
     store: params.store ?? createKnownPeopleStore(),
     load: params.load,
     queryClient: params.queryClient,
-    viewerId: () => ME,
+    viewerId: () => params.viewerId ?? ME,
+    storage: params.storage ?? memoryStorage(),
     repaint: (entry) => repaintKnownIdentity(params.queryClient, entry),
     ...(params.now === undefined ? {} : { now: params.now }),
   });
@@ -130,6 +137,38 @@ describe('la relecture bornée des interlocuteurs (#23311)', () => {
     await revalidation.revalidate();
     expect(calls).toHaveLength(3);
     expect(REVALIDATION_INTERVAL_MS).toBe(300_000);
+  });
+
+  /** RECHARGER LA PAGE (#26652) : un autre sujet, le même appareil. */
+  const reload = async (params: { readonly after: number; readonly viewerId?: string; readonly storage?: SafeStorage; readonly firstFails?: boolean }) => {
+    const storage = params.storage ?? memoryStorage();
+    const start = 1_000_000;
+    const first = recordingLoad();
+    const failing: Load = async () => ({ ok: false, status: 503, error: 'panne' });
+    const queryClient = seeded([directRow(ADA, 'Ada', null)]);
+    await subject({ queryClient, load: params.firstFails === true ? failing : first.load, now: () => start, storage }).revalidate();
+    const second = recordingLoad();
+    await subject({ queryClient, load: second.load, now: () => start + params.after, storage, ...(params.viewerId === undefined ? {} : { viewerId: params.viewerId }) }).revalidate();
+    return second.calls.length;
+  };
+
+  test('recharger la page à deux minutes ne relit personne ; à six, si', async () => {
+    expect(await reload({ after: 2 * 60_000 })).toBe(0);
+    expect(await reload({ after: 6 * 60_000 })).toBe(1);
+  });
+
+  test('un autre compte, une horloge reculée, une première lecture en échec ou un stockage refusé relisent', async () => {
+    const refused: SafeStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: () => undefined,
+    };
+    expect(await reload({ after: 1_000, viewerId: 'u-autre' })).toBe(1);
+    expect(await reload({ after: -60_000 })).toBe(1);
+    expect(await reload({ after: 1_000, firstFails: true })).toBe(1);
+    expect(await reload({ after: 1_000, storage: refused })).toBe(1);
   });
 
   test('un échec de la route laisse la liste intacte', async () => {

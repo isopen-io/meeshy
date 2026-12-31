@@ -46,6 +46,10 @@ data class FileAttachmentDownloadUiState(
     val openWhenDone: Boolean,
     /** True = « Enregistrer » une pièce (#13494) : téléchargée dans les Téléchargements, ni ouverte ni partagée. */
     val saveOnly: Boolean = false,
+    /** La légende affichée, que « Partager » remet avec le fichier (#25346) ; absente d'une pièce choisie seule. */
+    val caption: String? = null,
+    /** Une photo, une vidéo ou un vocal partagés : aucune rangée de fichier du fil ne dit leur avancement. */
+    val withoutRow: Boolean = false,
 )
 
 enum class FileAttachmentDownloadFailure {
@@ -107,6 +111,6 @@ object FileAttachmentDownloadProgress {
         else -> FileAttachmentDownloadFailure.ServerError
     }
 
-    private fun percentOf(bytesDownloaded: Long, bytesTotal: Long): Int? =
+    fun percentOf(bytesDownloaded: Long, bytesTotal: Long): Int? =
         if (bytesTotal > 0) ((bytesDownloaded * 100) / bytesTotal).toInt().coerceIn(0, 100) else null
 }

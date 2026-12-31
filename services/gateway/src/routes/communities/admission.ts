@@ -26,6 +26,7 @@ import {
   liveJoinRequestWhere
 } from '../../services/community-join-request-lifecycle';
 import { MEMBER_WITH_USER, readMemberRow, writeMemberEntry } from '../../services/community-member-entry';
+import { activeMembers, memberIsActive } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityAdmission' });
 
@@ -59,7 +60,7 @@ export async function admitCommunityMember(
 ) {
   const { communityId, userId, via, joinCountry } = admission;
   const existing = await readMemberRow(fastify.prisma, { communityId, userId });
-  if (existing?.isActive) return { member: existing, admitted: false } as const;
+  if (existing && memberIsActive(existing)) return { member: existing, admitted: false } as const;
 
   const { member, entered } = await writeMemberEntry(fastify.prisma, { communityId, userId }, existing, {
     role: CommunityRole.MEMBER as string,
@@ -117,7 +118,7 @@ export type MembershipAfterFailure =
 
 function readActiveMember(fastify: FastifyInstance, communityId: string, userId: string) {
   return fastify.prisma.communityMember.findFirst({
-    where: { communityId, userId, isActive: true },
+    where: { communityId, userId, ...activeMembers },
     include: MEMBER_WITH_USER
   });
 }
@@ -190,7 +191,7 @@ export async function requestCommunityEntry(
   // #19872 — une invitation a pu la faire entrer entre le contrôle « non-membre » et l'écriture :
   // la demande naît close, et personne n'est relancé.
   const enteredMeanwhile = await fastify.prisma.communityMember.findFirst({
-    where: { communityId, userId, isActive: true },
+    where: { communityId, userId, ...activeMembers },
     select: { id: true }
   });
   if (enteredMeanwhile) {

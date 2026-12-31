@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { act } from 'react';
 
+import { attachmentSrc } from '@/lib/api/media-url';
 import { loadOnboardingCatalog } from '@/lib/i18n-onboarding-catalog';
 import { loadOnboardingProfileCatalog } from '@/lib/i18n-onboarding-profile-catalog';
 import { createActMounter } from '@/test-support/act-mount';
@@ -33,7 +34,12 @@ afterAll(async () => {
 
 afterEach(() => unmountAll());
 
-type Call = { readonly kind: ProfileImageKind; readonly file: Blob; readonly resolve: (outcome: ProfileImageUpload) => void };
+type Call = {
+  readonly kind: ProfileImageKind;
+  readonly file: Blob;
+  readonly resolve: (outcome: ProfileImageUpload) => void;
+  readonly report: (fraction: number) => void;
+};
 
 /** Ce que la retouche rend : une image NEUVE, jamais le fichier choisi. */
 const edited = (kind: ProfileImageKind) => new File(['jpeg'], `${kind}-retouche.jpg`, { type: 'image/jpeg' });
@@ -49,12 +55,18 @@ function FakeRetouch({ file, format, onDone, onCancel }: EntityImageEditProps) {
   );
 }
 
-function bench() {
+type Bench = {
+  readonly preview?: () => Promise<string | null>;
+  readonly decode?: (src: string) => Promise<void>;
+  readonly banner?: string | null;
+};
+
+function bench({ preview = async () => 'blob:local', decode, banner = null }: Bench = {}) {
   const calls: Call[] = [];
   const outcomes: ('done' | 'skipped')[] = [];
-  const upload = (kind: ProfileImageKind, file: Blob) =>
+  const upload = (kind: ProfileImageKind, file: Blob, report: (fraction: number) => void) =>
     new Promise<ProfileImageUpload>((resolve) => {
-      calls.push({ kind, file, resolve });
+      calls.push({ kind, file, resolve, report });
     });
   const element = (
     <ProfileCard
@@ -63,9 +75,10 @@ function bench() {
       name="Maya"
       handle="maya"
       avatar={null}
-      banner={null}
+      banner={banner}
       upload={upload}
-      preview={async () => 'blob:local'}
+      preview={preview}
+      {...(decode === undefined ? {} : { decode })}
       editor={FakeRetouch}
       undecodable={async () => false}
       onDone={() => outcomes.push('done')}
@@ -144,6 +157,64 @@ describe('« Montre-toi » — le téléversement optimiste', () => {
     expect(outcomes).toEqual(['done']);
   });
 
+  test('#26814 — l’image choisie reste jusqu’au décodage de l’image servie : la carte ne clignote pas', async () => {
+    for (const kind of ['banner', 'avatar'] as const) {
+      const decoding: { readonly src: string; readonly done: () => void }[] = [];
+      const { element, calls } = bench({ decode: (src) => new Promise((done) => decoding.push({ src, done })) });
+      const host = await mount(element);
+      await choose(host, kind);
+      const served = `/api/v1/attachments/file/2026%2F12%2Fu-maya%2F${kind}.jpg`;
+      await act(async () => calls[0]?.resolve({ status: 'saved', url: served }));
+      await settle();
+      expect(decoding.map(({ src }) => src)).toEqual([attachmentSrc(served)]);
+      expect(shown(host, kind)).toBe('blob:local');
+      expect(action(host, 'profile.continue')?.textContent).toBe('Continuer');
+      await act(async () => decoding[0]?.done());
+      await settle();
+      expect(shown(host, kind)).toBe(attachmentSrc(served));
+      expect(host.querySelector('[data-onb-profile-pending]')).toBeNull();
+    }
+  });
+
+  test('#26814 — une seconde image choisie pendant le décodage de la première garde sa place', async () => {
+    const decoding: (() => void)[] = [];
+    const previews = ['blob:une', 'blob:deux'];
+    const { element, calls } = bench({ preview: async () => previews.shift() ?? null, decode: () => new Promise((done) => decoding.push(done)) });
+    const host = await mount(element);
+    await choose(host, 'avatar');
+    await act(async () => calls[0]?.resolve({ status: 'saved', url: 'https://cdn/une.jpg' }));
+    await settle();
+    await choose(host, 'avatar');
+    expect(shown(host, 'avatar')).toBe('blob:deux');
+    await act(async () => decoding[0]?.());
+    await settle();
+    expect(shown(host, 'avatar')).toBe('blob:deux');
+  });
+
+  test('#26814 — une bannière déjà posée s’affiche à l’adresse de la passerelle, pas à celle de la page', async () => {
+    const { element } = bench({ banner: '2026/12/u-maya/banner.jpg' });
+    const host = await mount(element);
+    expect(shown(host, 'banner')).toBe(attachmentSrc('2026/12/u-maya/banner.jpg'));
+  });
+
+  test('#26812 — le cercle du kit tourne pendant la préparation, puis suit la part montée', async () => {
+    const { element, calls } = bench();
+    const host = await mount(element);
+    await choose(host, 'avatar');
+    const ring = () => host.querySelector('[data-onb-profile-pending="avatar"] [data-kit-progress-ring]')?.getAttribute('data-form');
+    expect(ring()).toBe('indeterminate');
+    await act(async () => calls[0]?.report(0.5));
+    expect(ring()).toBe('determinate');
+  });
+
+  test('#26812 — une image dont l’aperçu tarde est déjà en route : le voile n’attend pas la vérification', async () => {
+    const { element, calls } = bench({ preview: () => new Promise<string | null>(() => undefined) });
+    const host = await mount(element);
+    await choose(host, 'avatar');
+    expect(host.querySelector('[data-onb-profile-pending="avatar"]')).not.toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
   test('une fois une image posée, « Plus tard » reste offert et vaut « passée »', async () => {
     const { element, calls, outcomes } = bench();
     const host = await mount(element);
@@ -170,6 +241,48 @@ describe('« Montre-toi » — le téléversement optimiste', () => {
     await click(action(host, 'profile.retry'));
     expect(calls.map((call) => call.file)).toEqual([file, file]);
     expect(shown(host, 'avatar')).toBe('blob:local');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  test('deux appuis rapides sur « Réessayer » ne lancent qu’un seul téléversement, et le bouton se désactive pendant l’envoi', async () => {
+    const resolvers: Array<(url: string | null) => void> = [];
+    let deferPreview = false;
+    const preview = (): Promise<string | null> =>
+      deferPreview
+        ? new Promise<string | null>((resolve) => {
+            resolvers.push(resolve);
+          })
+        : Promise.resolve('blob:local');
+    const { element, calls } = bench({ preview });
+    const host = await mount(element);
+    await choose(host, 'avatar');
+    const file = calls[0]?.file;
+    await act(async () => calls[0]?.resolve({ status: 'failed' }));
+    await settle();
+    const retry = action(host, 'profile.retry');
+    if (retry === null) throw new Error('« Réessayer » absent');
+    expect(retry.disabled).toBe(false);
+    /* Deux appuis dans le même geste, pendant que l’aperçu n’a pas encore
+       répondu : le second ne doit pas ouvrir un second envoi. */
+    deferPreview = true;
+    act(() => {
+      retry.click();
+      retry.click();
+    });
+    expect(calls).toHaveLength(1);
+    await act(async () => {
+      resolvers.forEach((resolve) => resolve('blob:local'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(calls).toHaveLength(2);
+    expect(calls.map((call) => call.file)).toEqual([file, file]);
+    /* Pendant l’envoi, « Réessayer » est désactivé, ou déjà parti. */
+    expect(action(host, 'profile.retry')?.disabled ?? true).toBe(true);
+    expect(host.querySelector('[data-onb-profile-status]')?.textContent).toBe('Envoi…');
+    await act(async () => calls[1]?.resolve({ status: 'saved', url: 'https://cdn/retry.jpg' }));
+    await settle();
+    expect(shown(host, 'avatar')).toBe('https://cdn/retry.jpg');
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 

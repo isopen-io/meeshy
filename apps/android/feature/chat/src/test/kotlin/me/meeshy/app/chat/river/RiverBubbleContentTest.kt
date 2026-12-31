@@ -41,6 +41,27 @@ class RiverBubbleContentTest {
     }
 
     @Test
+    fun `#26824 la citation d'une video garde son affiche, sous la ligne`() {
+        val preview = contentOf(reply(ReplyMediaKind.Video, "https://cdn/poster.jpg")).replyPreview
+        assertThat(preview?.thumbnailUrl).isEqualTo("https://cdn/poster.jpg")
+        assertThat(preview?.mediaKind).isEqualTo(ReplyMediaKind.Video)
+    }
+
+    @Test
+    fun `#26824 un fichier et un vocal cites disent leur nature, meme sans texte ni auteur`() {
+        listOf(ReplyMediaKind.File, ReplyMediaKind.Audio).forEach { kind ->
+            val preview = contentOf(reply(kind, thumb = null, text = "").copy(replyToSenderName = null)).replyPreview
+            assertThat(preview?.mediaKind).isEqualTo(kind)
+        }
+    }
+
+    @Test
+    fun `#26824 une citation supprimee le dit, sans nature ni vignette`() {
+        val preview = contentOf(reply(ReplyMediaKind.Video, "https://cdn/poster.jpg", deleted = true)).replyPreview
+        assertThat(preview).isEqualTo(RiverReplyPreview("Alice", "", thumbnailUrl = null, mediaKind = ReplyMediaKind.None, isDeleted = true))
+    }
+
+    @Test
     fun `une citation sans texte mais avec vignette reste une citation`() {
         val content = contentOf(reply(ReplyMediaKind.Image, "https://cdn/x.jpg", text = null).copy(replyToSenderName = null))
         assertThat(content.replyPreview).isNotNull()

@@ -12,7 +12,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.withTimeoutOrNull
-import me.meeshy.sdk.media.LocalTranscriptions
 import me.meeshy.sdk.model.media.TusTranscription
 import me.meeshy.sdk.model.speech.LocalTranscriptionMapping
 import me.meeshy.sdk.model.speech.LocalTranscriptionResults
@@ -30,7 +29,7 @@ public class VoiceNoteLocalTranscriber(
     private val scope: CoroutineScope,
     private val transcribe: suspend (path: String, language: String) -> SoundTranscriptionOutcome,
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
-) : LocalTranscriptions {
+) {
     private val state = MutableStateFlow(LocalTranscriptionResults.Empty)
     private val inFlight = ConcurrentHashMap<String, Deferred<TusTranscription?>>()
     private val aliases = ConcurrentHashMap<String, String>()
@@ -62,7 +61,8 @@ public class VoiceNoteLocalTranscriber(
 
     public fun transcription(attachmentId: String): TusTranscription? = state.value[attachmentId]
 
-    override suspend fun await(attachmentIds: List<String>, tempId: String): Map<String, TusTranscription> {
+    /** Attend les reconnaissances en cours de [attachmentIds] et rend ce qui a été entendu, par id de pièce. */
+    public suspend fun await(attachmentIds: List<String>): Map<String, TusTranscription> {
         for (id in attachmentIds) {
             try {
                 inFlight[id]?.await()
@@ -73,10 +73,11 @@ public class VoiceNoteLocalTranscriber(
         return known(attachmentIds)
     }
 
-    override fun known(attachmentIds: List<String>): Map<String, TusTranscription> =
+    /** Ce qui est DÉJÀ connu, sans attendre : les vocaux prêts partent avec leur texte. */
+    public fun known(attachmentIds: List<String>): Map<String, TusTranscription> =
         attachmentIds.mapNotNull { id -> state.value[id]?.let { id to it } }.toMap()
 
-    override fun promoted(localId: String, serverId: String) {
+    public fun promoted(localId: String, serverId: String) {
         if (inFlight.containsKey(localId)) aliases[localId] = serverId
         publish(state.updateAndGet { it.rekeyed(localId, serverId) })
     }

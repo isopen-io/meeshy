@@ -1,20 +1,24 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  isAmong,
   spendCommunityAdditionByActor,
   spendCommunityAdditionByActorUndoable,
   spendCommunityAdditionOfTargetsUndoable,
   type CommunityAdditionVerdict,
   type UndoableCommunityAddition,
 } from '../../utils/community-addition-budget';
+import { entriesWrittenBefore } from '../community-member-entry';
 import type { CommunityAdmission } from './communityMembershipSync';
 
 const ALLOWED: CommunityAdditionVerdict = { allowed: true, retryAfter: 0 };
 const NOTHING_TO_GIVE_BACK = async (): Promise<void> => undefined;
 /** Un débit ne se rend qu'UNE fois : un second appel rendrait les débits d'autres gestes, sur des seaux partagés. */
-const once = (give: () => Promise<void>): (() => Promise<void>) => {
+const once = (give: (entered: readonly string[]) => Promise<void>): UndoableCommunityAddition['rendre'] => {
   let given: Promise<void> | null = null;
-  return () => (given ??= give());
+  return (entered = []) => (given ??= give(entered));
 };
+const missingFrom = (targets: readonly string[], entered: readonly string[]): number =>
+  targets.filter((targetId) => !isAmong(entered, targetId)).length;
 const settled = (verdict: CommunityAdditionVerdict): UndoableCommunityAddition => ({ verdict, rendre: NOTHING_TO_GIVE_BACK });
 
 /**
@@ -26,18 +30,8 @@ const settled = (verdict: CommunityAdditionVerdict): UndoableCommunityAddition =
  * actif — puis débite le seau de chacun, sans entamer celui des cibles quand
  * l'acteur est déjà refusé. Refusé par une cible, le geste ne coûte à l'acteur
  * qu'une unité, comme tout geste refusé.
- */
-export async function spendCommunitySalonAdmission(
-  fastify: FastifyInstance,
-  actorId: string,
-  admission: CommunityAdmission
-): Promise<CommunityAdditionVerdict> {
-  return (await spendCommunitySalonAdmissionUndoable(fastify, actorId, admission)).verdict;
-}
-
-/**
- * `spendCommunitySalonAdmission`, dont le débit accepté se REND quand
- * l'écriture n'a pas lieu (#20740). Une tentative vers un compte non ajoutable
+ *
+ * Le débit accepté se REND quand l'écriture n'a pas lieu (#20740). Une tentative vers un compte non ajoutable
  * ne se rend jamais : c'est elle que le seau de l'acteur doit compter, sans
  * quoi la porte redeviendrait un sondage gratuit des comptes ajoutables.
  */
@@ -64,7 +58,7 @@ export async function spendCommunitySalonAdmissionUndoable(
  */
 export type SparingCommunityAdditionVerdict = CommunityAdditionVerdict & {
   readonly saturated: readonly string[];
-  rendre(): Promise<void>;
+  rendre: UndoableCommunityAddition['rendre'];
 };
 
 /**
@@ -95,9 +89,10 @@ export async function spendCommunityEntrantsSparingSaturated(
   return {
     ...ALLOWED,
     saturated,
-    rendre: once(async () => {
-      if (accepted === 0) return;
-      await Promise.all([...debits.map((debit) => debit.rendre()), byActor.rendre(accepted)]);
+    rendre: once(async (entered) => {
+      const missing = missingFrom(invited.filter((targetId) => !saturated.includes(targetId)), entered);
+      if (missing === 0) return;
+      await Promise.all([...debits.map((debit) => debit.rendre(entered)), byActor.rendre(missing)]);
     }),
   };
 }
@@ -124,8 +119,9 @@ async function spendCommunityEntrantsUndoable(
   }
   return {
     verdict: ofTargets.verdict,
-    rendre: once(async () => {
-      await Promise.all([ofTargets.rendre(), byActor.rendre(invited.length)]);
+    rendre: once(async (entered) => {
+      const missing = missingFrom(invited, entered);
+      if (missing > 0) await Promise.all([ofTargets.rendre(entered), byActor.rendre(missing)]);
     }),
   };
 }
@@ -160,15 +156,15 @@ export function hostedCommunityAdmissionBudget(): BoundCommunityAdmissionBudget 
 }
 
 /**
- * L'écriture qu'un débit a payée : si elle lève, rien n'est entré, et le débit
- * se REND avant que l'erreur remonte (#20740). Un rendu qui échoue à son tour
+ * L'écriture qu'un débit a payée : si elle lève, le débit de qui n'est PAS
+ * entré se REND avant que l'erreur remonte (#20740, #20705). Un rendu qui échoue à son tour
  * n'efface pas l'erreur d'origine.
  */
 export async function givenBackOnFailure<T>(spend: UndoableCommunityAddition | null, write: PromiseLike<T>): Promise<T> {
   try {
     return await write;
   } catch (error) {
-    await spend?.rendre().catch(() => undefined);
+    await spend?.rendre(entriesWrittenBefore(error)).catch(() => undefined);
     throw error;
   }
 }

@@ -26,7 +26,8 @@ final class CommentReplayDispatchTests: XCTestCase {
     /// dossier durable.
     private func makeRow(pieces: Int, author: String? = "66f0a1b2c3d4e5f6000000a1",
                          missingIndex: Int? = nil,
-                         acquired: [UploadedCommentMedia]? = nil) throws -> (record: OutboxRecord, files: [String]) {
+                         acquired: [UploadedCommentMedia]? = nil,
+                         names: [String?]? = nil) throws -> (record: OutboxRecord, files: [String]) {
         let cmid = "cmid_" + UUID().uuidString.lowercased()
         let folder = "pending-media/comments-\(alice)/\(cmid)"
         let directory = OfflineQueue.absoluteMediaPath(forStored: folder)
@@ -39,7 +40,7 @@ final class CommentReplayDispatchTests: XCTestCase {
         let payload = CreateCommentPayload(
             clientMutationId: cmid, postId: "post-1", parentCommentId: nil, content: "regarde",
             originalLanguage: "fr", authorId: author,
-            localMediaPaths: relative.isEmpty ? nil : relative, uploadedMedia: acquired)
+            localMediaPaths: relative.isEmpty ? nil : relative, localMediaOriginalNames: names, uploadedMedia: acquired)
         let record = OutboxRecord(id: "ofqm_\(cmid)", kind: .createComment, conversationId: "post-1",
                                   clientMessageId: cmid, payload: try JSONEncoder().encode(payload))
         return (record, relative.map { OfflineQueue.absoluteMediaPath(forStored: $0) })
@@ -76,6 +77,17 @@ final class CommentReplayDispatchTests: XCTestCase {
         XCTAssertEqual(spy.created.first?.clientMutationId, row.record.clientMessageId)
         XCTAssertEqual(spy.createAttachmentIds, [["media0", "media1"]])
         XCTAssertEqual(exists(row.files), [false, false], "Le commentaire est créé : ses fichiers ne servent plus.")
+    }
+
+    /// En file, le fichier s'appelle `0.mp3` : le rejeu remet le nom choisi, sans quoi un fichier son repart en vocal.
+    func test_replay_handsTheChosenNameBackToTheUpload() async throws {
+        let row = try makeRow(pieces: 2, names: ["Podcast.mp3", nil])
+        let spy = CommentPublisherSpy(token: TestSessionToken.make(userId: alice))
+
+        let error = await outcome(row.record, spy)
+
+        XCTAssertNil(error)
+        XCTAssertEqual(spy.uploadedNames, ["Podcast.mp3", nil])
     }
 
     func test_replay_doesNotReuploadAnAcquiredPiece() async throws {
@@ -472,6 +484,7 @@ final class CommentOfflineMediaWiringGuardTests: XCTestCase {
                        "La déconnexion ET le retrait d'un compte emportent ses pièces en attente.")
         XCTAssertTrue(container.contains("OfflineQueue.purgePendingCommentMedia(keepingOwners:"),
                       "Les comptes que l'appareil ne garde plus laissent leurs pièces sur le disque.")
+        XCTAssertTrue(container.contains("KernelKeepQueue.shared.keepOnly("), "Ni leurs ajouts au Kernel en attente (#22949).")
     }
 }
 

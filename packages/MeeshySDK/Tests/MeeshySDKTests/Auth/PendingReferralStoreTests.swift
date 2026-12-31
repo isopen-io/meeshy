@@ -20,6 +20,14 @@ final class PendingReferralStoreTests: XCTestCase {
         return (sut, defaults, clock)
     }
 
+    /// La même adresse que `affiliateLinkUrl` du web : l'inscription, le code déjà posé (#26882).
+    func test_signupLink_carriesTheCodeOnTheWebOrigin() {
+        XCTAssertEqual(ReferralCode.signupLink(code: "ref_AISSA-7K2", webOrigin: "https://meeshy.test"),
+                       "https://meeshy.test/signup/affiliate/ref_AISSA-7K2")
+        XCTAssertEqual(ReferralCode.signupLink(code: "ref/a?b", webOrigin: "https://meeshy.test/"),
+                       "https://meeshy.test/signup/affiliate/ref%2Fa%3Fb")
+    }
+
     func test_recall_nothingRemembered_isNil() {
         let (sut, _, _) = makeSUT()
         XCTAssertNil(sut.recall())

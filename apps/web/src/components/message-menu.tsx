@@ -8,6 +8,7 @@ import { translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { projectMessagePreview } from '@/lib/view/message-preview';
 import { armPreviewPlayback, previewTabTarget, type PreviewPlayback } from '@/lib/view/message-preview-playback';
 import { bubbleSpanOfRow, previewSurfaceOf, readingModeOfRow } from '@/lib/view/message-preview-surface';
+import { leaveAsCopy } from '@/lib/view/layer-copy';
 import { liftMotion, liftOffset, playLift, playReturn, type ReturnFlight } from '@/lib/view/message-menu-lift';
 import { veilRow } from '@/lib/view/row-veil';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -85,13 +86,10 @@ export type MessageMenuPiece = {
 
 type ListItem = MessageMenuItem | PieceMenuItem;
 
-/** Le libellé d'une entrée — celles d'une pièce vivent dans leur propre catalogue (`i18n-message-pieces-catalog`). */
-const PIECE_ACTION_IDS: ReadonlySet<string> = new Set<PieceActionId>(['pieceReply', 'pieceSave', 'pieceKeep', 'pieceForward', 'pieceDelete', 'wholeMessage']);
-const isPieceItem = (item: ListItem): item is PieceMenuItem => PIECE_ACTION_IDS.has(item.id);
-const labelOf = (language: InterfaceLanguage, item: ListItem): string => {
-  if (isPieceItem(item)) return translateMessagePieces(language, item.labelKey);
-  return item.catalog === 'pieces' ? translateMessagePieces(language, item.labelKey) : translate(language, item.labelKey);
-};
+/** Une pièce n'a qu'un groupe : ses entrées ne le nomment pas. */
+const isPieceItem = (item: ListItem): item is PieceMenuItem => !('group' in item);
+const labelOf = (language: InterfaceLanguage, item: ListItem): string =>
+  item.catalog === 'pieces' ? translateMessagePieces(language, item.labelKey) : translate(language, item.labelKey);
 
 /**
  * LES GROUPES SE VOIENT (#11210) — un trait sépare principal, organiser,
@@ -159,6 +157,9 @@ const CLUSTER_LAYER = 41;
 /** Le transform de l'aperçu posé : AUCUN à l'échelle 1 (#11206) — un
  * `scale(1)` laissé en place garde un calque composité et floute le texte. */
 const restTransform = (scale: number): string | undefined => (scale === 1 ? undefined : `scale(${scale})`);
+
+/** Ce que la copie qui s'efface ne porte pas (#18324) : l'aperçu, qui rejoint sa rangée, et la zone de tirage. */
+const LEAVING_DROPPED = '[data-message-menu-preview-host], [data-message-menu-piece-host], [data-message-menu-drag-surface]';
 
 /** `--safe-top`/`--safe-bottom` — posées par `thread-menu.css` depuis
  * `env(safe-area-inset-*)`, seule porte par laquelle une loi PURE
@@ -356,7 +357,9 @@ export function MessageMenu({
   };
   const latest = useRef({ onClose, returnPreview });
   latest.current = { onClose, returnPreview };
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const [close] = useState(() => () => {
+    leaveAsCopy(backdropRef.current, { drop: LEAVING_DROPPED, className: 'message-menu-leaving' });
     if (returning.current === null) returning.current = latest.current.returnPreview();
     latest.current.onClose();
   });
@@ -700,7 +703,7 @@ export function MessageMenu({
   };
 
   return createPortal(
-    <div className="message-menu-backdrop" style={skin}>
+    <div ref={backdropRef} className="message-menu-backdrop" style={skin}>
       <div
         ref={roving.menuRef}
         role="menu"

@@ -292,7 +292,7 @@ describe('ComposerTray — les pièces en attente entrent, se retirent en se sen
   const fileOf = (name: string, type: string) => new File([new Uint8Array([1])], name, { type });
   const place = { latitude: 5.3364, longitude: -4.0267 };
 
-  function mountTray(options: { readonly uploading?: ReadonlyMap<string, number> } = {}) {
+  function mountTray(options: { readonly part?: number | null } = {}) {
     const removed: string[] = [];
     const pending = [pendingAttachmentOf(fileOf('plage.png', 'image/png'))];
     container = document.createElement('div');
@@ -307,7 +307,7 @@ describe('ComposerTray — les pièces en attente entrent, se retirent en se sen
           notice={null}
           place={place}
           onRemovePlace={() => removed.push('place')}
-          {...(options.uploading === undefined ? {} : { uploading: new Map([[pending[0]?.localId ?? '', 0.5]]) })}
+          {...(options.part === undefined ? {} : { uploading: new Map([[pending[0]?.localId ?? '', options.part]]) })}
         />,
       );
     });
@@ -325,16 +325,70 @@ describe('ComposerTray — les pièces en attente entrent, se retirent en se sen
     expect(cues).toEqual(['light', 'light']);
   });
 
-  test('la barre de montée glisse en transform, jamais en largeur', () => {
-    const { el } = mountTray({ uploading: new Map() });
-    const bar = el.querySelector<HTMLElement>('[role="progressbar"] > span');
-    expect(bar?.style.width).toBe('100%');
-    expect(bar?.style.transform).toBe('scaleX(0.5)');
+  test('#26812 — la montée d’une pièce est le CERCLE du kit, à sa part, nommé par le fichier', () => {
+    const { el } = mountTray({ part: 0.5 });
+    const ring = el.querySelector<HTMLElement>('[role="progressbar"]');
+    expect(ring?.hasAttribute('data-kit-progress-ring')).toBe(true);
+    expect(ring?.getAttribute('data-form')).toBe('determinate');
+    expect(ring?.getAttribute('aria-valuenow')).toBe('50');
+    expect(ring?.getAttribute('aria-label')).toBe('plage.png');
+  });
+
+  test('#26812 — une pièce qui se prépare (compression) tourne sans part, puis repart de sa part', () => {
+    const { el } = mountTray({ part: null });
+    const ring = el.querySelector<HTMLElement>('[role="progressbar"]');
+    expect(ring?.getAttribute('data-form')).toBe('indeterminate');
+    expect(ring?.hasAttribute('aria-valuenow')).toBe(false);
+    expect(ring?.getAttribute('aria-valuetext')).toBe('Chargement…');
   });
 
   test('chaque vignette entre en pop, en fondu seul sous mouvement réduit', () => {
     const css = readFileSync(new URL('../styles/thread-composer.css', import.meta.url), 'utf8');
     expect(/([^{}]*)\{\s*animation:\s*composer-reply-in/.exec(css)?.[1] ?? '').toContain('[data-pending-tile]');
     expect(/prefers-reduced-motion: reduce\)\s*\{([^}]*)\{\s*animation-name:\s*composer-reply-fade/.exec(css)?.[1] ?? '').toContain('[data-pending-tile]');
+  });
+});
+
+describe('ComposerTray — le décodage se voit, et un média illisible ne laisse pas un carré vide (#26812)', () => {
+  function mountOne(file: File) {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <ComposerTray variant="above" pending={[pendingAttachmentOf(file)]} onRemove={() => {}} onReplace={() => {}} notice={null} place={null} onRemovePlace={() => {}} />,
+      );
+    });
+    return container;
+  }
+  const decoding = (el: ParentNode) => el.querySelector('[data-pending-decoding]');
+  const fire = (target: Element | null, type: string) => act(() => void target?.dispatchEvent(new Event(type)));
+
+  test('une image porte un cercle jusqu’à ce qu’elle soit peinte', () => {
+    const el = mountOne(new File([new Uint8Array([1])], 'plage.png', { type: 'image/png' }));
+    expect(decoding(el)?.querySelector('[data-kit-progress-ring]')?.getAttribute('data-form')).toBe('indeterminate');
+    fire(el.querySelector('[data-pending-tile] img'), 'load');
+    expect(decoding(el)).toBeNull();
+  });
+
+  test('une vidéo porte un cercle jusqu’à sa première image', () => {
+    const el = mountOne(new File([new Uint8Array([1])], 'clip.mp4', { type: 'video/mp4' }));
+    expect(decoding(el)).not.toBeNull();
+    fire(el.querySelector('[data-pending-tile] video'), 'loadedmetadata');
+    expect(decoding(el)).toBeNull();
+  });
+
+  test('une vidéo illisible montre son glyphe, sans cercle ni « Éditer »', () => {
+    const el = mountOne(new File([new Uint8Array([1])], 'clip.mov', { type: 'video/quicktime' }));
+    fire(el.querySelector('[data-pending-tile] video'), 'error');
+    expect(el.querySelector('[data-pending-tile] video')).toBeNull();
+    expect(el.querySelector('[data-pending-kind="video"] svg')).not.toBeNull();
+    expect(decoding(el)).toBeNull();
+    expect(el.querySelector('[data-composer-edit]')).toBeNull();
+  });
+
+  test('un son ou un fichier n’a rien à décoder : aucun cercle', () => {
+    const el = mountOne(new File([new Uint8Array([1])], 'notes.pdf', { type: 'application/pdf' }));
+    expect(decoding(el)).toBeNull();
   });
 });

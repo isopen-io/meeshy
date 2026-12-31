@@ -56,6 +56,13 @@ final class FeedMediaPrefetcher {
         }
     }
 
+    /// Le son à précharger : celui du post AU CENTRE seulement (#26656). Un fichier audio pèse des centaines de Ko et
+    /// ne joue que sur un geste ; l'image suffit pour les posts autour.
+    nonisolated static func audioToPrefetch(in posts: [FeedPost], center: String?) -> [String] {
+        guard let center, let post = posts.first(where: { $0.id == center }) else { return [] }
+        return post.media.filter { $0.type == .audio }.compactMap(\.url)
+    }
+
     /// Prefetch media for posts in the visible window + next 5.
     func prefetchMedia(around index: Int) {
         prefetchTask?.cancel()
@@ -65,6 +72,7 @@ final class FeedMediaPrefetcher {
         let lower = min(max(0, index - 2), posts.count)
         let upper = min(posts.count, max(lower, index + 7))
         let slice = Array(posts[lower..<upper])
+        let audio = Self.audioToPrefetch(in: slice, center: posts.indices.contains(index) ? posts[index].id : nil)
         prefetchTask = Task(priority: .utility) {
             guard !slice.isEmpty else { return }
 
@@ -85,6 +93,10 @@ final class FeedMediaPrefetcher {
 
             // Parallel prefetch: images/thumbnails in TaskGroup, video preroll separate
             await withTaskGroup(of: Void.self) { group in
+                for address in allowAudio ? audio : [] {
+                    guard let resolved = MeeshyConfig.resolveMediaURL(address)?.absoluteString else { continue }
+                    group.addTask { _ = try? await CacheCoordinator.shared.audio.data(for: resolved) }
+                }
                 for post in slice {
                     for media in post.media {
                         guard !Task.isCancelled else { return }
@@ -112,12 +124,6 @@ final class FeedMediaPrefetcher {
                                 if thumbStore.cachedData(for: thumbKey) == nil {
                                     group.addTask { _ = await StoryMediaLoader.shared.videoThumbnail(url: resolved) }
                                 }
-                            }
-
-                        case .audio:
-                            if let url = media.url,
-                               let resolved = MeeshyConfig.resolveMediaURL(url)?.absoluteString {
-                                group.addTask { _ = try? await CacheCoordinator.shared.audio.data(for: resolved) }
                             }
 
                         default:

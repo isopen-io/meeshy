@@ -120,20 +120,7 @@ function buildLiveTrashPrisma() {
       }),
       findMany: jest.fn(async ({ where }: any) => {
         if (where.userId !== USER_ID || row.deletedForMe === null) return [];
-        return [
-          {
-            conversationId: row.conversationId,
-            deletedForMe: row.deletedForMe,
-            conversation: {
-              id: conversation.id,
-              identifier: conversation.identifier,
-              title: conversation.title,
-              type: conversation.type,
-              avatar: conversation.avatar,
-              lastMessageAt: conversation.lastMessageAt,
-            },
-          },
-        ];
+        return [{ conversationId: row.conversationId, deletedForMe: row.deletedForMe }];
       }),
     },
     conversation: {
@@ -141,6 +128,10 @@ function buildLiveTrashPrisma() {
       // (CONV_ID en est un) — cet appel ne sert que si un test relit la
       // conversation autrement ; conservé pour la robustesse du double.
       findFirst: jest.fn(async () => null),
+      findMany: jest.fn(async ({ where }: any) => {
+        const { isActive: _isActive, ...card } = conversation;
+        return where.id.in.includes(conversation.id) ? [card] : [];
+      }),
     },
     // Collaborateurs des routes NON concernées par ce témoin
     // (`clear-history`, `messages/*`) — présents pour que l'enregistrement

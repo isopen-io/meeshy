@@ -28,6 +28,7 @@ import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestDirection
+import me.meeshy.sdk.model.FriendRequestPage
 import me.meeshy.sdk.model.profile.ProfileStanding
 import me.meeshy.sdk.model.profile.ProfileStandingCircle
 import me.meeshy.sdk.model.relation.CirclePerson
@@ -670,6 +671,10 @@ internal class ProfileCirclesFake(
     override suspend fun pendingRequests(direction: FriendRequestDirection): List<FriendRequest>? {
         reads += direction.wire
         return if (direction == FriendRequestDirection.Sent) sent else emptyList()
+    }
+    override suspend fun pendingBothWays(): FriendRequestPage? {
+        reads += FriendRequestDirection.Any.wire
+        return FriendRequestPage(sent, nextCursor = null, hasMore = false)
     }
     override suspend fun enqueueRaise(userId: String, target: RelationLevel): String? {
         raises += userId to target

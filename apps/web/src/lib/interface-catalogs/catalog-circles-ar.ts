@@ -224,6 +224,7 @@ const ar = {
   'map.publications.kind.STORY': 'قصة',
   'map.publications.kind.STATUS': 'مزاج',
   'map.publications.failed': 'تعذّر تحميل المنشورات القريبة.',
+  'map.zone.list.title': 'مناطق المنشورات',
   'map.zone.title': 'في هذه المنطقة',
   'map.zone.pin.one': '{count} منشور في هذه المنطقة',
   'map.zone.pin.other': '{count} منشورات في هذه المنطقة',

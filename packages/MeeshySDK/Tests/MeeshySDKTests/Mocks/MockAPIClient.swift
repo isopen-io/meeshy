@@ -145,9 +145,9 @@ final class MockAPIClient: APIClientProviding, @unchecked Sendable {
         // réseau, il a une table, et le chemin est la clé que les témoins
         // écrivent déjà. `legacyPath(for:)` la donne (#4282).
         let endpoint = legacyPath(for: typedEndpoint)
-        recordRequest(endpoint: endpoint, rejectionPolicy: typedEndpoint.rejectionPolicy, method: method, bodyData: body, queryItems: queryItems)
+        let sent = recordRequest(endpoint: endpoint, rejectionPolicy: typedEndpoint.rejectionPolicy, method: method, bodyData: body, queryItems: queryItems)
         if let beforeResponse { await beforeResponse(endpoint, queryItems) }
-        if let last = requests.last, let error = errorForRequest?(last) { throw error }
+        if let error = errorForRequest?(sent) { throw error }
         if let error = endpointErrors[endpoint] { throw error }
         if let error = errorToThrow { throw error }
         return try await stubbed(endpoint, as: T.self)
@@ -167,8 +167,8 @@ final class MockAPIClient: APIClientProviding, @unchecked Sendable {
         // réseau, il a une table, et le chemin est la clé que les témoins
         // écrivent déjà. `legacyPath(for:)` la donne (#4282).
         let endpoint = legacyPath(for: typedEndpoint)
-        recordRequest(endpoint: endpoint, rejectionPolicy: typedEndpoint.rejectionPolicy, method: method, bodyData: body, queryItems: queryItems, headers: headers)
-        if let last = requests.last, let error = errorForRequest?(last) { throw error }
+        let sent = recordRequest(endpoint: endpoint, rejectionPolicy: typedEndpoint.rejectionPolicy, method: method, bodyData: body, queryItems: queryItems, headers: headers)
+        if let error = errorForRequest?(sent) { throw error }
         if let error = endpointErrors[endpoint] { throw error }
         if let error = errorToThrow { throw error }
         return try await stubbed(endpoint, as: T.self)
@@ -206,7 +206,8 @@ final class MockAPIClient: APIClientProviding, @unchecked Sendable {
         // réseau, il a une table, et le chemin est la clé que les témoins
         // écrivent déjà. `legacyPath(for:)` la donne (#4282).
         let endpoint = legacyPath(for: typedEndpoint)
-        recordRequest(endpoint: endpoint, rejectionPolicy: typedEndpoint.rejectionPolicy, method: "POST", encodableBody: body)
+        let sent = recordRequest(endpoint: endpoint, rejectionPolicy: typedEndpoint.rejectionPolicy, method: "POST", encodableBody: body)
+        if let error = errorForRequest?(sent) { throw error }
         if let error = endpointErrors[endpoint] { throw error }
         if let error = errorToThrow { throw error }
         return try await stubbed(endpoint, as: APIResponse<T>.self)
@@ -263,21 +264,24 @@ final class MockAPIClient: APIClientProviding, @unchecked Sendable {
 
     // MARK: - Internal recording helpers
 
+    @discardableResult
     private func recordRequest(
         endpoint: String, rejectionPolicy: MeeshyEndpointRejectionPolicy, method: String, bodyData: Data?,
         queryItems: [URLQueryItem]? = nil, headers: [String: String]? = nil
-    ) {
+    ) -> RecordedRequest {
         let json = bodyData.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         let recordedRequest = RecordedRequest(
             endpoint: endpoint, method: method, bodyJSON: json, queryItems: queryItems, headers: headers,
             rejectionPolicy: rejectionPolicy
         )
         recorded.mutate { $0.append(recordedRequest) }
+        return recordedRequest
     }
 
+    @discardableResult
     private func recordRequest<U: Encodable>(
         endpoint: String, rejectionPolicy: MeeshyEndpointRejectionPolicy, method: String, encodableBody: U
-    ) {
+    ) -> RecordedRequest {
         let data = try? JSONEncoder().encode(encodableBody)
         let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         let recordedRequest = RecordedRequest(
@@ -285,5 +289,6 @@ final class MockAPIClient: APIClientProviding, @unchecked Sendable {
             rejectionPolicy: rejectionPolicy
         )
         recorded.mutate { $0.append(recordedRequest) }
+        return recordedRequest
     }
 }

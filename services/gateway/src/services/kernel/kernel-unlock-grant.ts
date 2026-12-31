@@ -1,5 +1,5 @@
 /** Ce qu'une ouverture réussie remet à l'appareil : les clés enveloppées de CETTE porte, jamais celles d'une autre. */
-import { isKernelCategory } from '@meeshy/shared/types/kernel-kept';
+import { isKernelCategory, isKernelSeparateFolder } from '@meeshy/shared/types/kernel-kept';
 import type { KernelCategoryKey, KernelVault } from '@meeshy/shared/prisma/client';
 import type { KernelTarget, KernelUnlockSuccess } from './KernelVaultService';
 import { depositGrant } from './kernel-deposit-store';
@@ -10,6 +10,10 @@ type Door = { readonly vault: KernelVault; readonly keys: readonly KernelCategor
 
 export function unlockGrant(session: KernelSession, { vault, keys, target }: Door): KernelUnlockSuccess {
   const deposit = depositGrant(vault, keys, target);
+  if (isKernelSeparateFolder(target)) {
+    const key = keys.find(({ category, epoch }) => category === target && epoch === vault.epoch);
+    return { ...session, target, wrappedMasterKey: null, categories: [], folders: key ? [{ folder: target, mode: 'OWN_CODE', wrappedKey: key.wrappedKey }] : [], deposit };
+  }
   if (target !== 'VAULT') {
     const key = keys.find(({ category }) => category === target);
     return { ...session, target, wrappedMasterKey: null, categories: key ? [{ category: target, mode: 'OWN_CODE', wrappedKey: key.wrappedKey }] : [], folders: [], deposit };

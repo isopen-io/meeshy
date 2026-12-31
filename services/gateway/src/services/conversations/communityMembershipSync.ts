@@ -4,7 +4,8 @@ import type { CommunityMemberAnnounce, CommunityMemberChange } from '../communit
 import { ADDABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
 import { closePendingJoinRequests } from '../community-join-request-lifecycle';
 import { memberReturn } from '../community-activity-pair';
-import { createMemberRows } from '../community-member-entry';
+import { createMemberRows, entriesWrittenBefore, noteEntriesBefore } from '../community-member-entry';
+import { activeMembers, communityIsOpen, departedMembers, memberIsActive } from '../community-activity-reads';
 
 export type CommunityMembershipSyncPrisma = Pick<PrismaClient, 'communityMember' | 'user'>;
 
@@ -109,14 +110,18 @@ export async function planCommunityAdmission(
   const userIds = [request.actorId, ...participantIds];
   const rows = await prisma.communityMember.findMany({
     where: { communityId: request.communityId, userId: { in: userIds } },
-    select: { id: true, userId: true, isActive: true },
+    select: { id: true, userId: true, leftAt: true },
   });
   // Aucun index unique ne tient la paire (communityId, userId) : si une course
   // en a laissé deux, la ligne ACTIVE fait foi.
   const rowOf = new Map(
-    [...rows].sort((a, b) => Number(a.isActive) - Number(b.isActive)).map((row) => [row.userId, row]),
+    [...rows].sort((a, b) => Number(memberIsActive(a)) - Number(memberIsActive(b))).map((row) => [row.userId, row]),
   );
-  const entering = participantIds.filter((userId) => rowOf.get(userId)?.isActive !== true);
+  const isIn = (userId: string): boolean => {
+    const row = rowOf.get(userId);
+    return row !== undefined && memberIsActive(row);
+  };
+  const entering = participantIds.filter((userId) => !isIn(userId));
 
   if (entering.length > 0 && !mayAdmitOthers(request)) {
     return { kind: 'refused', reason: 'invite-forbidden' };
@@ -125,7 +130,7 @@ export async function planCommunityAdmission(
     return { kind: 'refused', reason: 'not-addable', attempted: entering.length };
   }
 
-  const actorEntering = request.admitActor === false || rowOf.get(request.actorId)?.isActive === true
+  const actorEntering = request.admitActor === false || isIn(request.actorId)
     ? []
     : [request.actorId];
   const admissions: readonly CommunityEntrant[] = [
@@ -149,6 +154,10 @@ export async function planCommunityAdmission(
  * propres routes. L'annonce nomme ce qui a été ÉCRIT : un lot de
  * réactivations qu'une course a déjà en partie réactivé ne dit pas lesquelles
  * il a touchées, et ne s'annonce pas — la course gagnante l'a fait.
+ *
+ * Une écriture qui lève au milieu annonce quand même qui est déjà entré, et le
+ * dit à l'appelant (`entriesWrittenBefore`) : son budget ne se rend que pour
+ * les autres (#20705).
  */
 export async function applyCommunityAdmission(
   prisma: Pick<PrismaClient, 'communityMember' | 'communityJoinRequest'>,
@@ -158,18 +167,31 @@ export async function applyCommunityAdmission(
 ): Promise<readonly CommunityEntrant[]> {
   const roles: readonly AdmittedRole[] = ['admin', 'member'];
   const reactivated: CommunityEntrant[] = [];
-  for (const role of roles) {
-    const batch = admission.reactivations.filter((r) => r.role === role);
-    if (batch.length === 0) continue;
-    const { count } = await prisma.communityMember.updateMany({
-      where: { id: { in: batch.map((r) => r.id) }, isActive: false },
-      data: { ...memberReturn(), role },
-    });
-    if (count === batch.length) reactivated.push(...batch.map(({ userId, via }) => ({ userId, role, via })));
+  const partlyBack: string[] = [];
+  const announceEntered = (entered: readonly CommunityEntrant[]): void =>
+    announce(entered.map(({ userId, role, via }): CommunityMemberChange => ({ kind: 'joined', communityId, userId, role, via })));
+  let created: readonly CommunityEntrant[] = [];
+  try {
+    for (const role of roles) {
+      const batch = admission.reactivations.filter((r) => r.role === role);
+      if (batch.length === 0) continue;
+      const { count } = await prisma.communityMember.updateMany({
+        where: { id: { in: batch.map((r) => r.id) }, ...departedMembers },
+        data: { ...memberReturn(), role },
+      });
+      if (count === batch.length) reactivated.push(...batch.map(({ userId, via }) => ({ userId, role, via })));
+      else if (count > 0) partlyBack.push(...batch.map(({ userId }) => userId));
+    }
+    if (admission.creations.length > 0) created = await createMemberRows(prisma, communityId, admission.creations);
+  } catch (error) {
+    const createdBefore = new Set(entriesWrittenBefore(error));
+    const entered = [...reactivated, ...admission.creations.filter(({ userId }) => createdBefore.has(userId))];
+    noteEntriesBefore(error, [...entered.map(({ userId }) => userId), ...partlyBack]);
+    if (entered.length > 0) announceEntered(entered);
+    throw error;
   }
-  const created = admission.creations.length > 0 ? await createMemberRows(prisma, communityId, admission.creations) : [];
   const written = [...reactivated, ...created];
-  announce(written.map((entrant): CommunityMemberChange => ({ kind: 'joined', communityId, ...entrant })));
+  announceEntered(written);
   // #19872 — entrer par un salon clôt une demande d'entrée restée en attente. Tout le plan :
   // une réactivation qu'une course a déjà faite laisse la personne membre quand même.
   const admitted = [...admission.reactivations, ...admission.creations].map((entrant) => entrant.userId);
@@ -205,10 +227,10 @@ export async function loadSalonCommunity(
   if (!salon.communityId) return null;
   const community = await prisma.community.findFirst({
     where: { id: salon.communityId },
-    select: { createdBy: true, isPrivate: true, isActive: true, members: { where: { userId: salon.actorId, isActive: true }, select: { role: true }, take: 1 } },
+    select: { createdBy: true, isPrivate: true, deletedAt: true, members: { where: { userId: salon.actorId, ...activeMembers }, select: { role: true }, take: 1 } },
   });
   if (!community) return null;
-  if (!community.isPrivate && community.isActive) return null;
+  if (!community.isPrivate && communityIsOpen(community)) return null;
   return {
     communityId: salon.communityId,
     createdBy: community.createdBy,

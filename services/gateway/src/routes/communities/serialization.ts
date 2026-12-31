@@ -3,6 +3,7 @@
  */
 import { userMinimalSchema } from '@meeshy/shared/types/api-schemas';
 import { unescapeSerializedText } from '../../utils/serialized-text';
+import { activeMembers } from '../../services/community-activity-reads';
 
 type CommunityWithCount = {
   _count: { members: number; Conversation: number };
@@ -120,7 +121,7 @@ export const communityConversationSchema = {
  * La route chargeait `members` en entier (avec la présence de chacun) pour
  * savoir si le lecteur en était, puis le jetait à la sérialisation : un
  * parcours de toute la communauté à chaque ouverture, et une ligne
- * `isActive: false` laissée par un départ suffisait à rouvrir une communauté
+ * laissée par un départ suffisait à rouvrir une communauté
  * privée. Le compteur, lui, comptait les partis.
  */
 export function communityDetailInclude(viewerId: string) {
@@ -134,18 +135,18 @@ export function communityDetailInclude(viewerId: string) {
 /**
  * LE prédicat « membre » d'une communauté (#16603) : une ligne
  * `CommunityMember` ACTIVE. Un départ (`POST /leave`) ou un retrait laisse la
- * ligne en `isActive: false` ; décider sur la seule EXISTENCE de la ligne
+ * ligne, datée de `leftAt` ; décider sur la seule EXISTENCE de la ligne
  * rouvrait à un ancien membre la liste, les salons et l'administration d'une
  * communauté PRIVÉE. Toute route qui demande « est-il membre ? » passe ce
  * `where`, dans un `some`, un `include` ou un `findFirst` — jamais une boucle
  * sur `members[]`.
  */
 export function activeMembershipOf(userId: string) {
-  return { userId, isActive: true } as const;
+  return { userId, ...activeMembers } as const;
 }
 
 /** Les compteurs servis : les seuls membres ACTIFS (#16603) et les seuls salons ACTIFS — ni fermés, ni rendus obsolètes (#19541). */
-export const COMMUNITY_ACTIVE_COUNTS = { members: { where: { isActive: true } }, Conversation: { where: { isActive: true } } } as const;
+export const COMMUNITY_ACTIVE_COUNTS = { members: { where: activeMembers }, Conversation: { where: { isActive: true } } } as const;
 
 /**
  * Une communauté telle que la voit `viewerId` : compteurs aplatis et rôle

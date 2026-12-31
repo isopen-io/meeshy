@@ -17,7 +17,7 @@ import { isAdminModule } from './admin-modules.js';
  * d'entrée et ce qu'il importe statiquement, les écrans de la liste, du fil et
  * des réglages. Chaque écran
  * emmène la FERMETURE STATIQUE de son chunk — ce que le navigateur doit avoir
- * pour l'exécuter — et ses feuilles. Le reste n'entre pas au précache : il se
+ * pour l'exécuter — et ses feuilles. S'y ajoute ce que la déconnexion efface au geste. Le reste n'entre pas au précache : il se
  * range à l'usage, dans le seau `meeshy-code` (`vite/pwa.ts`), et s'y relit hors
  * ligne une fois vu — catalogue d'interface compris : un lecteur n'en lit
  * qu'un des sept, et le précacher pour toutes les langues coûtait ~240 Ko gzip
@@ -37,6 +37,13 @@ export const SOCLE_MODULES: readonly string[] = [
   'src/lib/i18n-row-menu-catalog.ts',
   'src/routes/thread.tsx',
   'src/routes/settings.tsx',
+  /* CE QUE LA DÉCONNEXION CHARGE AU GESTE POUR EFFACER UN COMPTE (#8682, `lib/api/account-caches.ts`, `device-accounts.ts`) :
+     sans réseau, un de ces morceaux absent laisserait son contenu au suivant. */
+  'src/lib/api/account-databases.ts',
+  'src/lib/stories/studio-outbox-records.ts',
+  'src/lib/send/send-queue-instance.ts',
+  'src/lib/send/outbox-durability-instance.ts',
+  'src/lib/send/draft-pieces-instance.ts',
 ];
 
 /** Le nom de l'entrée du document dans `build.rollupOptions.input`. */

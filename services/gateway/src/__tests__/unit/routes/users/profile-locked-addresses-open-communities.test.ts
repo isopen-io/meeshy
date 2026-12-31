@@ -42,11 +42,12 @@ jest.mock('../../../../services/relations/profileCircleView', () => {
   };
 });
 
+import { activeMembersAsked, openCommunitiesAsked } from '../../../helpers/community-activity-asked';
 import { getUserById, getUserByUsername } from '../../../../routes/users/profile';
 
 type Address = { id: string; userId: string; title: string; url: string; glyph: string; circle: string; position: number; isShown: boolean; trackingToken: string | null };
-type Community = { id: string; identifier: string; name: string; avatar: string | null; isPrivate: boolean; isActive: boolean; deletedAt: Date | null };
-type Member = { userId: string; communityId: string; isActive: boolean };
+type Community = { id: string; identifier: string; name: string; avatar: string | null; isPrivate: boolean; deletedAt: Date | null };
+type Member = { userId: string; communityId: string; leftAt: Date | null };
 type Pref = { userId: string; communityId: string; isHidden: boolean };
 
 let addresses: Address[] = [];
@@ -59,10 +60,10 @@ const adresse = (over: Partial<Address>): Address => ({
   position: 0, isShown: true, trackingToken: null, ...over,
 });
 const communaute = (over: Partial<Community>): Community => ({
-  id: 'c', identifier: 'mshy_c', name: 'C', avatar: null, isPrivate: false, isActive: true, deletedAt: null, ...over,
+  id: 'c', identifier: 'mshy_c', name: 'C', avatar: null, isPrivate: false, deletedAt: null, ...over,
 });
 const membres = (communityId: string, n: number): Member[] =>
-  Array.from({ length: n }, (_, i) => ({ userId: `${communityId}-m${i}`, communityId, isActive: true }));
+  Array.from({ length: n }, (_, i) => ({ userId: `${communityId}-m${i}`, communityId, leftAt: null }));
 
 const inList = (value: string, filter: any): boolean => filter === undefined || (typeof filter === 'string' ? filter === value : (filter.in as string[]).includes(value));
 
@@ -82,7 +83,7 @@ const prisma = () => ({
   trackingLink: { findMany: jest.fn<any>(async () => []) },
   communityMember: {
     findMany: jest.fn<any>(async (a: any) => members.filter((m) =>
-      inList(m.userId, a.where.userId) && inList(m.communityId, a.where.communityId) && (a.where.isActive === undefined || m.isActive === a.where.isActive))
+      inList(m.userId, a.where.userId) && inList(m.communityId, a.where.communityId) && (activeMembersAsked(a.where) === undefined || (m.leftAt === null) === activeMembersAsked(a.where)))
       .slice(0, a.take ?? Infinity)
       .map((m) => ({ communityId: m.communityId }))),
   },
@@ -93,9 +94,9 @@ const prisma = () => ({
   },
   community: {
     findMany: jest.fn<any>(async (a: any) => communities
-      .filter((c) => inList(c.id, a.where.id) && (a.where.isPrivate === undefined || c.isPrivate === a.where.isPrivate) && (a.where.isActive === undefined || c.isActive === a.where.isActive))
+      .filter((c) => inList(c.id, a.where.id) && (a.where.isPrivate === undefined || c.isPrivate === a.where.isPrivate) && (openCommunitiesAsked(a.where) === undefined || (c.deletedAt === null) === openCommunitiesAsked(a.where)))
       .slice(0, a.take ?? Infinity)
-      .map((c) => ({ ...c, _count: { members: members.filter((m) => m.communityId === c.id && m.isActive).length } }))),
+      .map((c) => ({ ...c, _count: { members: members.filter((m) => m.communityId === c.id && m.leftAt === null).length } }))),
   },
 });
 
@@ -212,16 +213,16 @@ describe('openCommunities : ses communautés ouvertes, telles qu’il les montre
       communaute({ id: 'paris', identifier: 'mshy_meeshy-paris', name: 'Meeshy Paris', avatar: 'https://cdn/paris.png' }),
       communaute({ id: 'dakar', identifier: 'mshy_dakar', name: 'Dakar' }),
       communaute({ id: 'secret', identifier: 'mshy_secret', name: 'Cercle secret', isPrivate: true }),
-      communaute({ id: 'morte', identifier: 'mshy_morte', name: 'Fermée', isActive: false }),
+      communaute({ id: 'morte', identifier: 'mshy_morte', name: 'Fermée', deletedAt: new Date('2026-11-01T00:00:00Z') }),
       communaute({ id: 'effacee', identifier: 'mshy_effacee', name: 'Effacée', deletedAt: new Date('2026-10-01') }),
       communaute({ id: 'cachee', identifier: 'mshy_cachee', name: 'Cachée par lui' }),
       communaute({ id: 'partie', identifier: 'mshy_partie', name: 'Quittée' }),
     ];
     members = [
-      ...['paris', 'dakar', 'secret', 'morte', 'effacee', 'cachee'].map((communityId) => ({ userId: OWNER, communityId, isActive: true })),
-      { userId: OWNER, communityId: 'partie', isActive: false },
-      { userId: VIEWER, communityId: 'dakar', isActive: true },
-      { userId: VIEWER, communityId: 'paris', isActive: false },
+      ...['paris', 'dakar', 'secret', 'morte', 'effacee', 'cachee'].map((communityId) => ({ userId: OWNER, communityId, leftAt: null })),
+      { userId: OWNER, communityId: 'partie', leftAt: new Date('2026-11-01T00:00:00Z') },
+      { userId: VIEWER, communityId: 'dakar', leftAt: null },
+      { userId: VIEWER, communityId: 'paris', leftAt: new Date('2026-11-01T00:00:00Z') },
       ...membres('paris', 1203),
       ...membres('dakar', 41),
     ];

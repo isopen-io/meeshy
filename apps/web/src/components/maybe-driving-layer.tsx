@@ -18,7 +18,7 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
  * passager. Le retour et Échap valent « Annuler ».
  */
 
-const ANSWER = 'var(--ios-success)';
+const ANSWER = { background: 'var(--ios-success)', color: 'var(--ios-indigo-950)' };
 
 export type MaybeDrivingPanelProps = {
   readonly name: string;
@@ -45,7 +45,7 @@ export function MaybeDrivingPanel({ name, language, onCall, onCancel }: MaybeDri
         <button type="button" onClick={onCancel} className="btn-press min-h-11 rounded-full px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2" data-maybe-driving-action="cancel">
           {translateMotion(language, 'motion.drive.cancel')}
         </button>
-        <button type="button" onClick={onCall} className="btn-press min-h-11 rounded-full px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2" style={{ background: ANSWER }} data-maybe-driving-action="call">
+        <button type="button" onClick={onCall} className="btn-press min-h-11 rounded-full px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2" style={ANSWER} data-maybe-driving-action="call">
           {translateMotion(language, 'motion.drive.call')}
         </button>
       </div>

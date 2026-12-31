@@ -25,6 +25,7 @@ import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.RelationsApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.net.withoutReplay
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocketConnectionState
 import me.meeshy.sdk.socket.SocketManager
@@ -45,7 +46,8 @@ internal class RelativeStatesSources(
  * Chaque magasin demande [catchUps] QUAND se rattraper (chaque socket accrochée, et chaque élévation de lien qui ouvre son
  * état) et [read] CE qu'il doit appliquer. Un branchement coûte une lecture conditionnelle de mes liens, puis une seule
  * lecture des états qu'un lien ouvre — aucune quand rien n'est ouvert. Un bloc absent, ou une passerelle sans agrégat,
- * renvoie le magasin à sa route unitaire.
+ * renvoie le magasin à sa route unitaire. Aucune de ces lectures n'est rejouée sur un refus : la connexion suivante les
+ * redemande (#26657).
  *
  * Les positions partagées et mon propre partage restent hors d'ici : ils ne se conditionnent à aucun lien.
  */
@@ -80,8 +82,8 @@ class RelativeStatesReader internal constructor(
         scope = CoroutineScope(SupervisorJob() + dispatcher),
         viewer = sources.viewerId,
         viewerRole = sources.viewerRole,
-        links = sources.levels,
-        aggregate = { kinds -> answer(sources.aggregate(kinds)) },
+        links = { withoutReplay { sources.levels() } },
+        aggregate = { kinds -> answer(withoutReplay { sources.aggregate(kinds) }) },
     )
 
     /**
@@ -106,7 +108,7 @@ class RelativeStatesReader internal constructor(
         }
 
     private suspend fun <T : Any> readUnit(unit: suspend () -> ApiResponse<T>): T? =
-        (apiCall { unit() } as? NetworkResult.Success)?.data
+        (withoutReplay { apiCall { unit() } } as? NetworkResult.Success)?.data
 
     private fun answer(served: NetworkResult<RelativeStatesWire>): RelativeStatesAnswer = when (served) {
         is NetworkResult.Success -> RelativeStatesAnswer.Served(served.data.blocks())

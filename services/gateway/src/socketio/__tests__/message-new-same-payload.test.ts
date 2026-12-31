@@ -40,6 +40,7 @@ const MESSAGES: Readonly<Record<string, Record<string, unknown>>> = {
   'un message qui nomme quelqu’un': { ...plain, content: 'viens @bob', validatedMentions: ['bob'] },
   'un message avec un lien suivi': { ...plain, content: 'https://meeshy.me/a', metadata: { trackingLinks: [{ url: 'https://meeshy.me/a', token: 'abc' }] } },
   'un lieu partagé': { ...plain, metadata: { location: { latitude: 4.05, longitude: 9.7, name: 'Douala' } } },
+  'une position en direct': { ...plain, metadata: { location: { latitude: 4.05, longitude: 9.7 }, liveLocation: { durationMinutes: 15, startedAt: '2026-08-22T10:00:00.000Z', expiresAt: '2026-08-22T10:15:00.000Z' } } },
   'un transfert': { ...plain, forwardedFromId: SOURCE.id, forwardedFromConversationId: SOURCE_CONVERSATION.id, attachments: [makeAttachmentRow({ isForwarded: true })] },
   'une réponse': { ...plain, replyToId: 'msg-cite-000000000', replyTo: quoted() },
   'une réponse à un message chiffré de bout en bout': {
@@ -53,7 +54,8 @@ const MESSAGES: Readonly<Record<string, Record<string, unknown>>> = {
 const ARRIVES: Readonly<Record<string, Record<string, unknown>>> = {
   'un message qui nomme quelqu’un': { mentionedUsers: [expect.objectContaining({ userId: 'peer-userId', username: 'bob' })] },
   'un message avec un lien suivi': { trackingLinks: [{ url: 'https://meeshy.me/a', token: 'abc' }] },
-  'un lieu partagé': { location: expect.objectContaining({ latitude: 4.05, longitude: 9.7, name: 'Douala' }) },
+  'un lieu partagé': { location: expect.objectContaining({ latitude: 4.05, longitude: 9.7, name: 'Douala' }), locationKind: 'fixed' },
+  'une position en direct': { location: expect.objectContaining({ latitude: 4.05 }), locationKind: 'live' },
   'un transfert': {
     forwardedFrom: expect.objectContaining({ id: SOURCE.id, content: 'le message d’origine', location: expect.objectContaining({ latitude: 4.05 }) }),
     forwardedFromConversation: expect.objectContaining({ title: 'Le groupe source' }) },

@@ -29,6 +29,7 @@ const arStickerPacks = {
   'stickerPacks.submit.description': 'الوصف',
   'stickerPacks.submit.author': 'التوقيع',
   'stickerPacks.submit.add': 'إضافة صور',
+  'stickerPacks.submit.setAside': 'لا توجد صورة قابلة للقراءة في: {files}',
   'stickerPacks.submit.itemTitle': 'العنوان',
   'stickerPacks.submit.emoji': 'رمز تعبيري',
   'stickerPacks.submit.instant': 'لحظة',

@@ -397,7 +397,11 @@ function servedSealed<T extends AtRestReadableRow>(row: T) {
  * (aucun chiffrement, `e2ee`) ressort TELLE QUELLE : le bout en bout ne se
  * touche pas ici.
  */
-export async function revealAtRest<T extends AtRestReadableRow>(row: T, keyring: AtRestKeyring): Promise<T> {
+export async function revealAtRest<T extends AtRestReadableRow>(
+  row: T,
+  keyring: AtRestKeyring,
+  reportUnreadable: UnreadableAtRestReport = logUnreadable
+): Promise<T> {
   if (!isServerAtRestMode(row.encryptionMode) || !row.conversationId) return row;
   const conversationId = row.conversationId;
   const translations = 'translations' in row
@@ -406,22 +410,29 @@ export async function revealAtRest<T extends AtRestReadableRow>(row: T, keyring:
   if (carriesStaleCiphertext(row)) return servedClearAtRest(row, String(row.content), translations);
   if (!isSealedAtRest(row)) return translations === undefined ? row : { ...row, translations };
   const envelope = envelopeOf(row);
-  if (!envelope) return logUnreadable(row, new ServerAtRestUnreadableError('malformed'));
+  if (!envelope) return sealedAndReported(row, new ServerAtRestUnreadableError('malformed'), reportUnreadable);
   try {
     return servedClearAtRest(row, await keyring.openAtRest(envelope, conversationId), translations);
   } catch (error) {
-    return logUnreadable(row, error);
+    return sealedAndReported(row, error, reportUnreadable);
   }
 }
 
-function logUnreadable<T extends AtRestReadableRow>(row: T, error: unknown): T {
+/** Ce qu'une lecture dit d'une ligne qu'aucune clé n'ouvre : une ligne au journal, ou un seul compte pour tout un balayage. */
+export type UnreadableAtRestReport = (row: AtRestReadableRow, error: unknown) => void;
+
+function sealedAndReported<T extends AtRestReadableRow>(row: T, error: unknown, report: UnreadableAtRestReport): T {
+  report(row, error);
+  return servedSealed(row);
+}
+
+function logUnreadable(row: AtRestReadableRow, error: unknown): void {
   logger.warn('message chiffré au repos servi scellé', {
     messageId: row.id,
     conversationId: row.conversationId,
     code: error instanceof ServerAtRestUnreadableError ? error.code : SERVER_AT_REST_UNREADABLE,
     reason: error instanceof ServerAtRestUnreadableError ? error.reason : 'unexpected',
   });
-  return servedSealed(row);
 }
 
 type WithQuote = AtRestReadableRow & { readonly replyTo?: AtRestReadableRow | null };

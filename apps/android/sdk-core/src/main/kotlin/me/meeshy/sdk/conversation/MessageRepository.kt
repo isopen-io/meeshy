@@ -13,6 +13,7 @@ import me.meeshy.core.database.dao.SyncMetaDao
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.CacheResult
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.media.MediaAdoption
 import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.PendingMediaPreviewing
@@ -87,11 +88,20 @@ class MessageRepository internal constructor(
         receipts: LiveReceiptsContinuity? = null,
         /** #26580 — les octets scellés des pièces d'une bulle retirée partent avec elle. */
         blobs: MediaBlobStore? = null,
+        /** #26651 — les langues que chaque fenêtre demande : la page gardée dit pour lesquelles elle a été filtrée. */
+        languages: MessageWindowLanguages? = null,
+        /** #26651 — chaque page de messages annonce ses auteurs réduits et les complète depuis le cache de personnes. */
+        identities: SurfaceIdentities = SurfaceIdentities.None,
+        /** #26863 — les fichiers d'un message parti quittent l'appareil avec lui. */
+        files: DeletedAttachmentFilePurger = DeletedAttachmentFilePurger.None,
     ) : this(
         history = MessageHistoryReader(
             messageApi, database, messageDao, syncMetaDao, clock, fence, regime, events, erasures, TranslationLayer.of(database),
             media = AcknowledgedBubbleMedia(adoption, previews, AcknowledgedBubbleMedia.ORIGIN_PAGE),
             receipts = receipts,
+            languages = languages,
+            identities = identities,
+            files = files,
         ),
         sends = MessageSendCoordinator(
             database, messageDao, outboxRepository, clock, regime, adoption, previews = previews, listPreviews = listPreviews, blobs = blobs,
@@ -103,9 +113,10 @@ class MessageRepository internal constructor(
             EditRevisionLedger(database.editRevisionDao(), clock, fence),
             events,
             mediaIndex = mediaIndex,
+            files = files,
         ),
         enrichment = MessageEnrichmentWriter(CachedMessageUpdater(database, messageDao, fence), TranslationLayer.of(database), clock),
-        receipts = MessageReceiptWriter(database, messageDao, fence),
+        receipts = MessageReceiptWriter(database, messageDao, fence, receipts),
         erasures = erasures,
         searches = MessageSearchReader(messageApi, database, clock, fence, regime, events, erasures),
     )
@@ -127,6 +138,9 @@ class MessageRepository internal constructor(
 
     /** #26651 — the list's preload: the thread's opening read, done ahead, never replayed on a refusal. Throws on failure. */
     internal suspend fun preload(conversationId: String) = history.preload(conversationId)
+
+    /** #26651 — the thread's recent window, about to come joined to the list. */
+    internal suspend fun expectWindow(conversationId: String): ExpectedThreadWindow = history.expectWindow(conversationId)
 
     /** #26651 — whether the thread's recent window was ever read from the server and is still held. */
     internal suspend fun isWindowRead(conversationId: String): Boolean = history.isWindowRead(conversationId)

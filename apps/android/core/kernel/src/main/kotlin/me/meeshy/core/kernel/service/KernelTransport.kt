@@ -21,12 +21,14 @@ public class KernelRequest(
     public val raw: ByteArray? = null,
     public val session: String? = null,
     public val deposit: String? = null,
+    /** [KernelService] refait lui-même cette demande après une panne (#26665) : le client ne la rejoue pas en plus. */
+    public val replaysItself: Boolean = false,
 ) {
     override fun toString(): String = "KernelRequest($method $path)"
 }
 
-/** [date] : l'en-tête `Date` servi, d'après lequel une échéance se lit en heure de l'appareil (#24587). */
-public class KernelResponse(public val status: Int, public val body: ByteArray, public val date: String? = null)
+/** [date] : l'en-tête `Date` servi, d'après lequel une échéance se lit en heure de l'appareil (#24587). [retryAfter] : `Retry-After`, brut. */
+public class KernelResponse(public val status: Int, public val body: ByteArray, public val date: String? = null, public val retryAfter: String? = null)
 
 /**
  * Les routes que le Kernel appelle, gabarits du manifeste de la passerelle. Un témoin de `:sdk-core` les confronte
@@ -50,6 +52,7 @@ public enum class KernelRoute(public val template: String) {
     ITEM("me/kernel/items/{id}"),
     ITEM_COMMIT("me/kernel/items/{id}/commit"),
     ITEM_PART("me/kernel/items/{id}/parts/{n}"),
+    ITEMS_MOVE("me/kernel/items/move"),
     DEPOSIT_KEYS("me/kernel/deposit-keys"),
     DEPOSIT_SETTING("me/kernel/deposit-setting"),
     DEPOSITS("me/kernel/deposits"),

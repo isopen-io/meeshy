@@ -110,16 +110,18 @@ describe('inscription — le NUMÉRO', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('saute la vérification de conflit quand un transfert a été prouvé', async () => {
+  it('naît sans numéro quand un transfert le posera — il n’y a alors aucun conflit à opposer', async () => {
     const { prisma, create } = passerelle();
 
     const result = await new AuthService(prisma as never, 'secret').register({
       ...INSCRIPTION,
-      skipPhoneConflictCheck: true,
+      phoneNumber: undefined,
+      phoneTransferToken: 'preuve-prise-par-la-route',
     });
 
     expect(result?.user).toBeDefined();
     expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ data: { phoneNumber: null, phoneVerifiedAt: null } });
   });
 
   it("marque le numéro VÉRIFIÉ à la création — il ouvre la réinitialisation par SMS", async () => {

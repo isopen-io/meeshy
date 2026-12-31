@@ -42,7 +42,9 @@ public data class AvatarOrbitFrame(val fontSize: Float, val radius: Float, val s
  * porte sur Android lit ses tailles et ses ancres ICI : aucun composant ne garde de ratio ni de taille à lui.
  *
  * Un badge absent de la loi à cette taille rend `null` : ce qui ne se dessine pas se DIT encore à TalkBack, par l'hôte.
- * [outerRadius] est le rayon de ce qu'une décoration peint au-delà de l'empreinte ; seule l'orbite s'en écarte.
+ * [outerRadius] est le rayon de ce que peint la décoration ÉQUIPÉE : chaque badge glisse sur la diagonale de SON coin
+ * jusqu'à en sortir, et l'orbite s'en écarte ; aucune taille ne change (décision porteur, #20532). `null` sans
+ * décoration : la loi nue. L'anneau de story n'en est pas une.
  */
 public data class AvatarBadgeLayout(val nominal: Float, val outerRadius: Float? = null) {
     private val law: AvatarAdornments = AvatarAdornments.resolve(nominal.toDouble(), outerRadius?.toDouble())
@@ -54,7 +56,7 @@ public data class AvatarBadgeLayout(val nominal: Float, val outerRadius: Float? 
     /** Le diamètre du disque coloré du point : 26 % de l'échelle perçue, 30 % pour « ici ». */
     public fun presenceDiameter(here: Boolean = false): Float = presenceLaw(here).diameter.toFloat()
 
-    /** Le point de présence, liseré COMPRIS, centré à 45° sur le cercle de l'empreinte, en bas côté fin. */
+    /** Le point de présence, liseré COMPRIS, à 45° en bas côté fin : sur le cercle de l'empreinte, ou hors de la décoration. */
     public fun presence(here: Boolean = false): AvatarBadgeFrame =
         rimmed(presenceLaw(here).center, presenceLaw(here).diameter)
 
@@ -136,6 +138,17 @@ public data class AvatarBadgeLayout(val nominal: Float, val outerRadius: Float? 
         val side = minOf(maximum.toDouble(), 2 * (fromCentre - centerClearance)).coerceAtLeast(0.0)
         return frame(center.x - side / 2, center.y - side / 2, side, side)
     }
+
+    /**
+     * Ce que les badges du BAS (point, humeur, cercle) peignent au-delà de l'empreinte, liseré compris, dessous comme de
+     * chaque côté : la marge qu'un hôte serré laisse libre, sans découpe, ni texte, ni voisin.
+     */
+    public val spill: Float
+        get() {
+            val dot = presence(here = true)
+            val lowest = maxOf(dot.y + dot.height, mood.y + mood.height + rim, circle?.let { it.y + it.height } ?: 0f)
+            return maxOf(0f, lowest - nominal)
+        }
 
     private fun presenceLaw(here: Boolean): AvatarAdornments.Presence = if (here) lawHere.presence else law.presence
 

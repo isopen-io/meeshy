@@ -8,6 +8,7 @@ import { AdminButton } from '@/components/admin/button';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
 import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
 import { AdminEmptyState, AdminErrorState, AdminLoading, AdminSkeleton } from '@/components/admin/states';
+import { unwrap } from '@/lib/api/client';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import {
@@ -62,11 +63,7 @@ type Confirming = { readonly kind: 'withdraw'; readonly pack: LensPack } | { rea
 function DocumentSummary({ language, deps, slug }: { readonly language: AdminLanguage; readonly deps: ConversationsDeps; readonly slug: string }) {
   const query = useQuery({
     queryKey: ['admin', 'lens', 'document', slug],
-    queryFn: async () => {
-      const result = await loadLensDocument(deps, slug);
-      if (!result.ok) throw new Error(result.error);
-      return parseLens(result.data);
-    },
+    queryFn: async () => parseLens(unwrap(await loadLensDocument(deps, slug))),
     retry: false,
   });
   if (query.isPending) {
@@ -192,20 +189,12 @@ export function AdminLensModerationPanel({ language, deps, onAnnounce }: { reado
   const queryClient = useQueryClient();
   const pending = useQuery({
     queryKey: LENS_PENDING_QUERY_KEY,
-    queryFn: async () => {
-      const result = await loadLensPending(deps);
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async () => unwrap(await loadLensPending(deps)),
     retry: false,
   });
   const published = useQuery({
     queryKey: LENS_PUBLISHED_QUERY_KEY,
-    queryFn: async () => {
-      const result = await loadPublishedLenses(deps);
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async () => unwrap(await loadPublishedLenses(deps)),
     retry: false,
   });
   const [busy, setBusy] = useState<string | null>(null);

@@ -25,6 +25,7 @@
 
 import { usernameMinLength } from '@meeshy/shared/types/api-schemas/auth';
 import { isReservedAgentUsername } from '@meeshy/shared/utils/official-agent';
+import { readsAsPhoneNumber } from './login-identifier';
 
 /** Combien de candidats tester — en UNE requête, pas dix. */
 const CANDIDATS_TESTES = 6;
@@ -34,9 +35,18 @@ export function pseudoSousLePlancher(pseudo: string): boolean {
   return pseudo.trim().length < usernameMinLength;
 }
 
-/** Pris sans interroger la base : trop court, ou réservé à l'agent Meeshy (#24283). */
+/**
+ * Un pseudo qui ne se CHOISIT pas, à aucune porte : réservé à l'agent Meeshy
+ * (#24283), ou lu par la connexion comme un numéro de téléphone valide, qui
+ * peut être celui d'un autre (#26845). Un compte qui porte déjà le sien le garde.
+ */
+export function pseudoReserve(pseudo: string): boolean {
+  return isReservedAgentUsername(pseudo) || readsAsPhoneNumber(pseudo);
+}
+
+/** Pris sans interroger la base : trop court, ou réservé. */
 export function pseudoIndisponible(pseudo: string): boolean {
-  return pseudoSousLePlancher(pseudo) || isReservedAgentUsername(pseudo);
+  return pseudoSousLePlancher(pseudo) || pseudoReserve(pseudo);
 }
 
 /**

@@ -11,6 +11,29 @@ public enum KernelKeptReading: Equatable, Sendable {
     case unreadable
 }
 
+/// Un genre gardé à part, avec son propre code (#26896), miroir de `KERNEL_SEPARATE_FOLDERS`
+/// (`packages/shared/types/kernel-kept.ts`). Le dossier n'existe que si son propriétaire l'a demandé.
+public enum KernelSeparateFolder: String, CaseIterable, Sendable, Identifiable {
+    case messages = "KEPT_MESSAGE"
+    case publications = "KEPT_POST"
+    case communities = "KEPT_COMMUNITY"
+
+    public var id: String { rawValue }
+
+    /// Ce qui se range ici. Un élément illisible, ou d'une version plus récente, ne dit pas son genre : il reste où il est.
+    public func holds(_ summary: KernelKeptEntry.Summary) -> Bool {
+        switch summary {
+        case .message: return self == .messages
+        case .link(let link):
+            switch link.target {
+            case .post: return self == .publications
+            case .community: return self == .communities
+            }
+        case .newer, .unreadable: return false
+        }
+    }
+}
+
 /// Le contrat d'un élément gardé (#26055), miroir de `packages/shared/types/kernel-kept.ts` : ses bornes, ses paliers et
 /// sa lecture. `v` et `kind` se lisent AVANT le corps ; un nul vaut absent ; un champ inconnu s'ignore.
 public enum KernelKept {

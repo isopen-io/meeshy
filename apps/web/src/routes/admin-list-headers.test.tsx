@@ -3,6 +3,9 @@ import { afterEach, describe, test } from 'bun:test';
 import { adminIdentityFixture, expectListHeaderBare } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { mountAdminAt, resetAdminRouter } from '@/test-support/admin-router';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/admin/anonymous-users', '/admin/users');
 
 const { mounter } = setupAdminKitTests();
 const BIGBOSS = adminIdentityFixture({ role: 'BIGBOSS' });

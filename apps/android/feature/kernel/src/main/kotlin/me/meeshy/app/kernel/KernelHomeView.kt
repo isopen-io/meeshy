@@ -37,6 +37,7 @@ import me.meeshy.core.kernel.screen.KernelBack
 import me.meeshy.core.kernel.screen.KernelEntryTouch
 import me.meeshy.core.kernel.screen.KernelHomeChip
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelApartState
 import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelFeed
@@ -45,6 +46,7 @@ import me.meeshy.core.kernel.vault.KernelKeptState
 import me.meeshy.core.kernel.vault.KernelLibraryState
 import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelSelection
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.composer.ComposerConfirmationDialog
@@ -75,10 +77,28 @@ internal data class KernelHomeFacts(
     val door: KernelDoorState = KernelDoorState(),
     /** Les messages (#26055) et les liens (#26059) gardés ; `null` : la passerelle n'en garde pas, leurs puces n'existent pas. */
     val kept: KernelHomeKept? = null,
+    /** La puce montrée tant que rien n'y est touché. */
+    val opensOn: KernelHomeChip = KernelHomeChip.HOME,
 )
 
 /** Les lignes du dossier gardé, et ce que le serveur sert maintenant de ses liens. */
-internal data class KernelHomeKept(val state: KernelKeptState, val live: KernelLiveBookmarks)
+internal data class KernelHomeKept(
+    val state: KernelKeptState,
+    val live: KernelLiveBookmarks,
+    /** Les genres à part ouverts, et ce qui n'a pas pu revenir au dossier commun (#26896). */
+    val apart: KernelApartState = KernelApartState(),
+    /** Les genres qui ont leur propre code. */
+    val ownCodes: Set<KernelSeparateFolder> = emptySet(),
+) {
+    /** Le dossier à part de cette puce ; `null` : le dossier commun. */
+    fun apart(chip: KernelHomeChip): KernelSeparateFolder? = chip.separate?.takeIf { it in ownCodes }
+
+    /** Ce que cette puce lit ; `null` : son dossier attend son propre code. */
+    fun shelf(chip: KernelHomeChip): KernelKeptState? = when (val folder = apart(chip)) {
+        null -> apart.completing(state)
+        else -> apart.open[folder]
+    }
+}
 
 /** Les gestes de l'accueil, rendus à l'écran racine qui tient le coffre. */
 internal class KernelHomeActions(
@@ -96,6 +116,8 @@ internal class KernelHomeActions(
     val kept: KernelKeptActions = KernelKeptActions(),
     /** Ouvre la publication ou la communauté là où elle vit, le Kernel refermé d'abord. */
     val openLink: (KernelKeptLink.Target) -> Unit = {},
+    /** Les chats rangés (#26785) ; `null` : la puce n'existe pas. */
+    val chats: KernelChatsActions? = null,
 )
 
 /**
@@ -116,7 +138,7 @@ private class DeleteAsk(val entries: List<KernelEntry>, val endsSelection: Boole
 @Composable
 internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, actions: KernelHomeActions, pick: KernelPick? = null) {
     val haptics = rememberMeeshyHaptics()
-    var shown by rememberSaveable { mutableStateOf(KernelHomeChip.HOME) }
+    var shown by rememberSaveable { mutableStateOf(facts.opensOn) }
     var selection by remember { mutableStateOf(KernelSelection()) }
     var viewing by remember { mutableStateOf<KernelEntry?>(null) }
     var reading by remember { mutableStateOf<KernelKeptEntry?>(null) }
@@ -148,7 +170,7 @@ internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, ac
         Column(modifier = Modifier.fillMaxSize().hiddenBehind(reading != null), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
             HomeChips(
                 shown.takeUnless { search?.isEverywhere == true },
-                servesKept = facts.kept != null,
+                chips = KernelHomeChip.scrolling(servesKept = facts.kept != null, showsChats = actions.chats != null),
                 onShow = {
                     panelSearch?.onEverywhere?.invoke(false)
                     shown = it
@@ -178,15 +200,11 @@ internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, ac
     }
 
     asked?.let { ask ->
-        DeleteQuestion(
-            count = ask.entries.size,
-            onDelete = {
-                asked = null
-                if (ask.endsSelection) selection = selection.end()
-                actions.delete(ask.entries)
-            },
-            onDismiss = { asked = null },
-        )
+        DeleteQuestion(ask.entries.size, onDismiss = { asked = null }, onDelete = {
+            asked = null
+            if (ask.endsSelection) selection = selection.end()
+            actions.delete(ask.entries)
+        })
     }
 }
 
@@ -213,12 +231,46 @@ private fun HomeContent(
             val found = search.found()
             if (found.isEmpty()) search.Nothing() else KernelEntryList(found, selection, onTouch, onHold, onDelete = onSweep)
         }
-        shown == KernelHomeChip.CONVERSATIONS && kept != null ->
-            KernelKeptConversations(kept.state, actions.kept, kept.live.now, deletes = !picks, onOpen = onRead)
-        shown.showsKept && kept != null ->
-            KernelBookmarkList(shown, kept.state, kept.live, actions.kept, onOpen = actions.openLink.takeUnless { picks })
+        shown == KernelHomeChip.CHATS && actions.chats != null -> KernelChatList(actions.chats)
+        shown.showsKept && kept != null -> KeptContent(shown, kept, facts, actions, picks, onBack, onRead)
         folder == null -> RecentsFeed(facts, selection, thumbnails, search, onTouch, onHold)
         else -> CategoryContent(folder, facts, selection, thumbnails, actions, search, onTouch, onHold, onSweep, onBack)
+    }
+}
+
+/** Une puce du dossier gardé ; un genre à part demande son propre code avant de montrer quoi que ce soit (#26896). */
+@Composable
+private fun KeptContent(
+    chip: KernelHomeChip,
+    kept: KernelHomeKept,
+    facts: KernelHomeFacts,
+    actions: KernelHomeActions,
+    picks: Boolean,
+    onBack: () -> Unit,
+    onRead: (KernelKeptEntry) -> Unit,
+) {
+    val apart = kept.apart(chip)
+    DisposableEffect(apart) {
+        apart?.let(actions.kept.apart.entered)
+        onDispose { apart?.let(actions.kept.apart.left) }
+    }
+    val shelf = kept.shelf(chip)
+    when {
+        shelf == null && apart != null -> KernelUnlockGate(
+            info = facts.lockInfo,
+            statusReads = facts.statusReads,
+            isWorking = facts.isWorking,
+            createdWhileLeaving = false,
+            creationUnconfirmed = false,
+            onUnlock = { attempt -> actions.kept.apart.unlock(attempt, apart) },
+            onCancel = onBack,
+            door = facts.door,
+            onShown = actions.codePadShown,
+            kept = apart,
+        )
+        shelf == null -> Unit
+        chip == KernelHomeChip.CONVERSATIONS -> KernelKeptConversations(shelf, actions.kept, kept.live.now, deletes = !picks, apart = apart, onOpen = onRead)
+        else -> KernelBookmarkList(chip, shelf, kept.live, actions.kept, apart = apart, onRead = onRead, onOpen = actions.openLink.takeUnless { picks })
     }
 }
 
@@ -273,7 +325,7 @@ private fun HomeReader(entry: KernelKeptEntry, kept: KernelKeptActions, deletes:
 }
 
 @Composable
-private fun DeleteQuestion(count: Int, onDelete: () -> Unit, onDismiss: () -> Unit) {
+private fun DeleteQuestion(count: Int, onDismiss: () -> Unit, onDelete: () -> Unit) {
     ComposerConfirmationDialog(
         title = pluralStringResource(R.plurals.kernel_selection_deleteQuestion, count, count),
         destructiveLabel = stringResource(R.string.kernel_delete),
@@ -286,8 +338,8 @@ private fun DeleteQuestion(count: Int, onDelete: () -> Unit, onDismiss: () -> Un
 
 /** Les puces qui filtrent défilent ; « Réglages », épinglée au bout, ouvre les réglages (miroir de `KernelHomeChipsBar`). */
 @Composable
-private fun HomeChips(shown: KernelHomeChip?, servesKept: Boolean, onShow: (KernelHomeChip) -> Unit, onSettings: () -> Unit) {
-    val chips = KernelHomeChip.scrolling(servesKept).map { MeeshyChip(id = it, title = chipTitle(it)) }
+private fun HomeChips(shown: KernelHomeChip?, chips: List<KernelHomeChip>, onShow: (KernelHomeChip) -> Unit, onSettings: () -> Unit) {
+    val scrolling = chips.map { MeeshyChip(id = it, title = chipTitle(it)) }
     val pinned = KernelHomeChip.pinned.map { MeeshyChip(id = it, title = chipTitle(it)) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -295,7 +347,7 @@ private fun HomeChips(shown: KernelHomeChip?, servesKept: Boolean, onShow: (Kern
         modifier = Modifier.fillMaxWidth().padding(top = MeeshySpacing.lg),
     ) {
         MeeshyChipRow(
-            chips = chips,
+            chips = scrolling,
             selection = setOfNotNull(shown),
             label = stringResource(R.string.kernel_home_chips),
             onChange = { _, tapped -> if (tapped.filters) onShow(tapped) },
@@ -322,6 +374,7 @@ private fun chipTitle(chip: KernelHomeChip): String = when (val folder = chip.fo
     null -> stringResource(
         when (chip) {
             KernelHomeChip.SETTINGS -> R.string.kernel_home_settings
+            KernelHomeChip.CHATS -> R.string.kernel_chats_folder
             KernelHomeChip.CONVERSATIONS -> R.string.kernel_kept_folder
             KernelHomeChip.PUBLICATIONS -> R.string.kernel_bookmark_folder
             KernelHomeChip.COMMUNITIES -> R.string.route_title_communities

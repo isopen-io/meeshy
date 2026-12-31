@@ -1,3 +1,4 @@
+import { isKernelCategory } from '@meeshy/shared/types/kernel-kept';
 import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode, type RefObject } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
@@ -8,8 +9,9 @@ import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
 import type { Bytes } from '@/lib/kernel/bytes';
 import type { KernelKeepLoss, KernelProblem } from '@/lib/kernel/kernel-laws';
 import type { KernelLinkTarget, KernelShelf } from '@/lib/kernel/kernel-kept';
+import { shelfOfSeparate } from '@/lib/kernel/kernel-separate-shelves';
 import type { KernelTab } from '@/lib/kernel/kernel-screen-laws';
-import type { KernelCategory, KernelFolder } from '@/lib/kernel/kernel-wire';
+import type { KernelCategory, KernelCodeFolder, KernelFolder } from '@/lib/kernel/kernel-wire';
 
 const TextContext = createContext<KernelText | null>(null);
 export const KernelTextProvider = TextContext.Provider;
@@ -35,6 +37,9 @@ export const TAB_NAMES: Readonly<Record<KernelTab, KernelKey>> = {
   DOCUMENT: 'kernel.category.document',
   AUDIO: 'kernel.category.audio',
 };
+
+/** Un genre gardé à part porte le nom de sa puce. */
+export const folderName = (folder: KernelCodeFolder): KernelKey => TAB_NAMES[isKernelCategory(folder) ? folder : shelfOfSeparate(folder)];
 
 export const CATEGORY_GLYPHS: Readonly<Record<KernelCategory | KernelShelf, GlyphShape>> = {
   IMAGE: GLYPHS.image,
@@ -64,6 +69,7 @@ export const kindName = (link: KernelLinkTarget): KernelKey => (link.kind === 'c
 
 const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   unavailable: 'kernel.error.unavailable',
+  'no-answer': 'kernel.error.noAnswer',
   offline: 'kernel.web.offline',
   locked: 'kernel.error.locked',
   password: 'kernel.error.password',
@@ -71,6 +77,7 @@ const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   'too-many-attempts': 'kernel.error.passwordAttempts.later',
   'too-many-code-changes': 'kernel.error.codeChanges',
   'category-closed': 'kernel.error.categoryClosed',
+  'apart-not-emptied': 'kernel.kept.apartNotEmptied',
   'code-not-proven': 'kernel.error.codeNotProven',
   destroyed: 'kernel.error.destroyed',
   interrupted: 'kernel.error.interrupted',
@@ -87,6 +94,7 @@ const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   'kept:undecrypted': 'kernel.web.kept.undecrypted',
   'kept:unknownType': 'kernel.kept.refusal.unknownType',
   'message-too-large': 'kernel.kept.tooLarge',
+  'file-changed': 'kernel.web.fileChanged',
 };
 
 export const problemText = (text: KernelText, problem: KernelProblem): string => text.say(PROBLEMS[problem]);
@@ -95,7 +103,7 @@ export const problemText = (text: KernelText, problem: KernelProblem): string =>
 export function keptText(text: KernelText, kept: readonly KernelFolder[], already: number, isMessage = false): readonly [string, ...string[]] {
   const [folder] = kept;
   if (folder === undefined) return [text.say('kernel.kept.already')];
-  const one = folder === 'KEPT' ? text.say(isMessage ? 'kernel.kept.done' : 'kernel.bookmark.done') : text.say('kernel.keep.done', text.say(TAB_NAMES[folder]));
+  const one = isKernelCategory(folder) ? text.say('kernel.keep.done', text.say(TAB_NAMES[folder])) : text.say(isMessage ? 'kernel.kept.done' : 'kernel.bookmark.done');
   const said = kept.length > 1 ? text.count('kernel.web.keep.doneMany', kept.length) : one;
   return already === 0 ? [said] : [said, text.say('kernel.keep.already.count', already)];
 }

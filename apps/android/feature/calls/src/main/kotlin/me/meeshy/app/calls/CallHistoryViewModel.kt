@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheResult
@@ -32,6 +33,7 @@ import javax.inject.Inject
 @HiltViewModel
 class CallHistoryViewModel @Inject constructor(
     private val repository: CallHistoryRepository,
+    private val names: CallNamePrivacy = CallNamePrivacy.None,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CallHistoryUiState())
@@ -62,6 +64,7 @@ class CallHistoryViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .collectLatest { searchServer(it) }
         }
+        viewModelScope.launch { names.changes.drop(1).collect { _state.update { it.withVisible() } } }
         viewModelScope.launch {
             repository.historyStream(
                 onSyncError = { error ->
@@ -135,6 +138,7 @@ class CallHistoryViewModel @Inject constructor(
                     is CacheResult.Stale -> result.value
                     is CacheResult.Syncing -> result.value
                     CacheResult.Empty -> null
+                    is CacheResult.Failed -> result.value
                 } ?: return@collect
                 searched = query to answer
                 _state.update { it.withVisible() }
@@ -259,16 +263,20 @@ class CallHistoryViewModel @Inject constructor(
         }
     }
 
-    private fun CallHistoryUiState.withVisible(): CallHistoryUiState =
-        copy(
-            records = CallHistoryList.visible(
-                records = CallHistoryList.combine(streamRecords, pagedRecords),
-                query = query,
-                hidden = hiddenIds,
-                fallbackName = UNKNOWN_PEER,
-                searched = searched?.takeIf { it.first == query }?.second.orEmpty(),
-            ),
+    /** L'appel tel que sa fiche ouverte a le droit de le montrer, son chat rangé entre-temps compris (#26800). */
+    fun shown(record: CallRecord): CallRecord = names.shown(record)
+
+    /** L'appel d'un chat rangé dans le Kernel paraît sans son nom, et jamais dans une recherche (#26800). */
+    private fun CallHistoryUiState.withVisible(): CallHistoryUiState {
+        val visible = CallHistoryList.visible(
+            records = CallHistoryList.combine(streamRecords, pagedRecords),
+            query = query,
+            hidden = hiddenIds,
+            fallbackName = UNKNOWN_PEER,
+            searched = searched?.takeIf { it.first == query }?.second.orEmpty(),
         )
+        return copy(records = if (isSearching) names.searchable(visible) else visible.map(names::shown))
+    }
 
     /**
      * Maps a [CacheResult]'s SWR flags onto the screen state — skeleton only on a
@@ -285,6 +293,7 @@ class CallHistoryViewModel @Inject constructor(
                 showSkeleton = result.value == null && combinedEmpty && errorMessage == null,
             )
             CacheResult.Empty -> copy(isSyncing = false, showSkeleton = errorMessage == null)
+            is CacheResult.Failed -> copy(isSyncing = false, showSkeleton = false, errorMessage = result.error.message)
         }
     }
 
@@ -311,4 +320,5 @@ private fun CacheResult<List<CallRecord>>.recordsOr(fallback: List<CallRecord>):
     is CacheResult.Stale -> value
     is CacheResult.Syncing -> value ?: fallback
     CacheResult.Empty -> emptyList()
+    is CacheResult.Failed -> value ?: fallback
 }

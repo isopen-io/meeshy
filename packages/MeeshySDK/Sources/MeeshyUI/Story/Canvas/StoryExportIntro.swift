@@ -211,7 +211,8 @@ public enum StoryExportIntro {
             drawRing(ring, in: avatarRect)
         }
         if let presence = content.presence {
-            StoryExportIdentityBadges.drawPresenceDot(presence, avatarBox: avatarRect, in: cg)
+            StoryExportIdentityBadges.drawPresenceDot(presence, avatarBox: avatarRect,
+                                                      isDecorated: content.avatarRing != nil, in: cg)
         }
 
         let nameSize = size.width * 0.058

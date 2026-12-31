@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { auRepos, ciblesAuRepos, classerAtteinte, classerCible, pageAuRepos, resumeCibles, resumeExclusions } from './reach-at-rest.mjs';
-import type { FaitAtteinte, Mesure } from './reach-at-rest.mjs';
+import { auRepos, ciblesAuRepos, classerAtteinte, classerCible, pageAuRepos, pucesSousPlancher, resumeCibles, resumeExclusions, resumePucesSousPlancher } from './reach-at-rest.mjs';
+import type { FaitAtteinte, Mesure, PuceRelevee } from './reach-at-rest.mjs';
 
 /**
  * UN CONTRÔLE HORS DU VIEWPORT DOIT FAIRE ROUGIR, PAS DISPARAÎTRE (#7040).
@@ -441,5 +441,110 @@ describe('le repos a UNE définition, et elle tranche les deux cas qui séparaie
     const page = { waitForFunction: async (_fn: unknown, arg: unknown, _opts: unknown) => void vus.push(arg) };
     await auRepos(page as never, { selecteur: '[data-call-rail]' });
     expect(vus).toEqual(['[data-call-rail]']);
+  });
+});
+
+/**
+ * LES PUCES D'AMBIANCE — LE ROUGE NOMME LA PUCE (#18606).
+ *
+ * `check-calls-effects.mjs` § 8 bis mesurait la rangée `[data-call-frame-moods]`
+ * dès qu'elle apparaissait : une lecture prise pendant l'entrée (fondu, montée)
+ * ou avant les polices rendait une hauteur transitoire, et le gate rougissait
+ * sur un couple (mode, gabarit) différent à chaque run — le diagnostic, pas
+ * deux défauts. La mesure stable vit dans le gate (polices, repos ciblé sur la
+ * rangée, deux lectures identiques) ; ce qui se prouve sans navigateur, c'est
+ * le verdict : le plancher de 44 moins la tolérance sous-pixel déjà posée, et
+ * un message qui dit quelle puce, à quelle hauteur et à quelle largeur — pour
+ * distinguer 43,5 px (le seuil) de 0 px (pas encore peinte). La forme des
+ * puces relevées est celle du gate : `id`, `label`, `width`, `height`.
+ */
+const puce = (over: Partial<PuceRelevee> = {}): PuceRelevee => ({
+  id: 'classics',
+  label: 'Classiques',
+  width: 44,
+  height: 44,
+  ...over,
+});
+
+describe("les puces d'ambiance se jugent au plancher de 44 moins la tolérance sous-pixel", () => {
+  test('une puce à 43,9999 px passe — le bruit sous le pixel de min-h-11 est absorbé', () => {
+    expect(pucesSousPlancher([puce({ height: 43.9999 })])).toEqual([]);
+    expect(resumePucesSousPlancher([puce({ height: 43.9999 })])).not.toContain('classics');
+  });
+
+  test('la borne est 43,5 : 43,5 passe, 43,49 rougit', () => {
+    expect(pucesSousPlancher([puce({ height: 43.5 })])).toEqual([]);
+    expect(pucesSousPlancher([puce({ height: 43.49 })])).toEqual([puce({ height: 43.49 })]);
+    expect(pucesSousPlancher([puce({ width: 43.5 })])).toEqual([]);
+    expect(pucesSousPlancher([puce({ width: 43.49 })])).toEqual([puce({ width: 43.49 })]);
+  });
+
+  test('une puce de 35 px est sous le plancher, et le résumé la nomme avec sa hauteur et sa largeur', () => {
+    const duo = puce({ id: 'duo', label: 'Duo', width: 44, height: 35 });
+
+    expect(pucesSousPlancher([puce(), duo])).toEqual([duo]);
+    const resume = resumePucesSousPlancher([puce(), duo]);
+    expect(resume).toContain('duo (Duo)');
+    expect(resume).toMatch(/duo \(Duo\) : 35.*×.*44.*px/);
+    expect(resume).not.toContain('classics');
+  });
+
+  test('une puce haute mais étroite de 35 px est aussi sous le plancher — la largeur compte', () => {
+    const etroite = puce({ id: 'duo', label: 'Duo', width: 35, height: 44 });
+
+    expect(pucesSousPlancher([etroite])).toEqual([etroite]);
+    expect(resumePucesSousPlancher([etroite])).toMatch(/duo \(Duo\) : 44.*×.*35.*px/);
+  });
+
+  test("une puce à 0 px (pas encore peinte) est nommée avec 0, distincte du seuil de 43,5", () => {
+    const pasPeinte = puce({ id: 'duo', label: 'Duo', width: 0, height: 0 });
+
+    expect(pucesSousPlancher([pasPeinte])).toEqual([pasPeinte]);
+    const resume = resumePucesSousPlancher([pasPeinte]);
+    expect(resume).toContain('duo (Duo)');
+    expect(resume).toMatch(/duo \(Duo\) : 0.*×.*0.*px/);
+  });
+
+  test('plusieurs puces sous le plancher gardent l’ordre du relevé, sans les puces conformes', () => {
+    const petite = puce({ id: 'petite', label: 'Petite', width: 44, height: 35 });
+    const conforme = puce({ id: 'conforme', label: 'Conforme', width: 44, height: 44 });
+    const large = puce({ id: 'large', label: 'Large', width: 30, height: 44 });
+
+    expect(pucesSousPlancher([petite, conforme, large])).toEqual([petite, large]);
+    const resume = resumePucesSousPlancher([petite, conforme, large]);
+    expect(resume.indexOf('petite (Petite)')).toBeGreaterThanOrEqual(0);
+    expect(resume.indexOf('large (Large)')).toBeGreaterThan(resume.indexOf('petite (Petite)'));
+    expect(resume).not.toContain('conforme');
+  });
+
+  test('un plancher explicite remplace les 44, sans toucher à la tolérance', () => {
+    expect(pucesSousPlancher([puce({ height: 35.6 })], 36)).toEqual([]);
+    expect(pucesSousPlancher([puce({ height: 35.4 })], 36)).toEqual([puce({ height: 35.4 })]);
+    expect(pucesSousPlancher([puce({ height: 44 })], 45)).toEqual([puce({ height: 44 })]);
+    expect(resumePucesSousPlancher([puce({ height: 44 })], 45)).toContain('classics (Classiques)');
+    expect(resumePucesSousPlancher([puce({ height: 44 })])).not.toContain('classics');
+  });
+
+  test('une rangée vide rend un résumé « rangée instable », distinct d’une puce trop petite', () => {
+    expect(pucesSousPlancher([])).toEqual([]);
+    expect(resumePucesSousPlancher([])).toBe('rangée instable');
+    expect(resumePucesSousPlancher([])).not.toContain('trop petite');
+  });
+
+  test('une rangée où tout passe ne nomme aucune puce et ne dit pas « rangée instable »', () => {
+    const resume = resumePucesSousPlancher([puce(), puce({ id: 'duo', label: 'Duo' })]);
+
+    expect(resume).not.toContain('classics');
+    expect(resume).not.toContain('duo');
+    expect(resume).not.toContain('rangée instable');
+  });
+
+  test('l’aide est pure : elle ne mute pas la liste relevée', () => {
+    const relevé = [puce({ height: 35 }), puce()];
+
+    pucesSousPlancher(relevé);
+    resumePucesSousPlancher(relevé);
+
+    expect(relevé).toEqual([puce({ height: 35 }), puce()]);
   });
 });

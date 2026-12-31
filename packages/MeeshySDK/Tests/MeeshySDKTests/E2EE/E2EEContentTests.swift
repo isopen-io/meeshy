@@ -105,6 +105,45 @@ struct E2EEContentTests {
         #expect(read.storyReplyTo == nil)
     }
 
+    // MARK: - L'origine scellée (D8, #22890)
+
+    private func declaring(_ origin: ContentOrigin?) -> E2EEContent {
+        E2EEContent(
+            text: "Avec plaisir", language: "fr", replyTo: nil, conversationId: "c1", clientMessageId: "cid_1",
+            sentAt: Date(timeIntervalSince1970: 1_790_000_000), origin: origin
+        )
+    }
+
+    /// Un texte né d'une réponse suggérée porte sa provenance DANS le chiffré, entre `language` et `sentAt`, et la
+    /// signature du scelleur ne la perd pas.
+    @Test func theDeclaredOrigin_travelsSealed_andSurvivesAuthoring() throws {
+        let sealed = declaring(.suggested).authored(by: "u1", deviceId: 1)
+        let json = String(decoding: try sealed.encoded(), as: UTF8.self)
+
+        #expect(json.contains(#""language":"fr","origin":"suggested","sentAt":1790000000000"#))
+        #expect(try E2EEContent.decoded(from: sealed.encoded()).origin == .suggested)
+    }
+
+    @Test func aContentWithoutOrigin_writesNoOriginKey() throws {
+        #expect(!String(decoding: try declaring(nil).encoded(), as: UTF8.self).contains("origin"))
+    }
+
+    /// La lecture est TOLÉRANTE : une origine que l'auteur ne peut pas déclarer, inconnue ou d'un autre type tombe,
+    /// et le texte reste lisible.
+    @Test func anOriginTheAuthorCannotDeclare_isDropped_andTheTextStays() throws {
+        for raw in [#""forwarded""#, #""dictated""#, #"{"kind":"suggested"}"#, "3", "null"] {
+            let read = try E2EEContent.decoded(from: Data(#"{"v":1,"text":"x","sentAt":1,"origin":\#(raw)}"#.utf8))
+            #expect(read.text == "x", "\(raw)")
+            #expect(read.origin == nil, "\(raw)")
+        }
+    }
+
+    /// L'encodeur de l'ENVOI refuse une origine hors contrat, comme celui du contrat TS ; seule la passerelle écrit
+    /// `forwarded`.
+    @Test func aForwardedOrigin_isNeverSent() {
+        #expect(throws: E2EEContentError.originOutsideContract) { try declaring(.forwarded).encoded() }
+    }
+
     @Test func itBelongsOnlyToTheConversationItNames() {
         #expect(content.belongs(to: "c1"))
         #expect(!content.belongs(to: "c2"))

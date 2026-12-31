@@ -79,6 +79,37 @@ class CacheFirstFlowTest {
         assertThat(errors).containsExactly(error)
     }
 
+    @Test
+    fun `une relecture refusee est la valeur suivante du flux, avec la copie qu'il tenait`() = runTest {
+        val refused = RuntimeException("503")
+
+        listOf(null to null, listOf("y") to 7_000L, listOf("z") to 1_000L).forEach { (held, syncedAt) ->
+            val source = FakeSource(initialData = held, initialSyncedAt = syncedAt)
+            source.nextRevalidate = { throw refused }
+
+            cacheFirstFlow(shortPolicy, source, FakeClock(12_000L)).test {
+                assertThat(awaitItem().valueOrNull).isEqualTo(held)
+                assertThat(awaitItem()).isEqualTo(CacheResult.Failed(held, refused))
+                expectNoEvents()
+            }
+        }
+    }
+
+    @Test
+    fun `une donnee arrivee apres la panne la remplace`() = runTest {
+        val source = FakeSource(initialData = listOf("y"), initialSyncedAt = 1_000L)
+        source.nextRevalidate = { throw RuntimeException("503") }
+
+        cacheFirstFlow(shortPolicy, source, FakeClock(8_000L)).test {
+            skipItems(1)
+            assertThat(awaitItem()).isInstanceOf(CacheResult.Failed::class.java)
+            source.nextRevalidate = null
+            source.pushData(listOf("neuf"), clock = 8_000L)
+            assertThat(expectMostRecentItem().valueOrNull).isEqualTo(listOf("neuf"))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     // ── Fakes ──────────────────────────────────────────────────────────────────
 
     private class FakeClock(private val fixedMillis: Long) : CacheClock {

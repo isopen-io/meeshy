@@ -58,6 +58,20 @@ export function ThreadSearchPanel({
       : translate(language, statusKey);
   const dateOf = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+  /* Rien trouvé mais rien n'est fini : la suite se demande là aussi (#26907). */
+  const more = search.hasMore ? (
+    <button
+      type="button"
+      onClick={search.loadMore}
+      disabled={search.loadingMore}
+      data-thread-search-more=""
+      className="w-full py-2 text-center text-caption font-semibold"
+      style={{ minHeight: 44, color: 'var(--accent)' }}
+    >
+      {search.loadingMore ? translate(language, 'thread.search.searching') : translate(language, 'thread.search.more')}
+    </button>
+  ) : null;
+
   return (
     <div className="thread-column px-4 pb-2" data-thread-search="" {...layerMotion(leaving, SEARCH_LAYER_STYLE)}>
       <div className="flex items-center gap-2">
@@ -110,22 +124,9 @@ export function ThreadSearchPanel({
               <SearchHitRow hit={hit} date={dateOf.format(hit.createdAt)} translatedLabel={translate(language, 'thread.search.translated')} blurredLabel={translate(language, 'thread.search.blurred')} onPick={onPick} />
             </li>
           ))}
-          {search.hasMore ? (
-            <li>
-              <button
-                type="button"
-                onClick={search.loadMore}
-                disabled={search.loadingMore}
-                data-thread-search-more=""
-                className="w-full py-2 text-center text-caption font-semibold"
-                style={{ minHeight: 44, color: 'var(--accent)' }}
-              >
-                {search.loadingMore ? translate(language, 'thread.search.searching') : translate(language, 'thread.search.more')}
-              </button>
-            </li>
-          ) : null}
+          {more === null ? null : <li>{more}</li>}
         </ul>
-      ) : null}
+      ) : more}
     </div>
   );
 }

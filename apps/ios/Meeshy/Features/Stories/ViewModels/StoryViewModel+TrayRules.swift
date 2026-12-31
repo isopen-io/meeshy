@@ -227,6 +227,25 @@ extension StoryTrayRules {
     }
 }
 
+extension StoryTrayRules {
+    /// Au-delà, le tray servi n'a plus mes stories expirées (`EPHEMERAL_AUTHOR_ARCHIVE_MS`, gateway) : elles viennent
+    /// de l'archive de « Mes stories ».
+    static let authorArchiveWindow: TimeInterval = 7 * 24 * 60 * 60
+
+    /// Ce que la lecture entière ne sert jamais, et que son remplacement effacerait : les stories en attente d'envoi,
+    /// et celles de l'archive de `ownerId` quand le tray l'a déjà reçue.
+    static func unserved(in groups: [StoryGroup], archiveOf ownerId: String?, now: Date = Date()) -> [StoryGroup] {
+        let archiveFloor = now.addingTimeInterval(-authorArchiveWindow)
+        return groups.compactMap { group in
+            let held = group.stories.filter { story in
+                PendingStoryMarker.isPending(storyId: story.id)
+                    || (group.id == ownerId && story.isExpired(at: archiveFloor))
+            }
+            return held.isEmpty ? nil : group.with(stories: held)
+        }
+    }
+}
+
 /// Les stories que la barre a reçues EN DIRECT (`story:created`, et
 /// `post:reposted` d'une republication en story — #14484).
 ///

@@ -63,20 +63,43 @@ export function VoiceKindHeading({
   fileName,
   originalName,
   language,
+  onOpen,
 }: {
   readonly heading: AudioHeading;
   readonly fileName: string | null;
   readonly originalName: string;
   readonly language: InterfaceLanguage;
+  /** Le titre est la porte vers le plein écran tant que le pourcentage se tait (`fullscreenDoor`, #25404). */
+  readonly onOpen?: (() => void) | undefined;
 }) {
-  return (
-    <div data-voice-kind={heading} className="flex min-w-0 items-center gap-1 text-mini">
+  const said = (
+    <>
       <span aria-hidden="true" className="grid shrink-0 place-items-center" style={{ color: 'var(--accent)' }}>
         <HeadingGlyph heading={heading} />
       </span>
       <span className="shrink-0 font-semibold opacity-70">{translate(language, HEADING_TITLE[heading])}</span>
       {fileName === null ? null : <MiddleCutName name={fileName} originalName={originalName} />}
-    </div>
+    </>
+  );
+  if (onOpen === undefined) {
+    return (
+      <div data-voice-kind={heading} className="flex min-w-0 items-center gap-1 text-mini">
+        {said}
+      </div>
+    );
+  }
+  const name = originalName.trim();
+  const open = translate(language, 'media.viewer.open_fullscreen');
+  return (
+    <button
+      type="button"
+      data-voice-kind={heading}
+      aria-label={name === '' ? open : `${open} — ${name}`}
+      onClick={onOpen}
+      className="btn-press tap-target-22 relative flex min-w-0 items-center gap-1 self-start text-start text-mini focus-visible:outline-2 focus-visible:outline-offset-2"
+    >
+      {said}
+    </button>
   );
 }
 

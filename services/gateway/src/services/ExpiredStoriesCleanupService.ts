@@ -10,6 +10,7 @@ import { POST_MEDIA_FILE_COLUMNS, reclaimMediaRowBytes } from './posts/reclaimPo
 import { retractPostNotifications } from './posts/retractPostNotifications';
 import { SoundCaptureService } from './posts/SoundCaptureService';
 import { NOT_DELETED } from './posts/softDelete';
+import { evictReadersOfExpiredPosts, rejudgePostRoomsInProcess } from '../socketio/postRoomAccess';
 import { MediaService } from './MediaService';
 import type { MediaStorage } from './storage/MediaStorage';
 import { guardedInterval } from '../utils/guarded-timer';
@@ -136,6 +137,9 @@ export class ExpiredStoriesCleanupService {
     // concurrent : masquer à l'échéance viderait « Mes stories » en une heure,
     // sa requête étant gardée par `deletedAt: NOT_DELETED`.
     const softDeleteCutoff = new Date(now.getTime() - this.softDeleteAfterExpiryMs);
+
+    // #20576 — les salles des publications expirées, avant tout retrait de ligne.
+    rejudgePostRoomsInProcess((access) => evictReadersOfExpiredPosts(access, now));
 
     let softDeleted = 0;
     let hardDeleted = 0;

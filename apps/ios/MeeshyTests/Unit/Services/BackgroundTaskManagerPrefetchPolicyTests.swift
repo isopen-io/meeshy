@@ -35,4 +35,25 @@ final class BackgroundTaskManagerPrefetchPolicyTests: XCTestCase {
             "hors ligne, la tâche se termine immédiatement — le rendez-vous suivant est déjà replanifié"
         )
     }
+
+    // MARK: - #26651 — la suite du fil, pas sa fenêtre
+
+    private func unread(_ id: String, latest: String?, count: Int = 2) -> MeeshyConversation {
+        MeeshyConversation(id: id, identifier: id, lastMessageId: latest, userState: ConversationUserState(unreadCount: count))
+    }
+
+    @MainActor
+    func test_unreadPrefetch_readsAfterWhatIsHeld_andLeavesAFreshThreadAlone() async {
+        let engine = MockConversationSyncEngine()
+        let sut = UnreadThreadPrefetch(engine: engine, holdsFreshWindow: { $0 == "fresh" })
+
+        await sut.run(over: [
+            unread("a", latest: "m9"), unread("fresh", latest: "m8"), unread("read", latest: "m7", count: 0),
+            unread("unnamed", latest: nil)
+        ])
+
+        XCTAssertEqual(engine.ensuredHolding, ["a>m9"])
+        XCTAssertEqual(engine.ensureMessagesCallCount, 1, "la ligne sans dernier message garde la lecture d'avant")
+        XCTAssertEqual(engine.lastEnsureMessagesForce, false)
+    }
 }

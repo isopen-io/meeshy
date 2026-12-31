@@ -145,6 +145,15 @@ const typeInto = async (selector: string, value: string) => {
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 };
+/** Les réglages du groupe s'ouvrent derrière la roue de la fiche, les options dans leur onglet (#17909). */
+const openSettings = async () => {
+  click('[data-conversation-details-settings]');
+  for (let turn = 0; turn < 100 && $('[data-conversation-settings]') === null; turn += 1) await settle();
+};
+const openOptions = async () => {
+  click('[data-details-tab="options"]');
+  await settle();
+};
 const writes = (calls: () => HttpRequest[]) => calls().filter((call) => call.method !== 'GET');
 
 describe('gérer les membres (#10613)', () => {
@@ -242,12 +251,14 @@ describe('gérer les membres (#10613)', () => {
 describe('les réglages du groupe (#7836)', () => {
   test('un modérateur règle l’identité mais ne voit pas les permissions', async () => {
     await mount(conversation({ currentUserRole: 'moderator' }));
+    await openSettings();
     expect($('[data-conversation-settings]')).not.toBeNull();
     expect($('[data-conversation-announcement]')).toBeNull();
   });
 
   test('renommer : un seul PATCH avec le nouveau titre', async () => {
     const { calls } = await mount(conversation());
+    await openSettings();
     expect(($('[data-conversation-settings-save]') as HTMLButtonElement).disabled).toBe(true);
     await typeInto('[data-conversation-settings-title]', 'Équipe Paris');
     click('[data-conversation-settings-save]');
@@ -258,6 +269,7 @@ describe('les réglages du groupe (#7836)', () => {
 
   test('un admin bascule le mode annonce d’un geste', async () => {
     const { calls } = await mount(conversation());
+    await openSettings();
     click('[data-conversation-announcement]');
     await settle();
     expect(writes(calls)[0]).toEqual({ method: 'PATCH', path: '/api/v1/conversations/c-groupe', body: { isAnnouncementChannel: true } });
@@ -276,6 +288,7 @@ describe('mes options (#7836)', () => {
     } as Parameters<typeof sessionStore.setState>[0]);
     try {
       const { calls } = await mount(conversation({ currentUserRole: 'member' }));
+      await openOptions();
       click('[data-conversation-option-pin]');
       expect($('[data-conversation-option-pin]')?.getAttribute('aria-checked')).toBe('true');
       await settle();
@@ -293,6 +306,7 @@ describe('mes options (#7836)', () => {
 describe('la fiche du groupe, épurée (#18361)', () => {
   test('la section garde le mot d’iOS (« Permissions ») et le choix du rôle se comprend hors de son titre', async () => {
     await mount(conversation());
+    await openSettings();
     const headings = [...document.querySelectorAll('[data-conversation-settings] h5')].map((node) => node.textContent);
     expect(headings).toEqual(['Permissions']);
     expect($('[data-conversation-write-role] legend')?.textContent).toBe('Qui peut écrire');
@@ -300,6 +314,7 @@ describe('la fiche du groupe, épurée (#18361)', () => {
 
   test('ce que prépare la traduction se dit en une phrase visible : « Prépare les traductions. Chacun choisit ce qu’il lit. »', async () => {
     await mount(conversation());
+    await openSettings();
     const row = $('[data-conversation-auto-translate]')?.closest('div');
     expect(row?.textContent).toContain('Traduction automatique');
     expect(row?.textContent).toContain('Prépare les traductions. Chacun choisit ce qu’il lit.');
@@ -312,6 +327,7 @@ describe('la fiche du groupe, épurée (#18361)', () => {
     } as Parameters<typeof sessionStore.setState>[0]);
     try {
     await mount(conversation());
+    await openOptions();
     expect($('[data-conversation-options-rename]')?.textContent).toContain('Surnom');
     expect($('[data-conversation-options-rename]')?.textContent).not.toContain('Donnez un surnom');
     const info = document.querySelector<HTMLButtonElement>('[data-conversation-options] button[aria-label="À quoi sert le surnom ?"]');

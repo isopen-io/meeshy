@@ -22,7 +22,16 @@ const ACTION_LABELS = {
   'set-background': 'story.studio.object.setBackground',
   'replace-background': 'story.studio.object.replaceBackground',
   remove: 'story.studio.object.remove',
-} as const satisfies Record<StudioObjectActionId, InterfaceCatalogKey>;
+} as const satisfies Record<Exclude<StudioObjectActionId, 'restyle'>, InterfaceCatalogKey>;
+
+/** Ce qu'un lien et une mention ont de plus qu'un texte (`use-studio-pieces.tsx`). */
+export type StudioObjectPieces = {
+  readonly isLink: (id: string) => boolean;
+  /** « Changer de style » — `null` pour un objet qui n'a qu'une forme. */
+  readonly restyleLabel: (id: string) => string | null;
+  readonly restyle: (id: string) => void;
+  readonly editLink: (id: string) => void;
+};
 
 /**
  * **LES OBJETS DE LA SCÈNE, CÔTÉ ÉCRAN** (lot 6, directive porteur 2026-09-27
@@ -39,6 +48,8 @@ export function useStudioObjects({
   overlayToBackground,
   closeFrame,
   onLeaveEmptyText,
+  onLeaveText,
+  pieces,
 }: {
   readonly page: StudioPage;
   readonly lang: InterfaceLanguage;
@@ -53,6 +64,9 @@ export function useStudioObjects({
    * `ComposerTextSceneDoor.returnsToDocument`, #9137) : le texte qu'on quitte
    * sans rien y avoir écrit est retiré — « T+ » ne pile pas de textes vides. */
   readonly onLeaveEmptyText: (id: string) => void;
+  /** Une saisie fermée sur un texte ÉCRIT (#26804) : il est peut-être un lien. */
+  readonly onLeaveText: (id: string) => void;
+  readonly pieces: StudioObjectPieces;
 }) {
   /** L'OBJET EN ÉDITION (double-tap ou « Modifier ») et le sous-outil dont les
    * options sont ouvertes à droite (#9140) — `null` : la scène se règle à la
@@ -76,7 +90,7 @@ export function useStudioObjects({
   /** LE SITE UNIQUE où une édition se referme ou change d'objet. */
   const setEditingId = (id: string | null) => {
     const left = editing === null ? undefined : page.texts.find((layer) => layer.id === editing);
-    if (left !== undefined && left.id !== id && left.text.trim() === '') onLeaveEmptyText(left.id);
+    if (left !== undefined && left.id !== id) (left.text.trim() === '' ? onLeaveEmptyText : onLeaveText)(left.id);
     setEdited((current) => (id === null ? null : current?.id === id ? current : { id, open: null }));
   };
   const tapSection = (section: StudioInlineSection) =>
@@ -86,7 +100,8 @@ export function useStudioObjects({
   const startEditing = (id: string) => {
     select(id);
     closeFrame();
-    setEditingId(id);
+    setEditingId(pieces.isLink(id) ? null : id);
+    if (pieces.isLink(id)) pieces.editLink(id);
   };
 
   const commitPoseOf = (id: string, pose: StudioPose) =>
@@ -97,13 +112,14 @@ export function useStudioObjects({
    * « Sortir de la scène » (#8515) : il SUPPRIMAIT le média, et iOS ne le sert
    * pas (`ComposerHostRules.swift`, `leaveScene` : ce que devient un objet
    * sorti n'est tranché nulle part) — retirer se dit « Retirer ». */
-  const action = (id: StudioObjectActionId, onSelect: () => void): StudioSceneObjectAction => ({
+  const labelled = (id: StudioObjectActionId, label: string, onSelect: () => void): StudioSceneObjectAction => ({
     id,
-    label: translate(lang, ACTION_LABELS[id]),
+    label,
     glyph: createElement(ObjectActionMark, { action: id }),
     ...(id === 'remove' ? { destructive: true } : {}),
     onSelect,
   });
+  const action = (id: keyof typeof ACTION_LABELS, onSelect: () => void) => labelled(id, translate(lang, ACTION_LABELS[id]), onSelect);
   const objectActions = (id: string): readonly StudioSceneObjectAction[] => {
     if (id === 'overlay') {
       return [
@@ -113,7 +129,9 @@ export function useStudioObjects({
       ];
     }
     const index = page.texts.findIndex((layer) => layer.id === id);
+    const restyle = pieces.restyleLabel(id);
     return [
+      ...(restyle === null ? [] : [labelled('restyle', restyle, () => pieces.restyle(id))]),
       ...(index < page.texts.length - 1 ? [action('raise', () => edit((current) => withTextMoved(current, id, 1)))] : []),
       ...(index > 0 ? [action('lower', () => edit((current) => withTextMoved(current, id, -1)))] : []),
       action('duplicate', () => edit((current) => withTextDuplicated(current, id))),

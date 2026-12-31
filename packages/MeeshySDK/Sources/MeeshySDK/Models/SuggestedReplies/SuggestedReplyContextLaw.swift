@@ -18,6 +18,11 @@ import Foundation
 ///
 /// FERMÉE PAR DÉFAUT : un élément qui cumule plusieurs protections doit les avoir toutes
 /// levées. Les locuteurs deviennent `Me`, `A`, `B`… : aucun nom n'entre dans le prompt.
+///
+/// LES EXEMPLES DE TON (D11, #26783) viennent du SEUL fil reçu ici : mes messages texte,
+/// admis, de un à douze mots, sans doublon, du plus récent au plus ancien, cinq au plus, et
+/// aucun s'il y en a moins de deux. Un contenu qui meurt ne sert jamais d'ancre ; un message
+/// chiffré déchiffré ici en sert, et la suggestion meurt avec lui comme avec la fenêtre.
 public enum SuggestedReplyContextLaw {
 
     /// L'élément est-il protégé, c'est-à-dire n'entre-t-il que par le témoin ?
@@ -63,11 +68,38 @@ public enum SuggestedReplyContextLaw {
             labels[admitted.item.speaker] = speaker
             return SuggestedReplyContextEntry(speaker: speaker, text: admitted.text, language: admitted.item.language)
         }
+        let examples = styleExamples(items: items, witness: witness, now: now)
+        let windowProtected = window.map(\.item).filter(isProtected).map(\.id)
+        let examplesProtected = examples.map(\.item)
+            .filter { isProtected($0) && !windowProtected.contains($0.id) }
+            .map(\.id)
         return SuggestedReplyContext(
             entries: entries,
-            protectedIds: window.map(\.item).filter(isProtected).map(\.id),
+            styleExamples: examples.map(\.text),
+            protectedIds: windowProtected + examplesProtected,
             expiresAt: window.compactMap(\.item.expiresAt).min()
         )
+    }
+
+    // MARK: Les exemples de ton
+
+    private static func styleExampleText(_ item: SuggestedReplyThreadItem, witness: SuggestedReplyWitness, now: Int64) -> String? {
+        guard item.role == .me, item.kind == .text, item.nature == .ordinary, !item.blurred, item.expiresAt == nil,
+              isAdmitted(item, witness: witness, now: now) else { return nil }
+        let words = SuggestedReplyText.words(item.text ?? "")
+        guard !words.isEmpty, words.count <= SuggestedReplyCatalog.styleWords else { return nil }
+        return words.joined(separator: " ")
+    }
+
+    /// Du plus récent au plus ancien, cinq au plus, sans doublon ; moins de deux ⇒ aucun.
+    private static func styleExamples(items: [SuggestedReplyThreadItem], witness: SuggestedReplyWitness, now: Int64) -> [Admitted] {
+        var picked: [Admitted] = []
+        for item in items.reversed() where picked.count < SuggestedReplyCatalog.styleExamples {
+            guard let text = styleExampleText(item, witness: witness, now: now),
+                  !picked.contains(where: { $0.text == text }) else { continue }
+            picked.append(Admitted(item: item, text: text))
+        }
+        return picked.count >= SuggestedReplyCatalog.styleExamplesMin ? picked : []
     }
 
     // MARK: La fenêtre

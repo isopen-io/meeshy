@@ -184,6 +184,7 @@ extension StickerPickerView {
         switch onglet {
         case .text:    textTab
         case .link:    linkTab
+        case .mention: StickerMentionTab(draft: $mentionDraft, grid: grid) { sceneMentionPick?($0, $1) }
         case .place:
             // **La permission de position se demande quand l'auteur ARRIVE sur
             // la section**, pas à l'ouverture de la palette.

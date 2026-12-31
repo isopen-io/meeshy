@@ -90,7 +90,24 @@ final class TusUploadManager_ImageRefusalTests: XCTestCase {
             XCTFail("un 400 reste un échec")
         } catch {
             XCTAssertFalse(error is UnsupportedImageFormatRefusal, "reçu \(error)")
+            XCTAssertEqual((error as? URLError)?.code, .badServerResponse)
+            XCTAssertEqual((error as? URLError)?.uploadStatus, 400, "l'appelant distingue un refus d'une panne (#26581)")
         }
+    }
+
+    /// Un 503 SIGNÉ par la passerelle (un corps JSON) garde son statut ; sans signature, elle est absente (#26629).
+    func test_openingRefusedByAServerThatIsDown_keepsItsStatus() async throws {
+        let (manager, file) = try Self.makeManagerAndFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+        TusImageRefusalStub.exchanges = [.init(status: 503, headers: [:], body: Data(#"{"success":false,"error":"Service Unavailable"}"#.utf8))]
+
+        do {
+            _ = try await manager.performTusUpload(fileURL: file, mimeType: "image/heic", credential: .bearer("token"))
+            XCTFail("un 503 reste un échec")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.uploadStatus, 503, "reçu \(error)")
+        }
+        XCTAssertNil(URLError(.timedOut).uploadStatus, "sans réponse, aucun statut")
     }
 
     private static func makeManagerAndFile() throws -> (TusUploadManager, URL) {

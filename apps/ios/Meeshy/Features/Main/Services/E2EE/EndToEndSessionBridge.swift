@@ -106,7 +106,7 @@ final class EndToEndSessionBridge: EndToEndSessionBridging {
         enqueue { await signals.drain(as: userId) }
         // #13001 — un effacement écrit dans la base des messages vide le coffre.
         let janitor = janitor
-        enqueue { await janitor.drain() }
+        enqueue { await janitor.resume() }
         runtime.opened
             .receive(on: DispatchQueue.main)
             .compactMap { outcome -> String? in

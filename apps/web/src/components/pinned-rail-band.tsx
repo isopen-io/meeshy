@@ -1,7 +1,8 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 
 import { StoryRail, type StoryRailProps } from '@/components/story-rail';
-import { PINNED_BAND_HEIGHT } from '@/lib/lens/pinned-rail';
+import { pinnedBandHeight } from '@/lib/lens/pinned-rail';
+import { wearsRing } from '@/lib/profile-decor/served-ring';
 import { HIDDEN_CHROME_EASE_OUT_MS } from '@/lib/reading-mode/metrics';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
@@ -13,7 +14,7 @@ import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
  * toujours rester visible. C'est la barre des stories qui doit se réduire. »
  * Le grand rail part avec le contenu ; quand il est sorti du scrollport
  * (`lib/lens/pinned-rail.ts`, les mêmes seuils qu'avant), le rail compact se
- * révèle ICI — une rangée de `PINNED_BAND_HEIGHT`, pleine largeur, collée sous
+ * révèle ICI — une rangée de `pinnedBandHeight`, pleine largeur, collée sous
  * la rangée d'en-tête. Le titre et ses portes ne lui cèdent plus rien : ni
  * leur place, ni leur opacité, ni leur présence dans l'arbre d'accessibilité.
  * Miroir de `PinnedStoryTrailBand`, que `CollapsibleHeaderMetrics` dimensionne
@@ -55,7 +56,6 @@ const BAND_MOTION = {
   '--dialog-fade-ms': `${HIDDEN_CHROME_EASE_OUT_MS}ms`,
   '--layer-shift': '0 -6px',
   '--layer-scale': '1',
-  height: PINNED_BAND_HEIGHT,
   backgroundColor: 'var(--color-ios-surface)',
 } as CSSProperties;
 
@@ -83,7 +83,7 @@ export function PinnedRailBand({ pinned, railProps }: { readonly pinned: boolean
   return (
     <div
       data-pinned-band
-      {...layerMotion(band.leaving, BAND_MOTION)}
+      {...layerMotion(band.leaving, { ...BAND_MOTION, height: pinnedBandHeight(wearsRing(railProps.groups.map((group) => group.author))) })}
       className="absolute inset-x-0 top-full z-20"
       onFocusCapture={(e) => {
         const cible = e.target instanceof Element ? e.target.closest('[data-story-author]') : null;

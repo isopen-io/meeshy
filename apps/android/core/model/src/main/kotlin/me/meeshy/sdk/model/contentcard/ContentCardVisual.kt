@@ -2,6 +2,7 @@ package me.meeshy.sdk.model.contentcard
 
 import me.meeshy.sdk.model.StoryEffects
 import me.meeshy.sdk.model.StoryMediaObject
+import me.meeshy.sdk.model.media.AudioPresentation
 
 /**
  * **Ce que le bloc visuel de la carte d'un contenu montre** (#20233, jumelle de #20211, règle iOS `ContentCardVisual`).
@@ -24,9 +25,16 @@ sealed interface ContentCardVisual {
 
     /**
      * Un son seul, qu'on écoute sans quitter la conversation. [attachmentId] est l'identité de la piste pour le lecteur :
-     * le média audio, ou `<post>-audio` pour le son de fond du contenu.
+     * le média audio, ou `<post>-audio` pour le son de fond du contenu. [presentation] et [title] (le nom d'un fichier)
+     * lui gardent la forme qu'il a dans une conversation (#21810).
      */
-    data class Sound(val attachmentId: String, val url: String, val durationSeconds: Int?) : ContentCardVisual
+    data class Sound(
+        val attachmentId: String,
+        val url: String,
+        val durationSeconds: Int?,
+        val presentation: AudioPresentation = AudioPresentation.VOICE,
+        val title: String? = null,
+    ) : ContentCardVisual
 
     /** La scène d'index donné du contenu, arrêtée : son fond et les objets posés. */
     data class Scene(val index: Int) : ContentCardVisual

@@ -134,6 +134,8 @@ export type RegisterBody = {
    * OMISE sinon, jamais `false`.
    */
   readonly claimEmail?: true;
+  /** La preuve par SMS que le numéro, rattaché à un autre compte, est à soi (#6650) — jamais avec `claimEmail`. */
+  readonly phoneTransferToken?: string;
 };
 
 /** La branche « compte créé » (`register.ts:383-388`) — l'inscription CRÉE une
@@ -146,6 +148,8 @@ type RegisterSuccessData = {
   /** #8288 — le jeton d'attente (#8083) : la carte de l'inscription apprend
    * que le lien a été ouvert ailleurs. Absent d'une passerelle antérieure. */
   readonly pendingSessionToken?: string;
+  /** Le compte est né SANS le numéro qu'il devait reprendre (#6650, #26845). Absent : rien à dire. */
+  readonly phoneTransferFailed?: boolean;
 };
 
 /** La branche « conflit de numéro » (`register.ts:301-331`) — AUCUN compte
@@ -155,7 +159,6 @@ export type PhoneOwnerInfo = {
   readonly maskedDisplayName: string;
   readonly maskedUsername: string;
   readonly maskedEmail: string;
-  readonly avatar: string | null;
   readonly phoneNumber: string;
   readonly phoneCountryCode: string;
 };

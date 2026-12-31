@@ -155,3 +155,12 @@ export declare function ciblesAuRepos(
 
 /** Ce qu'un gate met dans son message : la hauteur rendue, et la cause si défaut. */
 export declare function resumeCibles(cibles: readonly VerdictCible[]): string;
+
+/** Une puce relevée par un gate, dans sa boîte rendue. */
+export type PuceRelevee = { readonly id: string; readonly label: string; readonly width: number; readonly height: number };
+
+/** Les puces trop petites, dans l'ordre du relevé (#18606). */
+export declare function pucesSousPlancher<Puce extends PuceRelevee>(chips: readonly Puce[], plancher?: number): readonly Puce[];
+
+/** Quelle puce, à quelle hauteur × largeur ; « rangée instable » quand rien n'a pu être relevé. */
+export declare function resumePucesSousPlancher(chips: readonly PuceRelevee[], plancher?: number): string;

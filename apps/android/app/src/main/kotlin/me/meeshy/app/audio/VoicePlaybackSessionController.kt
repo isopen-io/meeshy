@@ -17,10 +17,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import me.meeshy.app.MainActivity
 import me.meeshy.app.R
 import me.meeshy.app.push.PushTapExtras
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.nameChanges
+import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.playback.BackgroundResumeRoute
 import me.meeshy.sdk.model.playback.VoicePlaybackCard
 import me.meeshy.sdk.model.playback.VoicePlaybackCardRules
@@ -28,6 +33,7 @@ import me.meeshy.sdk.model.playback.VoicePlaybackCommand
 import me.meeshy.sdk.model.playback.VoicePlaybackQueueControls
 import me.meeshy.sdk.model.playback.VoicePlaybackTransportState
 import me.meeshy.sdk.model.rootnav.NowPlayingReturnPolicy
+import me.meeshy.ui.R as UiR
 
 /** L'application a une activité visible : le seul cas où elle peut demander le focus sans service de premier plan. */
 private fun processInForeground(): Boolean =
@@ -62,6 +68,7 @@ internal class VoicePlaybackSessionController(
     private val appInForeground: () -> Boolean = ::processInForeground,
     private val sdkInt: Int = Build.VERSION.SDK_INT,
     private val targetSdk: Int = context.applicationInfo.targetSdkVersion,
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) {
     private val session = MediaSession(context, TAG)
     private var inForeground = false
@@ -93,7 +100,7 @@ internal class VoicePlaybackSessionController(
             },
         )
         session.isActive = true
-        observing = scope.launch { bridge.snapshot.collect(::render) }
+        observing = scope.launch { combine(bridge.snapshot, locks.nameChanges) { snapshot, _ -> snapshot?.shown() }.collect(::render) }
     }
 
     /** Un bouton de la notification (intent de service) : la même voie que la carte du système. */
@@ -115,8 +122,8 @@ internal class VoicePlaybackSessionController(
             sdkInt = sdkInt,
         )
         if (route != BackgroundResumeRoute.EnterForegroundThenFocus) return
-        val snapshot = bridge.snapshot.value ?: return
-        enterForeground(snapshot, shown(snapshot).artworkUrl?.let(artwork::get))
+        val snapshot = bridge.snapshot.value?.shown() ?: return
+        enterForeground(snapshot, snapshot.card.artworkUrl?.let(artwork::get))
     }
 
     private fun enterForeground(snapshot: VoicePlaybackSnapshot, art: Bitmap?) {
@@ -150,7 +157,7 @@ internal class VoicePlaybackSessionController(
             inForeground = false
             return
         }
-        val url = shown(snapshot).artworkUrl
+        val url = snapshot.card.artworkUrl
         val cached = url?.let(artwork::get)
         session.setMetadata(metadata(snapshot, cached))
         session.setPlaybackState(playbackState(snapshot))
@@ -171,15 +178,26 @@ internal class VoicePlaybackSessionController(
         artworkJob = scope.launch {
             val bitmap = loadArtwork(url) ?: return@launch
             artwork[url] = bitmap
-            val latest = bridge.snapshot.value ?: return@launch
+            val latest = bridge.snapshot.value?.shown() ?: return@launch
             if (latest.card.attachmentId == attachmentId) render(latest)
         }
     }
 
-    private fun shown(snapshot: VoicePlaybackSnapshot): VoicePlaybackCard = VoicePlaybackCardRules.shown(snapshot.card)
+    /** La carte que le système peut montrer : la seule que le reste de ce contrôleur connaît. */
+    private fun VoicePlaybackSnapshot.shown(): VoicePlaybackSnapshot {
+        val isInProtectedChat = card.conversationId?.takeIf { it.isNotBlank() }?.let(locks::sealsContentOf) ?: false
+        val named = if (isInProtectedChat) unnamed(card) else card
+        return copy(card = VoicePlaybackCardRules.shown(named))
+    }
+
+    private fun unnamed(card: VoicePlaybackCard): VoicePlaybackCard = VoicePlaybackCardRules.unnamed(
+        card = card,
+        voiceMessage = context.getString(R.string.voice_playback_voice_message),
+        protectedConversation = context.getString(UiR.string.conversation_protected_name),
+    )
 
     private fun labels(snapshot: VoicePlaybackSnapshot) = VoicePlaybackCardRules.labels(
-        card = shown(snapshot),
+        card = snapshot.card,
         voiceMessage = context.getString(R.string.voice_playback_voice_message),
         protectedMessage = context.getString(R.string.voice_playback_protected),
     )

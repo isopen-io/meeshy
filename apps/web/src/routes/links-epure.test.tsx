@@ -9,6 +9,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadInviteCatalog } from '@/lib/i18n-invite-catalog';
 import { loadLinkFamiliesCatalog, translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
+import verbosity from '../../verbosity-budgets.json';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { controlledBy } from '@/test-support/perceivable-text';
@@ -31,7 +32,7 @@ import ShareLinkNewScreen from './share-link-new';
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll } = createActMounter();
+const { mount, unmountAll, click } = createActMounter();
 
 beforeAll(async () => {
   await Promise.all([loadInterfaceCatalog('fr'), loadLinkFamiliesCatalog('fr'), loadInviteCatalog('fr')]);
@@ -70,15 +71,45 @@ describe('le hub /links', () => {
     expect(text).not.toContain('Partagez, suivez');
   });
 
-  test('chaque famille se NOMME par un mot du lexique', async () => {
+  test('chaque famille se NOMME par un mot du lexique, sur sa puce', async () => {
     const host = await mount(<LinksScreen />);
-    expect([...host.querySelectorAll('[data-links-family-title]')].map((title) => title.textContent)).toEqual(['Partage', 'Suivi', 'Communautés', 'Parrainage']);
+    expect([...host.querySelectorAll('[data-kit-chip]')].map((chip) => chip.textContent)).toEqual(['Tous', 'Partage', 'Suivi', 'Communautés', 'Parrainage']);
   });
 
   test('la création et l’ouverture de chaque famille restent atteintes', async () => {
     const host = await mount(<LinksScreen />);
-    expect(host.querySelectorAll('[data-links-family-open]')).toHaveLength(4);
-    expect(host.querySelectorAll('[data-links-family-create]')).toHaveLength(3);
+    await click(host.querySelector<HTMLButtonElement>('[data-row-action="more"]'));
+    expect([...host.querySelectorAll('[data-row-action^="create-"]')].map((item) => item.textContent)).toEqual(['Créer un lien de partage', 'Créer un lien de suivi', 'Créer un lien de parrainage']);
+    const opened: (string | null | undefined)[] = [];
+    for (const family of ['share', 'tracking', 'community', 'affiliate']) {
+      await click(host.querySelector<HTMLButtonElement>(`[data-kit-chip="${family}"]`));
+      opened.push(host.querySelector('[data-links-family-open]')?.getAttribute('href'));
+    }
+    expect(opened).toEqual(['/links/share', '/links/tracking', '/links/communities', '/links/affiliate']);
+  });
+
+  test('un filtre réduit la liste, et le retoucher la rétablit', async () => {
+    const host = await mount(<LinksScreen />);
+    const families = () => new Set([...host.querySelectorAll('[data-created-family]')].map((row) => row.getAttribute('data-created-family')));
+    const press = () => click(host.querySelector<HTMLButtonElement>('[data-kit-chip="tracking"]'));
+    await click(host.querySelector<HTMLButtonElement>('[data-links-created-all] button'));
+    expect([...families()].sort()).toEqual(['affiliate', 'community', 'share', 'tracking']);
+    await press();
+    expect([...families()]).toEqual(['tracking']);
+    await press();
+    expect([...families()].sort()).toEqual(['affiliate', 'community', 'share', 'tracking']);
+  });
+
+  test('en données d’essai, le lecteur a une identité : son billet, ses visites et ses adresses se voient', async () => {
+    const host = await mount(<LinksScreen />);
+    expect(host.querySelector('[data-links-profile]')?.textContent).toContain('visites ce mois');
+    expect(host.querySelectorAll('[data-links-address]').length).toBeGreaterThan(0);
+  });
+
+  test('au repos, l’écran tient dans son budget de mots', async () => {
+    const host = await mount(<LinksScreen />);
+    const words = seen(host).flatMap((line) => line.split(' ')).length;
+    expect(words).toBeLessThanOrEqual(verbosity.views.links.total);
   });
 });
 
@@ -235,8 +266,8 @@ describe('la page d’un lien de partage', () => {
 
 describe('les mots du détail de suivi', () => {
   test('« Clics » et « Uniques », les mots de la liste', () => {
-    expect(translateLinkFamilies('fr', 'linkFamilies.tracking.totalClicks')).toBe('Clics');
-    expect(translateLinkFamilies('fr', 'linkFamilies.tracking.uniqueClicks')).toBe('Uniques');
+    expect(translateLinkFamilies('fr', 'linkFamilies.tracking.stats.clicks')).toBe('Clics');
+    expect(translateLinkFamilies('fr', 'linkFamilies.tracking.stats.uniques')).toBe('Uniques');
   });
 });
 

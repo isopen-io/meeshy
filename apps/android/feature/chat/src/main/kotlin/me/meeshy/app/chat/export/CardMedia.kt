@@ -1,6 +1,7 @@
 package me.meeshy.app.chat.export
 
 import me.meeshy.sdk.model.AudioTranscriptCue
+import me.meeshy.sdk.model.SizedImage
 import me.meeshy.sdk.model.imagine.ImagerTranscript
 import me.meeshy.ui.component.bubble.BubbleContent
 
@@ -18,7 +19,14 @@ data class CardMedia(
     val aspect: Double? = null,
     val durationSeconds: Double? = null,
     val author: CardMediaAuthor? = null,
-)
+    /** La photo à la largeur de la carte (#26656), quand la passerelle en sert des variantes ; `null` : [url]. */
+    val sized: SizedImage? = null,
+) {
+    companion object {
+        /** Le plus grand côté, en pixels, d'une image peinte sur une carte. */
+        const val MAX_SIDE_PX = 1080
+    }
+}
 
 /**
  * **CE QU'UNE CARTE PEINT D'UN MESSAGE** (#14330, iOS `MessageCardSubject.paintableMedia`) : ses photos puis ses vidéos,
@@ -30,7 +38,13 @@ object CardMediaPicking {
         val sealed = bubble.sealedPieceIds.toSet()
         val photos = bubble.images
             .filter { !it.isProtected && it.attachmentId !in sealed && it.url.isNotBlank() }
-            .map { CardMedia(it.attachmentId, CardMediaKind.IMAGE, it.url, aspect = aspectOf(it.width, it.height)) }
+            .map { photo ->
+                CardMedia(
+                    photo.attachmentId, CardMediaKind.IMAGE, photo.url, aspect = aspectOf(photo.width, photo.height),
+                    sized = photo.variants.takeIf { it.isNotEmpty() }
+                        ?.let { SizedImage(photo.url, photo.width, it, CardMedia.MAX_SIDE_PX) },
+                )
+            }
         val lengths = bubble.videos.associate { it.attachmentId to it.durationSeconds?.toDouble() }
         val videos = bubble.files
             .filter { it.isVideo && !it.isSealed && !it.isProtected && it.attachmentId !in sealed }

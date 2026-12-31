@@ -22,6 +22,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
   },
 }));
 
+import { activeMembers } from '../../../../services/community-activity-reads';
 import { registerMembershipRoutes } from '../../../../routes/communities/membership';
 
 const VIEWER = '507f1f77bcf86cd799430011';
@@ -113,7 +114,7 @@ describe('GET /communities/mine — le billet d’un lien de communauté (#19497
     expect(prisma.communityMember.groupBy).toHaveBeenCalledTimes(1);
     const [query] = prisma.communityMember.groupBy.mock.calls[0];
     expect(query.by).toEqual(['communityId']);
-    expect(query.where).toEqual({ communityId: { in: ['a', 'b', 'c'] }, isActive: true });
+    expect(query.where).toEqual({ communityId: { in: ['a', 'b', 'c'] }, ...activeMembers });
   });
 
   it('sert à l’intendant au plus trois visages, les plus récents, nommés par leur nom affiché', async () => {
@@ -139,7 +140,7 @@ describe('GET /communities/mine — le billet d’un lien de communauté (#19497
       .filter((query: any) => !query.where?.userId);
     expect(previewQueries).toHaveLength(2);
     previewQueries.forEach((query: any) => {
-      expect(query.where.isActive).toBe(true);
+      expect(query.where).toMatchObject(activeMembers);
       expect(query.orderBy).toEqual({ joinedAt: 'desc' });
       expect(query.take).toBe(3);
       expect(Object.keys(query.select.user.select).sort()).toEqual(['avatar', 'displayName', 'id', 'username']);

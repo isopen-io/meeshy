@@ -1,3 +1,4 @@
+import { heldAccount } from '@/test-support/account-hold';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
@@ -131,7 +132,7 @@ describe('la prise de messagerie (#21180)', () => {
         headers: { 'Upload-Offset': '3' },
       });
     }) as typeof fetch;
-    await uploadMessageAttachment({
+    await uploadMessageAttachment({ owner: heldAccount(),
       source: 'gateway',
       base: 'https://gate.example',
       credential: () => ({ kind: 'registered', token: 't' }) as const,

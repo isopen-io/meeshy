@@ -122,11 +122,11 @@ describe('targetedPieceOf — la pièce visée et son rang', () => {
 describe('pieceMenuItems — le menu d’une pièce (#9908)', () => {
   const all = { save: true, react: true, reply: true, compose: true, share: true };
 
-  test('pièce ouverte, auteur : répondre, enregistrer, transférer, supprimer, puis tout le message', () => {
+  test('pièce ouverte, auteur : répondre, transférer, enregistrer, supprimer, puis tout le message — l’ordre d’iOS (#25205)', () => {
     expect(pieceMenuItems({ offers: all, deletable: true }).map((i) => i.id)).toEqual([
       'pieceReply',
-      'pieceSave',
       'pieceForward',
+      'pieceSave',
       'pieceDelete',
       'wholeMessage',
     ]);
@@ -256,7 +256,7 @@ describe('« Ajouter au Kernel » (#22603)', () => {
   const idsOf = (offered: typeof offers, keeps: boolean) => pieceMenuItems({ offers: offered, deletable: false, keeps }).map(({ id }) => id);
 
   test('juste après « Enregistrer », quand la passerelle sert le Kernel à ce compte', () => {
-    expect(idsOf(offers, true)).toEqual(['pieceReply', 'pieceSave', 'pieceKeep', 'pieceForward', 'wholeMessage']);
+    expect(idsOf(offers, true)).toEqual(['pieceReply', 'pieceForward', 'pieceSave', 'pieceKeep', 'wholeMessage']);
     expect(idsOf(offers, false)).not.toContain('pieceKeep');
   });
 

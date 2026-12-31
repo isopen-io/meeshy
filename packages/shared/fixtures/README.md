@@ -20,6 +20,10 @@ Lus par les 3 plateformes : shared/web (Jest, import direct), iOS (XCTest, resso
 
 - Le rythme vertical de la rangée plate (`utils/row-rhythm.ts`, `rowRhythm`) : `{ _label, input: { density: 'script' | 'focal' }, expected: { paddingVertical, groupTopPadding, flagLineTuck } }`. **Script = lecture dense** (2 / 4 / 2, le fil resserré), **Focal = lecture aérée** (3 / 8 / 3). **Écrits à la main.** Rejoués par `__tests__/vectors/row-rhythm.vectors.test.ts`, le web (`reading-mode/metrics.test.ts`), iOS (`FocalRowRhythmVectorTests`) et Android (`FocalRowRhythmVectorsTest`, `:core:model`), par chemin relatif.
 
+## `reading-modes/voice-languages.vectors.json`, `voice-flags-offer.vectors.json` et `transcript-fold.vectors.json` (#26780)
+
+- La transcription d'un vocal (`utils/voice-transcript.ts`) : `voiceLanguages` rend les langues de sa rangée de drapeaux (la langue parlée d'abord, puis chaque piste traduite dans l'ordre de leur langue, une seule fois par langue, rien sous deux langues), `voiceFlagsOffer` dit si un de ces drapeaux fait déjà ce que ferait la marque de traduction du message (elle s'efface alors), `foldTranscript` dit si elle est LONGUE (plus de 255 unités UTF-16) et ce qui s'en lit repliée, coupé au mot, sans jamais déplacer l'index d'un segment : le karaoké s'y repère plié comme déplié. **Écrits à la main.** Rejoués par `__tests__/vectors/voice-transcript.vectors.test.ts`, iOS (`VoiceTranscriptLawVectorTests`, MeeshyUITests) et Android (`VoiceTranscriptLawVectorsTest`, `:core:model`), par chemin relatif ; le web consomme la loi.
+
 ## `suggested-replies/` (#22901–#22906)
 
 - Les quatre lois des réponses suggérées rédigées sur l'appareil (`utils/suggested-replies/`) : `situation.vectors.json` (le classifieur du plancher, `classifySuggestedReplySituation` : `{ _label, input: { text, kind?, language? }, expected: situation | null }`), `plan.vectors.json` (la loi du déclenchement, `planSuggestedReplies` : le silence et sa raison, ou l'ancre, la langue de réponse, la situation et le nombre de phrases du plancher), `context.vectors.json` (la loi du contexte, `buildSuggestedReplyContext` : ce qu'un modèle reçoit, les éléments protégés qui le bornent et la plus proche échéance), `output.vectors.json` (la loi de sortie, `acceptSuggestedReplies`, seuil d'écho compris) et `prompt.vectors.json` (`suggestedRepliesInstructions` et `suggestedRepliesPrompt` : un gabarit se remplit en UNE passe littérale, si bien qu'un `$'` ou un `{LANGUAGE}` écrit dans un message reste du texte). **Écrits à la main** — un oracle indépendant de la loi TS. Rejoués par `utils/__tests__/suggested-replies.test.ts`, par MeeshySDK (`Tests/MeeshySDKTests/SuggestedReplies/`) et par `:core:model` (`me.meeshy.sdk.model.suggestedreplies`), par chemin relatif. Le catalogue des phrases et des lexiques n'est pas un vecteur : ses miroirs Swift et Kotlin sont GÉNÉRÉS (`bun run suggested-replies:generate`).
@@ -27,6 +31,10 @@ Lus par les 3 plateformes : shared/web (Jest, import direct), iOS (XCTest, resso
 ## `content-link/` (#19331)
 
 - `content-link.vectors.json` — la loi `contentLinkTarget` (`utils/content-link.ts`) : `{ _label, input, expected }`, `expected` étant `{ kind: 'content', postId, type }` (`type` : `POST`, `REEL`, `STORY`, `STATUS` ou `null` pour une forme ancienne), `{ kind: 'tracked', token }` ou `null`. Rejoués par le test TS, par le miroir Swift (`ContentLinkTarget`, MeeshySDK) et par le miroir Kotlin (`:core:model`) : un hôte, un chemin ou une forme d'identifiant ajouté à l'un se voit chez les deux autres.
+
+## `scene-sticker/` (#26804, #26805, #26806)
+
+- `scene-sticker.vectors.json` — les stickers de lien, de mention et de publication posés sur une scène (`utils/scene-sticker-style.ts`, `utils/scene-content-card.ts`) : `linkStyles` et `nextLinkStyle` (le tour des formes d'un lien au double toucher), `typedLinks` (`sceneLinkFromText` : le texte ENTIER est-il un lien ?), `content` et `contentSlots` (quelle publication une carte montre, et les trois seules chaînes qui voyagent), `mentionVariants` et `mentionCycle` (les apparences d'une mention), `contentCard` (la taille de la carte, en points de la scène de 1080). **Écrits à la main.** Rejoués par `__tests__/scene-sticker.test.ts`, iOS (`SceneStickerVectorTests`) et Android (`SceneStickerVectorParityTest`, `:core:model`), par chemin relatif.
 
 ## `content-card-visual/` (#20211, #20233, #20234)
 
@@ -107,3 +115,7 @@ Lus par les 3 plateformes : shared/web (Jest, import direct), iOS (XCTest, resso
 ## `imager/` (#25964)
 
 - Les quatre lois de l'atelier « Imager » : `facets.vectors.json` (sections et facettes offertes, toucher, facette qui reste ouverte), `parts.vectors.json` (exporter en tout ou partie), `link.vectors.json` (détection, formes, texte et mots d'un lien) — **écrits à la main** — et `framing.vectors.json` (cadrage d'un visuel), calculé d'après `MessageCardFraming.swift` indépendamment de la loi TypeScript. Rejoués par le web (`apps/web/src/lib/export/imager-vectors.test.ts`), iOS (`ImagerVectorTests`, MeeshySDK) et Android (`ImagerVectorsTest`, `:core:model`), par chemin relatif. Contrat : `docs/product/imager-vue-finale.md`.
+
+## `kernel-names.vectors.json` (#26578)
+
+- Le nom d'un élément du Kernel (`apps/web/src/lib/kernel/kernel-names.ts` ; sur iPhone `KernelIncomingName` et `KernelManifest.shownName`). `chosen` : le nom qu'une personne a choisi, ou `null` si une app l'a fabriqué. `shown` : ce qui se montre, `{photo}`, `{video}`, `{audio}` et `{document}` valant le mot de la langue de l'interface. `free` : le même nom, numéroté s'il est pris. Rejoués sur le web par `apps/web/src/lib/kernel/kernel-names.test.ts`. À rejouer sur iOS (`KernelNameVectorTests`) et sur Android (`KernelNameLawTest`, `:core:kernel`) : tant que l'un de ces tests manque dans l'arbre, rien n'y tient la loi de cette app.

@@ -99,13 +99,15 @@ function monter(blocage: Blocage, options: { reference?: boolean } = {}) {
     post: {
       findFirst: jest.fn<any>(findFirstIn([PUBLICATION])),
       count: jest.fn<any>(async () => 0),
+      findMany: jest.fn<any>(async () => []),
       update: jest.fn<any>(async () => PUBLICATION),
     },
     postReaction: { findMany: jest.fn<any>(async () => []) },
-    postBookmark: { findFirst: jest.fn<any>(async () => null) },
+    postBookmark: { findFirst: jest.fn<any>(async () => null), findMany: jest.fn<any>(async () => []) },
     postView: {
       findUnique: jest.fn<any>(async () => null),
       findFirst: jest.fn<any>(async () => null),
+      findMany: jest.fn<any>(async () => []),
       create: jest.fn<any>(async () => ({ id: 'v-1' })),
       upsert: jest.fn<any>(async () => ({ id: 'v-1' })),
       update: jest.fn<any>(async () => ({ id: 'v-1' })),

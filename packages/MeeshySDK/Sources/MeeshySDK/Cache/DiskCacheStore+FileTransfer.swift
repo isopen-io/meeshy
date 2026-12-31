@@ -78,6 +78,20 @@ extension DiskCacheStore {
         return destination
     }
 
+    /// Pose à `destination` une copie de `urlString`, que l'appelant possède : celle du
+    /// cache, sinon le réseau, qui reprend un transfert coupé là où il s'était arrêté
+    /// (#26836). Un média que le serveur interdit de garder n'existe que dans cette copie.
+    public func copyFile(for urlString: String, to destination: URL) async throws {
+        if let cached = localFileURL(for: urlString) {
+            return try fileManager.copyItem(at: cached, to: destination)
+        }
+        let bytes = try await data(for: urlString)
+        guard let downloaded = localFileURL(for: urlString) else {
+            return try bytes.write(to: destination, options: .atomic)
+        }
+        try fileManager.copyItem(at: downloaded, to: destination)
+    }
+
     /// Une réponse a interdit le stockage (#9478) : la clé quitte tous les
     /// niveaux et ses octets ne seront gardés nulle part.
     func refuseStorage(for key: String) async {
@@ -94,9 +108,15 @@ extension DiskCacheStore {
         profile: MediaTransferProfile,
         progress: MediaFileDownloader.ProgressHandler?
     ) async throws -> Data {
-        let download = try await fileDownloader.download(request, profile: profile, progress: progress)
-        defer { discardStagedFile(download.fileURL) }
-        guard let http = download.response as? HTTPURLResponse else {
+        let (stagedFile, response) = try await MediaAddressRenewal(session: urlSession).answer(to: request) { request in
+            let download = try await fileDownloader.download(request, profile: profile, progress: progress)
+            if let http = download.response as? HTTPURLResponse, MediaCacheDirective.meansGone(statusCode: http.statusCode) {
+                discardStagedFile(download.fileURL)
+            }
+            return (download.fileURL, download.response)
+        }
+        defer { discardStagedFile(stagedFile) }
+        guard let http = response as? HTTPURLResponse else {
             throw DiskCacheError.notCached(urlString)
         }
         if MediaCacheDirective.meansGone(statusCode: http.statusCode) {
@@ -109,8 +129,8 @@ extension DiskCacheStore {
         // Une purge a pu annuler ce transfert après l'arrivée des octets :
         // l'adopter ressusciterait le fichier qu'elle vient de détruire.
         try Task.checkCancellation()
-        guard let cached = await adopt(downloadedFile: download.fileURL, for: urlString, honoring: http) else {
-            return try Data(contentsOf: download.fileURL)
+        guard let cached = await adopt(downloadedFile: stagedFile, for: urlString, honoring: http) else {
+            return try Data(contentsOf: stagedFile)
         }
         return try Data(contentsOf: cached, options: .mappedIfSafe)
     }

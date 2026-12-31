@@ -183,6 +183,18 @@ describe('contact — l’état vérifié se LIT, et se renvoie', () => {
     expect(host.querySelector('[data-admin-contact-resend="phone"]')).toBeNull();
   });
 
+  test('sur son propre compte, le refus envoie la personne à ses réglages (#26844)', async () => {
+    const { host } = await monter(
+      (deps) => <AdminMemberContactSection membre={membre()} language="fr" onAnnounce={() => {}} deps={deps} />,
+      patchMembre(() => ({ ok: false, status: 403, error: 'Own account: use your settings', code: 'OWN_ACCOUNT_USE_SETTINGS' })),
+    );
+
+    mounter.type(host, '#admin-member-email', 'autre@example.org');
+    await mounter.submit(host);
+
+    expect(etat(host, 'contact')).toBe('C’est votre compte : ce changement se fait dans vos réglages.');
+  });
+
   test('renvoyer poste le CANAL et dit que c’est parti', async () => {
     const m = membre();
     const { host, calls } = await monter((deps) => <AdminMemberContactSection membre={m} language="fr" onAnnounce={() => {}} deps={deps} />, avecPreuves(m));

@@ -13,6 +13,39 @@ public protocol KernelKeptServiceProviding: Sendable {
     func commitItem(itemId: String, session: String) async throws
     func downloadPart(itemId: String, index: Int, session: String) async throws -> Data
     func deleteItem(itemId: String, session: String) async throws
+    /// Une page d'un dossier de messages, commun ou à part.
+    func keptItems(in folder: String, cursor: String?, session: String) async throws -> KernelKeptRows
+    /// Pose la clé d'un genre à part s'il n'en a pas. Rend la clé EN PLACE ; `nil` : il a déjà son code, lui seul l'ouvre.
+    func ensureSeparateFolder(_ folder: KernelSeparateFolder, wrappedKey: String, session: String) async throws -> String?
+    /// Change des éléments de dossier. Rend ceux qui y sont, qu'ils viennent d'y arriver ou qu'ils y étaient déjà.
+    func moveKeptItems(_ items: [KernelKeptMove], from: String, to: String, session: String) async throws -> [String]
+}
+
+/// Sans dossier à part : une passerelle qui n'en sert pas.
+public extension KernelKeptServiceProviding {
+    func keptItems(in folder: String, cursor: String?, session: String) async throws -> KernelKeptRows {
+        guard folder == KernelKept.folder else { throw KernelServiceError.unavailable }
+        return try await keptItems(cursor: cursor, session: session)
+    }
+
+    func ensureSeparateFolder(_ folder: KernelSeparateFolder, wrappedKey: String, session: String) async throws -> String? {
+        throw KernelServiceError.unavailable
+    }
+
+    func moveKeptItems(_ items: [KernelKeptMove], from: String, to: String, session: String) async throws -> [String] {
+        throw KernelServiceError.unavailable
+    }
+}
+
+/// Un élément à ranger ailleurs : la même DEK, enveloppée sous la clé de l'autre dossier.
+public struct KernelKeptMove: Encodable, Equatable, Sendable {
+    public let id: String
+    public let wrappedDek: String
+
+    public init(id: String, wrappedDek: String) {
+        self.id = id
+        self.wrappedDek = wrappedDek
+    }
 }
 
 public struct KernelKeptDeposit: Equatable, Sendable {
@@ -108,7 +141,30 @@ extension KernelService: KernelKeptServiceProviding {
     }
 
     public func keptItems(cursor: String?, session: String) async throws -> KernelKeptRows {
-        var query = [URLQueryItem(name: "category", value: KernelKept.folder), URLQueryItem(name: "limit", value: "60")]
+        try await keptItems(in: KernelKept.folder, cursor: cursor, session: session)
+    }
+
+    public func ensureSeparateFolder(_ folder: KernelSeparateFolder, wrappedKey: String, session: String) async throws -> String? {
+        struct Out: Decodable { let wrappedKey: String? }
+        let data = try await send(MeEndpoint.kernelFolders, method: "POST", json: ["folder": folder.rawValue, "wrappedKey": wrappedKey], session: session)
+        return try decode(Out.self, data).wrappedKey
+    }
+
+    struct MoveBody: Encodable {
+        let from: String
+        let to: String
+        let items: [KernelKeptMove]
+    }
+
+    public func moveKeptItems(_ items: [KernelKeptMove], from: String, to: String, session: String) async throws -> [String] {
+        struct Out: Decodable { let moved: [String]; let already: [String]? }
+        let body = MoveBody(from: from, to: to, items: items)
+        let out = try decode(Out.self, try await send(MeEndpoint.kernelItemsMove, method: "POST", json: body, session: session))
+        return out.moved + (out.already ?? [])
+    }
+
+    public func keptItems(in folder: String, cursor: String?, session: String) async throws -> KernelKeptRows {
+        var query = [URLQueryItem(name: "category", value: folder), URLQueryItem(name: "limit", value: "60")]
         if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
         let data = try await send(MeEndpoint.kernelItems, method: "GET", query: query, session: session)
         let page = try MeeshyCoders.decoder(.api).decode(KeptPageBody.self, from: data)

@@ -205,6 +205,31 @@ for (const skin of SKINS) describe(`${skin} — un TEXTE protégé`, () => {
     expect(spy.moments).toEqual(['open']);
   });
 
+  test('à vue unique : le texte ne paraît qu’APRÈS la consommation acceptée (#5779)', async () => {
+    const answer: { give: (accepted: boolean) => void } = { give: () => {} };
+    const promise = new Promise<boolean>((resolve) => {
+      answer.give = resolve;
+    });
+    const host = await mountIn(skin, messageOf({ content: SECRET, isViewOnce: true }), { onConsume: () => promise });
+
+    await mounter.click(host.querySelector('[data-view-once-chip="sealed"]'));
+    expect(document.body.innerHTML).not.toContain(SECRET);
+
+    answer.give(true);
+    await mounter.settle();
+    expect(host.textContent).toContain(SECRET);
+  });
+
+  test('à vue unique : consommation refusée (hors ligne, message retiré) — rien ne paraît, la puce reste et le dit (#5779)', async () => {
+    const host = await mountIn(skin, messageOf({ content: SECRET, isViewOnce: true }), { onConsume: async () => false });
+
+    await mounter.click(host.querySelector('[data-view-once-chip="sealed"]'));
+
+    expect(document.body.innerHTML).not.toContain(SECRET);
+    expect(host.querySelector('[data-view-once-chip="sealed"]')).not.toBe(null);
+    expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBeTruthy();
+  });
+
   test('déjà ouvert : la puce ne rouvre rien', async () => {
     const spy = consumeSpy();
     const host = await mountIn(skin, messageOf({ content: SECRET, isViewOnce: true, viewOnceCount: 1 }), { onConsume: spy.onConsume });

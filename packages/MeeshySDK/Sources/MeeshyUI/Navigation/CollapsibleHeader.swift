@@ -93,7 +93,9 @@ public enum CollapsibleHeaderMetrics {
     ///
     /// 56 → 48 le 2026-08-22, avec le passage des anneaux de 44 à 36 : la
     /// bande réservait plus de hauteur que son contenu n'en occupait.
-    nonisolated public static var pinnedBandHeight: CGFloat { 48 }
+    /// 48 → 54 avec #20532 : l'humeur d'un avatar décoré se pose hors de son
+    /// cadre, donc plus bas ; à 48, la bande la rognait.
+    nonisolated public static var pinnedBandHeight: CGFloat { 54 }
 
     /// Hauteur du chrome ÉPINGLÉ une fois le contenu défilé : la barre repliée
     /// et, sous elle, la bande révélée (#24573). C'est la cote sous laquelle

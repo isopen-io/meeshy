@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
@@ -125,14 +126,14 @@ function CallPipView({ call }: { readonly call: ActiveCall }) {
   return (
     <div className="relative flex h-screen flex-col" style={{ background: 'var(--color-media-backdrop)', color: 'var(--color-on-media)' }} data-call-pip-window="">
       <PipStage call={call} />
-      <div className="flex items-center justify-center gap-3 py-1" style={{ background: 'color-mix(in srgb, var(--color-media-backdrop) 92%, transparent)' }}>
-        <button type="button" onClick={callActions.toggleMic} aria-pressed={call.micMuted} aria-label={translate(language, call.micMuted ? 'call.mic.unmute' : 'call.mic.mute')} className="grid size-11 place-items-center rounded-full">
+      <div className="flex items-center justify-center gap-3 py-1" style={{ background: 'var(--call-surface-veil)' }}>
+        <button type="button" onClick={callActions.toggleMic} aria-pressed={call.micMuted} aria-label={translate(language, call.micMuted ? 'call.mic.unmute' : 'call.mic.mute')} className="call-button-press grid size-11 place-items-center rounded-full">
           {call.micMuted ? <GlyphSvg glyph={CALL_SCREEN_GLYPHS.microphoneSlash} size={20} /> : <Glyph name="microphone" size={20} />}
         </button>
-        <button type="button" onClick={back} aria-label={translate(language, 'call.expand')} className="min-h-11 rounded-full px-3 text-body font-semibold">
+        <button type="button" onClick={back} aria-label={translate(language, 'call.expand')} className="call-button-press min-h-11 rounded-full px-3 text-body font-semibold">
           {translate(language, 'call.expand')}
         </button>
-        <button type="button" onClick={callActions.hangup} aria-label={translate(language, 'call.hangup')} className="grid size-11 place-items-center rounded-full" style={{ background: 'var(--ios-error-strong)' }}>
+        <button type="button" onClick={callActions.hangup} aria-label={translate(language, 'call.hangup')} className="call-button-press grid size-11 place-items-center rounded-full" style={{ background: 'var(--ios-error-strong)' }}>
           <GlyphSvg glyph={CALL_SCREEN_GLYPHS.phoneDisconnect} size={20} />
         </button>
       </div>

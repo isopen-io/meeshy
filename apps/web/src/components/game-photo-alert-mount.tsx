@@ -1,7 +1,8 @@
-import { lazy, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { browserIdle, type IdleScheduler } from '@/lib/view/screen-preload';
+import { chunkView } from '@/lib/view/retryable-chunk';
 
 import { OptionalChunk } from './optional-chunk';
 
@@ -13,7 +14,7 @@ import { OptionalChunk } from './optional-chunk';
  * (`deferred-chrome.tsx`), au repos, pour un compte connecté — et il se pose DANS la colonne de la bande
  * (`[data-top-bars]`), où l'on attend une bannière, par un portail : la bande n'en apprend pas même le nom.
  */
-const Host = lazy(() => import('./game-photo-alert-host').then((m) => ({ default: m.GamePhotoAlertHost })));
+const Host = chunkView(() => import('./game-photo-alert-host').then((m) => ({ default: m.GamePhotoAlertHost })));
 
 const TOP_BAND_COLUMN = '[data-top-bars]';
 

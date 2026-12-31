@@ -56,4 +56,12 @@ final class StoryTrayReadingOrderTests: XCTestCase {
         XCTAssertTrue(code.contains("StoryTrayRules.settledOrder(storyViewModel.storyGroups"),
                       "StoryReaderCover règle l'ordre du bandeau à la fermeture du lecteur")
     }
+
+    /// Le lecteur ouvert, la relecture du bandeau reste une différence : une lecture entière retirerait sous lui la
+    /// story ouverte par un lien (#26655).
+    func test_theSharedReaderTellsTheTrayItIsOpen() throws {
+        let code = try source("Meeshy/Features/Stories/Views/StoryViewerContainer.swift")
+        XCTAssertTrue(code.contains(".onAppear { [storyViewModel] in storyViewModel.trayReads.isReaderOpen = true }"))
+        XCTAssertTrue(code.contains("storyViewModel.trayReads.isReaderOpen = false"))
+    }
 }

@@ -28,7 +28,7 @@ class CachePurgeSelectionTest {
     fun `une case non purgeable est refusee`() {
         val r = report()
         val s = CachePurgeSelection()
-            .toggle(id(CacheDataKind.DOCUMENTS, CacheDomain.POSTS), r)
+            .toggle(id(CacheDataKind.REACTIONS, CacheDomain.POSTS), r)
             .toggle(id(CacheDataKind.IMAGES, CacheDomain.REELS), r)
         assertThat(s.ids).isEmpty()
     }

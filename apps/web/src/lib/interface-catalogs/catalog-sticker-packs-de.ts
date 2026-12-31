@@ -29,6 +29,7 @@ const deStickerPacks = {
   'stickerPacks.submit.description': 'Beschreibung',
   'stickerPacks.submit.author': 'Signatur',
   'stickerPacks.submit.add': 'Bilder hinzufügen',
+  'stickerPacks.submit.setAside': 'Kein lesbares Bild in: {files}',
   'stickerPacks.submit.itemTitle': 'Titel',
   'stickerPacks.submit.emoji': 'Emoji',
   'stickerPacks.submit.instant': 'Instant',

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.Density
@@ -82,7 +83,7 @@ class BubbleTranslationSpeechRobolectricTest {
     @Test
     fun `en grand texte, la marque passe au-dessus des reactions`() {
         show(content("es", TranslationAction.Translate("en", TranslationAction.State.READY), listOf(ReactionEntry("🎉", 2, false))), fontScale = 2f)
-        val mark = compose.onNodeWithText("See in English", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val mark = compose.onNodeWithContentDescription("See in English", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val reaction = compose.onNode(hasText("🎉", substring = true), useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertThat(mark.bottom.value).isAtMost(reaction.top.value + 1f)
     }

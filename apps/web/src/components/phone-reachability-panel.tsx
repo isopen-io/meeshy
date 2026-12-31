@@ -67,10 +67,12 @@ function usePersonSettings(userId: string, deps: PhoneReachabilityDeps, client: 
     const before = client.getQueryData<PhoneReachabilityPersonSettings>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    await client.cancelQueries({ queryKey });
     client.setQueryData<PhoneReachabilityPersonSettings>(queryKey, { shared });
     const result = await savePhoneReachabilityPersonSettings(deps, userId, shared);
     if (result.ok) return void client.setQueryData<PhoneReachabilityPersonSettings>(queryKey, result.data);
     client.setQueryData<PhoneReachabilityPersonSettings>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(settingsFailure(result));
   };
   return { settings: query.data ?? null, problem, save };
@@ -84,10 +86,12 @@ function useEmitterSettings(deps: PhoneReachabilityDeps, client: QueryClient) {
     const before = client.getQueryData<PhoneReachabilityEmitterSettings>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    void client.cancelQueries({ queryKey });
     client.setQueryData<PhoneReachabilityEmitterSettings>(queryKey, { sharingEnabled });
     const result = await savePhoneReachabilityEmitterSettings(deps, sharingEnabled);
     if (result.ok) return void client.setQueryData<PhoneReachabilityEmitterSettings>(queryKey, result.data);
     client.setQueryData<PhoneReachabilityEmitterSettings>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(settingsFailure(result));
   };
   return { settings: query.data ?? null, problem, save };
@@ -190,7 +194,7 @@ function ConsentOffer({ language, name, onAnswer }: { readonly language: Interfa
         {translatePhoneReachability(language, 'phone.consent.body', { name })}
       </span>
       <label className="flex cursor-pointer items-center gap-3" style={{ minHeight: 44 }}>
-        <input type="checkbox" data-phone-reachability-consent-checkbox="" checked={checked} onChange={(event) => setChecked(event.currentTarget.checked)} className="size-5 shrink-0 accent-[var(--color-ios-brand)]" />
+        <input type="checkbox" data-phone-reachability-consent-checkbox="" checked={checked} onChange={(event) => setChecked(event.currentTarget.checked)} className="size-5 shrink-0 accent-(--color-ios-brand)" />
         <span className="text-body" style={{ color: SECTION_INK }}>
           {translatePhoneReachability(language, 'phone.share.title', { name })}
         </span>

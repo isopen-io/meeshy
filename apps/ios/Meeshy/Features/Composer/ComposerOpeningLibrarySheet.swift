@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import Photos
+import MeeshySDK
 import MeeshyUI
 
 /// **La photothèque d'ouverture, DÉPLIÉE EN ENTIER, sous l'en-tête du système** (#17269, #18709).
@@ -24,7 +25,7 @@ struct ComposerOpeningLibrarySheet: ViewModifier {
     /// segments de la prise ne restent pas dessous.
     let capturing: Bool
 
-    static let maxSelectionCount = 10
+    static let maxSelectionCount = MAX_POST_MEDIA
 
     func body(content: Content) -> some View {
         content.background {

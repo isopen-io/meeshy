@@ -29,6 +29,18 @@ enum TusUploadOpening: Sendable {
     case opened(location: String, received: Int64)
 }
 
+extension URLError {
+    private static let uploadStatusKey = "MeeshyUploadStatus"
+
+    /// Une réponse que l'envoi ne sait pas lire garde son statut (#26581) : une panne et un refus ne se disent pas pareil.
+    static func unreadableUpload(status: Int) -> URLError {
+        URLError(.badServerResponse, userInfo: [uploadStatusKey: status])
+    }
+
+    /// Le statut HTTP qui a arrêté un téléversement ; `nil` : rien n'a répondu, ou l'erreur vient d'ailleurs.
+    public var uploadStatus: Int? { (self as NSError).userInfo[Self.uploadStatusKey] as? Int }
+}
+
 extension TusUploadManager {
 
     /// Jusqu'à cette taille, un fichier part AVEC l'ouverture de sa session (`creation-with-upload`, tus 1.0) : une
@@ -47,12 +59,15 @@ extension TusUploadManager {
     static func opening(from body: Data, _ response: URLResponse) throws -> TusUploadOpening {
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         if let refusal = TusFinalRefusal(statusCode: http.statusCode, body: body) { throw refusal.error }
+        // #26629 — ouvrir une session ne cherche rien : un 404 ou un 503 en texte
+        // dit que la passerelle est absente, et ne compte aucun essai.
+        if APIGatewayAbsence.isAnswered(statusCode: http.statusCode, data: body) { throw MeeshyError.network(.serverUnreachable) }
         if http.statusCode == 200 {
             guard let attachment = finishedAttachment(in: body) else { throw URLError(.cannotParseResponse) }
             return .finished(attachment)
         }
         guard http.statusCode == 201, let location = http.value(forHTTPHeaderField: "Location") else {
-            throw URLError(.badServerResponse)
+            throw URLError.unreadableUpload(status: http.statusCode)
         }
         // Un serveur qui n'a pas lu le corps ne rend pas d'offset : tout reste à envoyer.
         let received = http.value(forHTTPHeaderField: "Upload-Offset").flatMap { Int64($0) } ?? 0

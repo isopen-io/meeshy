@@ -141,6 +141,19 @@ class ChatGroupBearersTest {
     }
 
     @Test
+    fun `#26779 a voice whose player already offers the language leaves the mark to the text, and still follows it`() {
+        val voice = bubble("v", last = true).copy(isTranslationOfferedByReader = true)
+        val elected = ChatGroupBearers.elect(listOf(bubble("a", first = true), voice))
+
+        assertThat(elected.idsWhere { it.bearsGroupTranslation }).containsExactly("a")
+        assertThat(ChatGroupBearers.followers(elected, "a")).containsExactly(
+            TranslationSuite.Member("a", TranslationAction.Translate("fr", TranslationAction.State.READY)),
+            TranslationSuite.Member("v", TranslationAction.Translate("fr", TranslationAction.State.READY)),
+        ).inOrder()
+        assertThat(ChatGroupBearers.elect(listOf(voice.copy(isFirstInGroup = true))).idsWhere { it.bearsGroupTranslation }).isEmpty()
+    }
+
+    @Test
     fun `#26433 the request of a veiled message is never told by its group`() {
         val veiled = bubble("a", first = true, blur = BubbleBlurRevealSpec(isViewOnce = false)).copy(translation = failed)
         val elected = ChatGroupBearers.elect(listOf(veiled, bubble("b", last = true)))

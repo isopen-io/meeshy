@@ -31,8 +31,8 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
  *
  * **LE GESTE DESTRUCTIF EST UN TEXTE ROUGE, JAMAIS DU BLANC SUR DU ROUGE** —
  * c'est la forme de l'alerte iOS, et c'est la seule qui tienne AA dans les
- * deux schémas : `--color-danger` vaut #f45b5b en sombre, où du blanc ne
- * contraste qu'à 3,2:1 ; le même rouge sur la carte sombre (#13111c) tient
+ * deux schémas : `--color-danger` vaut #f87171 en sombre, où du blanc ne
+ * contraste qu'à 2,8:1 ; le même rouge sur la carte sombre (#13111c) tient
  * 5,7:1, et #c81e1e sur la carte claire 5,3:1.
  *
  * Les identifiants du titre et du corps viennent de `useId()` : deux

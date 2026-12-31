@@ -118,7 +118,6 @@
     <string name="common_cancel">Abbrechen</string>
     <string name="common_delete">Löschen</string>
     <string name="common_done">Fertig</string>
-    <string name="common_edit">Bearbeiten</string>
     <string name="crash_kind_cpu">CPU</string>
     <string name="crash_kind_crash">Absturz</string>
     <string name="crash_kind_disk">Datenträger</string>
@@ -239,7 +238,6 @@
     <string name="purge_kind_videos">Videos</string>
     <string name="purge_limitation_embedded">Im Inhalt enthalten, der sie trägt.</string>
     <string name="purge_limitation_indivisible">Gleicher Speicher wie Beiträge: leere die Zeile Beiträge.</string>
-    <string name="purge_limitation_no_store">Dokumente werden nicht im Cache gespeichert – es gibt nichts freizugeben.</string>
     <string name="purge_limitation_not_applicable">Für diesen Bereich nicht zutreffend.</string>
     <string name="purge_select_all">Alle auswählen</string>
     <string name="purge_unattributed_title">Nicht zugeordnet</string>
@@ -254,6 +252,19 @@
     <string name="security_lock_title_confirm_new">Neuen PIN bestätigen</string>
     <string name="security_lock_title_unlock_all">Alle entsperren</string>
     <string name="security_lock_unlock_all">Alle entsperren</string>
+    <string name="security_protections_cancel">Abbrechen</string>
+    <string name="security_protections_change_pin">Code ändern</string>
+    <string name="security_protections_chats">Geschützte Chats</string>
+    <string name="security_protections_enter_pin">Gib deine Master-PIN ein</string>
+    <plurals name="security_protections_locks">
+        <item quantity="one">%1$d Sperre</item>
+        <item quantity="other">%1$d Sperren</item>
+    </plurals>
+    <string name="security_protections_manage">Verwalten</string>
+    <string name="security_protections_master_pin">Master-PIN</string>
+    <string name="security_protections_pin_still_needed">Einige Unterhaltungen sind noch gesperrt. Entsperre sie zuerst.</string>
+    <string name="security_protections_title">Codes und Schutz</string>
+    <string name="security_protections_unlock_all_message">Diese Chats verlieren ihren Code und kehren in die Liste zurück.</string>
     <string name="sessions_activity_last">Zuletzt aktiv %1$s</string>
     <string name="sessions_activity_now">Jetzt aktiv</string>
     <string name="sessions_cancel">Abbrechen</string>

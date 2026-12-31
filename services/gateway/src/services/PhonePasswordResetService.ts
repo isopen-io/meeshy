@@ -25,6 +25,11 @@ import { GeoIPService } from './GeoIPService';
 import { normalizePhoneWithCountry } from '../utils/normalize';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { unsetOrNull } from '../utils/prisma-unset';
+import { withRetry } from '../utils/write-conflict-retry';
+import { isContactRecoveryHeld } from './auth/contact-replacement';
+import { informOfPhoneRecoveryLimit, type RecoveryNotifier } from './auth/phone-recovery-notice';
+import { claimPhoneRecovery } from './auth/phone-recovery-quota';
+import { deferAfterResponse } from '../utils/after-response';
 
 // Logger dédié pour PhonePasswordResetService
 const logger = enhancedLogger.child({ module: 'PhonePasswordResetService' });
@@ -59,7 +64,7 @@ export interface MaskedUserInfo {
   displayName: string; // Full name (not masked) - "John Doe"
   username: string;    // Masked: "j******s"
   email: string;       // Masked: "je....n@e*****om"
-  avatar?: string;  // undefined if no avatar
+  avatar?: string;  // Not served at this step (#26845)
 }
 
 export interface IdentityVerificationRequest {
@@ -170,8 +175,22 @@ export class PhonePasswordResetService {
     private prisma: PrismaClient,
     private cache: CacheStore,
     private smsService: SmsService,
-    private geoIPService: GeoIPService
+    private geoIPService: GeoIPService,
+    /** Lu à l'appel : le service de notifications naît après l'enregistrement des routes. */
+    private readonly notifications: () => RecoveryNotifier | null | undefined = () => null
   ) {}
+
+  /** Une place par numéro et par compte (#26845) ; `null` quand il n'en reste plus. Le plafond du jour s'annonce au titulaire. */
+  private async claimRecovery(action: 'identity' | 'sms', account: { readonly userId: string; readonly phoneNumber: string | null }) {
+    const claim = await claimPhoneRecovery(this.cache, action, account);
+    const inform = () => {
+      if (!claim.dayReached) return;
+      deferAfterResponse(() => informOfPhoneRecoveryLimit({ prisma: this.prisma, cache: this.cache, notifications: this.notifications() }, account.userId), 'phone-recovery-limit');
+    };
+    if (claim.admitted) return { release: claim.release, inform };
+    inform();
+    return null;
+  }
 
   /**
    * Step 1: Lookup user by phone number
@@ -201,21 +220,11 @@ export class PhonePasswordResetService {
         return { success: false, error: 'invalid_phone' };
       }
 
-      // 3. Find user by phone number
-      const user = await this.prisma.user.findFirst({
-        where: {
-          phoneNumber: normalized.phoneNumber,
-          isActive: true
-        },
-        select: {
-          id: true,
-          username: true,
-          email: true,
-          displayName: true,
-          avatar: true,
-          phoneVerifiedAt: true
-        }
-      });
+      // 3. Le compte qui a vérifié ce numéro, sinon celui qui ne fait que le porter (#26845)
+      const where = { phoneNumber: normalized.phoneNumber, isActive: true };
+      const select = { id: true, username: true, email: true, displayName: true, phoneVerifiedAt: true } as const;
+      const user = await this.prisma.user.findFirst({ where: { ...where, phoneVerifiedAt: { not: null } }, select })
+        ?? await this.prisma.user.findFirst({ where, select });
 
       if (!user) {
         logger.info('[PhonePasswordReset] ❌ User not found');
@@ -227,6 +236,11 @@ export class PhonePasswordResetService {
       if (!user.phoneVerifiedAt) {
         logger.info('[PhonePasswordReset] ❌ Phone not verified');
         return { success: false, error: 'phone_not_verified' };
+      }
+
+      // 4 bis. Un numéro remplacé sans mot de passe attend 48 h (#26844)
+      if (await this.phoneHeld(user.id)) {
+        return { success: false, error: 'user_not_found' };
       }
 
       // 5. Get geo location
@@ -258,8 +272,7 @@ export class PhonePasswordResetService {
         maskedUserInfo: {
           displayName: maskDisplayName(user.displayName),
           username: maskUsername(user.username),
-          email: maskEmail(user.email),
-          avatar: user.avatar || undefined
+          email: maskEmail(user.email)
         }
       };
 
@@ -313,6 +326,15 @@ export class PhonePasswordResetService {
         return { success: false, error: 'invalid_step' };
       }
 
+      if (await this.phoneHeld(token.userId)) {
+        return { success: false, error: 'token_expired' };
+      }
+
+      // 2 bis. Par numéro et par compte, à l'heure et au jour (#26845)
+      const account = { userId: token.userId, phoneNumber: token.user.phoneNumber };
+      const attempt = await this.claimRecovery('identity', account);
+      if (!attempt) return { success: false, error: 'rate_limited' };
+
       // 3. Consume an identity attempt atomically (conditional cap guard — no check-then-act).
       // A separate `if (attempts >= MAX)` read + later `increment` is a TOCTOU: concurrent
       // requests all read the same snapshot, all pass the cap, and each consumes an attempt —
@@ -339,6 +361,7 @@ export class PhonePasswordResetService {
       const emailMatch = token.user.email.toLowerCase() === fullEmail.toLowerCase().trim();
 
       if (!usernameMatch || !emailMatch) {
+        attempt.inform();
         // Attempt already consumed atomically above — do not double-count.
         const attemptsRemaining = MAX_IDENTITY_ATTEMPTS - token.identityAttempts - 1;
 
@@ -357,6 +380,11 @@ export class PhonePasswordResetService {
           attemptsRemaining
         };
       }
+
+      await attempt.release();
+      const sending = await this.claimRecovery('sms', account);
+      if (!sending) return { success: false, error: 'rate_limited' };
+      sending.inform();
 
       // 5. Generate SMS code
       const code = this.generateCode();
@@ -479,33 +507,36 @@ export class PhonePasswordResetService {
       // (#10475) : deux vérifications concurrentes du même code passaient
       // toutes deux la lecture de l'étape 2 et émettaient chacune un jeton de
       // réinitialisation. `usedAt` d'un jeton frais est ABSENT : `unsetOrNull`.
-      const completed = await this.prisma.phonePasswordResetToken.updateMany({
-        where: { id: token.id, isRevoked: false, verificationStep: 'CODE_PENDING', ...unsetOrNull('usedAt') },
-        data: {
-          usedAt: new Date(),
-          verificationStep: 'COMPLETED'
-        }
-      });
-      if (completed.count !== 1) {
+      // Le jeton qu'il ouvre s'écrit dans la MÊME transaction : un changement de
+      // numéro concurrent révoque ce jeton SMS (`revokeRecoveryForPhoneChange`),
+      // donc l'un des deux se rejoue, et rien ne s'ouvre après le changement.
+      const resetToken = crypto.randomBytes(32).toString('base64url');
+      const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
+      const opened = await withRetry(() => this.prisma.$transaction(async (tx) => {
+        const completed = await tx.phonePasswordResetToken.updateMany({
+          where: { id: token.id, isRevoked: false, verificationStep: 'CODE_PENDING', ...unsetOrNull('usedAt') },
+          data: {
+            usedAt: new Date(),
+            verificationStep: 'COMPLETED'
+          }
+        });
+        if (completed.count !== 1) return false;
+        await tx.passwordResetToken.create({
+          data: {
+            userId: token.userId,
+            tokenHash: resetTokenHash,
+            expiresAt: new Date(Date.now() + 15 * 60 * 1000), // 15 min
+            ipAddress,
+            userAgent
+          }
+        });
+        return true;
+      }));
+      if (!opened) {
         return { success: false, error: 'token_expired' };
       }
 
-      // 6. Generate password reset token (same format as email reset)
-      const resetToken = crypto.randomBytes(32).toString('base64url');
-      const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
-
-      // 7. Create password reset token in database
-      await this.prisma.passwordResetToken.create({
-        data: {
-          userId: token.userId,
-          tokenHash: resetTokenHash,
-          expiresAt: new Date(Date.now() + 15 * 60 * 1000), // 15 min
-          ipAddress,
-          userAgent
-        }
-      });
-
-      // 8. Log security event
+      // 6. Log security event
       await this.logSecurityEvent(token.userId, 'PHONE_RESET_SUCCESS', 'MEDIUM', {
         tokenId: token.id,
         method: 'phone',
@@ -543,6 +574,10 @@ export class PhonePasswordResetService {
         return { success: false, error: 'invalid_step' };
       }
 
+      if (await this.phoneHeld(token.userId)) {
+        return { success: false, error: 'invalid_token' };
+      }
+
       // Rate limit resend (1 per 60 seconds)
       const resendKey = `ratelimit:phone-reset:resend:${tokenId}`;
       if (!(await this.cache.setnx(resendKey, '1', 60))) return { success: false, error: 'rate_limited' };
@@ -550,6 +585,10 @@ export class PhonePasswordResetService {
       // Chaque renvoi remet les essais à zéro : sans total, un jeton vaut des essais sans fin.
       const resend = await claimAttempt(this.cache, `ratelimit:phone-reset:resends:${tokenId}`, MAX_CODE_RESENDS, RATE_LIMIT_WINDOW_SECONDS);
       if (resend === null) return { success: false, error: 'rate_limited' };
+
+      const sending = await this.claimRecovery('sms', { userId: token.userId, phoneNumber: token.user.phoneNumber });
+      if (!sending) return { success: false, error: 'rate_limited' };
+      sending.inform();
 
       // Generate new code
       const code = this.generateCode();
@@ -591,6 +630,11 @@ export class PhonePasswordResetService {
   // ============================================================================
   // Helper Methods
   // ============================================================================
+
+  /** Relu à chaque envoi : le numéro peut changer entre la recherche et le SMS (#26844). */
+  private phoneHeld(userId: string): Promise<boolean> {
+    return isContactRecoveryHeld(this.prisma, { userId, channel: 'phone' });
+  }
 
   private generateCode(): string {
     // Cryptographically secure 6-digit code (CWE-338) — single source of truth.

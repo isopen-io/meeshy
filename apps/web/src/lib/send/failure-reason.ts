@@ -58,8 +58,10 @@ export function sendFailureReason(
    * Distinct de tout statut HTTP réel : c'est ce module-ci, et lui seul, qui
    * doit reconnaître ce code AVANT de tomber dans les branches par statut.
    */
-  if (failure.code === UPLOAD_FORMAT_REFUSED) return translate(language, 'send.failure.formatRefused');
-  if (failure.code === 'UPLOAD_PARTIAL') return translate(language, 'send.failure.uploadPartial');
+  /* Le fichier fautif se nomme quand la passerelle l'a dit (#26656) : c'est lui qu'il faut retirer. */
+  const naming = (reason: string): string => (failure.fileName === undefined ? reason : `${reason} (${failure.fileName})`);
+  if (failure.code === UPLOAD_FORMAT_REFUSED) return naming(translate(language, 'send.failure.formatRefused'));
+  if (failure.code === 'UPLOAD_PARTIAL') return naming(translate(language, 'send.failure.uploadPartial'));
   /**
    * LE DROIT DE PIÈCE JOINTE (#16053) — la passerelle sert
    * `code: ATTACHMENT_RIGHT_NOT_PERMITTED` sur le 403 de

@@ -597,4 +597,30 @@ extension DependencyContainerTests {
         XCTAssertEqual(row?.senderUsername, "bobby")
         XCTAssertEqual(row?.senderAvatarURL, "https://cdn/new.png")
     }
+
+    /// #26651 — l'accusé reçu fil FERMÉ se grave : la prochaine ouverture peut revenir en 304, qui n'en dit rien.
+    func test_persist_receiptsCounted_marksTheMessageReadInTheCanonicalTable() async throws {
+        let (persistence, queue) = try realtimeStore()
+        await persistence.start()
+        try await persistence.insertOptimistic(realtimeRecord(id: "m-read"))
+
+        await DependencyContainer.persist(
+            .receiptsCounted(
+                conversationId: "c-closed",
+                summary: ReadStatusSummary(totalMembers: 1, deliveredCount: 1, readCount: 1, messageId: "m-read"),
+                authorId: "participant-bob"
+            ),
+            into: persistence
+        )
+
+        let deadline = Date().addingTimeInterval(2)
+        var readCount = 0
+        while readCount == 0, Date() < deadline {
+            try await Task.sleep(nanoseconds: 15_000_000)
+            readCount = try await queue.read { db in
+                try MessageRecord.filter(Column("localId") == "m-read").fetchOne(db)?.readCount ?? 0
+            }
+        }
+        XCTAssertEqual(readCount, 1)
+    }
 }

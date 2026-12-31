@@ -152,7 +152,7 @@ export const ANNONCE_ME_CATEGORY_ITEM: AdresseDepreciee = {
 
 const categoryIdSchema = { type: 'string', pattern: OBJECT_ID_PATTERN, description: 'ID de la catégorie' } as const;
 
-const conversationCategorySchema = {
+export const conversationCategorySchema = {
   type: 'object',
   description: 'Catégorie de conversation définie par l\'utilisateur',
   properties: {
@@ -349,6 +349,13 @@ export const listCategoriesRouteSharedOptions = {
   }
 } as const;
 
+/** Les catégories d'une personne, dans leur ordre — le `data` de la liste, partagé avec `GET /me/preferences?include=categories` (C20). */
+export const listCategories = (
+  prisma: FastifyInstance['prisma'],
+  userId: string,
+  page: { readonly limit: number; readonly offset: number },
+) => prisma.userConversationCategory.findMany({ where: { userId }, orderBy: { order: 'asc' }, take: page.limit, skip: page.offset });
+
 /**
  * Handler PARTAGÉ — SEULE implémentation, servie aux deux adresses.
  * `request.server.prisma`, pas une `prisma` de fermeture : une fonction
@@ -370,12 +377,7 @@ export async function handleListCategories(
     const { limit = 50, offset = 0 } = request.query;
 
     const [categories, total] = await Promise.all([
-      prisma.userConversationCategory.findMany({
-        where: { userId },
-        orderBy: { order: 'asc' },
-        take: limit,
-        skip: offset
-      }),
+      listCategories(prisma, userId, { limit, offset }),
       prisma.userConversationCategory.count({
         where: { userId }
       })

@@ -110,7 +110,7 @@ describe('le sélecteur des faces vit en bas, en verre, hors du défilement (iOS
   });
 
   test('sur une fiche bloquée, aucune barre', async () => {
-    const el = await mount('yann.legoff');
+    const el = await mount('yann_legoff');
     expect(el.querySelector('[data-profile-faces-bar]')).toBeNull();
   });
 });
@@ -170,7 +170,7 @@ describe('« Sa fiche » : le lien de la personne vit dans Actions, une seule fo
       ['send', 'share-out', 'copy', 'qr'].find((key) => row.hasAttribute(`data-profile-card-${key}`)),
     );
     expect(rows).toEqual(['send', 'copy', 'qr']);
-    expect(card?.querySelector('[data-profile-card-copy]')?.textContent).toContain('meeshy.me/u/kwame-mensah');
+    expect(card?.querySelector('[data-profile-card-copy]')?.textContent).toContain('meeshy.me/@kwame-mensah');
     expect(card?.querySelector('[data-profile-card-copy]')?.textContent).not.toContain('https://');
     await act(async () => {
       card?.querySelector<HTMLButtonElement>('[data-profile-card-qr]')?.click();

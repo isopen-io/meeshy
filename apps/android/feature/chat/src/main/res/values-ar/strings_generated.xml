@@ -36,8 +36,6 @@
     <string name="chat_action_reply">رد</string>
     <string name="chat_action_report">إبلاغ</string>
     <string name="chat_action_save_media">حفظ</string>
-    <string name="chat_action_share">مشاركة</string>
-    <string name="chat_action_share_file">مشاركة</string>
     <string name="chat_action_star">مفضّل</string>
     <string name="chat_action_thread">المناقشة</string>
     <string name="chat_action_transcription">النسخ النصي</string>
@@ -872,7 +870,7 @@
     <string name="share_withheld_flame">لا تُنشَر الشعلة ولا تُحفَظ ولا تُنسَخ.</string>
     <string name="share_withheld_not_a_reel">هذا المحتوى لا يشكّل ريلًا.</string>
     <string name="share_withheld_single_photo">صورة واحدة لا تشكّل ريلًا.</string>
-    <string name="share_withheld_too_many">يحمل المنشور 10 وسائط على الأكثر.</string>
+    <string name="share_withheld_too_many">وسائط كثيرة جدًا لمنشور واحد.</string>
     <string name="share_zone_content">ما سيُرسَل</string>
     <string name="starred_back">رجوع</string>
     <string name="starred_empty_title">لا توجد رسائل مفضّلة</string>

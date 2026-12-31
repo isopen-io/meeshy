@@ -7,6 +7,7 @@ import { DEFAULT_USER_PERMISSIONS } from '@meeshy/shared/types/participant';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { Composer } from './composer';
+import type { ComposeLanguageMemoryPort } from '@/lib/send/compose-language-memory';
 import { COMPOSE_DETECT_DEBOUNCE_MS } from '@/lib/view/use-compose-language';
 
 /**
@@ -729,15 +730,23 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
       container.remove();
     });
 
-    const mount = (onSend: (payload: { text: string; attachments: readonly unknown[]; language: string }) => void) => {
+    type SentPayload = { text: string; attachments: readonly unknown[]; language: string };
+    const mount = (onSend: (payload: SentPayload) => void, composeMemory?: ComposeLanguageMemoryPort) => {
       container = document.createElement('div');
       document.body.appendChild(container);
       root = createRoot(container);
       act(() => {
-        root.render(<Composer onSend={onSend} />);
+        root.render(<Composer onSend={onSend} composeMemory={composeMemory} />);
       });
       act(() => container.querySelector<HTMLTextAreaElement>('textarea')!.focus());
       return container;
+    };
+
+    /** La mémoire d'UNE conversation, tenue en mémoire : ce qu'elle retient à l'ouverture, ce qu'on y écrit. */
+    const conversationMemory = (remembered: string | null) => {
+      const written: string[] = [];
+      const port: ComposeLanguageMemoryPort = { read: () => written.at(-1) ?? remembered, write: (language) => void written.push(language) };
+      return { port, written };
     };
 
     const type = (field: HTMLTextAreaElement, value: string) => {
@@ -799,6 +808,49 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
       await pressSend(el);
       expect(sent).toEqual(['fr']);
       expect(el.querySelector('[data-compose-language-question="en"]')).not.toBeNull();
+    });
+
+    test('une conversation qui retient l’anglais s’ouvre en anglais : la pastille le dit, le texte anglais part sans question (#26727)', async () => {
+      const sent: { readonly text: string; readonly language: string }[] = [];
+      const memory = conversationMemory('en');
+      const el = mount(({ text, language }) => sent.push({ text, language }), memory.port);
+      type(fieldOf(el), 'Do you confirm the mockup?');
+      await passDebounce();
+      expect(el.querySelector('[data-composer-language]')?.getAttribute('aria-label')).toBe('Langue d’écriture : anglais');
+      await pressSend(el);
+      expect(el.querySelector('[data-compose-language-question]')).toBeNull();
+      expect(sent).toEqual([{ text: 'Do you confirm the mockup?', language: 'en' }]);
+      expect(memory.written).toEqual([]);
+    });
+
+    test('la langue confirmée est retenue par la conversation : le message suivant part dans cette langue, sans question (#26727)', async () => {
+      const sent: string[] = [];
+      const memory = conversationMemory(null);
+      const el = mount(({ language }) => sent.push(language), memory.port);
+      type(fieldOf(el), 'Do you confirm the mockup?');
+      await pressSend(el);
+      answer(el, 'detected');
+      expect(memory.written).toEqual(['en']);
+      type(fieldOf(el), 'Do you confirm the new mockup?');
+      await passDebounce();
+      expect(el.querySelector('[data-composer-language]')?.getAttribute('aria-label')).toBe('Langue d’écriture : anglais');
+      await pressSend(el);
+      expect(el.querySelector('[data-compose-language-question]')).toBeNull();
+      expect(sent).toEqual(['en', 'en']);
+    });
+
+    test('une troisième langue se signale encore dans une conversation qui retient l’anglais (#26727)', async () => {
+      const sent: string[] = [];
+      const memory = conversationMemory('en');
+      const el = mount(({ language }) => sent.push(language), memory.port);
+      type(fieldOf(el), 'Können Sie die Vorlage bestätigen?');
+      await pressSend(el);
+      expect(sent).toEqual([]);
+      const question = el.querySelector('[data-compose-language-question="de"]')!;
+      expect(question.textContent).toContain('Garder l’anglais');
+      answer(el, 'declared');
+      expect(sent).toEqual(['en']);
+      expect(memory.written).toEqual([]);
     });
 
     test('fermer la question n’envoie rien et garde le texte', async () => {

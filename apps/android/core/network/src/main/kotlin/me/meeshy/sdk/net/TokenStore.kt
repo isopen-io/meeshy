@@ -33,6 +33,12 @@ interface TokenStore {
      */
     fun accountsWithTokens(candidates: Collection<String>): Set<String> = emptySet()
 
+    /**
+     * [accountsWithTokens], sauf qu'un coffre qui ne se lit pas rend `null` : « aucune session gardée » et « je ne sais pas »
+     * ne se confondent pas pour qui s'apprête à effacer.
+     */
+    fun knownAccountsWithTokens(candidates: Collection<String>): Set<String>? = accountsWithTokens(candidates)
+
     /** The tokens [userId] holds on this device — the active account's or a dormant one's; `null` when it holds none. */
     fun tokensOf(userId: String): AccountTokens? = null
 
@@ -50,6 +56,9 @@ interface TokenStore {
 
     /** Rend [userId] actif sur la session qu'il garde ; `false` (et rien ne change) quand il n'en garde aucune. */
     fun activate(userId: String): Boolean = false
+
+    /** Ce qui autorise la sauvegarde hors de l'app a changé : elle se refait, ou s'efface (#26891). Sans sauvegarde, sans effet. */
+    fun reviewBackup() = Unit
 
     /** Ferme la session endormie de [userId] (sept sessions gardées au plus) ; le compte actif n'est jamais touché. */
     fun forgetDormant(userId: String) = Unit

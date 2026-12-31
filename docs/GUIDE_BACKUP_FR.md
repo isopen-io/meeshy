@@ -45,6 +45,8 @@ Backups disponibles dans /path/to/backups:
 
 ### Restaurer un Backup
 
+**Avant de restaurer la base** : `KERNEL_ORPHAN_ERASE_ENABLED=false` dans le `.env`, puis recréer la passerelle. Sans cela, les fichiers du Kernel ajoutés depuis la sauvegarde partiraient après sept jours. Détail : [BACKUP_SYSTEM.md](./BACKUP_SYSTEM.md).
+
 ```bash
 # Méthode interactive (recommandée)
 ./meeshy.sh prod restore

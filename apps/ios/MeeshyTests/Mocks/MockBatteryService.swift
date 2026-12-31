@@ -13,6 +13,8 @@ final class MockBatteryService: BatteryServiceProviding, @unchecked Sendable {
     var personSettingsResult: Result<BatteryPersonSettings, Error> = .success(
         BatteryPersonSettings(userId: "peer", isShared: false, receive: .all)
     )
+    /// Joué UNE fois PENDANT la lecture, après que la réponse est fixée : le témoin y laisse passer une lecture plus récente.
+    var onPersonSettings: (@Sendable () async -> Void)?
     var updatePersonSettingsResult: Result<BatteryPersonSettings, Error>?
     var emitterSettingsResult: Result<BatteryEmitterSettings, Error> = .success(BatteryEmitterSettings(sharingEnabled: true))
     var updateEmitterSettingsResult: Result<BatteryEmitterSettings, Error>?
@@ -35,7 +37,13 @@ final class MockBatteryService: BatteryServiceProviding, @unchecked Sendable {
         return pullResult
     }
 
-    func personSettings(userId: String) async throws -> BatteryPersonSettings { try personSettingsResult.get() }
+    func personSettings(userId: String) async throws -> BatteryPersonSettings {
+        let result = personSettingsResult
+        let hook = onPersonSettings
+        onPersonSettings = nil
+        await hook?()
+        return try result.get()
+    }
 
     func updatePersonSettings(userId: String, _ update: BatteryPersonSettingsUpdate) async throws -> BatteryPersonSettings {
         lock.withLock { updatePersonSettingsCalls.append(update) }

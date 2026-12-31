@@ -97,6 +97,15 @@ public enum ConversationContiguity {
         }
     }
 
+    /// Un message servi postérieur à `instant`, tous fils confondus.
+    static func holdsMessages(after instant: Date, on persistence: isolated MessagePersistenceActor) throws -> Bool {
+        try persistence.dbWriter.read { db in
+            try Bool.fetchOne(
+                db, sql: "SELECT EXISTS(SELECT 1 FROM messages WHERE serverId IS NOT NULL AND createdAt > ?)", arguments: [instant]
+            ) ?? false
+        }
+    }
+
     /// Avance le filigrane jusqu'à `instant`, jamais en arrière.
     public static func extend(_ conversationId: String, to instant: Date, on persistence: isolated MessagePersistenceActor) throws {
         try persistence.dbWriter.write { db in

@@ -171,7 +171,7 @@ extension FeedPostCard {
             ) { external, onPlay in
                 AudioPlayerView(
                     attachment: attachment,
-                    context: .feedPost, showsProgressText: false,
+                    context: .feedPost, progressOnly: media.audioKind == .talkie, animatesWaveWithLevel: media.audioKind == .talkie, showsProgressText: false,
                     accentColor: media.thumbnailColor,
                     transcription: media.transcription,
                     translatedAudios: media.translatedAudios,

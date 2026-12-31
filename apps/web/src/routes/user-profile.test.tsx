@@ -4,6 +4,7 @@ import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { authorPostsQueryKey } from '@/lib/api/author-posts';
+import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { BLOCKED_USERS_QUERY_KEY } from '@/lib/api/blocks';
 import { sharedConversationsWith, VIEWER_ID } from '@/lib/api/fixtures';
 import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
@@ -150,7 +151,7 @@ describe('la fiche se lit en deux faces', () => {
   });
 
   test('sur un compte BLOQUÉ, aucune face : l’identité et « Débloquer »', async () => {
-    const el = await mount('yann.legoff');
+    const el = await mount('yann_legoff');
     expect(el.querySelector('[role="tablist"]')).toBeNull();
   });
 });
@@ -174,15 +175,15 @@ describe('la relation servie', () => {
  */
 describe('la présence sur la fiche', () => {
   test('un AMI : pastille sur l’avatar et « En ligne » après le pseudo', async () => {
-    const el = await mount('bruno.laurent');
+    const el = await mount('bruno_laurent');
     expect(el.querySelector('[data-user-hero] [data-presence="online"]')).not.toBeNull();
     expect(text(el.querySelector('[data-user-presence]'))).toBe('En ligne');
   });
 
   test('SA PROPRE fiche : ni pastille ni « En ligne », même servis (décision porteur 2026-10-21, #11412)', async () => {
-    sessionStore.getState().establish({ user: { id: 'u-bruno', username: 'bruno.laurent', displayName: 'Bruno Laurent' }, token: 't', sessionToken: 's', expiresIn: 3600 });
+    sessionStore.getState().establish({ user: { id: 'u-bruno', username: 'bruno_laurent', displayName: 'Bruno Laurent' }, token: 't', sessionToken: 's', expiresIn: 3600 });
     try {
-      const el = await mount('bruno.laurent');
+      const el = await mount('bruno_laurent');
       expect(el.querySelector('[data-user-presence]')).toBeNull();
       expect(el.querySelector('[data-user-hero] [data-presence="online"]')).toBeNull();
     } finally {
@@ -199,7 +200,7 @@ describe('la présence sur la fiche', () => {
   /* VIVANTE (#10571) : un `user:status` arrivé après la requête du profil
      prime sur la présence que la requête avait servie. */
   test('un AMI parti : le user:status reçu éteint « En ligne » sans recharger la fiche', async () => {
-    const el = await mount('bruno.laurent');
+    const el = await mount('bruno_laurent');
 
     act(() => presenceStore.getState().put('u-bruno', { isOnline: false, lastActiveAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }));
 
@@ -255,6 +256,20 @@ describe('« Parler » montre qu’il ouvre la conversation', () => {
 });
 
 describe('sa PROPRE fiche', () => {
+  test('« Ma position » y vient à la demande', async () => {
+    await loadCirclesCatalog('fr');
+    const el = await mount('vous');
+    await settle();
+    expect(el.querySelector('[data-own-position-entry]')).not.toBeNull();
+  });
+
+  test('chez un autre, aucune entrée « Ma position »', async () => {
+    await loadCirclesCatalog('fr');
+    const el = await mount('kwame-mensah');
+    await settle();
+    expect(el.querySelector('[data-own-position-entry]')).toBeNull();
+  });
+
   test('n’offre AUCUNE action relationnelle — on ne se demande pas en ami', async () => {
     const el = await mount('vous');
     expect(text(el.querySelector('[data-user-hero] p'))).toBe('Awa Diallo');
@@ -275,7 +290,7 @@ describe('une demande REÇUE', () => {
     /* `amina` a une demande en attente dans le panier des reçues
        (`fixtures-friends.ts`), et `fixturePublicProfile` en DÉRIVE la relation
        — la même source que côté serveur (`relationAvec` lit `friendRequest`). */
-    const el = await mount('amina.diallo', 'actions');
+    const el = await mount('amina_diallo', 'actions');
     expect(el.querySelector('[data-profile-relation]')?.getAttribute('data-profile-relation')).toBe('pendingReceived');
     expect([...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual([
       'accept',
@@ -316,7 +331,7 @@ describe('les conversations en commun', () => {
   test('sur un compte BLOQUÉ, nos conversations se résument en UNE rangée « Lecture seule », avant « Copier son lien » dans le même verre (#21913)', async () => {
     const shared = sharedConversationsWith('u-kwame');
     appQueryClient.setQueryData(sharedConversationsQueryKey('u-yann'), shared);
-    const el = await mount('yann.legoff');
+    const el = await mount('yann_legoff');
     const remains = el.querySelector('[data-profile-blocked-remains]');
     expect(remains?.hasAttribute('aria-label')).toBe(false);
     const heading = document.getElementById(remains?.getAttribute('aria-labelledby') ?? '');
@@ -339,7 +354,7 @@ describe('les conversations en commun', () => {
 
   test('sur un compte BLOQUÉ sans conversation en commun, aucune rangée de synthèse', async () => {
     appQueryClient.setQueryData(sharedConversationsQueryKey('u-yann'), []);
-    const el = await mount('yann.legoff');
+    const el = await mount('yann_legoff');
     expect(el.querySelector('[data-profile-blocked-shared]')).toBeNull();
     expect(el.querySelector('[data-profile-blocked-remains] [data-profile-card-copy]')).not.toBeNull();
   });
@@ -358,14 +373,14 @@ describe('les conversations en commun', () => {
  */
 describe('la ligne de la demande, lue sur le FIL', () => {
   test('les gestes sont armés d’emblée — aucun n’attend sa ligne', async () => {
-    const el = await mount('amina.diallo', 'actions');
+    const el = await mount('amina_diallo', 'actions');
     const accept = el.querySelector('[data-profile-action="accept"]');
     expect(accept).not.toBeNull();
     expect((accept as HTMLButtonElement | null)?.disabled).toBe(false);
   });
 
   test('aucune page du panier des demandes n’a été servie', async () => {
-    await mount('amina.diallo');
+    await mount('amina_diallo');
     /* Sans observateur, TanStack ne crée même pas l'entrée : l'ABSENCE d'état
        est la preuve, là où un compteur de pages mesurerait le drainage plutôt
        que sa disparition (même témoin que pour le panier des bloqués). */
@@ -376,7 +391,7 @@ describe('la ligne de la demande, lue sur le FIL', () => {
 
 describe('bloqué par le lecteur', () => {
   test('la fiche bloquée est le bloc d’état du kit : « Débloquer », puis « Signaler aussi », puis « Ce qui reste » et « Copier son lien » (#21806)', async () => {
-    const el = await mount('yann.legoff');
+    const el = await mount('yann_legoff');
     const block = el.querySelector('[data-profile-blocked] [data-kit-state-block]');
     expect(block?.getAttribute('data-kind')).toBe('denied');
     expect(block?.querySelector('[data-kit-state-ghost]')).toBeNull();
@@ -396,7 +411,7 @@ describe('bloqué par le lecteur', () => {
   });
 
   test('« Signaler » ouvre la feuille de signalement depuis la fiche bloquée', async () => {
-    const el = await mount('yann.legoff');
+    const el = await mount('yann_legoff');
     act(() => (el.querySelector('[data-profile-blocked] [data-profile-action="report"]') as HTMLButtonElement).click());
     await settle();
     expect(document.querySelector('[data-report-sheet], dialog[open]')).not.toBeNull();
@@ -404,7 +419,7 @@ describe('bloqué par le lecteur', () => {
 
   test('ni publications ni statistiques — l’identité et « Débloquer », rien d’autre', async () => {
     /* `yann` est dans le panier des bloqués du corpus. */
-    const el = await mount('yann.legoff');
+    const el = await mount('yann_legoff');
     expect(el.querySelector('[data-profile-blocked]')).not.toBeNull();
     expect(el.querySelector('[data-profile-action="unblock"]')).not.toBeNull();
     expect(el.querySelector('[data-profile-posts]')).toBeNull();
@@ -541,7 +556,7 @@ describe('le blocage, lu par SUJET', () => {
       pages: [{ users: [], nextCursor: null }],
       pageParams: [null],
     });
-    const el = await mount('yann.legoff');
+    const el = await mount('yann_legoff');
     expect(el.querySelector('[data-profile-blocked]')).not.toBeNull();
     expect(el.querySelector('[data-profile-action="unblock"]')).not.toBeNull();
     expect(el.querySelector('[data-profile-action="block"]')).toBeNull();
@@ -549,7 +564,7 @@ describe('le blocage, lu par SUJET', () => {
   });
 
   test('la carte est peinte sans qu’AUCUNE page de panier n’ait été servie', async () => {
-    const el = await mount('yann.legoff');
+    const el = await mount('yann_legoff');
     expect(el.querySelector('[data-profile-blocked]')).not.toBeNull();
     /* L'écran ne s'abonne plus au panier : sans observateur, TanStack ne crée
        même pas l'entrée — l'ABSENCE d'état est la preuve, là où un compteur de
@@ -570,7 +585,7 @@ describe('le blocage, lu par SUJET', () => {
       pages: [{ users: [], nextCursor: 'blocked:1' }],
       pageParams: [null],
     });
-    const el = await mount('yann.legoff');
+    const el = await mount('yann_legoff');
     expect(el.querySelector('[data-profile-blocked]')).not.toBeNull();
     expect(appQueryClient.getQueryState(authorPostsQueryKey(BLOCKED_ID))?.dataUpdateCount ?? 0).toBe(0);
     /* Et le panier n'a pas été TOURNÉ : la page semée est la seule. */

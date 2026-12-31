@@ -21,6 +21,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
 }));
 
+import { activeMembers } from '../../../../services/community-activity-reads';
 import { checkSalonEntry, confirmSalonEntry, writeSalonAdmission } from '../../../../services/conversations/salonEntryConfirmation';
 import type { CommunityAdmission, SalonCommunity } from '../../../../services/conversations/communityMembershipSync';
 
@@ -73,7 +74,7 @@ describe('confirmSalonEntry — #16711', () => {
 
     await expect(confirmSalonEntry(prisma, entry())).resolves.toBe(true);
     expect(findFirst).toHaveBeenCalledWith({
-      where: { communityId: COMMUNITY, userId: ENTRANT, isActive: true },
+      where: { communityId: COMMUNITY, userId: ENTRANT, ...activeMembers },
       select: { id: true },
     });
     expect(updateMany).not.toHaveBeenCalled();

@@ -48,6 +48,23 @@ class CallPendingEndLedgerTest {
     }
 
     @Test
+    fun `a settled end is no longer replayed, the others still are`() {
+        val (entries, _) = armed("a" to "rejected", "b" to null).settle("a").settle("unknown").drain()
+
+        assertThat(entries.map { it.callId }).containsExactly("b")
+    }
+
+    @Test
+    fun `a settled end leaves the next end of the same call its four armings`() {
+        var ledger = CallPendingEndLedger()
+        repeat(CallPendingEndLedger.MAX_ARMINGS) { ledger = ledger.arm("a", "rejected").drain().second }
+
+        val (entries, _) = ledger.settle("a").arm("a", null).drain()
+
+        assertThat(entries).containsExactly(CallPendingEnd("a", null))
+    }
+
+    @Test
     fun `the ledger is bounded and evicts the oldest call first`() {
         val ledger = (1..CallPendingEndLedger.CAPACITY + 3).fold(CallPendingEndLedger()) { l, i -> l.arm("call$i", null) }
 

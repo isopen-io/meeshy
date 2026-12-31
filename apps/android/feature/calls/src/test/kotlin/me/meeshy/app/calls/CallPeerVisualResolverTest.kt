@@ -41,12 +41,13 @@ class CallPeerVisualResolverTest {
         every { currentUser } returns MutableStateFlow(MeeshyUser(id = SELF, username = "moi"))
     }
 
-    private fun resolver() = CallPeerVisualResolver(
+    private fun resolver(names: CallNamePrivacy = CallNamePrivacy.None) = CallPeerVisualResolver(
         conversations = conversations,
         users = users,
         catalog = catalogLoader,
         session = session,
         meeshyConfig = MeeshyConfig(apiBaseUrl = "https://staging.meeshy.me/api/v1/"),
+        names = names,
     )
 
     private fun direct(peerAvatar: String? = "https://staging.meeshy.me/u/bob-thumb.jpg") = ApiConversation(
@@ -184,5 +185,23 @@ class CallPeerVisualResolverTest {
         const val SELF = "68b0000000000000000000aa"
         const val PEER = "68b0000000000000000000bb"
         const val CONVERSATION = "68b0000000000000000000cc"
+    }
+
+    @Test
+    fun `un groupe range pendant l appel ne montre plus sa photo ni sa banniere`() = runTest {
+        val group = ApiConversation(
+            id = CONVERSATION, type = "group", title = "Famille",
+            avatar = "https://staging.meeshy.me/u/g.jpg", banner = "https://staging.meeshy.me/u/gb.jpg",
+        )
+        coEvery { conversations.cachedById(CONVERSATION) } returns group
+        val locks = kernelLocks()
+
+        resolver(callNames(locks)).visualFor(outgoingAudio.copy(isGroupConversation = true)).test {
+            assertThat(awaitItem().avatarUrl).isEqualTo("https://staging.meeshy.me/u/g.jpg")
+            locks.setLock(CONVERSATION, "2222")
+            check(locks.moveToKernel(CONVERSATION))
+            assertThat(awaitItem()).isEqualTo(CallPeerVisual(selfName = "moi"))
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 }

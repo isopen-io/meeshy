@@ -11,6 +11,7 @@ import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { loadInviteCatalog, translateInvite } from '@/lib/i18n-invite-catalog';
 import { loadLinkFamiliesCatalog, translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -168,6 +169,7 @@ describe('la rangée d’un lien de parrainage', () => {
     await click(host.querySelector<HTMLButtonElement>('[data-row-action="more"]'));
     await click(host.querySelector('[data-row-action="delete"]'));
     expect(calls).toEqual(['share', 'delete']);
+    await menuGone();
     expect(host.querySelector('[data-row-action="delete"]')).toBeNull();
   });
 
@@ -181,9 +183,17 @@ describe('la rangée d’un lien de parrainage', () => {
     act(() => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
+    await menuGone();
     expect(host.querySelector('[data-row-action="share"]')).toBeNull();
   });
 });
+
+/** Le menu « Plus » joue sa sortie avant de quitter le DOM (#18332). */
+function menuGone(): Promise<void> {
+  return act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 60));
+  });
+}
 
 const community = (overrides: Partial<CommunityLink> = {}): CommunityLink => ({
   id: 'c1',
@@ -360,7 +370,7 @@ describe('les sept langues portent les mots courts, traduits', () => {
     for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
       await Promise.all([loadInterfaceCatalog(language), loadLinkFamiliesCatalog(language), loadInviteCatalog(language)]);
       if (language !== 'fr') {
-        expect(translateLinkFamilies(language, 'linkFamilies.more')).not.toBe(translateLinkFamilies('fr', 'linkFamilies.more'));
+        expect(translate(language, 'action.more')).not.toBe(translate('fr', 'action.more'));
         expect(translate(language, 'links.status.expired')).not.toBe(translate('fr', 'links.status.expired'));
         expect(translateInvite(language, 'linkDetail.stats.unavailable')).not.toBe(translateInvite('fr', 'linkDetail.stats.unavailable'));
       }

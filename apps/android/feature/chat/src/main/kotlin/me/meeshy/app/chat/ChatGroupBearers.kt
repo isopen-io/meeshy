@@ -4,11 +4,13 @@ import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.sdk.translation.TranslationSpeech
 import me.meeshy.sdk.translation.TranslationSuite
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.markedTranslation
 import me.meeshy.ui.component.bubble.offersTranslation
 
 /**
  * Qui porte le décor d'une suite (#24663, #24664) : un message supprimé ne porte ni l'en-tête ni le pied
- * d'identité, un message sans traduction ou voilé ne porte pas le geste de traduction. Chaque décor se pose donc sur
+ * d'identité, un message sans traduction ou voilé ne porte pas le geste de traduction, ni un vocal dont le lecteur offre
+ * déjà la langue (#26779) : lui le suit quand même. Chaque décor se pose donc sur
  * le membre qui PEUT le porter — l'en-tête sur le premier vivant, l'identité du pied sur le dernier vivant,
  * la traduction sur le dernier traduisible — et la suite garde son auteur et ses langues quelle que soit la
  * position du sticker, de l'emoji ou du message supprimé. Le porteur de la traduction s'élit par la loi partagée
@@ -39,13 +41,18 @@ internal object ChatGroupBearers {
     private fun runOf(bubbles: List<BubbleContent>, messageId: String): List<BubbleContent> =
         runs(bubbles).firstOrNull { run -> run.any { it.messageId == messageId } }.orEmpty()
 
+    /** Le membre tel qu'il suit le geste de la suite. */
     private fun memberOf(bubble: BubbleContent) =
         TranslationSuite.Member(bubble.messageId, if (bubble.offersTranslation) bubble.translation else TranslationAction.None)
+
+    /** Le membre tel que sa propre marque le montre : c'est elle qui élit le porteur. */
+    private fun markedMemberOf(bubble: BubbleContent) =
+        TranslationSuite.Member(bubble.messageId, if (bubble.offersTranslation) bubble.markedTranslation else TranslationAction.None)
 
     private fun electIn(run: List<BubbleContent>): List<BubbleContent> {
         val headId = run.firstOrNull { !it.isDeleted }?.messageId
         val identityId = run.lastOrNull { !it.isDeleted }?.messageId?.takeIf { run.any(BubbleContent::showSenderName) }
-        val mark = TranslationSuite.mark(run.map(::memberOf))
+        val mark = TranslationSuite.mark(run.map(::markedMemberOf))
         return run.map { bubble ->
             val heads = bubble.messageId == headId
             val identity = bubble.messageId == identityId

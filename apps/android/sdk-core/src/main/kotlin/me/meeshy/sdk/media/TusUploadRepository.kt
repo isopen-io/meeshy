@@ -84,17 +84,18 @@ public class TusUploadRepository @Inject constructor(
     ): NetworkResult<List<UploadedMedia>> {
         val progressId = extras.progressId
         progressId?.let(progress::queued)
+        val declared = extras.copy(provenance = extras.provenance.orKindOf(item))
         val outgoing = when (val result = sanitizer.sanitize(item)) {
             is NetworkResult.Failure -> return result.also { progressId?.let { id -> progress.failed(id, retryable = false) } }
             is NetworkResult.Success -> result.data
         }
-        val contentKey = withContext(Dispatchers.IO) { contentKey(outgoing, context, extras) }
+        val contentKey = withContext(Dispatchers.IO) { contentKey(outgoing, context, declared) }
         // Un envoi des mêmes octets déjà en vol tient cette session : celui-ci ouvre la sienne, sous une clé à lui
         // (jamais reprise, purgée comme tout checkpoint périmé si l'envoi échoue).
         val leased = leases.claim(contentKey)
         val checkpointKey = if (leased) contentKey else "$contentKey|${UUID.randomUUID()}"
         return try {
-            sendResuming(outgoing, context, extras, checkpointKey, chunkSizeBytes, onProgress).also { result ->
+            sendResuming(outgoing, context, declared, checkpointKey, chunkSizeBytes, onProgress).also { result ->
                 if (result is NetworkResult.Success) result.data.forEach { seeder.seed(outgoing, it) }
                 progressId?.let { id -> settle(id, result) }
             }

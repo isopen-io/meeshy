@@ -50,7 +50,7 @@ const memberRow = (userId: string) => ({
 });
 
 type Doubles = {
-  existingMember?: { id: string; isActive: boolean } | null;
+  existingMember?: { id: string; leftAt: Date | null } | null;
   communityCreatedBy?: string;
   isPrivate?: boolean;
 };
@@ -123,7 +123,7 @@ describe('POST /communities/:id/join', () => {
   });
 
   it('crédite aussi une adhésion réactivée', async () => {
-    const app = await buildApp(recordActivity, { existingMember: { id: 'member-1', isActive: false } });
+    const app = await buildApp(recordActivity, { existingMember: { id: 'member-1', leftAt: new Date('2026-11-01T00:00:00Z') } });
 
     await app.inject({ method: 'POST', url: `/communities/${COMMUNITY_ID}/join` });
     await flush();
@@ -133,7 +133,7 @@ describe('POST /communities/:id/join', () => {
   });
 
   it('ne crédite rien pour un membre déjà actif', async () => {
-    const app = await buildApp(recordActivity, { existingMember: { id: 'member-1', isActive: true } });
+    const app = await buildApp(recordActivity, { existingMember: { id: 'member-1', leftAt: null } });
 
     const res = await app.inject({ method: 'POST', url: `/communities/${COMMUNITY_ID}/join` });
     await flush();

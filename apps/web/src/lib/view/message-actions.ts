@@ -16,6 +16,7 @@ import { protectionOf } from '@/lib/reading-mode/protection';
 import { transcriptionOffered } from './audio-on-demand';
 
 import { menuRegimeKnown, messageActionsOf, webEdits, webSendsHere, type ActionMessage, type ActionScope } from './message-action-scope';
+import { MEDIA_ACTIONS } from './media-actions';
 import { placeOf, type SharedPlace } from './message-body';
 
 export { menuConversationOf, menuViewerOf, type ActionScope, type MenuViewer } from './message-action-scope';
@@ -118,14 +119,14 @@ const INTERFACE_LABELS = {
   select: 'message.menu.select',
   translate: 'message.menu.translate',
   copy: 'message.menu.copy',
-  forward: 'message.menu.forward',
-  reply: 'message.menu.reply',
-  export: 'message.menu.export',
+  /* Répondre, Transférer, Imager, Enregistrer et « Ajouter au Kernel » : les mots de tout média (`media-actions.ts`, #25205). */
+  forward: MEDIA_ACTIONS.forward.labelKey,
+  reply: MEDIA_ACTIONS.reply.labelKey,
+  export: MEDIA_ACTIONS.imager.labelKey,
   exportQuick: 'message.menu.exportQuick',
   exportDiscussion: 'message.menu.exportDiscussion',
   more: 'message.menu.more',
-  /* « ENREGISTRER » (#10599) — le mot de la visionneuse : même geste, même mot. */
-  save: 'media.viewer.save',
+  save: MEDIA_ACTIONS.save.labelKey,
   /* « RETIRER » (#11150) — le mot de la feuille du motif. */
   remove: 'moderation.remove.action',
   /* La carte de contact (#11210) — le mot de la carte elle-même. */
@@ -148,7 +149,7 @@ const PIECES_LABELS = {
   unpin: 'message.unpin.action',
   delete: 'message.delete.action',
   discard: 'message.menu.discard',
-  keep: 'message.menu.keep',
+  keep: MEDIA_ACTIONS.keep.labelKey,
   e2eeNotice: 'message.menu.e2eeAbsent',
 } as const satisfies Readonly<Partial<Record<MessageActionId, PlainMessagePiecesKey>>>;
 
@@ -166,7 +167,7 @@ export type MessageMenuItem = { readonly glyph: MessageMenuGlyph; readonly group
 
 const GLYPHS: Readonly<Record<MessageActionId, MessageMenuGlyph>> = {
   retry: 'arrowClockwise',
-  reply: 'arrowUUpLeft',
+  reply: MEDIA_ACTIONS.reply.glyph,
   openLink: 'arrowSquareOut',
   copyLink: 'copy',
   openInMaps: 'mapPin',
@@ -175,15 +176,15 @@ const GLYPHS: Readonly<Record<MessageActionId, MessageMenuGlyph>> = {
   viewResults: 'chartBar',
   edit: 'pencilSimple',
   copy: 'copy',
-  forward: 'arrowBendUpRight',
+  forward: MEDIA_ACTIONS.forward.glyph,
   translate: 'globe',
-  save: 'downloadSimple',
-  keep: 'lockSimple',
+  save: MEDIA_ACTIONS.save.glyph,
+  keep: MEDIA_ACTIONS.keep.glyph,
   transcribe: 'chatText',
   select: 'checkCircle',
   pin: 'pushPin',
   unpin: 'pushPin',
-  export: 'imageSquare',
+  export: MEDIA_ACTIONS.imager.glyph,
   exportQuick: 'lightning',
   exportDiscussion: 'imageSquare',
   addSticker: 'downloadSimple',
@@ -261,7 +262,7 @@ export type MessageMenuContext = {
   readonly regimeKnown?: boolean;
   /** LE MESSAGE A UN CLAIR SUR CET APPAREIL — le web ne déchiffre pas le bout en bout (`offeredMessagesOf`). */
   readonly deviceClear?: boolean;
-  /** Un moteur a le droit de traduire ce message pour ce lecteur (#26314, `useThreadTranslation`). */
+  /** Un moteur a le droit de traduire ce message pour ce lecteur (#26314, `useThreadTranslation`), ou le fil n'en tient que ses langues (#26651, `mayHaveOtherLanguages`). */
   readonly canTranslate?: boolean;
   /** UN VOCAL QUE LE SERVEUR PEUT TRANSCRIRE (#11370, `transcribablePieceOf`) — pas encore transcrit, ni local, ni voilé. */
   readonly transcribable?: boolean;
@@ -431,9 +432,10 @@ const keeps = (ctx: MessageMenuContext, items: readonly MessageMenuItem[]): bool
 type MenuId = MessageMenuItem['id'];
 
 const SELECT_AFTER: readonly MenuId[] = ['edit', 'viewResults', 'saveContact', 'copyAddress', 'openInMaps', 'copyLink', 'openLink', 'reply', 'retry'];
-const EXPORT_AFTER: readonly MenuId[] = ['copy', 'translate', 'select'];
+/** « Imager » suit « Transférer », comme partout où un média s'offre (`media-actions.ts`). */
+const EXPORT_AFTER: readonly MenuId[] = ['forward', 'copy', 'translate', 'select'];
 /** « Ajouter au Kernel », et les stickers derrière lui. */
-const KEEP_AFTER: readonly MenuId[] = ['save', 'transcribe', 'translate', 'forward', 'export', 'exportQuick'];
+const KEEP_AFTER: readonly MenuId[] = ['save', 'transcribe', 'translate', 'exportQuick', 'export', 'forward'];
 const OVERFLOW_ORDER: readonly MenuId[] = ['exportQuick', 'export', 'copy', 'translate', 'edit'];
 
 type Insertion = { readonly after: readonly MenuId[]; readonly otherwise: 'start' | 'end'; readonly added: readonly MessageMenuItem[] };

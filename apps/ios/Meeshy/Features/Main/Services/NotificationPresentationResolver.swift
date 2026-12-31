@@ -14,6 +14,10 @@ import UserNotifications
 /// - Socket down → bannière système UNIQUEMENT si `allowsNotification` accepte
 ///   le type (master push, DND, toggle par catégorie) ; `.sound` seulement si
 ///   « Sons » est actif ; `.badge` seulement si « Badges » est actif.
+/// - Conversation protégée (code, Kernel), directe ou de groupe → jamais de
+///   bannière app ouverte, socket down compris (#26802) : le badge seul, et la
+///   cloche. Un appel qui SONNE garde la sienne : c'est sa sonnerie là où
+///   CallKit n'existe pas.
 /// - Le Focus iOS n'est pas re-vérifié ici : le système applique déjà le mode
 ///   Focus aux bannières natives.
 enum NotificationPresentationResolver {
@@ -27,6 +31,7 @@ enum NotificationPresentationResolver {
         conversationType: String?,
         conversationId: String? = nil,
         activeConversationId: String? = nil,
+        isConversationProtected: Bool = false,
         now: Date = Date()
     ) -> UNNotificationPresentationOptions {
         let badge: UNNotificationPresentationOptions = prefs.notificationBadgeEnabled ? [.badge] : []
@@ -46,6 +51,10 @@ enum NotificationPresentationResolver {
 
         // Même coercition que le décodage SDK : type inconnu → `.system`.
         let type = rawType.flatMap(MeeshyNotificationType.init(rawValue:)) ?? .system
+        if isConversationProtected, type != .incomingCallAlert {
+            return badge
+        }
+
         let isDirect = conversationType == "direct"
         guard prefs.allowsNotification(type: type, isDirectConversation: isDirect, now: now) else {
             return badge

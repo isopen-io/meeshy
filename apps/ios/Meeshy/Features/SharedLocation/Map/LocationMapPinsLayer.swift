@@ -211,12 +211,19 @@ struct LocationMapPinsLayer: View {
     /// laisser à la pastille de cercle le coin bas gauche (#24115).
     private func pinLife(_ pin: SharedLocationPin, isStale: Bool) -> some View {
         let diameter = CGFloat(Self.diameter(pin.id == selectedId))
+        let ring = worn.ring(pin.id)
         return LocationMapPinDressedFace(pin: pin, diameter: diameter, isStale: isStale, dress: worn)
-            .overlay { MeeshyMapPinPresenceDot(color: pin.presence?.dotColor, footprint: diameter) }
-            .overlay(alignment: Self.motionCorner(dressed: true)) {
-                if let motion = LocationMotionGlyph.drawn(pin.shownMotion()) { LocationMotionBadge(motion: motion) }
+            .overlay {
+                MeeshyMapPinPresenceDot(color: pin.presence?.dotColor, footprint: diameter,
+                                        outerRadius: MeeshyAvatar.paintedOuterRadius(ring: ring, footprint: diameter))
             }
-            .modifier(PeerLiveOverlays(userId: pin.id, avatarSize: diameter, ring: worn.ring(pin.id)))
+            .overlay {
+                if let motion = LocationMotionGlyph.drawn(pin.shownMotion()) {
+                    LocationMotionBadge(motion: motion)
+                        .avatarBadge(centeredAt: Self.motionCenter(ring: ring, diameter: diameter), footprint: diameter)
+                }
+            }
+            .modifier(PeerLiveOverlays(userId: pin.id, avatarSize: diameter, ring: ring))
             .overlay(alignment: .top) {
                 LocationMapPinUnwellMark(userId: pin.id, circle: pin.circle)
                     .offset(y: -LocationMapPinUnwellMark.lift)
@@ -250,12 +257,12 @@ struct LocationMapPinsLayer: View {
     @ViewBuilder
     private func ownBattery(diameter: CGFloat) -> some View {
         if let meBattery = ownBatteryReading {
-            let badges = AvatarBadgeLayout(footprint: diameter)
+            let badges = AvatarBadgeLayout.wearing(ownFace?.ring, footprint: diameter)
             Color.clear
                 .frame(width: diameter, height: diameter)
                 .overlay {
                     UnifiedMapSelfBatteryGlyph(battery: meBattery, layout: badges).equatable()
-                        .avatarBadge(in: .topLeading, of: badges)
+                        .avatarBadge(in: .topLeading, of: badges, holding: .battery)
                 }
                 .offset(x: -2, y: -2)
                 .allowsHitTesting(false)
@@ -270,10 +277,10 @@ struct LocationMapPinsLayer: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// Le coin du mouvement : en bas à gauche sur l'épingle nue ; sur l'avatar complet, en haut à droite, la batterie
-    /// tenant le haut gauche et la pastille de cercle le bas gauche (#24115).
-    static func motionCorner(dressed: Bool) -> Alignment {
-        dressed ? .topTrailing : .bottomLeading
+    /// La place du mouvement : en haut côté fin, la batterie tenant le haut côté début et la pastille de cercle le bas
+    /// côté début (#24115). C'est le point de 👀, de la même taille : sur le cercle, ou hors du contour (#20532).
+    static func motionCenter(ring: ServedProfileDecorItem?, diameter: CGFloat) -> CGPoint {
+        AvatarBadgeLayout.wearing(ring, footprint: diameter).peekCenter
     }
 
     /// Le nom et la précision, puis ce que fait la personne quand son mouvement est frais et dessiné (#19887), puis
@@ -357,11 +364,12 @@ struct LocationMapPinAvatar: View {
     }
 
     private var face: some View {
-        MeeshyAvatar(name: pin.name, context: .custom(CGFloat(size)),
+        let ring = KnownPeopleCache.shared.ring(for: pin.id, served: pin.ring)
+        return MeeshyAvatar(name: pin.name, context: .custom(CGFloat(size)),
                      accentColor: DynamicColorGenerator.colorForName(pin.name), avatarURL: pin.avatarURL,
-                     presenceState: pin.presence, ring: KnownPeopleCache.shared.ring(for: pin.id, served: pin.ring))
+                     presenceState: pin.presence, ring: ring)
             .accessibilityHidden(true)
-            .modifier(PeerLiveOverlays(userId: showsLife ? pin.id : nil, avatarSize: CGFloat(size)))
+            .modifier(PeerLiveOverlays(userId: showsLife ? pin.id : nil, avatarSize: CGFloat(size), ring: ring))
     }
 }
 

@@ -75,6 +75,7 @@ import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.mediahub.ConversationMediaKind
 import me.meeshy.sdk.model.mediahub.MediaHubItem
 import me.meeshy.sdk.model.mediahub.MediaHubPhase
+import me.meeshy.sdk.model.sharpestFirst
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyChip
 import me.meeshy.ui.component.kit.MeeshyChipRow
@@ -297,6 +298,7 @@ internal fun ConversationMediaHubContent(
             onDismiss = { viewerIndex = null },
             authors = photos.map { it.senderName.ifBlank { null } },
             thumbnailUrls = photos.map { it.attachment?.thumbnailUrl },
+            previewUrls = photos.map { it.attachment?.variants.orEmpty().sharpestFirst() },
             altTexts = photos.map { it.attachment?.alt },
             exportable = photos.map { viewModel.rowExit(it, isEndToEnd).mayLeave },
             secure = photos.any { viewModel.rowExit(it, isEndToEnd).shieldsCapture },

@@ -6,11 +6,14 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.relation.BringStoppedEvent
+import me.meeshy.sdk.model.relation.RelationLevelLoweredEvent
 import me.meeshy.sdk.model.relation.RelationLevelRaisedEvent
 import me.meeshy.sdk.model.relation.RelationRitualCompletedEvent
 import me.meeshy.sdk.model.relation.RelationRitualProgressEvent
@@ -28,13 +31,13 @@ import me.meeshy.sdk.model.socket.SocketEventNames
 import org.json.JSONObject
 
 /**
- * Les quatre événements du LIEN entre deux personnes (#13933, #13938), l'arrêt d'un Bring (#13936), le talkie reçu
+ * Les cinq événements du LIEN entre deux personnes (#13933, #13938), l'arrêt d'un Bring (#13936), le talkie reçu
  * (#16675) les positions qu'on me partage (#16985) et l'annonce que MON partage a changé (#18578) — miroir de `MessageSocketManager+Relations.swift`,
  * `MessageSocketManager+Talkie.swift` et de `SharedLocationEvents` du SDK iOS.
  *
  * Tous serveur → client, tous sur la room `user:<id>` (`packages/shared/types/socketio-events/relation-event-names.ts`).
- * Chaque charge nomme `userId` = l'AUTRE personne, du point de vue du destinataire. Il n'existe AUCUN événement de baisse,
- * de sortie ni de refus : ce sont des gestes silencieux (RG-07), et le client n'en écoute donc aucun.
+ * Chaque charge nomme `userId` = l'AUTRE personne, du point de vue du destinataire. Une baisse, une sortie ou
+ * un refus ne s'annoncent JAMAIS à l'autre (RG-07) : [levelLowered] ne vient que de MES autres appareils (#19366).
  *
  * Patron de [ConversationSocketEventsManager] : ses propres routes, installées sur le MÊME [SocketEventRouter] (même voie
  * série, ordre d'arrivée), attachées par `RealtimeSessionCoordinator` au titre de [RealtimeBinding].
@@ -48,6 +51,7 @@ class RelationSocketEventsManager @Inject constructor(
     private val installed = AtomicBoolean(false)
 
     private val _levelRaised = SocketInboundRoute.subject<RelationLevelRaisedEvent>()
+    private val _levelLowered = SocketInboundRoute.subject<RelationLevelLoweredEvent>()
     private val _ritualStarted = SocketInboundRoute.subject<RelationRitualStartedEvent>()
     private val _ritualProgress = SocketInboundRoute.subject<RelationRitualProgressEvent>()
     private val _ritualCompleted = SocketInboundRoute.subject<RelationRitualCompletedEvent>()
@@ -60,6 +64,17 @@ class RelationSocketEventsManager @Inject constructor(
 
     /** `relation:level-raised` — le niveau effectif de la paire a monté (aux DEUX). */
     val levelRaised: SharedFlow<RelationLevelRaisedEvent> = _levelRaised.exposed()
+
+    /** `relation:level-lowered` — un de MES appareils a baissé ou quitté un lien ; l'autre personne n'en sait rien. */
+    val levelLowered: SharedFlow<RelationLevelLoweredEvent> = _levelLowered.exposed()
+
+    private val revision = AtomicLong(0)
+
+    /**
+     * Avance AVANT que l'événement ne se publie, à chaque niveau ou réglage de lien changé en direct (famille inconnue
+     * comprise) : une lecture gardée d'avant ne vaut plus, même pour l'écran qui relit en recevant ce même événement.
+     */
+    val linkRevision: Long get() = revision.get()
 
     /** `relation:ritual-started` — l'autre a ouvert (ou rejoint) le rituel du Sang. */
     val ritualStarted: SharedFlow<RelationRitualStartedEvent> = _ritualStarted.exposed()
@@ -114,11 +129,13 @@ class RelationSocketEventsManager @Inject constructor(
     }
 
     internal fun routes(): List<SocketInboundRoute> = listOf(
-        SocketInboundRoute.decoding(SocketEventNames.RELATION_LEVEL_RAISED, json, _levelRaised),
+        movingLink(SocketEventNames.RELATION_LEVEL_RAISED, RelationLevelRaisedEvent.serializer(), _levelRaised),
+        movingLink(SocketEventNames.RELATION_LEVEL_LOWERED, RelationLevelLoweredEvent.serializer(), _levelLowered),
         SocketInboundRoute.decoding(SocketEventNames.RELATION_RITUAL_STARTED, json, _ritualStarted),
         SocketInboundRoute.decoding(SocketEventNames.RELATION_RITUAL_PROGRESS, json, _ritualProgress),
-        SocketInboundRoute.decoding(SocketEventNames.RELATION_RITUAL_COMPLETED, json, _ritualCompleted),
+        movingLink(SocketEventNames.RELATION_RITUAL_COMPLETED, RelationRitualCompletedEvent.serializer(), _ritualCompleted),
         SocketInboundRoute.decoding(SocketEventNames.RELATION_SETTINGS_CHANGED, json, RelationSettingsChangedWire.serializer()) { wire ->
+            revision.incrementAndGet()
             wire.served()?.let { SocketInboundRoute.run { _settingsChanged.emitOrLog(SocketEventNames.RELATION_SETTINGS_CHANGED, it) } }
         },
         SocketInboundRoute.decoding(SocketEventNames.BRING_STOPPED, json, _bringStopped),
@@ -139,6 +156,13 @@ class RelationSocketEventsManager @Inject constructor(
             SocketInboundRoute.run { _sharedLocationOwnChanged.emitOrLog(SocketEventNames.LOCATION_SHARE_OWN_CHANGED, Unit) }
         },
     )
+
+    /** Une route qui change un lien : la révision avance, puis l'événement se publie. */
+    private fun <T : Any> movingLink(event: String, serializer: KSerializer<T>, subject: RouteSubject<T>): SocketInboundRoute =
+        SocketInboundRoute.decoding(event, json, serializer) {
+            revision.incrementAndGet()
+            SocketInboundRoute.run { subject.emitOrLog(event, it) }
+        }
 
     private fun publishTalkie(event: String, value: TalkieEvent) {
         SocketInboundRoute.run { _talkie.emitOrLog(event, value) }

@@ -215,7 +215,7 @@ export default function CommunityLinkScreen() {
         back="communityLinks"
         backLabel={translateLinkFamilies(language, 'linkFamilies.community.back')}
         title={title}
-        more={link === undefined ? undefined : <LinksMoreButton label={translateLinkFamilies(language, 'linkFamilies.more')} onPress={() => setShowingMore(true)} />}
+        more={link === undefined ? undefined : <LinksMoreButton label={translate(language, 'action.more')} onPress={() => setShowingMore(true)} />}
       />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <div className="mx-auto grid max-w-xl gap-5 pb-24 pt-2">

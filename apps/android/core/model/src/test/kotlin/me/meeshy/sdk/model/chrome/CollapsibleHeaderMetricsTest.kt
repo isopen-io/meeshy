@@ -88,10 +88,10 @@ class CollapsibleHeaderMetricsTest {
     }
 
     @Test
-    fun `the pinned chrome is the collapsed bar plus the band row under it, 92 dp`() {
-        assertThat(m.PINNED_BAND_HEIGHT).isEqualTo(48f)
+    fun `the pinned chrome is the collapsed bar plus the band row under it, 98 dp like iOS`() {
+        assertThat(m.PINNED_BAND_HEIGHT).isEqualTo(54f)
         assertThat(m.PINNED_CHROME_HEIGHT).isEqualTo(m.COLLAPSED_HEIGHT + m.PINNED_BAND_HEIGHT)
-        assertThat(m.PINNED_CHROME_HEIGHT).isEqualTo(92f)
+        assertThat(m.PINNED_CHROME_HEIGHT).isEqualTo(98f)
     }
 
     @Test

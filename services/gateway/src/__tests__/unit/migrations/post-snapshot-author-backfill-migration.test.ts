@@ -72,6 +72,39 @@ describe('2026-11-01-post-snapshot-author-backfill.mongodb.js', () => {
     expect([of('b1'), of('b2'), of('b3'), of('b4'), of('a1')]).toEqual(['origin', 'origine-premiere', undefined, 'deja-pose', undefined]);
   });
 
+  it('une chaîne du même lot remonte à l’auteur d’origine, jamais au relayeur (#7422)', () => {
+    const database = fakeDatabase([
+      { _id: 'a1', type: 'STORY', authorId: 'origin', repostOfId: null },
+      { _id: 'c1', type: 'STORY', authorId: 'relayeur', repostOfId: 'a1' },
+      { _id: 'c2', type: 'STORY', authorId: 'relayeur', repostOfId: 'c1' },
+    ]);
+
+    run(database);
+
+    expect(database.docs.slice(1).map((doc) => doc.snapshotAuthorId)).toEqual(['origin', 'origin']);
+  });
+
+  it('rattrape aussi l’auteur de l’AUDIENCE : la source immédiate, jamais l’auteur de l’œuvre revenue (#7422)', () => {
+    const database = fakeDatabase([
+      { _id: 'a1', type: 'STATUS', authorId: 'bob', repostOfId: null },
+      { _id: 'c1', type: 'STATUS', authorId: 'alice', repostOfId: 'a1' },
+      { _id: 'c2', type: 'STATUS', authorId: 'bob', repostOfId: 'c1', snapshotAuthorId: 'bob' },
+      { _id: 'c3', type: 'POST', authorId: 'bob', repostOfId: 'c2' },
+      { _id: 'c4', type: 'POST', authorId: 'bob', repostOfId: 'a1' },
+      { _id: 'o1', type: 'STATUS', authorId: 'bob', repostOfId: null, snapshotAuthorId: 'bob' },
+      { _id: 'o2', type: 'POST', authorId: 'bob', repostOfId: 'o1' },
+    ]);
+
+    run(database);
+
+    const of = (id: string) => database.docs.find((doc) => doc._id === id);
+    expect(['c1', 'c2', 'c3', 'c4'].map((id) => of(id)?.audienceAuthorId)).toEqual(['bob', 'alice', 'alice', 'bob']);
+    expect(['c1', 'c2', 'c3', 'c4'].map((id) => of(id)?.snapshotAuthorId)).toEqual(['bob', 'bob', 'bob', 'bob']);
+    // Source déjà détachée, sans trace : on ne sait pas qui a choisi, rien ne s'écrit et la copie reste fermée.
+    expect(of('o2')).not.toHaveProperty('audienceAuthorId');
+    expect(of('a1')).not.toHaveProperty('audienceAuthorId');
+  });
+
   it('se rejoue sans rien changer', () => {
     const database = fakeDatabase(monde());
     run(database);

@@ -228,7 +228,7 @@ describe('l’écran monté', () => {
     await act(async () => {
       (container.querySelector('[data-my-friend="u-bruno"] [data-friend-row-hit]') as HTMLButtonElement).click();
     });
-    expect(window.location.pathname).toBe('/u/bruno.laurent');
+    expect(window.location.pathname).toBe('/u/bruno_laurent');
   });
 
   test('le clic droit ouvre l’aperçu (B1–B2) ; son « Renommer » ouvre le dialogue de renommage sur le nom affiché', async () => {

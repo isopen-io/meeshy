@@ -14,10 +14,12 @@ import { getCacheStore } from '../../services/CacheStore';
 import { sendSuccess, sendNotFound, sendForbidden, sendBadRequest, sendInternalError, sendError } from '../../utils/response';
 import { dateDeRetrait, depreciee } from '../../utils/deprecation';
 import { evaluerLoiDesChamps, champsDeLaFamille } from './user-field-law';
+import { refusedOnOwnAccount, withoutOwnContacts } from './own-account-law';
 import { logError } from '../../utils/logger.js';
 import { replyIdentifierTaken } from '../../services/admin/admin-identifier-taken';
 import { AccountRemovedError, replyAccountRemoved } from '../../services/admin/admin-account-removed';
 import { replyEmailDomainRefused } from '../../services/auth/email-domain-guard';
+import { replyPhoneCheckUnavailable } from '../../services/auth/phone-check-unavailable';
 import { refreshParticipantNameSnapshots, type AccountNameFields } from '../../services/participantNameSnapshots';
 import { evictFromAdminRooms, isAdminRank } from '../../socketio/evictFromAdminRooms';
 import { announcePlatformRoleCapabilities } from '../../services/conversations/obsoleteCapability';
@@ -244,6 +246,7 @@ function rendreErreur(
   if (replyIdentifierTaken(reply, error)) return;
   if (replyAccountRemoved(reply, error)) return;
   if (replyEmailDomainRefused(reply, error)) return;
+  if (replyPhoneCheckUnavailable(reply, error)) return;
   logError(fastify.log, message, error);
   sendInternalError(reply, 'Internal server error', { message });
 }
@@ -304,7 +307,7 @@ export function registerUserWriteRoutes(fastify: FastifyInstance, deps: Deps): v
     });
   }
 
-  /** La montée d'un handler : la loi des champs, puis la cible. */
+  /** La montée d'un handler : la loi des champs, la cible, puis la loi de son propre compte. */
   async function admettre(
     request: FastifyRequest,
     reply: FastifyReply,
@@ -325,6 +328,7 @@ export function registerUserWriteRoutes(fastify: FastifyInstance, deps: Deps): v
       sendNotFound(reply, 'User not found', { message: 'The requested user does not exist' });
       return null;
     }
+    if (await refusedOnOwnAccount(reply, fastify.prisma, { actorId: moi.id, accountId: cible.id, written: corps })) return null;
     return { moi, motif, cible };
   }
 
@@ -401,7 +405,7 @@ export function registerUserWriteRoutes(fastify: FastifyInstance, deps: Deps): v
           const apres = (profil as Record<string, unknown>)[champ];
           if (avant !== apres) changes[champ] = { before: avant, after: apres };
         }
-        servi = await userManagementService.updateUser(userId, profil);
+        servi = await userManagementService.updateUser(userId, moi.id === cible!.id ? withoutOwnContacts(profil) : profil);
         await tracer(request, { cible: userId, action: UserAuditAction.UPDATE_PROFILE, changes, motif });
         if (NAME_FIELDS.some((champ) => champ in profil)) await propagerLeNom(userId, servi);
       }

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "media_preparing",
+          "status": "android-only"
+        },
+        {
+          "androidName": "media_unreadable",
+          "status": "android-only"
+        },
+        {
+          "androidName": "media_sending",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

@@ -60,12 +60,15 @@
  * donc rien à migrer côté client.
  */
 
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { applyPersonalHistoryHiding } from '../../services/personalHistoryFilter';
-import { GENRES_DE_MEDIA, lireGenres, predicatDeMedia } from './messages-media-kinds';
-import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { GENRES_DE_MEDIA, lireGenres, ouvertureDeMedia, predicatDeMedia, type OuvertureDeMedia } from './messages-media-kinds';
+import { onlyDiscoverable, vanishingFlagsUnlisted } from '../../services/messaging/searchExitLaw';
+import { newestPlace, readVisibleRows } from '../../services/messaging/searchVisibleRows';
 import { withSearchTerm } from '../../services/messaging/searchTermMatch';
-import { messagesWithTranslatedTerm, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
+import { FOUND_ROW_SELECT, messagesWithTranslatedTerm, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
+import { messagesAtRestWithTerm } from './messages-list-at-rest-term';
+import { isAtOrNewerThan, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
 
 /** Les cinq sous-collections que `?view=` sait désigner. */
 export type CollectionView = 'timeline' | 'thread' | 'pinned' | 'search' | 'media';
@@ -98,6 +101,8 @@ export type VueResolue = {
   readonly allowsAround: boolean;
   /** Présent pour `view=search` seulement : le terme, normalisé en minuscules. */
   readonly searchTerm?: string;
+  /** Présent pour `view=media` quand la demande porte sur le TEXTE : de quoi répondre aussi pour un message chiffré au repos. */
+  readonly ouverture?: OuvertureDeMedia;
 };
 
 /** Un refus de VALIDATION, que la route traduit en 400 en nommant le paramètre manquant. */
@@ -140,6 +145,7 @@ function vueDesMedias(params: ParametresDeVue): ResolutionDeVue {
     genre: 'ok',
     view: 'media',
     predicate: predicatDeMedia(genres, terme),
+    ouverture: ouvertureDeMedia(genres, terme),
     orderBy: { createdAt: 'desc' },
     // Même raison que `pinned` : la fenêtre remplirait ses deux moitiés de
     // messages hors de l'index, puis les perdrait au filtrage.
@@ -283,13 +289,41 @@ export const MESSAGES_VIEW_QUERY_PROPERTIES = {
 } as const;
 
 /**
+ * L'index des médias cherché par un MOT compte et pagine en base, sans second
+ * contrôle : une flamme sans durée à plusieurs effets d'apparence, que la liste
+ * de `onlyDiscoverable` n'énumère pas, y répondait au mot (#26907). Ses valeurs
+ * de bits sont donc relevées dans la conversation, puis écartées partout où
+ * l'index se lit : page, total, et messages ouverts.
+ */
+export async function sansFlammeQuiReponde(
+  prisma: Pick<PrismaClient, 'message'>,
+  { conversationId, vue, q }: { readonly conversationId: string; readonly vue: VueResolue; readonly q: string | undefined },
+): Promise<VueResolue> {
+  if (vue.view !== 'media' || !q?.trim()) return vue;
+  const bits = await vanishingFlagsUnlisted(prisma, conversationId);
+  if (bits.length === 0) return vue;
+  const sans = (clause: Prisma.MessageWhereInput): Prisma.MessageWhereInput => ({ AND: [clause, { effectFlags: { notIn: bits } }] });
+  const { ouverture } = vue;
+  return {
+    ...vue,
+    predicate: sans(vue.predicate),
+    ...(ouverture ? { ouverture: { ...ouverture, candidats: sans(ouverture.candidats) } } : {}),
+  };
+}
+
+/**
  * Résout l'ensemble cherché en identifiants — le prédicat que Prisma ne sait
  * pas écrire.
  *
- * Deux moitiés : le terme dans le CONTENU (et le nom d'une pièce), puis dans une
- * TRADUCTION (`messages-list-translated-term.ts`, tout le fil, #26457).
+ * Trois moitiés : le terme dans le CONTENU (et le nom d'une pièce), dans une
+ * TRADUCTION (`messages-list-translated-term.ts`, tout le fil, #26457), et dans
+ * un message CHIFFRÉ AU REPOS (`messages-list-at-rest-term.ts`, #14367).
  *
- * Les DEUX reçoivent la base complète de la route (plancher et masquage
+ * La troisième ouvre un nombre borné de messages, et la première lit un nombre
+ * borné de réponses mortes : arrêtée avant la fin, la recherche rend `stoppedAt`, l'ensemble ne contient rien de plus ancien, et la page
+ * suivante reprend là.
+ *
+ * Les TROIS reçoivent la base complète de la route (plancher et masquage
  * personnel compris) : c'est ici que se joue la garde, pas dans le `findMany`
  * final. Une recherche est la surface la plus révélatrice d'un historique
  * effacé — elle rend un message par son CONTENU, donc en connaître un mot
@@ -299,24 +333,29 @@ export const MESSAGES_VIEW_QUERY_PROPERTIES = {
  * n'entre pas dans l'ensemble : même loi que la route dédiée.
  */
 export async function resolveSearchMessageIds(
-  prisma: Pick<PrismaClient, 'message'>,
-  params: EnsembleDeRechercheParams
-): Promise<string[]> {
-  const { base, hiding, term, wanted } = params;
-  const [parContenu, parTraduction] = await Promise.all([
-    prisma.message.findMany({
-      // Le terme NU : le client Prisma l'échappe (`utils/prisma-literal-text.ts`), l'échapper ici le ferait deux fois.
-      where: applyPersonalHistoryHiding(withSearchTerm(base, term), hiding),
-      orderBy: { createdAt: 'desc' },
-      take: wanted,
-      select: { id: true, createdAt: true, ...SEARCH_EXIT_LAW_SELECT },
-    }) as unknown as Promise<ReadonlyArray<LigneTrouvee>>,
+  prisma: PrismaClient,
+  demande: EnsembleDeRechercheParams
+): Promise<{ readonly ids: string[]; readonly stoppedAt: CursorData | null }> {
+  const params = { ...demande, base: onlyDiscoverable(demande.base) };
+  const { base, hiding, term, wanted, served } = params;
+  // Le terme NU : le client Prisma l'échappe (`utils/prisma-literal-text.ts`), l'échapper ici le ferait deux fois.
+  const portantLeTerme = applyPersonalHistoryHiding(withSearchTerm(base, term), hiding);
+  const enClair = Promise.all([
+    readVisibleRows<LigneTrouvee>(wanted, async (after, take) => (await prisma.message.findMany({
+      where: after ? { AND: [portantLeTerme, keysetBeforeClause(after)] } : portantLeTerme,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
+      select: FOUND_ROW_SELECT,
+    })) as unknown as LigneTrouvee[], served),
     messagesWithTranslatedTerm(prisma, params),
-  ]);
+  ]).then(([parContenu, parTraduction]) => ({ rows: [...parContenu.rows, ...parTraduction], arret: parContenu.rows.length < wanted ? parContenu.bound : null }));
+  const [{ rows: trouvesEnClair, arret }, auRepos] = await Promise.all([enClair, messagesAtRestWithTerm(prisma, params, enClair)]);
+  const stoppedAt = newestPlace([arret, auRepos.stoppedAt]);
 
-  const ordinaires = parContenu.filter(appearsInSearch);
-  const vus = new Set(ordinaires.map((m) => m.id));
-  return [...ordinaires, ...parTraduction.filter((m) => !vus.has(m.id))]
+  const uniques = new Map([...trouvesEnClair, ...auRepos.found].map((m) => [m.id, m]));
+  const ids = [...uniques.values()]
+    .filter((m) => stoppedAt === null || isAtOrNewerThan(m, stoppedAt))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || (a.id < b.id ? 1 : -1))
     .map((m) => m.id);
+  return { ids, stoppedAt };
 }

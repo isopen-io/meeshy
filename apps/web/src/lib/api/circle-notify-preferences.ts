@@ -12,6 +12,7 @@ import { unwrap } from './client';
 import { CIRCLE_NOTIFY_QUERY_KEY } from './me-keys';
 import type { DataSource } from './config';
 import type { ApiResult, HttpTransport } from './http';
+import { holdPreferenceWrite, preferenceWritesSettled } from './preference-writes';
 
 /**
  * **« QUI EST PRÉVENU »** (#14063) — les dix-neuf crans d'entourage que
@@ -99,8 +100,10 @@ export function circleNotifyQueryOptions(deps: CircleNotifyDeps) {
   return {
     queryKey: CIRCLE_NOTIFY_QUERY_KEY,
     staleTime: 30 * 60_000,
-    queryFn: async ({ signal }: { readonly signal?: AbortSignal }) =>
-      unwrap(await loadCircleNotify({ ...deps, ...(signal === undefined ? {} : { signal }) })),
+    queryFn: async ({ signal, client }: { readonly signal?: AbortSignal; readonly client?: object }) => {
+      await preferenceWritesSettled(client, CIRCLE_NOTIFY_QUERY_KEY);
+      return unwrap(await loadCircleNotify({ ...deps, ...(signal === undefined ? {} : { signal }) }));
+    },
   };
 }
 
@@ -117,9 +120,16 @@ export type CircleNotifyEditOutcome =
 export async function performCircleNotifyEdit(
   params: CircleNotifyEdit & { readonly deps: CircleNotifyActionDeps },
 ): Promise<CircleNotifyEditOutcome> {
-  const { key, value, deps } = params;
-  if (!deps.isOnline()) return { status: 'offline' };
+  if (!params.deps.isOnline()) return { status: 'offline' };
+  const release = holdPreferenceWrite(params.deps.queryClient, CIRCLE_NOTIFY_QUERY_KEY);
+  try {
+    return await editCircleNotify(params);
+  } finally {
+    release();
+  }
+}
 
+async function editCircleNotify({ key, value, deps }: CircleNotifyEdit & { readonly deps: CircleNotifyActionDeps }): Promise<CircleNotifyEditOutcome> {
   const write = (next: RelationAudienceChoice) => {
     const current = deps.queryClient.getQueryData<CircleNotifyPreferences>(CIRCLE_NOTIFY_QUERY_KEY);
     if (current !== undefined) deps.queryClient.setQueryData<CircleNotifyPreferences>(CIRCLE_NOTIFY_QUERY_KEY, { ...current, [key]: next });

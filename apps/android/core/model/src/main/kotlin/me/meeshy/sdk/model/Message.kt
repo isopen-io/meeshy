@@ -47,6 +47,8 @@ data class ApiMessageReplyPreview(
     @Serializable(with = ProtectionFlagsSerializer::class)
     val effectFlags: Long? = null,
     val expiresAt: String? = null,
+    /** Durée du cité éphémère, en SECONDES : servie même quand son décompte n'a pas démarré, donc sans [expiresAt]. */
+    val ephemeralDuration: Int? = null,
     val isEncrypted: Boolean? = null,
     val encryptionMode: String? = null,
     /** L'instantané FIGÉ de la pièce NOMMÉE par la réponse (#6164) ; malformé ⇒ `null`, la citation survit. */
@@ -152,6 +154,8 @@ data class ApiMessageSender(
     /** Le décor équipé servi avec l'auteur (#10713) : son contour d'avatar relu hors ligne. */
     @Serializable(with = TolerantServedProfileDecorSerializer::class)
     val profileDecor: ServedProfileDecor? = null,
+    /** L'empreinte de l'identité de son COMPTE (#23242), seule servie avec les identifiants quand il est réduit ([identityRef]). */
+    val identityVersion: String? = null,
 ) {
     /** Le nom affiché : surnom, puis nom du compte imbriqué, puis pseudo, puis identifiant. */
     val name: String
@@ -261,6 +265,9 @@ data class ApiMessage(
     /** Lieu partagé, hissé par la passerelle depuis `metadata.location`. */
     @Serializable(with = TolerantSharedPlaceSerializer::class)
     val location: SharedPlace? = null,
+    /** La sorte de [location], que `message:new` peut dire faute de servir la fiche `metadata` (#26614) ; voir [LocationKind]. */
+    @Serializable(with = TolerantWireStringSerializer::class)
+    val locationKind: String? = null,
     /** Sticker en RACINE ; voir [servedSticker] pour la forme repliée sur `metadata.sticker`. */
     @Serializable(with = WireWorthyStickerSerializer::class)
     val sticker: MessageSticker? = null,

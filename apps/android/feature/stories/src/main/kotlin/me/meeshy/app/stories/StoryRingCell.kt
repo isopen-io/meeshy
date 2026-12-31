@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -51,15 +52,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import me.meeshy.feature.stories.R
+import me.meeshy.sdk.model.appearance.AvatarRingDesign
 import me.meeshy.sdk.model.avatar.AvatarBadgeFrame
+import me.meeshy.sdk.model.avatar.AvatarContext
+import me.meeshy.ui.appearance.rememberAvatarRing
 import me.meeshy.ui.component.MeeshyAvatar
-import me.meeshy.ui.component.avatar.AvatarBadgeLayer
 import me.meeshy.ui.component.avatar.AvatarBadgeScope
 import me.meeshy.ui.component.avatar.avatarBadge
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
@@ -87,8 +91,10 @@ internal fun StoryRingCell(
     onEdit: ((String) -> Unit)? = null,
     onAddStatus: (() -> Unit)? = null,
     onMoodTap: (() -> Unit)? = null,
+    reserve: StoryEntryMetrics.DecorReserve = StoryEntryMetrics.DecorReserve.None,
 ) {
     val haptics = rememberMeeshyHaptics()
+    val contour = rememberAvatarRing(ring.style.decorRing)
     var menuOpen by remember { mutableStateOf(false) }
     val openDescription = tapDescription ?: stringResource(R.string.stories_open, label)
     val reveal = remember { Animatable(if (StoryEntryMetrics.cascadeDelayMillis(cascadeIndex) == null) 1f else 0f) }
@@ -103,6 +109,7 @@ internal fun StoryRingCell(
 
     Column(
         modifier = Modifier
+            .padding(horizontal = if (contour == null) MeeshySpacing.none else reserve.side)
             .width(StoryEntryMetrics.labelWidth)
             .graphicsLayer {
                 alpha = reveal.value
@@ -123,16 +130,13 @@ internal fun StoryRingCell(
             .semantics { role = Role.Button; contentDescription = openDescription },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            StoryRingFrame(ring) {
-                val posesStatus = showAddBadge && onAddStatus != null
-                StoryAvatar(ring, showsPresence = !posesStatus && moodEmoji.isNullOrEmpty())
-                AvatarBadgeLayer(footprint = StoryEntryMetrics.avatar) {
-                    if (showAddBadge) AddBadge(onClick = onAdd)
-                    when {
-                        showAddBadge && onAddStatus != null -> StatusBadge(moodEmoji, onClick = onAddStatus)
-                        !moodEmoji.isNullOrEmpty() -> MoodBadge(moodEmoji, onClick = onMoodTap)
-                    }
+        Box(modifier = Modifier.padding(bottom = reserve.bottom), contentAlignment = Alignment.Center) {
+            val posesStatus = showAddBadge && onAddStatus != null
+            StoryFace(ring, contour, showsPresence = !posesStatus && moodEmoji.isNullOrEmpty()) {
+                if (showAddBadge) AddBadge(onClick = onAdd)
+                when {
+                    showAddBadge && onAddStatus != null -> StatusBadge(moodEmoji, onClick = onAddStatus)
+                    !moodEmoji.isNullOrEmpty() -> MoodBadge(moodEmoji, onClick = onMoodTap)
                 }
             }
             StoryRingMenu(
@@ -229,16 +233,43 @@ internal fun StoryRingMenu(
 /**
  * Le visage d'une tuile. Son point de présence est celui de l'atome ([MeeshyAvatar]), au diamètre et à l'ancre que la
  * loi des ornements donne à l'empreinte de la tuile ; une pastille d'humeur le remplace ([showsPresence] faux).
+ *
+ * Sous le [contour] équipé de l'auteur, l'anneau de story se ramène dedans et les pastilles ([badges]) s'en écartent : c'est
+ * l'atome qui peint les trois ensemble, comme sur iPhone (#26878). Sans contour, l'anneau du rail reste le sien.
  */
 @Composable
-private fun StoryAvatar(ring: StoryRing, showsPresence: Boolean) {
-    MeeshyAvatar(
-        name = ring.displayName,
-        size = StoryEntryMetrics.avatar,
-        containerColor = hexColor(ring.accentHex),
-        presence = if (showsPresence) rememberPresence(ring.userId, ring.servedPresence) else null,
-        imageUrl = ring.avatarUrl,
-    )
+private fun StoryFace(
+    ring: StoryRing,
+    contour: AvatarRingDesign?,
+    showsPresence: Boolean,
+    badges: @Composable AvatarBadgeScope.() -> Unit,
+) {
+    val presence = if (showsPresence) rememberPresence(ring.userId, ring.servedPresence) else null
+    if (contour == null) {
+        StoryRingFrame(ring) {
+            MeeshyAvatar(
+                name = ring.displayName,
+                size = StoryEntryMetrics.avatar,
+                containerColor = hexColor(ring.accentHex),
+                presence = presence,
+                imageUrl = ring.avatarUrl,
+                badges = badges,
+            )
+        }
+        return
+    }
+    Box(Modifier.size(StoryEntryMetrics.ring), contentAlignment = Alignment.Center) {
+        MeeshyAvatar(
+            name = ring.displayName,
+            context = AvatarContext.StoryTray,
+            containerColor = hexColor(ring.accentHex),
+            storyRing = ringState(ring),
+            presence = presence,
+            ring = contour,
+            imageUrl = ring.avatarUrl,
+            badges = badges,
+        )
+    }
 }
 
 /**

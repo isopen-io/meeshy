@@ -38,7 +38,7 @@ const ROW = '507f1f77bcf86cd799431044';
 type Scenario = {
   readonly callerRole?: 'admin' | 'moderator' | 'member' | null;
   readonly isPrivate?: boolean;
-  readonly existing?: { readonly id: string; readonly userId: string; readonly isActive: boolean } | null;
+  readonly existing?: { readonly id: string; readonly userId: string; readonly leftAt: Date | null } | null;
   readonly createdBy?: string;
 };
 
@@ -49,7 +49,7 @@ function makePrisma(s: Scenario = {}) {
       findFirst: jest.fn(async () => ({
         id: COMM,
         isPrivate: s.isPrivate ?? false,
-        isActive: true,
+        deletedAt: null,
         createdBy: s.createdBy ?? CREATOR,
         members: callerRole === null ? [] : [{ role: callerRole }],
       })),
@@ -63,7 +63,7 @@ function makePrisma(s: Scenario = {}) {
         id: ROW, communityId: COMM, userId: s.existing?.userId ?? OTHER, role: args.data.role ?? 'member', isActive: true,
         user: { id: s.existing?.userId ?? OTHER, username: 'bob', displayName: 'Bob', avatar: null },
       })),
-      updateMany: jest.fn(async () => ({ count: s.existing?.isActive === true ? 1 : 0 })),
+      updateMany: jest.fn(async () => ({ count: s.existing?.leftAt === null ? 1 : 0 })),
     },
     user: { findFirst: jest.fn(async (args: { where: { OR?: unknown } }) => (args.where.OR ? null : { id: OTHER })) },
     friendRequest: { findMany: jest.fn(async () => []) },
@@ -97,7 +97,7 @@ describe("l'effectif d'une communauté se diffuse depuis chaque geste (#18766)",
   });
 
   it('quitter annonce un départ de soi-même', async () => {
-    const r = await inject({ callerRole: 'member', existing: { id: ROW, userId: CALLER, isActive: true } }, 'POST', `/communities/${COMM}/leave`);
+    const r = await inject({ callerRole: 'member', existing: { id: ROW, userId: CALLER, leftAt: null } }, 'POST', `/communities/${COMM}/leave`);
     expect(r.status).toBe(200);
     expect(r.announced).toEqual([{ kind: 'left', communityId: COMM, userId: CALLER, reason: 'left' }]);
   });
@@ -115,13 +115,13 @@ describe("l'effectif d'une communauté se diffuse depuis chaque geste (#18766)",
   });
 
   it('changer un rôle annonce le rôle ÉCRIT, sur la personne de la ligne', async () => {
-    const r = await inject({ callerRole: 'admin', existing: { id: ROW, userId: OTHER, isActive: true } }, 'PATCH', `/communities/${COMM}/members/${ROW}/role`, { role: 'moderator' });
+    const r = await inject({ callerRole: 'admin', existing: { id: ROW, userId: OTHER, leftAt: null } }, 'PATCH', `/communities/${COMM}/members/${ROW}/role`, { role: 'moderator' });
     expect(r.status).toBe(200);
     expect(r.announced).toEqual([{ kind: 'role-updated', communityId: COMM, userId: OTHER, role: 'moderator' }]);
   });
 
   it('retirer annonce un retrait', async () => {
-    const r = await inject({ callerRole: 'admin', existing: { id: ROW, userId: OTHER, isActive: true } }, 'DELETE', `/communities/${COMM}/members/${OTHER}`);
+    const r = await inject({ callerRole: 'admin', existing: { id: ROW, userId: OTHER, leftAt: null } }, 'DELETE', `/communities/${COMM}/members/${OTHER}`);
     expect(r.status).toBe(200);
     expect(r.announced).toEqual([{ kind: 'left', communityId: COMM, userId: OTHER, reason: 'removed' }]);
   });
@@ -149,7 +149,7 @@ describe("un geste refusé ou sans effet n'annonce rien", () => {
   });
 
   it("ajouter quelqu'un de déjà membre ne change rien, donc n'annonce rien", async () => {
-    const r = await inject({ callerRole: 'admin', existing: { id: ROW, userId: OTHER, isActive: true } }, 'POST', `/communities/${COMM}/members`, { userId: OTHER });
+    const r = await inject({ callerRole: 'admin', existing: { id: ROW, userId: OTHER, leftAt: null } }, 'POST', `/communities/${COMM}/members`, { userId: OTHER });
     expect(r.status).toBe(200);
     expect(r.announced).toEqual([]);
   });

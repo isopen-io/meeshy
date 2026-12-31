@@ -6,6 +6,7 @@ import { dayLabel, time } from '@/lib/grouping';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { impact } from '@/lib/view/haptics';
+import { useLayerPresence } from '@/lib/view/layer-presence';
 import {
   messageSwipeOffset,
   messageSwipeOutcome,
@@ -16,6 +17,8 @@ import {
   type MessageSwipeRules,
   type SwipeOutcome,
 } from '@/lib/view/swipe';
+
+import { meeshyMotion } from './kit/meeshy-motion';
 
 /**
  * **GLISSER UN MESSAGE : → RÉPONDRE, ← TRANSFÉRER** (#7559) — miroir de
@@ -65,6 +68,55 @@ const reducedMotion = (): boolean =>
 const SWALLOW_CLICK_MS = 400;
 
 const SPRING_BACK = 'transform var(--motion-morph-duration) var(--motion-morph)';
+
+/** Ce que la rangée découvre s'éteint le temps qu'elle revienne (#18324), sans le rebond du ressort. */
+const FADE_BACK = 'opacity var(--motion-morph-duration) ease-out';
+
+/** Ce que la rangée libère en glissant : l'heure, puis le geste armé. `offset` est le dernier écart montré. */
+function SwipeIndicator({
+  offset,
+  outcome,
+  sign,
+  leaving,
+  createdAt,
+  locale,
+}: {
+  readonly offset: number;
+  readonly outcome: SwipeOutcome | null;
+  readonly sign: 1 | -1;
+  readonly leaving: boolean;
+  readonly createdAt: Date | string;
+  readonly locale: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      data-message-swipe-indicator={outcome ?? 'stamp'}
+      className="pointer-events-none absolute inset-y-0 grid place-items-center"
+      style={{
+        /* Le bord que la rangée LIBÈRE en glissant. */
+        ...(offset * sign > 0 ? { left: 0 } : { right: 0 }),
+        width: Math.max(64, Math.abs(offset)),
+        opacity: leaving ? 0 : Math.min(1, Math.abs(offset) / 24),
+        transition: leaving ? FADE_BACK : 'none',
+        color: outcome === null ? 'var(--color-ios-ink-3)' : 'var(--accent, var(--color-ios-brand))',
+      }}
+    >
+      {outcome === null ? (
+        <span className="flex flex-col items-center text-time leading-tight">
+          <span>{dayLabel(createdAt, { locale })}</span>
+          <span className="font-semibold">{time(createdAt)}</span>
+        </span>
+      ) : (
+        <span style={{ transform: `scale(${0.8 + 0.2 * swipeProgress(offset)})` }}>
+          <span data-message-swipe-armed className="message-swipe-armed">
+            <GlyphSvg glyph={outcome === 'reply' ? THREAD_STATES_GLYPHS.arrowBendUpLeft : THREAD_STATES_GLYPHS.arrowBendUpRight} size={22} />
+          </span>
+        </span>
+      )}
+    </span>
+  );
+}
 
 export function MessageSwipe({
   actions,
@@ -166,7 +218,7 @@ export function MessageSwipe({
 
   const outcome = rules === undefined ? null : messageSwipeOutcome(offset, rules);
   const physical = offset * sign;
-  const progress = swipeProgress(offset);
+  const indicator = useLayerPresence(Math.abs(offset) > 8 ? { offset, outcome } : null, meeshyMotion.morph.durationMs);
   const replyable = actions !== undefined && actions.canReply;
   const language = currentInterfaceLanguage();
 
@@ -182,33 +234,7 @@ export function MessageSwipe({
       onPointerCancel={reset}
       onClickCapture={onClickCapture}
     >
-      {Math.abs(offset) > 8 ? (
-        <span
-          aria-hidden
-          data-message-swipe-indicator={outcome ?? 'stamp'}
-          className="pointer-events-none absolute inset-y-0 grid place-items-center"
-          style={{
-            /* Le bord que la rangée LIBÈRE en glissant. */
-            ...(physical > 0 ? { left: 0 } : { right: 0 }),
-            width: Math.max(64, Math.abs(offset)),
-            opacity: Math.min(1, Math.abs(offset) / 24),
-            color: outcome === null ? 'var(--color-ios-ink-3)' : 'var(--accent, var(--color-ios-brand))',
-          }}
-        >
-          {outcome === null ? (
-            <span className="flex flex-col items-center text-time leading-tight">
-              <span>{dayLabel(createdAt, { locale })}</span>
-              <span className="font-semibold">{time(createdAt)}</span>
-            </span>
-          ) : (
-            <span style={{ transform: `scale(${0.8 + 0.2 * progress})` }}>
-              <span data-message-swipe-armed className="message-swipe-armed">
-                <GlyphSvg glyph={outcome === 'reply' ? THREAD_STATES_GLYPHS.arrowBendUpLeft : THREAD_STATES_GLYPHS.arrowBendUpRight} size={22} />
-              </span>
-            </span>
-          )}
-        </span>
-      ) : null}
+      {indicator.value === null ? null : <SwipeIndicator {...indicator.value} sign={sign} leaving={indicator.leaving} createdAt={createdAt} locale={locale} />}
       <div
         data-message-swipe-content
         style={{

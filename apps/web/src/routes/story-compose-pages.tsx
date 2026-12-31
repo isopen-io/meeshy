@@ -5,8 +5,14 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { STORY_PLAIN_BACKGROUND } from '@/lib/stories/story-document';
 import { isStudioPagePublishable, type StudioPage } from '@/lib/stories/studio-page';
+import { firstFrameSrc } from '@/lib/media/local-media';
+import { useFlip } from '@/lib/use-flip';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
+import { INFORM_FADE, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
+import { REORDER_FLIP_DURATION_MS, REORDER_FLIP_EASING } from '@/lib/view/list-reorder-flip';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { MeeshyDeleteDot } from '@/components/kit/meeshy-delete-dot';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { useArrivalRebound } from '@/routes/studio-rebound';
 
 /**
@@ -36,10 +42,19 @@ const RAIL_GAP = 8;
 
 const pageSelector = (id: string): string => `[data-story-studio-page="${CSS.escape(id)}"]`;
 const BADGE_BITE = 10;
+const DELETE_KEY = ':delete';
+const tileMayExit = (key: string): boolean => !key.endsWith(DELETE_KEY);
+const TILE_RING = 20;
+
+/** LA MONTÉE D'UNE PAGE (#26812) — la part moyenne de ses médias en vol, `null` quand rien ne monte. */
+function climbOf(page: StudioPage): number | null {
+  const parts = [page.background, page.overlay, page.sound].flatMap((asset) => (asset?.upload.phase === 'uploading' ? [asset.upload.progress] : []));
+  return parts.length === 0 ? null : parts.reduce((sum, part) => sum + part, 0) / parts.length;
+}
 
 export function StudioPageRail({
   lang,
-  pages,
+  pages: served,
   currentPageId,
   onSelect,
   onDelete,
@@ -64,6 +79,10 @@ export function StudioPageRail({
    */
   readonly locked?: boolean;
 }) {
+  /* Le rail fond quand il n'a plus qu'une scène à montrer (#18335). */
+  const rail = useLayerPresence(served.length > 1 ? served : null);
+  const pages = rail.value ?? served;
+  const order = pages.map((page) => page.id).join('\n');
   const railRef = useRef<HTMLDivElement | null>(null);
   const [asking, setAsking] = useState<{ readonly id: string; readonly index: number } | null>(null);
   useArrivalRebound(
@@ -77,37 +96,42 @@ export function StudioPageRail({
     setAsking(null);
     requestAnimationFrame(() => railRef.current?.querySelector<HTMLElement>('[data-story-studio-page][aria-current="true"]')?.focus());
   };
-  if (pages.length <= 1) return <span aria-hidden="true" className="min-w-0 flex-1" />;
+  if (rail.value === null) return <span aria-hidden="true" className="min-w-0 flex-1" />;
   return (
     <div
       ref={railRef}
       role="group"
       aria-label={locked ? undefined : translate(lang, 'story.studio.pages.label')}
       data-story-studio-page-rail
-      className="scrollbar-none flex min-w-0 flex-1 items-start overflow-x-auto"
-      style={{ gap: RAIL_GAP }}
-      inert={locked}
+      className="scrollbar-none relative flex min-w-0 flex-1 items-start overflow-x-auto"
+      {...layerMotion(rail.leaving, { ...INFORM_FADE, gap: RAIL_GAP })}
+      inert={locked || rail.leaving}
     >
-      {pages.flatMap((page, index) => {
-        const current = page.id === currentPageId;
-        const tile = (
-          <StudioPageTile
-            key={page.id}
-            lang={lang}
-            id={page.id}
-            index={index}
-            count={pages.length}
-            current={current}
-            failed={!isStudioPagePublishable(page)}
-            previewUrl={page.background?.previewUrl ?? null}
-            mediaType={page.background?.mediaType ?? null}
-            onSelect={onSelect}
-          />
-        );
-        return current && !locked && onDelete !== undefined
-          ? [tile, <StudioPageDelete key={`${page.id}:delete`} lang={lang} id={page.id} index={index} onAsk={ask} />]
-          : [tile];
-      })}
+      <ExitPresence scope="studio-pages" mayExit={tileMayExit}>
+        {pages.flatMap((page, index) => {
+          const current = page.id === currentPageId;
+          const tile = (
+            <StudioPageTile
+              key={page.id}
+              lang={lang}
+              id={page.id}
+              index={index}
+              count={pages.length}
+              current={current}
+              failed={!isStudioPagePublishable(page)}
+              /* La page courante dit sa montée sur sa ligne ; une retouche (sans corbeille) ne monte rien. */
+              climb={current || onDelete === undefined ? null : climbOf(page)}
+              previewUrl={page.background?.previewUrl ?? null}
+              mediaType={page.background?.mediaType ?? null}
+              order={order}
+              onSelect={onSelect}
+            />
+          );
+          return current && !locked && onDelete !== undefined
+            ? [tile, <StudioPageDelete key={`${page.id}${DELETE_KEY}`} lang={lang} id={page.id} index={index} onAsk={ask} />]
+            : [tile];
+        })}
+      </ExitPresence>
       {asking === null || onDelete === undefined ? null : (
         <ConfirmDialog
           name="studio-page-delete"
@@ -133,8 +157,10 @@ const StudioPageTile = memo(function StudioPageTile({
   count,
   current,
   failed,
+  climb,
   previewUrl,
   mediaType,
+  order,
   onSelect,
 }: {
   readonly lang: InterfaceLanguage;
@@ -143,18 +169,27 @@ const StudioPageTile = memo(function StudioPageTile({
   readonly count: number;
   readonly current: boolean;
   readonly failed: boolean;
+  /** `null` : rien ne monte ; 0 : aucun octet n'est encore parti. */
+  readonly climb: number | null;
   readonly previewUrl: string | null;
   readonly mediaType: 'image' | 'video' | null;
+  /** L'ordre du rail : la vignette glisse vers sa nouvelle place quand il change. */
+  readonly order: string;
   readonly onSelect: (id: string) => void;
 }) {
   const position = translate(lang, 'story.studio.page.position', { index: String(index + 1), count: String(count) });
+  const ref = useRef<HTMLButtonElement | null>(null);
+  const leaving = useExitMotion(ref, 'lift');
+  useFlip(ref, { key: leaving ? null : order, duration: REORDER_FLIP_DURATION_MS, easing: REORDER_FLIP_EASING });
   return (
     <button
+      ref={ref}
       type="button"
       data-story-studio-page={id}
       data-story-studio-page-tile
       {...(failed ? { 'data-page-phase': 'failed' } : {})}
       aria-current={current ? 'true' : undefined}
+      aria-busy={climb === null ? undefined : true}
       aria-label={failed ? `${position} — ${translate(lang, 'story.studio.page.failed')}` : position}
       onClick={() => onSelect(id)}
       className="relative grid shrink-0 place-items-center rounded focus-visible:outline-2"
@@ -173,11 +208,16 @@ const StudioPageTile = memo(function StudioPageTile({
       >
         {previewUrl === null ? null : mediaType === 'video' ? (
           // eslint-disable-next-line jsx-a11y/media-has-caption -- vignette muette et décorative, pas un lecteur.
-          <video src={previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+          <video src={firstFrameSrc(previewUrl)} muted playsInline preload="metadata" className="h-full w-full object-cover" />
         ) : (
           <img src={previewUrl} alt="" decoding="async" className="h-full w-full object-cover" />
         )}
       </span>
+      {climb === null ? null : (
+        <span className="absolute inset-0 grid place-items-center">
+          <MeeshyProgressRing progress={climb > 0 ? climb : null} label={null} diameter={TILE_RING} tone="deep" scrim />
+        </span>
+      )}
       {failed ? (
         <span
           aria-hidden="true"

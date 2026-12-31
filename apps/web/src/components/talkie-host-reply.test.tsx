@@ -21,9 +21,9 @@ import { TalkieHost } from './talkie-host';
 /**
  * **LE TALKIE REÇU SE COUPE OU SE RÉPOND DEPUIS LE BANDEAU DU HAUT, ET MET EN PAUSE CE QU'ON ÉCOUTAIT** (#18822,
  * jumelle web de #18820) — « Couper » tant que la voix sonne ; un micro « Parler » à maintenir, seulement si
- * l'émission vers ce correspondant est ouverte (rien de grisé) ; répondre fait taire la voix reçue (sinon le micro
- * la renverrait) et le bandeau reste jusqu'à ce que la réponse soit partie. Ce qui jouait dans l'app se tait pendant
- * la voix, puis reprend.
+ * l'émission vers ce correspondant est ouverte (rien de grisé) ; répondre ne coupe pas la voix reçue (#26825 : on
+ * reçoit pendant qu'on parle, et l'écho est l'affaire du micro, ouvert avec `echoCancellation`) et le bandeau reste
+ * jusqu'à ce que la réponse soit partie. Ce qui jouait dans l'app se tait pendant la voix, puis reprend.
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -144,18 +144,35 @@ describe('le bandeau du talkie reçu', () => {
     expect(talkButton()).toBeNull();
   });
 
-  test('maintenir « Parler » fait taire la voix reçue, ouvre talkie:start vers celui qui parle, et le bandeau reste sans « Couper »', async () => {
+  test('maintenir « Parler » laisse la voix reçue continuer, avec « Couper », et ouvre talkie:start vers celui qui parle', async () => {
     appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
     const { slot, store, emitted, silenced } = harness();
     store.getState().open(incoming());
     await mount(slot);
     await settle();
     await key('keydown');
-    expect(silenced).toEqual(['t1']);
-    expect(store.getState().active).toHaveLength(0);
+    expect(silenced).toEqual([]);
+    expect(store.getState().active).toHaveLength(1);
     expect(emitted[0]).toEqual({ event: TALKIE_CLIENT_EVENTS.TALKIE_START, payload: { toUserId: ADA, codec: 'aac-adts' } });
     expect(talkButton()?.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('[data-talkie-mute="t1"]')).not.toBeNull();
+    await key('keyup');
+    expect(emitted.some((entry) => entry.event === TALKIE_CLIENT_EVENTS.TALKIE_END)).toBe(true);
+    expect(silenced).toEqual([]);
+  });
+
+  test('la voix reçue qui finit pendant la réponse retire « Couper » et laisse la prise de parole ouverte', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
+    const { slot, store, emitted } = harness();
+    store.getState().open(incoming());
+    await mount(slot);
+    await settle();
+    await key('keydown');
+    await act(async () => store.getState().close('t1'));
+    await settle();
     expect(document.querySelector('[data-talkie-mute]')).toBeNull();
+    expect(talkButton()?.getAttribute('aria-pressed')).toBe('true');
+    expect(emitted.some((entry) => entry.event === TALKIE_CLIENT_EVENTS.TALKIE_END)).toBe(false);
     await key('keyup');
     expect(emitted.some((entry) => entry.event === TALKIE_CLIENT_EVENTS.TALKIE_END)).toBe(true);
   });
@@ -187,7 +204,7 @@ describe('le bandeau du talkie reçu', () => {
     expect(coordinator.interrupted()).toBe(false);
   });
 
-  test('répondre garde ce qui jouait en pause tant qu’on parle, et le rend au relâcher', async () => {
+  const replyWhilePlaying = async () => {
     appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
     const coordinator = createMediaCoordinator();
     const calls = { pause: 0, resume: 0 };
@@ -197,9 +214,25 @@ describe('le bandeau du talkie reçu', () => {
     await mount(slot);
     await settle();
     await key('keydown');
+    return { store, coordinator, calls };
+  };
+
+  test('la voix finit pendant qu’on répond : ce qui jouait reste en pause, et reprend au relâcher', async () => {
+    const { store, coordinator, calls } = await replyWhilePlaying();
+    await act(async () => store.getState().close('t1'));
     expect(coordinator.interrupted()).toBe(true);
     expect(calls.resume).toBe(0);
     await key('keyup');
+    expect(coordinator.interrupted()).toBe(false);
+    expect(calls.resume).toBe(1);
+  });
+
+  test('on relâche avant la fin de la voix : ce qui jouait reste en pause, et reprend quand elle se tait', async () => {
+    const { store, coordinator, calls } = await replyWhilePlaying();
+    await key('keyup');
+    expect(coordinator.interrupted()).toBe(true);
+    expect(calls.resume).toBe(0);
+    await act(async () => store.getState().close('t1'));
     await settle();
     expect(coordinator.interrupted()).toBe(false);
     expect(calls.resume).toBe(1);

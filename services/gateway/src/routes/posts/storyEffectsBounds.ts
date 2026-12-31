@@ -1,13 +1,14 @@
 import { z } from 'zod';
+import { CANVAS_SCENES_MAX } from '@meeshy/shared/types/canvas-v3';
 import { sceneLinkPayloadIssues } from '@meeshy/shared/utils/scene-link';
 
 /**
  * Les BORNES que la passerelle impose à ce que `StoryEffectsSchema` laisse passer en `passthrough` (#13586).
  *
  * Le chemin v3 NON strict (sans `CANVAS_V3_WRITE_STRICT`, éteint en production) ne valide aucune scène : un
- * document `v:3` n'était borné que par les 256 KB globaux, et pouvait imposer aux lecteurs une durée de 1e308
+ * document `v:3` n'était borné que par les 256 KB d'alors, et pouvait imposer aux lecteurs une durée de 1e308
  * ou des keyframes à ±1e308. Ces schémas bornent les GRANDEURS NUMÉRIQUES (finies, dans les plages que les
- * composeurs écrivent) et le nombre de scènes (10, plafond des trois composeurs).
+ * composeurs écrivent) et le nombre de scènes (`CANVAS_SCENES_MAX`, plafond des trois composeurs).
  *
  * L'échelle n'a pas de plafond (#14298) : un objet s'agrandit sans limite chez les trois composeurs, et la passerelle
  * n'en exige qu'un nombre fini, positif ou nul.
@@ -17,10 +18,10 @@ import { sceneLinkPayloadIssues } from '@meeshy/shared/utils/scene-link';
  * `AddKeyframeCommand`), et les traductions sont écrites par le serveur lui-même, puis renvoyées par le client
  * à l'édition. Un plafond plus bas que ce que publie un client installé refuserait sa publication entière
  * (400 `VALIDATION_ERROR`) — et rendrait inéditable une story déjà stockée. Le volume reste borné par les
- * 256 KB de `StoryEffectsSchema`. Tout le reste voyage (`passthrough`).
+ * `STORY_EFFECTS_MAX_BYTES`. Tout le reste voyage (`passthrough`).
  */
 
-export const STORY_SCENES_MAX = 10;
+export const STORY_SCENES_MAX = CANVAS_SCENES_MAX;
 const STORY_SECONDS_MAX = 86400;
 
 export const StoryTimelineDurationSchema = z.number().finite().min(0).max(STORY_SECONDS_MAX).nullish();

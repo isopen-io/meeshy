@@ -6,13 +6,16 @@ import java.io.File
 import org.junit.Test
 
 /**
- * LES BADGES D'UN AVATAR SE PEIGNENT AU-DESSUS DE TOUT CE QUI L'ENTOURE (#25388). `MeeshyAvatar` pose son point de
- * présence, son humeur et sa pastille de cercle dans sa couche de badges, au-dessus du visage et de sa décoration —
- * mais un HÔTE peut encore les défaire :
+ * RIEN NE COUVRE NI NE ROGNE LES BADGES D'UN AVATAR (#25388, #20532). `MeeshyAvatar` pose son point de présence, son
+ * humeur et sa pastille de cercle dans sa couche de badges, hors de la décoration : ils débordent donc l'empreinte —
+ * et un HÔTE peut encore les défaire :
  *  (a) par le `modifier` qu'il passe à l'avatar : un `border` se peint APRÈS le contenu, donc par-dessus les badges ;
- *      un `clip` (ou une `shadow`, qui rogne par défaut) coupe ce qui déborde de l'empreinte ;
+ *      un `clip` (ou une `shadow`, qui rogne par défaut) coupe ce qui déborde de l'empreinte. Un `modifier` déclaré plus
+ *      haut dans un `val` se lit à sa déclaration ;
  *  (b) par la `Box` qui l'enveloppe, cernée ou rognée, quand l'avatar porte des badges (présence, humeur, « ici »,
- *      cercle, écoute, badges de l'hôte).
+ *      cercle, écoute, badges de l'hôte) ;
+ *  (c) par la `Row` ou la `Column` rognée, sans aucune marge, qui l'enveloppe quand l'avatar porte un contour : ses
+ *      badges s'écartent alors de plusieurs dp. Avec une marge, seul un témoin de rendu dit si elle suffit.
  *
  * Le remède est `Modifier.avatarCutout` (un aplat peint DERRIÈRE l'avatar) ou `Modifier.avatarRimBehind` (le contour
  * d'un hôte plus large, peint derrière son contenu). Jumelle de `AvatarBadgesAboveDecorationSourceGuardTests`
@@ -57,6 +60,27 @@ class AvatarBadgesAboveDecorationSourceGuardTest {
         assertThat(AvatarCallScanner.faults(bordered)).hasSize(1)
         assertThat(AvatarCallScanner.faults(wrapped)).hasSize(1)
         assertThat(AvatarCallScanner.faults(shadowed)).hasSize(1)
+    }
+
+    @Test
+    fun `le detecteur lit un modifier declare plus haut et une Row rognee sans marge autour d'un avatar a contour`() {
+        val declared = """
+            val face = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onTap)
+            MeeshyAvatar(name = n, size = 32.dp, presence = presence, modifier = face)
+        """.trimIndent()
+        val row = """
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = base.clip(shape).clickable(onClick = onTap)) {
+                MeeshyAvatar(name = n, size = 22.dp, presence = presence, decorRing = ring)
+            }
+        """.trimIndent()
+
+        assertThat(AvatarCallScanner.faults(declared)).hasSize(1)
+        assertThat(AvatarCallScanner.faults(row)).hasSize(1)
+        assertThat(AvatarCallScanner.faults(declared.replace(".clip(CircleShape)", ".size(32.dp)"))).isEmpty()
+        assertThat(AvatarCallScanner.faults(row.replace(".clickable(onClick = onTap)", ".padding(vertical = 12.dp)"))).isEmpty()
+        assertThat(AvatarCallScanner.faults(row.replace(", decorRing = ring", ""))).isEmpty()
     }
 
     @Test
@@ -107,7 +131,7 @@ class AvatarBadgesAboveDecorationSourceGuardTest {
     }
 }
 
-/** La lecture d'un appel `MeeshyAvatar(…)`, de son `modifier` et de la `Box` qui l'enveloppe. */
+/** La lecture d'un appel `MeeshyAvatar(…)`, de son `modifier` et du conteneur qui l'enveloppe. */
 private object AvatarCallScanner {
     private val CALL = Regex("""(?<![\w.])MeeshyAvatar\(""")
     private val BLOCK_COMMENT = Regex("""(?s)/\*.*?\*/""")
@@ -118,6 +142,14 @@ private object AvatarCallScanner {
 
     /** Ce qui cerne ou rogne une Box qui enveloppe un avatar. */
     private val WRAPPER_FAULT = Regex("""\.(border|clip)\(""")
+
+    /** Une Row ou une Column rognée, sans aucune marge posée après la découpe. */
+    private val TIGHT_CLIP = Regex("""(?s)\.clip\((?!.*\.padding\()""")
+
+    /** Un avatar qui peut porter un contour : ses badges s'écartent alors de l'empreinte. */
+    private val CARRIES_DECORATION = Regex("""\b(decorRing|ring)\s*=""")
+
+    private val IDENTIFIER = Regex("""^\w+$""")
 
     /** Un avatar qui porte des badges : présence, humeur, « ici », cercle, écoute, ou ceux de l'hôte. */
     private val CARRIES_BADGES = Regex("""\b(presence|moodEmoji|here|userId|circleUserId|listenedUserId|badges|onDotTap)\s*=""")
@@ -135,12 +167,41 @@ private object AvatarCallScanner {
     fun faults(code: String): List<String> = calls(code).flatMap { call ->
         val arguments = code.substring(call.first + 1, call.last)
         val line = code.substring(0, call.first).count { it == '\n' } + 1
-        val own = topLevelModifier(arguments)?.takeIf { OVER_THE_BADGES.containsMatchIn(it) }
+        val own = topLevelModifier(arguments)?.let { declaration(code, it, call.first) }?.takeIf { OVER_THE_BADGES.containsMatchIn(it) }
             ?.let { "ligne $line : le modifier de l'avatar se peint par-dessus ses badges" }
-        val wrapper = wrappingBoxArguments(code, call.first)
+        val wrapper = wrapperArguments(code, call.first, setOf("Box"))
             ?.takeIf { CARRIES_BADGES.containsMatchIn(arguments) && WRAPPER_FAULT.containsMatchIn(it) }
             ?.let { "ligne $line : la Box qui l'enveloppe le cerne ou le rogne" }
-        listOfNotNull(own, wrapper)
+        val tight = wrapperArguments(code, call.first, setOf("Row", "Column"))
+            ?.takeIf { CARRIES_DECORATION.containsMatchIn(arguments) && TIGHT_CLIP.containsMatchIn(it) }
+            ?.let { "ligne $line : la rangée qui l'enveloppe le rogne sans marge" }
+        listOfNotNull(own, wrapper, tight)
+    }
+
+    /** [modifier], ou la déclaration du `val` qu'il nomme : la dernière qui précède l'appel. */
+    private fun declaration(code: String, modifier: String, before: Int): String {
+        val name = modifier.trim()
+        if (!IDENTIFIER.matches(name)) return modifier
+        val declared = Regex("""\bval\s+$name\b[^=\n]*=""").findAll(code.substring(0, before)).lastOrNull() ?: return modifier
+        val start = declared.range.last + 1
+        var depth = 0
+        var index = start
+        while (index < before) {
+            when (code[index]) {
+                '(', '[', '{' -> depth++
+                ')', ']', '}' -> depth--
+                '\n' -> if (depth <= 0 && !continues(code, index, start)) return code.substring(start, index)
+            }
+            index++
+        }
+        return code.substring(start, before)
+    }
+
+    /** L'expression se poursuit-elle après ce saut de ligne : rien d'écrit encore, un appel chaîné, un `else` ? */
+    private fun continues(code: String, newline: Int, start: Int): Boolean {
+        if (code.substring(start, newline).isBlank()) return true
+        val next = code.substring(newline).trimStart()
+        return next.startsWith(".") || next.startsWith("else") || next.startsWith("?")
     }
 
     /** L'argument `modifier = …` de l'appel, jusqu'à la virgule de premier niveau qui le termine. */
@@ -172,8 +233,8 @@ private object AvatarCallScanner {
             }
         }
 
-    /** Les arguments de la `Box(…) {` dont l'avatar est un enfant direct ; `null` sinon. */
-    private fun wrappingBoxArguments(code: String, callStart: Int): String? {
+    /** Les arguments du conteneur, l'un de [names], dont l'avatar est un enfant direct ; `null` sinon. */
+    private fun wrapperArguments(code: String, callStart: Int, names: Set<String>): String? {
         val brace = unmatchedOpening(code, callStart - 1) ?: return null
         if (code[brace] != '{') return null
         var index = brace - 1
@@ -181,7 +242,7 @@ private object AvatarCallScanner {
         if (index < 0 || code[index] != ')') return null
         val open = unmatchedOpening(code, index - 1) ?: return null
         val name = code.substring(0, open).takeLastWhile { it.isLetterOrDigit() || it == '_' }
-        return if (name == "Box") code.substring(open + 1, index) else null
+        return if (name in names) code.substring(open + 1, index) else null
     }
 
     private fun unmatchedOpening(code: String, from: Int): Int? {

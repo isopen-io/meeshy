@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { impact } from '@/lib/view/haptics';
-import { FEED_GLYPHS } from '@/components/glyphs-feed';
+import { COMPOSER_LINE_GLYPHS } from '@/components/glyphs-composer-line';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { deviceComposerFoldMemory, type ComposerFoldMemory } from '@/lib/view/composer-fold-memory';
@@ -139,8 +139,9 @@ export function ThreadComposerFold({
           <MeeshyGlassButton
             label={waiting ? `${translate(language, 'conversation.composer.unfold')}, ${translate(language, 'composer.line.pending')}` : translate(language, 'conversation.composer.unfold')}
             badge={waiting ? <span data-composer-pending-dot="" className="block size-2.5 rounded-full" style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))' }} /> : null}
-            glyph={<GlyphSvg glyph={FEED_GLYPHS.chatCircle} size={20} />}
-            glyphTint="var(--accent, var(--color-ios-brand))"
+            glyph={<GlyphSvg glyph={COMPOSER_LINE_GLYPHS.chatCircleFill} size={20} />}
+            tone="theme"
+            tint="card"
             activation={{ expanded: false, controls: bodyId }}
             haptic="none"
             data={{ 'data-composer-unfold': '' }}

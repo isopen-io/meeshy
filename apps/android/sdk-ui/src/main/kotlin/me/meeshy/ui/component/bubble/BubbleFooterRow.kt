@@ -21,12 +21,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.component.kit.TranslationActionMark
+import me.meeshy.ui.component.kit.TranslationMarkFace
 import me.meeshy.ui.component.kit.translationTakesOwnLine
 import me.meeshy.ui.theme.MeeshyMessageStateColors
 import me.meeshy.ui.component.protection.FlameEyeGlyph
@@ -81,7 +83,7 @@ internal fun BubbleFooterRow(
 ) {
     val metaColor = if (content.isOutgoing) onColor.copy(alpha = 0.7f) else MeeshyTheme.tokens.textMuted
     val identityName = content.senderName?.takeIf { content.showSenderName && !content.isOutgoing }
-    if (onShowLanguage != null && content.translation != TranslationAction.None && translationTakesOwnLine()) {
+    if (onShowLanguage != null && content.markedTranslation != TranslationAction.None && translationTakesOwnLine()) {
         Column(modifier) {
             BubbleFooterMark(content, onColor, metaColor, onShowLanguage, onTranslate)
             BubbleFooterRow(content, onColor, onSenderTap = onSenderTap, onShowReadStatus = onShowReadStatus)
@@ -127,14 +129,19 @@ private fun BubbleIdentityFooter(
         modifier = modifier,
     ) {
         Box {
-            val avatarModifier = Modifier
-                .clip(CircleShape)
-                .let { base ->
-                    if (onSenderTap == null) base
-                    else base.pressable().clickable(onClickLabel = profileLabel, role = Role.Button, onClick = onSenderTap)
-                }
+            val avatarModifier = if (onSenderTap == null) {
+                Modifier
+            } else {
+                Modifier.pressable().clickable(
+                    interactionSource = null,
+                    indication = ripple(bounded = false, radius = (AvatarContext.MessageBubble.size / 2).dp),
+                    onClickLabel = profileLabel,
+                    role = Role.Button,
+                    onClick = onSenderTap,
+                )
+            }
             if (content.senderIsAnonymous) {
-                BubbleSenderGhost(size = AvatarContext.MessageBubble.size.dp, color = senderColor, modifier = avatarModifier)
+                BubbleSenderGhost(size = AvatarContext.MessageBubble.size.dp, color = senderColor, modifier = Modifier.clip(CircleShape).then(avatarModifier))
             } else {
                 MeeshyAvatar(
                     name = name,
@@ -225,12 +232,13 @@ private fun BubbleMetaLeading(
 @Composable
 private fun BubbleFooterMark(content: BubbleContent, onColor: Color, metaColor: Color, onShowLanguage: (String?) -> Unit, onTranslate: (() -> Unit)?) {
     TranslationActionMark(
-        action = content.translation,
+        action = content.markedTranslation,
         onToggle = onShowLanguage,
         tint = metaColor,
         statusInk = onColor.takeIf { content.isOutgoing },
         onExplore = onTranslate,
         listens = content.listensToTranslation,
+        face = TranslationMarkFace.Flag(content.originalLanguage),
     )
 }
 

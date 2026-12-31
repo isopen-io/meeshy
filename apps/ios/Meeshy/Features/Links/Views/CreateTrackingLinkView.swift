@@ -77,7 +77,7 @@ struct CreateTrackingLinkView: View {
             LinksFormField(label: LinkCreationCopy.externalLabel, prompt: "https://", text: $draft.externalAddress,
                            input: .token, caption: draft.showsAddressError ? LinkCreationCopy.externalInvalid : nil)
         case .conversation:
-            TrackingConversationPicker(conversations: (conversationList?.conversations ?? []).filter { $0.type != .direct },
+            TrackingConversationPicker(conversations: (conversationList.map { $0.shelves.scope.nameable($0.conversations) } ?? []).filter { $0.type != .direct },
                                        selection: draft.content, onPick: { pick($0) })
         case .profile:
             EmptyView()

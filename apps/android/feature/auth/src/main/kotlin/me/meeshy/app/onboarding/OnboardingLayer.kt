@@ -122,7 +122,7 @@ fun OnboardingLayer(
     val profileEditor = rememberEntityImageRetouch { target, item ->
         scope.launch { viewModel.pickProfileImage(target, item, item.localPreviewPath()) }
     }
-    val chooseProfileImage by rememberUpdatedState(rememberEntityImagePicker(profileEditor::offer))
+    val chooseProfileImage by rememberUpdatedState(rememberEntityImagePicker(profileEditor))
 
     val visible = state.isPresented && !isStoryComposerOpen && !isCallOpen
     BackHandler(enabled = visible) { }

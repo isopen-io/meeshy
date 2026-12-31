@@ -1,7 +1,8 @@
 import type { Query } from '@tanstack/react-query';
 
 import { unwrap } from './client';
-import type { ApiResult, HttpRequest, HttpTransport } from './http';
+import { requestPublications, type IdentityRefDeps } from './feed-pages';
+import type { ApiResult, HttpRequest } from './http';
 import { viewedStoryIds } from './story-viewed-store';
 import { isWholeReadDue, noteWholeRead } from './whole-reads';
 
@@ -36,8 +37,17 @@ export type DeltaStory = {
 type Reading = { readonly reader: string | null; readonly now: number };
 
 const instantOf = (value: string | Date | null | undefined): number => (value instanceof Date ? value.getTime() : Date.parse(value ?? ''));
-const isMine = ({ author }: DeltaStory, { reader }: Reading): boolean => author !== undefined && `u:${author.id}` === reader;
-const isOver = ({ expiresAt }: DeltaStory, { now }: Reading): boolean => instantOf(expiresAt) <= now;
+const isMine = ({ author }: Pick<DeltaStory, 'author'>, { reader }: Reading): boolean => author !== undefined && `u:${author.id}` === reader;
+const isOver = ({ expiresAt }: Pick<DeltaStory, 'expiresAt'>, { now }: Reading): boolean => instantOf(expiresAt) <= now;
+
+/**
+ * CE QUI EST ENCORE EN LIGNE, JUGÉ À LA PEINTURE (#26647) — un corpus tenu par les évènements ne se relit plus à chaque
+ * montage, et une échéance ne s'annonce pas : elle se lit ici. La mienne reste, que son archive garde.
+ */
+export function stillUp<T extends Pick<DeltaStory, 'expiresAt' | 'author'>>(rows: readonly T[], reading: Reading): readonly T[] {
+  const kept = rows.filter((row) => !isOver(row, reading) || isMine(row, reading));
+  return kept.length === rows.length ? rows : kept;
+}
 
 function watermarkOf(held: readonly DeltaStory[]): string | undefined {
   const latest = Math.max(...held.map(({ updatedAt }) => instantOf(updatedAt)).filter((at) => !Number.isNaN(at)));
@@ -63,15 +73,15 @@ function withDelta<T extends DeltaStory>(held: readonly T[], { rows, gone }: Del
 }
 
 /** Le `persister` d'un corpus de stories ; `queryFn` reste sa lecture entière. */
-export function rereadsStoriesByDelta<T extends DeltaStory>(transport: HttpTransport, request: HttpRequest, now: () => number = Date.now) {
+export function rereadsStoriesByDelta<T extends DeltaStory>(deps: IdentityRefDeps, request: HttpRequest, now: () => number = Date.now) {
   return async <C extends { readonly signal: AbortSignal }>(readWhole: (context: C) => readonly T[] | Promise<readonly T[]>, context: C, query: Query): Promise<readonly T[]> => {
     const held = () => (query.state.data as readonly T[] | undefined) ?? [];
-    const reading: Reading = { reader: transport.identity?.() ?? null, now: now() };
+    const reading: Reading = { reader: deps.transport.identity?.() ?? null, now: now() };
     const watched = held().some((story) => isMine(story, reading) && !isOver(story, reading));
     const due = isWholeReadDue(query, reading.now, watched ? OWN_COUNTS_INTERVAL_MS : SEEN_ELSEWHERE_INTERVAL_MS);
     const since = due ? undefined : watermarkOf(held());
     if (since !== undefined) {
-      const result = await transport.request<readonly T[]>({ ...request, path: `${request.path}&updatedSince=${encodeURIComponent(since)}`, signal: context.signal });
+      const result = await requestPublications<T>(deps, { ...request, path: `${request.path}&updatedSince=${encodeURIComponent(since)}`, signal: context.signal });
       if (!result.ok) unwrap(result);
       const delta = result.ok ? deltaOf(result) : null;
       if (delta !== null) return withDelta(held(), delta, reading);

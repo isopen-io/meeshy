@@ -196,7 +196,10 @@ struct ConversationPeekPrivateHeader: View {
                              presenceState: conversation.participantUserId.map { PresenceManager.shared.presenceState(for: $0) },
                              ring: conversation.participantRing)
             }
-                .overlay { ConversationPeekOverlay(conversationId: conversation.id, avatarSize: Self.avatarContext.size) }
+                .overlay {
+                    ConversationPeekOverlay(conversationId: conversation.id, avatarSize: Self.avatarContext.size,
+                                            ring: conversation.participantRing)
+                }
                 .accessibilityHidden(true)
             Text(ConversationPeekSheetWording.privateTitle(name: conversation.displayName, isPeeking: isPeeking))
                 .font(MeeshyFont.relative(MeeshyFont.title3Size, weight: .bold))

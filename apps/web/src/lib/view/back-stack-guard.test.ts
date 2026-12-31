@@ -73,10 +73,11 @@ const escapeListeners = (): readonly string[] =>
  * alors que la page d'en dessous reste vivante. Échap et la poignée la rangent ; 19 et 18 depuis que l'humeur se
  * publie depuis son en-tête (#25763, `routes/status-compose.tsx` sort du relevé) ; 18 et 18 depuis que la recherche
  * générale est un `<dialog>` modal (#25904, `components/global-search-screen.tsx` sort du relevé : son retour est
- * l'adresse, `?search=`, que son hôte retire).
+ * l'adresse, `?search=`, que son hôte retire) ; 13 et 12 depuis que les feuilles, les menus et la question de retour
+ * d'un appel entrent dans la pile (#18314, #17572), et que la fiche de lien y laisse son Échap.
  */
-const LAYERS_BASE = 18;
-const ESCAPE_BASE = 18;
+const LAYERS_BASE = 12;
+const ESCAPE_BASE = 12;
 
 describe('aucune couche nouvelle n’échappe à la pile du retour', () => {
   test(`les couches hors de la pile ne dépassent pas ${LAYERS_BASE} fichiers`, () => {

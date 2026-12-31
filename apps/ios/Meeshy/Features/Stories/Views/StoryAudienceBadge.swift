@@ -41,7 +41,7 @@ struct StoryAudienceBadge: View, Equatable {
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xxs) {
-            Image(systemName: plan.icon)
+            CircleLevelGlyph(audience: plan.audience, plain: MeeshyColors.mediaChromeTertiary)
                 .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .semibold))
             if let count = plan.chosenCount {
                 Text(count, format: .number)

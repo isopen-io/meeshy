@@ -126,9 +126,9 @@ final class ProfileScreensPhotoTests: XCTestCase {
                                  accentColor: DynamicColorGenerator.colorForName(user.shownName),
                                  presenceState: .offline, circleUserId: user.id)
                         .overlay {
-                            BatteryGlyph(state: servedBattery(), layout: FriendRowLayout.badgeLayout)
+                            BatteryGlyph(state: servedBattery(), layout: FriendRowLayout.avatarContext.badgeLayout)
                                 .equatable()
-                                .avatarBadge(in: .topLeading, of: FriendRowLayout.badgeLayout)
+                                .avatarBadge(in: .topLeading, of: FriendRowLayout.avatarContext.badgeLayout, holding: .battery)
                         }
                     VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                         HStack(spacing: MeeshySpacing.xs) {

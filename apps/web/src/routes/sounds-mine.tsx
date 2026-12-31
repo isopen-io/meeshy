@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { STORIES_MINE_GLYPHS } from '@/components/glyphs-stories-mine';
-import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import { MeeshyAudioPlayRing, meeshyAudioPlayRingPhaseOf } from '@/components/kit/meeshy-audio-play-ring';
 import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
@@ -32,6 +32,7 @@ import { isSoundsMineCatalogLoaded, loadSoundsMineCatalog, translateSoundsMine }
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { useOnline } from '@/lib/net/online';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
 import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
@@ -70,6 +71,7 @@ import { Link } from '@/routes/route-table';
 
 const HEADER_HEIGHT = 64;
 const SOUND_ROW_HEIGHT_ESTIMATE = 72;
+const COVER_DIAMETER = 48;
 
 export function soundRowTitle(sound: MySound, language: InterfaceLanguage): string {
   return sound.title.trim() === '' ? translateSoundsMine(language, 'soundsMine.untitled') : sound.title;
@@ -206,10 +208,10 @@ export function useSoundPreview(onFailure: () => void) {
     [clear, stop],
   );
 
-  return { preview, toggle, bind };
+  return { preview, toggle, bind, element };
 }
 
-function SoundCoverArt({ sound }: { readonly sound: MySound }) {
+function SoundCoverArt({ sound, playable = false }: { readonly sound: MySound; readonly playable?: boolean }) {
   if (sound.coverUrl !== null) {
     return <img src={sound.coverUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-12 rounded-full object-cover" />;
   }
@@ -219,27 +221,27 @@ function SoundCoverArt({ sound }: { readonly sound: MySound }) {
       className="absolute inset-0 grid size-12 place-items-center rounded-full text-ios-on-brand"
       style={{ background: sound.coverColor ?? 'var(--color-ios-brand)' }}
     >
-      <GlyphSvg glyph={FEED_GLYPHS.musicNote} size={GLYPH_SIZE.lg} />
+      {playable ? null : <GlyphSvg glyph={FEED_GLYPHS.musicNote} size={GLYPH_SIZE.lg} />}
     </span>
   );
 }
 
-const COVER_DIAMETER = 48;
-
 /**
  * LA VIGNETTE EST LE BOUTON ÉCOUTER / ARRÊTER (iOS `SoundLibraryPicker.swift`
- * `cover`) : la vignette, un voile, ▶ ou ■ ; pendant la lecture, l'anneau du
- * kit en fait le tour, et il balaie tant que le fichier se prépare — montrer
- * « arrêter » sans rien à arrêter mentirait. Un son sans fichier reste une image.
+ * `cover`) : la vignette, un voile, et le contrôle de lecture du kit, le même que
+ * partout (#25404) ; il balaie tant que le fichier se prépare. Un son sans
+ * fichier reste une image.
  */
 function SoundThumb({
   sound,
   preview,
+  media,
   language,
   onToggle,
 }: {
   readonly sound: MySound;
   readonly preview: SoundPreview;
+  readonly media: RefObject<HTMLAudioElement | null>;
   readonly language: InterfaceLanguage;
   readonly onToggle: (sound: MySound) => void;
 }) {
@@ -255,32 +257,26 @@ function SoundThumb({
     language,
     mine === null ? 'soundsMine.preview.play' : mine.phase === 'buffering' ? 'soundsMine.preview.preparing' : 'soundsMine.preview.stop',
   );
-  const sign =
-    mine === null ? (
-      <Glyph name="fillPlay" size={GLYPH_SIZE.sm} />
-    ) : (
-      <span className="block size-3 rounded-[2px]" style={{ backgroundColor: 'currentColor' }} />
-    );
   return (
-    <button
-      type="button"
-      onClick={() => onToggle(sound)}
-      aria-label={label}
-      data-my-sound-preview={mine === null ? 'idle' : mine.phase}
-      className="btn-press relative grid size-12 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ color: 'var(--ios-on-media)', outlineColor: 'var(--color-ios-brand)' }}
-    >
-      <SoundCoverArt sound={sound} />
-      {mine === null ? (
-        <span aria-hidden="true" className="relative grid size-12 place-items-center rounded-full" style={{ background: 'var(--ios-scrim)' }}>
-          {sign}
-        </span>
-      ) : (
-        <MeeshyProgressRing progress={mine.phase === 'buffering' ? null : mine.progress} diameter={COVER_DIAMETER} label={null} scrim>
-          {sign}
-        </MeeshyProgressRing>
-      )}
-    </button>
+    <span className="relative size-12 shrink-0" style={{ color: 'var(--ios-on-media)' }}>
+      <SoundCoverArt sound={sound} playable />
+      <span aria-hidden="true" className="absolute inset-0 rounded-full" style={{ background: 'var(--ios-scrim)' }} />
+      <span className="absolute inset-0 grid place-items-center">
+        <MeeshyAudioPlayRing
+          media={mine === null ? null : media.current}
+          isPlaying={mine !== null}
+          progress={mine?.progress ?? 0}
+          phase={meeshyAudioPlayRingPhaseOf({ failed: false, waiting: mine?.phase === 'buffering', isPlaying: mine !== null })}
+          size="compact"
+          surface="ink"
+          tint="var(--ios-on-media)"
+          toggleLabel={label}
+          progressLabel={translate(language, 'media.audio.position')}
+          onToggle={() => onToggle(sound)}
+          toggleData={{ 'data-my-sound-preview': mine === null ? 'idle' : mine.phase }}
+        />
+      </span>
+    </span>
   );
 }
 
@@ -397,6 +393,7 @@ export function MySoundRow({
   sound,
   language,
   preview,
+  media,
   editing,
   onTogglePreview,
   onStartRename,
@@ -408,6 +405,7 @@ export function MySoundRow({
   readonly sound: MySound;
   readonly language: InterfaceLanguage;
   readonly preview: SoundPreview;
+  readonly media: RefObject<HTMLAudioElement | null>;
   readonly editing: boolean;
   readonly onTogglePreview: (sound: MySound) => void;
   readonly onStartRename: (sound: MySound) => void;
@@ -416,6 +414,8 @@ export function MySoundRow({
   readonly onRequestRemove: (sound: MySound) => void;
   readonly removeDisabled: boolean;
 }) {
+  const row = useRef<HTMLLIElement>(null);
+  useExitMotion(row);
   const pencil = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(editing);
   useEffect(() => {
@@ -423,8 +423,8 @@ export function MySoundRow({
     wasEditing.current = editing;
   }, [editing]);
   return (
-    <li data-my-sound={sound.id} className="flex items-center gap-3 rounded-card px-3 py-2" style={{ backgroundColor: 'var(--color-ios-card)' }}>
-      <SoundThumb sound={sound} preview={preview} language={language} onToggle={onTogglePreview} />
+    <li ref={row} data-my-sound={sound.id} className="flex items-center gap-3 rounded-card px-3 py-2" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+      <SoundThumb sound={sound} preview={preview} media={media} language={language} onToggle={onTogglePreview} />
       <div className="min-w-0 flex-1">
         {editing ? (
           <SoundTitleEditor sound={sound} language={language} onCommit={(title) => onCommitRename(sound, title)} onCancel={onCancelRename} />
@@ -457,7 +457,7 @@ export function MySoundRow({
         disabled={removeDisabled}
         aria-label={translateSoundsMine(language, 'soundsMine.action.remove')}
         data-my-sound-remove
-        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2 disabled:opacity-40"
+        className="btn-press grid shrink-0 place-items-center rounded-chip focus-visible:outline-2 disabled:opacity-40"
         style={{ minWidth: 44, minHeight: 44, color: 'var(--color-error)', outlineColor: 'var(--color-error)' }}
       >
         <GlyphSvg glyph={STORIES_MINE_GLYPHS.trash} size={GLYPH_SIZE.lg} />
@@ -538,7 +538,7 @@ export function SoundsMineView({ transport }: { readonly transport?: HttpTranspo
     if (focusTitleTick > 0) titleRef.current?.focus();
   }, [focusTitleTick]);
 
-  const { preview, toggle: togglePreview, bind: bindPreview } = useSoundPreview(
+  const { preview, toggle: togglePreview, bind: bindPreview, element: previewMedia } = useSoundPreview(
     useCallback(() => announce(translateSoundsMine(language, 'soundsMine.preview.failure'), 'error'), [announce, language]),
   );
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -603,21 +603,24 @@ export function SoundsMineView({ transport }: { readonly transport?: HttpTranspo
           <SoundsMineEmpty language={language} />
         ) : (
           <>
-            {sounds.map((sound) => (
-              <MySoundRow
-                key={sound.id}
-                sound={sound}
-                language={language}
-                preview={preview !== null && preview.id === sound.id ? preview : null}
-                editing={editingId === sound.id}
-                onTogglePreview={togglePreview}
-                onStartRename={startRename}
-                onCommitRename={commitRename}
-                onCancelRename={cancelRename}
-                onRequestRemove={requestRemove}
-                removeDisabled={!online}
-              />
-            ))}
+            <ExitPresence scope="my-sounds">
+              {sounds.map((sound) => (
+                <MySoundRow
+                  key={sound.id}
+                  sound={sound}
+                  language={language}
+                  preview={preview !== null && preview.id === sound.id ? preview : null}
+                  media={previewMedia}
+                  editing={editingId === sound.id}
+                  onTogglePreview={togglePreview}
+                  onStartRename={startRename}
+                  onCommitRename={commitRename}
+                  onCancelRename={cancelRename}
+                  onRequestRemove={requestRemove}
+                  removeDisabled={!online}
+                />
+              ))}
+            </ExitPresence>
             <LensPaginationFooter
               state={paginationState}
               showsAllLoadedHint={showsAllLoadedHint(sounds.length, MY_SOUNDS_PAGE_SIZE)}

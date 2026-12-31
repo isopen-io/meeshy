@@ -28,7 +28,7 @@ final class VitrineSourceGuardTests: XCTestCase {
         let fichiers = [
             "apps/ios/Meeshy/MeeshyApp+LaunchSequence.swift",
             "apps/ios/Meeshy/Features/Main/Components/SyncPillEntry.swift",
-            "apps/ios/Meeshy/Features/Main/ViewModels/ConversationViewModel.swift",
+            "apps/ios/Meeshy/Features/Main/ViewModels/ConversationViewModel+MarkAsRead.swift",
             "apps/ios/Meeshy/Features/Profile/Views/ProgressionView.swift",
             "apps/ios/Meeshy/Features/Game/ProgressionConceptPage.swift",
             "apps/ios/Meeshy/Features/Main/Views/FeedPostCard.swift",

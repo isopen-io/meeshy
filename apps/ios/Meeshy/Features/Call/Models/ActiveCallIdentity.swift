@@ -1,4 +1,5 @@
 import SwiftUI
+import MeeshyUI
 
 /// **L'appel de CET appareil, tel que les surfaces qui annoncent un appel en cours le lisent**
 /// (#24185). Posé une seule fois à la racine (`CallPresentationLayer`), il descend par
@@ -42,6 +43,14 @@ nonisolated struct ActiveCallIdentity: Equatable, Sendable {
         if case .ringing(isOutgoing: false) = state { return .ringingHere }
         return .inTheCall
     }
+}
+
+nonisolated extension ActiveCallIdentity.Presence {
+    /// Le fond de la pastille de ligne : le vert de « Dedans » (informatif), la couleur primaire de « Joindre ».
+    var listChipFill: Color { self == .inTheCall ? MeeshyColors.success : MeeshyColors.brandPrimary }
+
+    /// Le mot de la pastille, lisible sur son fond (#26823) : l'encre d'un aplat d'appel, blanche hors du vert.
+    var listChipInk: Color { CallBannerContrast.glyphInk(onSolid: listChipFill) }
 }
 
 extension ActiveCallIdentity {

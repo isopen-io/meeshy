@@ -83,8 +83,17 @@ function world(options: {
     const first = (command as Command).pipeline[0];
     if ('$match' in first) return { cursor: { firstBatch: options.ownRows ?? [] } };
     const query = (first.$geoNear as { query: Record<string, unknown> }).query;
-    const elected = (options.docs ?? []).filter((doc) => matchesRaw(doc, query));
-    return { cursor: { firstBatch: elected.map((doc, index) => ({ _id: doc._id, distanceMeters: (index + 1) * 100 })) } };
+    const elected = (options.docs ?? [])
+      .filter((doc) => matchesRaw(doc, query))
+      .map((doc, index) => ({ _id: doc._id, distanceMeters: (index + 1) * 100 }));
+    // Comme Mongo : `$skip` puis `$limit` s'appliquent AUX ÉLUS de `$geoNear`,
+    // dans l'ordre du pipeline — jamais avant l'évaluation du `query`.
+    const windowed = (command as Command).pipeline.slice(1).reduce((current, stage) => {
+      if ('$skip' in stage) return current.slice(stage.$skip as number);
+      if ('$limit' in stage) return current.slice(0, stage.$limit as number);
+      return current;
+    }, elected);
+    return { cursor: { firstBatch: windowed } };
   });
   const postFindMany = jest.fn(async (args: unknown) => {
     const where = (args as { where: { id: { in: string[] }; authorId?: unknown } }).where;
@@ -120,6 +129,10 @@ const searchLegs = (query: Record<string, unknown>): Array<Record<string, unknow
 
 const chercher = async (monde: ReturnType<typeof world>, q: string) =>
   (await buildApp(monde)).inject({ method: 'GET', url: `${BASE_URL}&q=${encodeURIComponent(q)}` });
+
+/** La carte sans `q` : `params` porte `&limit=`/`&cursor=` quand la page compte. */
+const carte = async (monde: ReturnType<typeof world>, params = '') =>
+  (await buildApp(monde)).inject({ method: 'GET', url: `${BASE_URL}${params}` });
 
 const idsOf = (res: { json: () => { data: Array<{ id: string }> } }) => res.json().data.map((post) => post.id);
 
@@ -246,6 +259,65 @@ describe('`q` restreint, il n\'élargit jamais', () => {
     }
     expect(idsOf(await chercher(world({ docs }), 'café'))).toEqual(['aaaaaaaaaaaaaaaaaaaaaaaa', 'dddddddddddddddddddddddd']);
     expect(idsOf(await chercher(world({ docs }), 'DOUALA'))).toEqual(['cccccccccccccccccccccccc']);
+  });
+});
+
+describe('sans `q`, l\'auteur séparé est écarté dans `$geoNear`', () => {
+  it('la requête `$geoNear` porte `authorId.$nin` et `snapshotAuthorId.$nin` des auteurs séparés', async () => {
+    const monde = world({ blockedUserIds: [BLOQUE] });
+    const res = await carte(monde);
+
+    expect(res.statusCode).toBe(200);
+    const query = geoNearQuery(monde);
+    expect(query.authorId).toEqual({ $nin: [{ $oid: BLOQUE }] });
+    expect(query.snapshotAuthorId).toEqual({ $nin: [{ $oid: BLOQUE }] });
+  });
+
+  it('les séparés en tête ne raccourcissent pas la page : page pleine, `hasMore` juste, page suivante non vide', async () => {
+    const monde = world({
+      blockedUserIds: [BLOQUE],
+      docs: [
+        doc('aaaaaaaaaaaaaaaaaaaaaaaa', { authorId: { $oid: BLOQUE } }),
+        doc('bbbbbbbbbbbbbbbbbbbbbbbb', { snapshotAuthorId: { $oid: BLOQUE } }),
+        doc('cccccccccccccccccccccccc'),
+        doc('dddddddddddddddddddddddd'),
+        doc('eeeeeeeeeeeeeeeeeeeeeeee'),
+      ],
+    });
+
+    const premiere = await carte(monde, '&limit=2');
+    expect(idsOf(premiere)).toEqual(['cccccccccccccccccccccccc', 'dddddddddddddddddddddddd']);
+    expect(premiere.json().pagination).toEqual({ limit: 2, hasMore: true, nextCursor: '2' });
+
+    const suivante = await carte(monde, '&limit=2&cursor=2');
+    expect(idsOf(suivante)).toEqual(['eeeeeeeeeeeeeeeeeeeeeeee']);
+    expect(suivante.json().pagination).toEqual({ limit: 2, hasMore: false, nextCursor: null });
+  });
+
+  it('la copie d\'un auteur séparé est écartée dans `$geoNear` ; copie absente, nulle ou non séparée, elle reste', async () => {
+    const monde = world({
+      blockedUserIds: [BLOQUE],
+      docs: [
+        doc('aaaaaaaaaaaaaaaaaaaaaaaa', { snapshotAuthorId: { $oid: BLOQUE } }),
+        doc('bbbbbbbbbbbbbbbbbbbbbbbb'),
+        doc('cccccccccccccccccccccccc', { snapshotAuthorId: null }),
+        doc('dddddddddddddddddddddddd', { snapshotAuthorId: { $oid: AUTRE } }),
+      ],
+    });
+    const res = await carte(monde);
+
+    expect(idsOf(res)).toEqual(['bbbbbbbbbbbbbbbbbbbbbbbb', 'cccccccccccccccccccccccc', 'dddddddddddddddddddddddd']);
+    expect(geoNearQuery(monde).snapshotAuthorId).toEqual({ $nin: [{ $oid: BLOQUE }] });
+  });
+
+  it('sans auteur séparé, aucune clé `authorId`/`snapshotAuthorId` n\'est ajoutée à la requête', async () => {
+    const monde = world({ docs: [doc('aaaaaaaaaaaaaaaaaaaaaaaa')] });
+    const res = await carte(monde);
+
+    expect(res.statusCode).toBe(200);
+    expect(idsOf(res)).toEqual(['aaaaaaaaaaaaaaaaaaaaaaaa']);
+    expect(geoNearQuery(monde)).not.toHaveProperty('authorId');
+    expect(geoNearQuery(monde)).not.toHaveProperty('snapshotAuthorId');
   });
 });
 

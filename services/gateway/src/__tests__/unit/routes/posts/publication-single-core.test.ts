@@ -244,6 +244,7 @@ async function buildApp(): Promise<Harness> {
   const app = Fastify({ logger: false });
 
   const prisma = {
+    post: { findFirst: async () => null },
     ...openHistoryPrisma(),
     messageAttachment: { findUnique: jest.fn<any>().mockResolvedValue(ATTACHMENT_ROW) },
     postMedia: { create: jest.fn<any>().mockResolvedValue({ id: 'pm-1' }) },

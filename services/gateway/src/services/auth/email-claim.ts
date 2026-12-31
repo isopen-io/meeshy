@@ -28,7 +28,8 @@
  *    construction, non routable (RFC 2606) — perd `emailVerifiedAt`, sa paire
  *    code + lien, ses liens magiques et ses réinitialisations (ils prouvaient
  *    la boîte qu'il n'a plus), et porte `emailReleasedAt` ;
- * 3. le revendiquant reçoit l'adresse, vérifiée, et devient actif ;
+ * 3. le revendiquant reçoit l'adresse, vérifiée, et devient actif — sans son
+ *    numéro si un autre compte actif le porte désormais (#26845) ;
  * 4. un `SecurityEvent` est posé sur le détenteur.
  *
  * L'étape 2 précède l'étape 3 DANS la transaction : l'index unique
@@ -63,6 +64,7 @@ import { emailCodeMatches, emailTokenMatches } from './email-code';
 import { isEmailDomainRefused } from './email-domain-guard';
 import { markEmailVerificationWatchesProven } from './email-verification-watch';
 import { linkConfirmation, linkDeviceVerdict, type LinkConfirmation } from './link-device-binding';
+import { numberHeldElsewhere, withPhoneNumberLock } from './phone-number-lock';
 import type { EmailOwner } from './registration-refusal';
 
 const logger = enhancedLogger.child({ module: 'EmailClaim' });
@@ -79,16 +81,11 @@ export const claimPlaceholderEmail = (): string =>
 /** L'adresse que reçoit le compte qui a cédé la sienne — unique par son identifiant. */
 export const releasedEmail = (userId: string): string => `released-${userId}@${RELEASED_EMAIL_DOMAIN}`;
 
-/** Le détenteur, masqué comme `phoneOwnerInfo` — jamais l'adresse, jamais l'identifiant. */
-export function maskedEmailOwner(row: {
-  readonly displayName: string | null;
-  readonly username: string;
-  readonly avatar: string | null;
-}): EmailOwner {
+/** Le détenteur, masqué comme `phoneOwnerInfo` — jamais l'adresse, l'identifiant ni l'image (#26845). */
+export function maskedEmailOwner(row: { readonly displayName: string | null; readonly username: string }): EmailOwner {
   return {
     maskedDisplayName: maskDisplayName(row.displayName),
     maskedUsername: maskUsername(row.username),
-    ...(row.avatar ? { avatar: row.avatar } : {}),
   };
 }
 
@@ -177,6 +174,7 @@ type ClaimantRow = {
   displayName: string | null;
   username: string;
   avatar?: string | null;
+  phoneNumber?: string | null;
   password: string | null;
   emailVerificationToken: string | null;
   emailVerificationCode: string | null;
@@ -280,9 +278,16 @@ async function transfer(
     });
   }
 
+  const numberGone = claimant.phoneNumber ? await numberHeldElsewhere(tx, claimant.phoneNumber, claimant.id) : false;
   await tx.user.update({
     where: { id: claimant.id },
-    data: { email, emailVerifiedAt: now, isActive: true, claimedEmail: null },
+    data: {
+      email,
+      emailVerifiedAt: now,
+      isActive: true,
+      claimedEmail: null,
+      ...(numberGone ? { phoneNumber: null, phoneCountryCode: null, phoneVerifiedAt: null } : {}),
+    },
   });
 }
 
@@ -303,6 +308,7 @@ export async function proveEmailClaim(store: EmailClaimStore, proof: EmailClaimP
       displayName: true,
       username: true,
       avatar: true,
+      phoneNumber: true,
       password: true,
       emailVerificationToken: true,
       emailVerificationCode: true,
@@ -342,8 +348,9 @@ export async function proveEmailClaim(store: EmailClaimStore, proof: EmailClaimP
   const setsPassword = byCode && typeof proof.password === 'string' && claimant.password === null;
   const password = setsPassword ? await hashPassword(proof.password as string) : null;
 
+  const conclude = () => store.$transaction((tx) => transfer(tx, { claimant, email, byCode, password, now }));
   try {
-    await store.$transaction((tx) => transfer(tx, { claimant, email, byCode, password, now }));
+    await (claimant.phoneNumber ? withPhoneNumberLock(claimant.phoneNumber, conclude) : conclude());
   } catch (error) {
     if (!lostTheRace(error)) throw error;
     logger.info('revendication perdue — aucun effet');

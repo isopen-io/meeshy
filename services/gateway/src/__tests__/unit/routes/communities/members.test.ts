@@ -35,6 +35,7 @@ beforeEach(() => {
 
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
+import { activeMembers } from '../../../../services/community-activity-reads';
 import { communityRoutes } from '../../../../routes/communities/index';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -432,7 +433,7 @@ describe('DELETE /communities/:id/members/:memberId — success (admin removes m
     expect(res.statusCode).toBe(200);
     expect(prisma.communityMember.deleteMany).not.toHaveBeenCalled();
     expect(prisma.communityMember.updateMany).toHaveBeenCalledWith({
-      where: { communityId: COMMUNITY_ID, userId: OTHER_USER_ID, isActive: true },
+      where: { communityId: COMMUNITY_ID, userId: OTHER_USER_ID, ...activeMembers },
       data: { isActive: false, leftAt: expect.any(Date) },
     });
     await app.close();

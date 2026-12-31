@@ -5,7 +5,7 @@
  * (#7416). Le site des écrivains de lien qui ont Fastify en main : l'acceptation, la
  * rupture, la baisse, le rituel. La Connaissance automatique rejuge les salles par
  * son propre défaut (`autoAcquaintance.ts`, `forgetCircles`) ; le contact par message
- * direct, la communauté et la fenêtre de référence ne passent pas par ici (#20576).
+ * direct, la communauté, l'échéance et la modération ont leurs sites (#20576, `postRoomAccess.ts`).
  */
 import type { FastifyInstance } from 'fastify';
 import { logError } from '../../utils/logger';

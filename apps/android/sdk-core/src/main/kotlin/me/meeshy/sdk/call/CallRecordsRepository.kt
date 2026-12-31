@@ -5,6 +5,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import me.meeshy.sdk.model.call.ActiveCallSession
+import me.meeshy.sdk.model.call.CallEndEmission
 import me.meeshy.sdk.model.call.CallRecordingLink
 import me.meeshy.sdk.model.call.CallRecordingLinkRequest
 import me.meeshy.sdk.model.call.CallTranscriptPage
@@ -18,7 +19,8 @@ import me.meeshy.sdk.net.apiCall
 /**
  * Ce qu'un appel laisse derrière lui, lu et écrit par ses routes REST : la session relue par
  * identifiant, la transcription persistée et le rattachement d'un enregistrement à la bulle
- * d'appel. Port des appels de `CallsEndpoint` (iOS).
+ * d'appel. Port des appels de `CallsEndpoint` (iOS). Le refus d'un appel qui sonne y passe
+ * aussi, quand aucune socket ne peut le porter.
  *
  * La transcription est une donnée SENSIBLE : ce dépôt ne la met nulle part en cache et ne la
  * journalise pas — elle se relit à la demande, réservée aux participants effectifs de l'appel.
@@ -30,6 +32,10 @@ class CallRecordsRepository @Inject constructor(
 ) {
     suspend fun details(callId: String): NetworkResult<ActiveCallSession> =
         ifPresent(callId) { apiCall { callApi.details(callId) } }
+
+    /** Refuse un appel qui sonne sans l'avoir rejoint, quand aucune socket n'est ouverte (« Refuser » d'une notification). */
+    suspend fun decline(callId: String): NetworkResult<ActiveCallSession> =
+        ifPresent(callId) { apiCall { callApi.end(callId, reason = CallEndEmission.REJECTED) } }
 
     /** Une page du journal de transcription, dans l'ordre de capture. [limit] est plafonné à 100 par la passerelle. */
     suspend fun transcript(

@@ -1,8 +1,10 @@
 import '@/styles/kit-motion.css';
 import '@/styles/live-announcement.css';
-import { useMemo } from 'react';
+import { useMemo, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 
 import { useLayerPresence } from '@/lib/view/layer-presence';
+import { useCoveringModalCarrier } from '@/lib/view/top-modal-host';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 /**
@@ -105,9 +107,9 @@ const VISIBLE_CLASS =
  * #6149, défaut majeur 1, issue #7859).
  *
  * `#fff` codé en dur ici tenait AA en CLAIR (`--color-danger` `#c81e1e`,
- * blanc à 5,74:1) mais PAS en SOMBRE : `--color-danger` y vaut `#f45b5b`
- * (`packages/design-tokens/dark.css`), luminance relative 0,275, sur lequel
- * du blanc ne contraste qu'à **3,23:1** — sous le 4,5:1 qu'exige
+ * blanc à 5,74:1) mais PAS en SOMBRE : `--color-danger` y vaut `#f87171`
+ * (`--ios-error`, `packages/design-tokens/ios.css`), sur lequel
+ * du blanc ne contraste qu'à **2,77:1** — sous le 4,5:1 qu'exige
  * `text-caption font-semibold` (WCAG 1.4.3, texte normal). Chaque échec
  * qu'affiche cette pastille (profil, découvrir, invitation, et désormais
  * « Mes stories ») était donc illisible pour un contraste réduit en sombre.
@@ -116,8 +118,7 @@ const VISIBLE_CLASS =
  * (`share-link-detail-parts.tsx`, une puce pleine `--color-success`) : blanc
  * en clair, `--color-bg` (quasi noir) en sombre — un jeton par schéma,
  * jamais une constante unique, parce qu'aucune encre fixe ne peut tenir AA
- * sur les DEUX rouges (`#c81e1e` en clair, `#f45b5b` en sombre, l'un presque
- * deux fois plus clair que l'autre). Mesuré ici : 5,74:1 en clair, 5,97:1 en
+ * sur les DEUX rouges (`#c81e1e` en clair, `#f87171` en sombre). Mesuré ici : 5,74:1 en clair, 7,19:1 en
  * sombre — les deux dérivés de jetons déjà générés (D-4), sans valeur
  * nouvelle écrite à la main. */
 const TONE_STYLE: Readonly<Record<AnnouncementTone, { readonly color: string; readonly backgroundColor: string }>> = {
@@ -127,33 +128,49 @@ const TONE_STYLE: Readonly<Record<AnnouncementTone, { readonly color: string; re
 
 const DEFAULT_BOTTOM = 'calc(env(safe-area-inset-bottom, 0px) + 20px)';
 
-export function LiveAnnouncement({
-  text,
-  tone,
-  marker,
-  bottomOffset = DEFAULT_BOTTOM,
-  quiet = false,
-  anchoring = 'absolute',
-}: {
+type LiveAnnouncementProps = {
   readonly text: string;
   readonly tone: AnnouncementTone;
   readonly marker: AnnouncementMarker;
   readonly bottomOffset?: string;
   readonly quiet?: boolean;
   readonly anchoring?: 'absolute' | 'fixed';
-}) {
+};
+
+/** Une fiche modale recouvre l'écran et le rend inerte : l'annonce passe dedans tant qu'elle est ouverte, et revient ensuite (#7858). */
+export function LiveAnnouncement(props: LiveAnnouncementProps) {
+  const { anchor, carrier } = useCoveringModalCarrier<HTMLParagraphElement & HTMLSpanElement>();
+  if (carrier === null) return <Region {...props} place={anchor} />;
+  return (
+    <>
+      <span ref={anchor} hidden />
+      {createPortal(<Region {...props} anchoring="fixed" />, carrier)}
+    </>
+  );
+}
+
+function Region({
+  text,
+  tone,
+  marker,
+  bottomOffset = DEFAULT_BOTTOM,
+  quiet = false,
+  anchoring = 'absolute',
+  place,
+}: LiveAnnouncementProps & { readonly place?: Ref<HTMLParagraphElement> }) {
   const shown = useMemo(() => (text === '' ? null : { text, tone }), [text, tone]);
   const presence = useLayerPresence(shown, ANNOUNCE_EXIT_MS);
   const held = presence.value;
   if (held === null || quiet) {
     return (
-      <p role="status" aria-live="polite" {...MARKERS[marker]} className="sr-only">
+      <p ref={place} role="status" aria-live="polite" {...MARKERS[marker]} className="sr-only">
         {quiet ? text : null}
       </p>
     );
   }
   return (
     <p
+      ref={place}
       role="status"
       aria-live="polite"
       {...MARKERS[marker]}

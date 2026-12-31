@@ -5,8 +5,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { CallFeedbackIssue, CallFeedbackRating } from '@/lib/calls/call-feedback';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { callStore } from '@/lib/calls/call-store';
 
 import { CallFeedbackCard } from './call-feedback-card';
+import CallFeedbackLayer from './call-feedback-layer';
 
 /**
  * LA CARTE DE NOTE D'APRÈS-APPEL (#8072) — un geste pour la note nominale :
@@ -30,6 +33,8 @@ afterAll(async () => {
 let container: HTMLDivElement;
 let root: Root;
 
+const feedbackBefore = callStore.getState().feedback;
+afterAll(() => callStore.setState({ feedback: feedbackBefore }));
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
@@ -123,5 +128,38 @@ describe('la note répond au doigt (#21935)', () => {
     expect(chips.length).toBeGreaterThan(0);
     expect(chips.every((chip) => chip.className.split(' ').includes('call-press'))).toBe(true);
     expect(button('Envoyer').className.split(' ')).toContain('call-press');
+  });
+});
+
+describe('la couche de note entre et repart en glissement depuis le bas, avec fondu (#18314)', () => {
+  const mountLayer = async (callId: string) => {
+    await loadInterfaceCatalog('fr');
+    callStore.setState({ feedback: { callId, title: 'Amina', media: 'audio' } });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const layerRoot = createRoot(host);
+    await act(async () => layerRoot.render(<CallFeedbackLayer />));
+    return {
+      host,
+      done: async () => {
+        await act(async () => layerRoot.unmount());
+        host.remove();
+        callStore.setState({ feedback: null });
+      },
+    };
+  };
+
+  test('la carte entre depuis le bas, et reste montée le temps de repartir', async () => {
+    const { host, done } = await mountLayer('call-feedback-entry-18314');
+    const card = () => host.querySelector<HTMLElement>('[data-call-feedback]');
+    expect(card()?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(card()?.style.getPropertyValue('--layer-shift')).toBe('0 24px');
+    await act(async () => callStore.setState({ feedback: null }));
+    expect(card()?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(card() === null).toBe(true);
+    await done();
   });
 });

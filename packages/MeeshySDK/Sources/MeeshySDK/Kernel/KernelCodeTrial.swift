@@ -40,18 +40,21 @@ public struct KernelCodeNotProven: Error, Equatable {
 public enum KernelCodeDoor: Sendable {
     case vault(masterKey: SymmetricKey)
     case category(KernelCategory, key: SymmetricKey, masterKey: SymmetricKey)
+    /// Un genre gardé à part (#26896).
+    case separate(KernelSeparateFolder, key: SymmetricKey, masterKey: SymmetricKey)
 
     public var target: String {
         switch self {
         case .vault: return "VAULT"
         case .category(let category, _, _): return category.rawValue
+        case .separate(let folder, _, _): return folder.rawValue
         }
     }
 
     public var mode: KernelCategoryMode {
         switch self {
         case .vault: return .inherited
-        case .category: return .ownCode
+        case .category, .separate: return .ownCode
         }
     }
 
@@ -59,8 +62,8 @@ public enum KernelCodeDoor: Sendable {
         switch self {
         case .vault(let masterKey):
             return try KernelCrypto.wrapMasterKey(masterKey, kek: wrapping(exportKey))
-        case .category(let category, let key, _):
-            return try KernelCrypto.wrapCategoryKey(key, with: wrapping(exportKey), category: category.rawValue)
+        case .category(_, let key, _), .separate(_, let key, _):
+            return try KernelCrypto.wrapCategoryKey(key, with: wrapping(exportKey), category: target)
         }
     }
 
@@ -69,8 +72,8 @@ public enum KernelCodeDoor: Sendable {
         switch self {
         case .vault(let masterKey):
             return (try? KernelCrypto.unwrapMasterKey(wrapped, kek: wrapping(exportKey))) == masterKey
-        case .category(let category, let key, _):
-            return (try? KernelCrypto.unwrapCategoryKey(wrapped, with: wrapping(exportKey), category: category.rawValue)) == key
+        case .category(_, let key, _), .separate(_, let key, _):
+            return (try? KernelCrypto.unwrapCategoryKey(wrapped, with: wrapping(exportKey), category: target)) == key
         }
     }
 
@@ -78,8 +81,8 @@ public enum KernelCodeDoor: Sendable {
         switch self {
         case .vault:
             return KernelCrypto.kek(exportKey: exportKey, target: target)
-        case .category(let category, _, let masterKey):
-            return KernelCrypto.ownCategoryWrappingKey(masterKey: masterKey, categoryExportKey: exportKey, category: category.rawValue)
+        case .category(_, _, let masterKey), .separate(_, _, let masterKey):
+            return KernelCrypto.ownCategoryWrappingKey(masterKey: masterKey, categoryExportKey: exportKey, category: target)
         }
     }
 }
@@ -97,18 +100,23 @@ public extension KernelCodeTrial {
     func proveFolders(_ keys: [KernelCategory: SymmetricKey], masterKey: SymmetricKey) throws {
         let received = Dictionary((categories ?? []).map { ($0.category, $0.wrappedKey) }, uniquingKeysWith: { first, _ in first })
         for (category, key) in keys {
-            guard let wrapped = received[category], Self.opens(wrapped, category: category, with: masterKey, giving: key) else { throw KernelCodeNotProven() }
+            guard let wrapped = received[category], Self.opens(wrapped, folder: category.rawValue, with: masterKey, giving: key) else { throw KernelCodeNotProven() }
         }
     }
 
     /// Un dossier rend son code propre : sa clé reçue doit s'ouvrir avec la clé maîtresse seule (#26438).
     func proveReturned(_ category: KernelCategory, key: SymmetricKey, masterKey: SymmetricKey) throws -> KernelCodeProof {
-        guard Self.opens(wrappedKey, category: category, with: masterKey, giving: key) else { throw KernelCodeNotProven() }
+        try proveReturned(folder: category.rawValue, key: key, masterKey: masterKey)
+    }
+
+    /// De même sous son nom de fil : un dossier de médias, ou un genre à part.
+    func proveReturned(folder: String, key: SymmetricKey, masterKey: SymmetricKey) throws -> KernelCodeProof {
+        guard Self.opens(wrappedKey, folder: folder, with: masterKey, giving: key) else { throw KernelCodeNotProven() }
         return KernelCodeProof(trialToken: trialToken, finishLoginRequest: "")
     }
 
-    private static func opens(_ wrapped: String, category: KernelCategory, with masterKey: SymmetricKey, giving key: SymmetricKey) -> Bool {
-        (try? KernelCrypto.unwrapCategoryKey(wrapped, with: masterKey, category: category.rawValue)) == key
+    private static func opens(_ wrapped: String, folder: String, with masterKey: SymmetricKey, giving key: SymmetricKey) -> Bool {
+        (try? KernelCrypto.unwrapCategoryKey(wrapped, with: masterKey, category: folder)) == key
     }
 }
 

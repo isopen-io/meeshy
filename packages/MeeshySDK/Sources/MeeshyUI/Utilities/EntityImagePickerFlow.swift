@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import MeeshySDK
 
 extension UIImage: @retroactive Identifiable {
     public var id: ObjectIdentifier { ObjectIdentifier(self) }
@@ -14,6 +15,14 @@ public struct EntityImageEditRequest {
     public let accentColor: String
     public let onDone: (UIImage) -> Void
     public let onCancel: () -> Void
+}
+
+public nonisolated extension EntityImageIntake {
+    /// L'image choisie dans le sélecteur ; `nil` quand elle ne se lit pas (iCloud hors ligne, format inconnu).
+    static func image(from item: PhotosPickerItem) async -> UIImage? {
+        guard let data = try? await PickedMedia.loadImageData(item) else { return nil }
+        return await image(from: data)
+    }
 }
 
 /// L'éditeur que l'APP fournit — la retouche de la capture caméra : le SDK ne
@@ -32,8 +41,12 @@ extension EnvironmentValues {
     }
 }
 
+/// Du choix à l'envoi. `isPreparing` est vrai dès le choix (#26812), pendant la
+/// lecture puis la compression : l'hôte y montre l'anneau du kit. Une photo
+/// illisible le DIT, et peut se rechoisir.
 struct EntityImagePickerFlow: ViewModifier {
     @Binding var pickerItem: PhotosPickerItem?
+    @Binding var isPreparing: Bool
     let format: EntityImageFormat
     let accentColor: String
     let maxSizeKB: Int
@@ -46,11 +59,8 @@ struct EntityImagePickerFlow: ViewModifier {
         content
             .adaptiveOnChange(of: pickerItem) { _, newItem in
                 guard let newItem else { return }
-                Task {
-                    guard let data = try? await PickedMedia.loadImageData(newItem),
-                          let image = UIImage(data: data) else { return }
-                    await MainActor.run { receive(image) }
-                }
+                isPreparing = true
+                Task { await read(newItem) }
             }
             .fullScreenCover(item: $imageForEditor) { image in
                 if let editor {
@@ -59,6 +69,18 @@ struct EntityImagePickerFlow: ViewModifier {
                                                   onCancel: { finish(.cancelled) }))
                 }
             }
+    }
+
+    private func read(_ item: PhotosPickerItem) async {
+        guard let image = await EntityImageIntake.image(from: item) else {
+            pickerItem = nil
+            isPreparing = false
+            return FeedbackToastCenter.post(
+                String(localized: "story.composer.mediaLoadFailedMessage",
+                       defaultValue: "Ce média n'a pas pu être chargé. Vérifiez qu'il est téléchargé sur l'appareil (iCloud) et réessayez.",
+                       bundle: .module), isSuccess: false)
+        }
+        receive(image)
     }
 
     private func receive(_ image: UIImage) {
@@ -72,6 +94,7 @@ struct EntityImagePickerFlow: ViewModifier {
         imageForEditor = nil
         pickerItem = nil
         Task {
+            defer { isPreparing = false }
             guard let data = await EntityImageDelivery.data(for: outcome, format: format, maxSizeKB: maxSizeKB) else { return }
             onCompressed(data)
         }
@@ -81,6 +104,7 @@ struct EntityImagePickerFlow: ViewModifier {
 public extension View {
     func entityImagePickerFlow(
         pickerItem: Binding<PhotosPickerItem?>,
+        isPreparing: Binding<Bool>,
         format: EntityImageFormat,
         accentColor: String = MeeshyColors.brandPrimaryHex,
         maxSizeKB: Int,
@@ -88,6 +112,7 @@ public extension View {
     ) -> some View {
         modifier(EntityImagePickerFlow(
             pickerItem: pickerItem,
+            isPreparing: isPreparing,
             format: format,
             accentColor: accentColor,
             maxSizeKB: maxSizeKB,

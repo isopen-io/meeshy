@@ -499,11 +499,28 @@ extension OutboxDispatcher {
             logger.error("Corrupt OfflineDeletePayload for record \(record.id, privacy: .public), dropping: \(error.localizedDescription, privacy: .public)")
             return
         }
-        try await MessageService.shared.delete(
-            conversationId: payload.conversationId,
-            messageId: payload.messageId
-        )
-        logger.info("Delete dispatched for message \(payload.messageId, privacy: .public)")
+        let store = await persistence()
+        let target = await serverMessageId(of: payload)
+        do {
+            try await messageService.delete(conversationId: payload.conversationId, messageId: target)
+        } catch where DeleteReplay.isAlreadyApplied(error, on: target) {
+            logger.info("Delete replay for \(target, privacy: .public) — already gone, accepting as success")
+        }
+        // `markDeleted`, pas `confirmDeletion` seul (#26912) : une page arrivée pendant le rejeu a pu rendre le texte.
+        await bestEffort("delete.confirm", category: .messages) {
+            try await store.markDeleted(localId: payload.clientMessageId, deletedAt: Date(), origin: .authenticated)
+        }
+        logger.info("Delete dispatched for message \(target, privacy: .public)")
+    }
+
+    /// Une suppression posée pendant l'envoi ne connaît que l'id local ; l'envoi, passé devant elle dans la file,
+    /// a appris l'id du serveur.
+    private func serverMessageId(of payload: OfflineDeletePayload) async -> String {
+        guard ClientMessageId.isValid(payload.messageId) else { return payload.messageId }
+        let known = await bestEffort("delete.resolveServerId", category: .messages) {
+            try await persistence().resolveServerId(for: payload.messageId)
+        }
+        return (known ?? nil) ?? payload.messageId
     }
 
     // MARK: - Send Reaction
@@ -569,5 +586,18 @@ extension OutboxDispatcher {
             // is the same as for a true success — gateway dedup means the
             // server-side outcome is already terminal regardless.
         }
+    }
+}
+
+/// **Le rejeu d'une suppression**, hors du dispatcher : une règle pure sur le refus servi.
+nonisolated enum DeleteReplay {
+    /// Le refus que la passerelle rend quand le message n'existe plus : `messages-advanced-delete.ts`.
+    static let messageGoneMessage = "Message not found"
+
+    /// Le message n'est plus sur le serveur : l'état voulu est le sien. Un autre 404 (conversation ou adresse
+    /// introuvable) reste un refus, et celui d'un id local, que le serveur ne connaît pas, ne dit rien du message.
+    static func isAlreadyApplied(_ error: Error, on messageId: String) -> Bool {
+        guard !ClientMessageId.isValid(messageId), case let MeeshyError.server(statusCode, message) = error else { return false }
+        return statusCode == 410 || (statusCode == 404 && message == messageGoneMessage)
     }
 }

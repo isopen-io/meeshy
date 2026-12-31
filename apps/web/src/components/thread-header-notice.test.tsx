@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
+import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { LINK_ANNOUNCE_MS } from '@/lib/links/link-copy';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -20,6 +23,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   unmountAll();
+  document.querySelectorAll('.layer-leaving-copy').forEach((copy) => copy.remove());
   installHapticsDriver(null);
 });
 
@@ -60,5 +64,46 @@ describe('les annonces de l’en-tête sont le verre du kit, comme la pilule d�
     expect(cues).toEqual(['success']);
     expect(status()?.querySelector('.thread-notice-drop')?.textContent).not.toBe('');
     expect(status()?.style.backgroundColor).toBe('');
+  });
+
+  test('retirée, l’annonce s’efface en fondu là où elle était, muette, puis s’en va (#18324)', async () => {
+    await mount(<ThreadHeaderNotice text="Réveil de Ada…" marker="talkie" />);
+    act(() => unmountAll());
+    const copy = document.querySelector<HTMLElement>('.layer-leaving-copy');
+    expect(document.querySelector('[data-thread-talkie-notice]')).toBeNull();
+    expect(copy?.textContent).toBe('Réveil de Ada…');
+    expect(copy?.querySelector('[data-glass-tint="card"]')).not.toBeNull();
+    expect(copy?.matches('[role], [aria-live]')).toBe(false);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 40));
+    });
+    expect(document.querySelector('.layer-leaving-copy')).toBeNull();
+  });
+
+  test('« Lien copié » reste le temps de remonter, puis laisse la zone d’annonce vide (#18324)', async () => {
+    installHapticsDriver({ cue: () => true, pattern: () => true });
+    const node = await mount(<ThreadShareControl link="abc" title="Salon" portail={{ copier: async () => undefined }} />);
+    const status = () => node.querySelector<HTMLElement>('[data-thread-share-notice]');
+    const pass = (ms: number) => act(() => void jest.advanceTimersByTime(ms));
+    jest.useFakeTimers();
+    try {
+      act(() => node.querySelector<HTMLButtonElement>('[data-thread-share]')?.click());
+      await act(async () => {
+        for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+      });
+      expect(status()?.querySelector('.thread-notice-drop')?.hasAttribute('data-leaving')).toBe(false);
+      pass(LINK_ANNOUNCE_MS);
+      expect(status()?.querySelector('.thread-notice-drop')?.hasAttribute('data-leaving')).toBe(true);
+      pass(LAYER_MOTION_MS);
+      expect(status()?.textContent).toBe('');
+      expect(status()?.classList.contains('sr-only')).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('la sortie de l’annonce remonte d’où elle est descendue (#18324)', () => {
+    expect(css()).toMatch(/\.thread-notice-drop\[data-leaving\]\s*\{[^}]*animation:\s*thread-notice-lift var\(--layer-exit-ms\)/);
+    expect(css()).toMatch(/@keyframes thread-notice-lift\s*\{[^}]*opacity:\s*0;[^}]*translateY\(-6px\)/);
   });
 });

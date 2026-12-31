@@ -118,7 +118,6 @@
     <string name="common_cancel">Cancelar</string>
     <string name="common_delete">Excluir</string>
     <string name="common_done">Concluído</string>
-    <string name="common_edit">Editar</string>
     <string name="crash_kind_cpu">CPU</string>
     <string name="crash_kind_crash">Falha</string>
     <string name="crash_kind_disk">Disco</string>
@@ -239,7 +238,6 @@
     <string name="purge_kind_videos">Vídeos</string>
     <string name="purge_limitation_embedded">Incluídas no conteúdo que as contém.</string>
     <string name="purge_limitation_indivisible">Mesmo armazenamento que Publicações: limpe a linha Publicações.</string>
-    <string name="purge_limitation_no_store">Os documentos não são mantidos em cache: não há nada a liberar.</string>
     <string name="purge_limitation_not_applicable">Não se aplica a este domínio.</string>
     <string name="purge_select_all">Selecionar tudo</string>
     <string name="purge_unattributed_title">Não atribuído</string>
@@ -254,6 +252,20 @@
     <string name="security_lock_title_confirm_new">Confirmar o novo PIN</string>
     <string name="security_lock_title_unlock_all">Desbloquear tudo</string>
     <string name="security_lock_unlock_all">Desbloquear tudo</string>
+    <string name="security_protections_cancel">Cancelar</string>
+    <string name="security_protections_change_pin">Mudar o código</string>
+    <string name="security_protections_chats">Conversas protegidas</string>
+    <string name="security_protections_enter_pin">Digite seu PIN mestre</string>
+    <plurals name="security_protections_locks">
+        <item quantity="one">%1$d bloqueio</item>
+        <item quantity="many">%1$d bloqueios</item>
+        <item quantity="other">%1$d bloqueios</item>
+    </plurals>
+    <string name="security_protections_manage">Gerenciar</string>
+    <string name="security_protections_master_pin">PIN mestre</string>
+    <string name="security_protections_pin_still_needed">Algumas conversas ainda estão bloqueadas. Desbloqueie-as primeiro.</string>
+    <string name="security_protections_title">Códigos e proteção</string>
+    <string name="security_protections_unlock_all_message">Estas conversas perdem o código e voltam para a lista.</string>
     <string name="sessions_activity_last">Última atividade: %1$s</string>
     <string name="sessions_activity_now">Ativa agora</string>
     <string name="sessions_cancel">Cancelar</string>

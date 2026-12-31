@@ -29,6 +29,13 @@ class StoryReactionRecoveryTest {
     }
 
     @Test
+    fun `the limit of the day rolls back and leaves its message to the shared banner (#26885)`() {
+        val decision = StoryReactionRecovery.decide(StoryReactionDelivery.Refused(429, limitReached = false, dailyLimit = true))
+
+        assertThat(decision).isEqualTo(StoryReactionRecovery.Rollback(messageRes = null))
+    }
+
+    @Test
     fun `any other refusal rolls back with the generic message`() {
         val decision = StoryReactionRecovery.decide(StoryReactionDelivery.Refused(httpStatus = null, limitReached = false))
 

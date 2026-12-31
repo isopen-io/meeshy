@@ -31,6 +31,8 @@ const en = {
   'recovery.reset.error.locked': 'This account is temporarily locked. Contact support.',
   'recovery.reset.exhausted.title': 'Too many incorrect codes',
   'recovery.reset.exhausted.text': 'For your security, this link has been disabled. Request a new one.',
+  'recovery.account.missing': 'Your account has no password yet. Create one to continue.',
+  'recovery.account.linkSent': 'Link sent by email. Come back here once you’ve chosen the password.',
 } satisfies AccountRecoveryCatalog;
 
 export default en;

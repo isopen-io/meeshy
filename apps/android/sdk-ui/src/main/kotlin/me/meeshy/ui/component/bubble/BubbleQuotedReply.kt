@@ -5,6 +5,10 @@ import me.meeshy.sdk.link.LinkPreviewParser
 import me.meeshy.sdk.model.contentcard.ContentLinkDisplayText
 import me.meeshy.sdk.model.deeplink.ContentLinkTarget
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.AttachmentPieceClass
+import me.meeshy.sdk.model.ContentExitLaw
+import me.meeshy.sdk.model.contentExitLaw
+import me.meeshy.sdk.model.declaredProtection
 import me.meeshy.sdk.model.isEndToEndBlob
 import me.meeshy.sdk.model.ApiMessageReplyPreview
 import me.meeshy.sdk.model.EndToEndRegime
@@ -46,6 +50,7 @@ internal data class BubbleQuotedReply(
  *   et aucune vignette ni URL du média ne part.
  * - Sinon le texte est élu par le Prisme du lecteur ; une traduction chiffrée n'est pas une
  *   traduction et se saute ; aucune traduction servie ⇒ l'original.
+ * - Un média cité sans texte dit ce qu'il porte (#6122) : la transcription d'un vocal, le nom d'un fichier.
  * - L'auteur retombe sur `sender.displayName`, puis `username`.
  */
 internal object BubbleQuotedReplyBuilder {
@@ -94,20 +99,23 @@ internal object BubbleQuotedReplyBuilder {
         val face = representative?.let { QuotedMediaFace.of(it.mimeType) } ?: QuotedMediaFace.None
         val served = servedText(reply, preferences)
         val card = quotedContentLink(reply, representative)
+        val voice = ordinaryVoice(reply, representative, preferences, mediaBaseUrl)
         return BubbleQuotedReply(
-            text = card?.let { (url, _) -> ContentLinkDisplayText.hiding(url, served) } ?: served,
+            text = card?.let { (url, _) -> ContentLinkDisplayText.hiding(url, served) }
+                ?: served.ifBlank { pieceText(reply, representative, voice).orEmpty() },
             isDeleted = false,
             mediaKind = when (face) {
                 QuotedMediaFace.Image -> ReplyMediaKind.Image
                 QuotedMediaFace.Video -> ReplyMediaKind.Video
-                QuotedMediaFace.File -> ReplyMediaKind.File
+                QuotedMediaFace.File -> if (representative?.isQuotedAudio == true) ReplyMediaKind.Audio else ReplyMediaKind.File
                 QuotedMediaFace.None -> ReplyMediaKind.None
             },
             thumbnailUrl = representative
+                ?.takeUnless { it.declaredProtection == true }
                 ?.let { face.thumbnail(it.thumbnailUrl, it.fileUrl, pieceProtected = it.isProtected) }
                 ?.let { resolveMediaUrl(it, mediaBaseUrl) },
             senderName = senderName,
-            audio = playableVoice(reply, representative, preferences, mediaBaseUrl),
+            audio = voice?.takeIf { it.isPlayable },
             contentLink = card?.second,
         )
     }
@@ -134,18 +142,36 @@ internal object BubbleQuotedReplyBuilder {
         )
 
     /**
-     * Le vocal cité qu'on peut jouer depuis la citation : la pièce représentative, si elle est un vocal ORDINAIRE d'un
-     * message ordinaire (ni protégé, ni éphémère — la pièce ne voyage pas) ET adressable. Sa piste est celle du Prisme.
+     * Le vocal cité : la pièce représentative, si elle est un vocal ORDINAIRE d'un message ordinaire ([letsPieceSpeak]).
+     * Sa piste et sa transcription sont celles du Prisme, d'une seule élection ; la citation le joue quand il est adressable.
      */
-    private fun playableVoice(
+    private fun ordinaryVoice(
         reply: ApiMessageReplyPreview,
         representative: ApiMessageAttachment?,
         preferences: LanguageResolver.ContentLanguagePreferences,
         mediaBaseUrl: String?,
     ): BubbleAudio? {
-        if (reply.expiresAt != null) return null
+        if (!reply.letsPieceSpeak) return null
         val voice = representative?.takeIf { it.isQuotedAudio && !it.isProtected } ?: return null
-        return BubbleAttachmentBuilder.buildAudio(voice, preferences, mediaBaseUrl).takeIf { it.isPlayable }
+        return BubbleAttachmentBuilder.buildAudio(voice, preferences, mediaBaseUrl)
+    }
+
+    /**
+     * La pièce d'un message qui disparaît ne dit rien d'elle : ni transcription, ni piste, ni nom. C'est [ContentExitLaw]
+     * qui le juge, sur le message et toutes ses pièces : la date d'un éphémère n'est servie qu'une fois son décompte lancé.
+     */
+    private val ApiMessageReplyPreview.letsPieceSpeak: Boolean
+        get() = contentExitLaw.nature == ContentExitLaw.Nature.ORDINARY
+
+    /** Sans texte, ce que dit la pièce citée ([QuotedPieceText]) ; rien d'une pièce protégée ou d'un message éphémère. */
+    private fun pieceText(reply: ApiMessageReplyPreview, piece: ApiMessageAttachment?, voice: BubbleAudio?): String? {
+        if (voice != null) return QuotedPieceText.of(voice)
+        if (piece == null || piece.isProtected || !reply.letsPieceSpeak) return null
+        val name = piece.originalName?.takeIf { it.isNotBlank() } ?: piece.fileName
+        return when (AttachmentPieceClass.classify(piece.mimeType, name)) {
+            AttachmentPieceClass.File, AttachmentPieceClass.Contact -> QuotedPieceText.ofFile(piece.mimeType, name)
+            else -> null
+        }
     }
 
     private fun representativeOf(

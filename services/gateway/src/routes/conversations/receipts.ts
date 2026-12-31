@@ -42,7 +42,6 @@ import {
 import { MessageReadStatusService } from '../../services/MessageReadStatusService';
 import { PrivacyPreferencesService } from '../../services/PrivacyPreferencesService';
 import { ConversationBridgeService } from '../../services/ConversationBridgeService';
-import { broadcastReadStatus } from '../../socketio/broadcastReadStatus';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { CONVERSATION_INTROUVABLE, refuserCommeIntrouvable, resolveCallerParticipant } from './utils/access-control';
 import { historyReaderFromAuthContext, loadReaderHistoryFloor } from '../../services/historyFloor';
@@ -78,6 +77,8 @@ import {
   type ReceiptReader,
   type ReceiptContext,
 } from './receipts-contracts';
+import { announceReceipt, snapshotCursorFront } from './receipts-announcement';
+import { writingReceipt } from '../../socketio/owedReceipts';
 import {
   served,
   FAILURES,
@@ -363,48 +364,25 @@ export async function applyReceipt(
     if (floor && belongs.createdAt < floor) return failure(404, 'Message non trouvé');
   }
 
-  const markedCount = await markFor(ctx, {
-    type: params.type,
-    participantId: membership.id,
-    conversationId,
+  const receipt = { type: params.type, conversationId, participantId: membership.id };
+  const cursorBefore = await snapshotCursorFront(ctx, receipt);
+  const startedAt = new Date();
+  const markedCount = await writingReceipt(receipt, startedAt, () => markFor(ctx, {
+    ...receipt,
     targeted,
     caughtUpToMessageId: params.caughtUpToMessageId,
     language: params.language,
     messageLanguages: params.messageLanguages,
+  }));
+  await announceReceipt(ctx, {
+    ...receipt,
+    userId: actorKey,
+    isAnonymous,
+    targeted,
+    markedCount,
+    startedAt,
+    cursorBefore,
   });
-
-  // La diffusion est best-effort : un accroc Socket.IO ne doit jamais faire
-  // échouer un marquage déjà écrit en base.
-  try {
-    await broadcastReadStatus(
-      {
-        io: ctx.io(),
-        prisma: ctx.prisma,
-        readStatusService: ctx.readStatusService,
-        privacyPreferencesService: ctx.privacyPreferencesService,
-        bridgeService: ctx.bridgeService,
-      },
-      {
-        conversationId,
-        participantId: membership.id,
-        userId: actorKey,
-        isAnonymous,
-        type: params.type === 'read' ? 'read' : 'received',
-        // G-5 (#7347, G-8) — le lot RÉELLEMENT figé par CETTE écriture (le
-        // VETTÉ de `vetReportedMessages`, jamais le lot brut du client) :
-        // `broadcastReadStatus` en tire un résumé PAR message.
-        //
-        // #16961 — la forme suit l'ÉCRITURE, pas le mot de l'accusé, et
-        // `markFor` la décide : `read` et `delivered` figent les ids vettés (le
-        // second par la FENÊTRE jusqu'à #20084) ; `received` fige le préfixe
-        // en une passe, donc ses seuls ids rapportés diffuseraient MOINS que
-        // l'écrit — repli agrégé, par décision. Table : doc de `messageIds`.
-        messageIds: params.type === 'received' ? undefined : targeted,
-      }
-    );
-  } catch (error) {
-    logger.error('Erreur lors de la diffusion Socket.IO', error as Error);
-  }
 
   const unreadCount = await ctx.readStatusService.getUnreadCount(membership.id, conversationId);
   return {

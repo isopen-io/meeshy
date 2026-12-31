@@ -198,6 +198,20 @@ struct TranslationLawVectorTests {
         }
     }
 
+    @Test func composeMemory() throws {
+        try Self.replay("compose-language-memory", atLeast: 17) { raw in
+            let input = try #require(raw as? JSON)
+            let resolved = ComposeLanguageMemory.resolve(
+                chosen: input["chosen"] as? String, draft: input["draft"] as? String,
+                remembered: input["remembered"] as? String, interfaceLanguage: input["interfaceLanguage"] as? String
+            )
+            let remembered = ComposeLanguageMemory.remember(
+                text: input["text"] as? String ?? "", sent: resolved.language, remembered: input["remembered"] as? String
+            )
+            return ["language": resolved.language, "source": resolved.source.rawValue, "remembered": Self.orNull(remembered)] as JSON
+        }
+    }
+
     @Test func sheet() throws {
         try Self.replay("translation-sheet", atLeast: 48) { raw in
             let input = try #require(raw as? JSON)

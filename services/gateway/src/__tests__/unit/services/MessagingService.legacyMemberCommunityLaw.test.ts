@@ -107,7 +107,7 @@ const CREATOR_ID = '507f1f77bcf86cd799439088';
 type CommunityRow = {
   readonly createdBy: string;
   readonly isPrivate: boolean;
-  readonly isActive: boolean;
+  readonly deletedAt: Date | null;
   readonly activeMemberIds: readonly string[];
 };
 
@@ -136,9 +136,9 @@ const createdParticipant = () => ({
 const communityFindFirst = (scenario: Scenario) => jest.fn(async ({ where }: { where: { id: string } }) => {
   if (scenario.communityLookupFails) throw new Error('mongo indisponible');
   if (!scenario.community || where.id !== scenario.communityId) return null;
-  const { createdBy, isPrivate, isActive, activeMemberIds } = scenario.community;
+  const { createdBy, isPrivate, deletedAt, activeMemberIds } = scenario.community;
   return {
-    createdBy, isPrivate, isActive,
+    createdBy, isPrivate, deletedAt,
     members: activeMemberIds.includes(LEGACY_USER_ID) ? [{ role: 'member' }] : [],
   };
 });
@@ -209,7 +209,7 @@ const buildService = (scenario: Scenario) => {
 const request: MessageRequest = { conversationId: CONVERSATION_ID, content: 'Bonjour' };
 
 const privateCommunity = (overrides: Partial<CommunityRow> = {}): CommunityRow => ({
-  createdBy: CREATOR_ID, isPrivate: true, isActive: true, activeMemberIds: [], ...overrides,
+  createdBy: CREATOR_ID, isPrivate: true, deletedAt: null, activeMemberIds: [], ...overrides,
 });
 
 describe('MessagingService — le pont ConversationMember hérité suit la loi des salons (#16724)', () => {
@@ -239,7 +239,7 @@ describe('MessagingService — le pont ConversationMember hérité suit la loi d
 
   it('ne recrée rien dans le salon d’une communauté publique DÉSACTIVÉE pour qui n’en est pas membre', async () => {
     const { service, prisma } = buildService({
-      communityId: COMMUNITY_ID, community: privateCommunity({ isPrivate: false, isActive: false }),
+      communityId: COMMUNITY_ID, community: privateCommunity({ isPrivate: false, deletedAt: new Date('2026-11-01T00:00:00Z') }),
     });
 
     const response = await service.handleMessage(request, LEGACY_USER_ID);

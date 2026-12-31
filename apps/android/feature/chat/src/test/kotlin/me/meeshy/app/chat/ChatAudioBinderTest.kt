@@ -22,6 +22,7 @@ import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.sdk.model.mediacache.MediaCacheKey
 import me.meeshy.sdk.playback.AudioEngineEvent
 import me.meeshy.sdk.playback.ConversationAudioCoordinator
+import me.meeshy.sdk.playback.InMemoryAudioFullscreenAutoplayStore
 import me.meeshy.sdk.waveform.WaveformLevels
 import me.meeshy.sdk.waveform.WaveformRepository
 import org.junit.After
@@ -51,7 +52,7 @@ class ChatAudioBinderTest {
     ) {
         val dirs = MediaCacheDirs(cacheRoot, cacheRoot)
         val coordinator = ConversationAudioCoordinator(engine, UnconfinedTestDispatcher())
-        val viewModel = ChatAudioViewModel(coordinator, waveforms, UploadedAttachmentIds(), TypedMediaCache(dirs), UnconfinedTestDispatcher(), ChatRestingPositions { null })
+        val viewModel = ChatAudioViewModel(coordinator, waveforms, UploadedAttachmentIds(), TypedMediaCache(dirs), UnconfinedTestDispatcher(), ChatRestingPositions { null }, InMemoryAudioFullscreenAutoplayStore())
 
         /** Le vocal de [url] téléchargé EN ENTIER dans le cache typé : la copie que la bulle a le droit de mesurer. */
         fun wholeCopyOf(url: String): File =

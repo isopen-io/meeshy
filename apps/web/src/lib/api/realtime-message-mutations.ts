@@ -1,12 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { MessageDeletedEventData, SocketIOMessage } from '@meeshy/shared/types/socketio-events/message';
 
+import { forgetInterruptedPieces } from '@/lib/media/forget-interrupted';
 import { quotedIsProtected } from '@/lib/view/quoted-protection';
 
 import { decodeAttachment } from './decode';
 
 import { deleteLastMessage, editLastMessage } from './list-preview';
-import { patchMediaHubMessages } from './media-hub-cache';
+import { findCachedMediaHubMessage, patchMediaHubMessages } from './media-hub-cache';
 import { findCachedThreadMessage, latestSurvivingThreadMessage, patchThreadMessages } from './messages';
 import { belongsTo, quotes, tombstone } from './quote-tombstone';
 import type { Attachment, Message } from './types';
@@ -136,8 +137,15 @@ const withServedEditor = (row: Message, data: MessageEditPayload): Message => {
   return { ...rest, editedById: data.editedById, ...(typeof data.editedByRole === 'string' ? { editedByRole: data.editedByRole } : {}) };
 };
 
+/** Les langues où l'ANCIEN texte existait ne disent rien du nouveau (#26684). */
+const withoutKnownLanguages = (row: Message): Message => {
+  if (row.availableLanguages === undefined) return row;
+  const { availableLanguages: _languages, ...rest } = row;
+  return rest;
+};
+
 const editedRow = (known: Message, data: MessageEditPayload): Message => withServedEditor({
-  ...known,
+  ...withoutKnownLanguages(known),
   ...servedAttachments(data),
   ...servedMetadata(data),
   content: data.content,
@@ -192,6 +200,8 @@ export function applyMessageDeleted(queryClient: QueryClient, data: MessageDelet
   /* L'horloge du SERVEUR quand elle voyage, celle du navigateur sinon (#18159). */
   const deletedAt = serverDeletedAt(data) ?? now.toISOString();
   const touches = (m: Message): boolean => m.id === data.messageId || (quotes(m, data.messageId) && belongsTo(m, data.conversationId));
+  const listed = findCachedMediaHubMessage(queryClient, data.conversationId, data.messageId);
+  forgetInterruptedPieces([...(known?.attachments ?? []), ...(listed?.attachments ?? [])].map((piece) => piece.id));
 
   patchThreadMessages(queryClient, data.conversationId, (messages) => {
     if (!messages.some(touches)) return messages;

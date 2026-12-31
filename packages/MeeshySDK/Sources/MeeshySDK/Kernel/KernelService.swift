@@ -15,250 +15,6 @@ public protocol KernelOpaqueClient: Sendable {
     func finishLogin(code: String, state: String, response: String) async throws -> (finishRequest: String, exportKey: String)?
 }
 
-// MARK: - Modèles du fil
-
-public enum KernelCategory: String, Codable, Sendable, CaseIterable, Identifiable {
-    case image = "IMAGE"
-    case video = "VIDEO"
-    case document = "DOCUMENT"
-    case audio = "AUDIO"
-
-    public var id: String { rawValue }
-
-    /// La catégorie déduite d'un type MIME (modifiable par l'utilisateur, N11).
-    public static func inferred(fromMimeType mime: String) -> KernelCategory {
-        if mime.hasPrefix("image/") { return .image }
-        if mime.hasPrefix("video/") { return .video }
-        if mime.hasPrefix("audio/") { return .audio }
-        return .document
-    }
-}
-
-public enum KernelCategoryMode: String, Codable, Sendable {
-    case inherited = "INHERITED"
-    case ownCode = "OWN_CODE"
-}
-
-/// La forme du code du coffre (#22929), déclarée par l'appareil qui le pose : le pavé s'ouvre dedans.
-public enum KernelCodeKind: String, Codable, Sendable, Equatable {
-    case alphanumeric
-    case digits
-}
-
-public struct KernelStatus: Decodable, Sendable, Equatable {
-    public enum State: String, Decodable, Sendable { case noVault = "NONE", active = "ACTIVE", destroyed = "DESTROYED" }
-
-    public struct Category: Decodable, Sendable, Equatable {
-        public let category: KernelCategory
-        public let mode: KernelCategoryMode
-        public let itemCount: Int
-    }
-
-    public let state: State
-    public let vaultId: String?
-    public let epoch: Int?
-    public let ready: Bool?
-    public private(set) var consecutiveFailures: Int?
-    /// En heure de l'appareil (`KernelServerClock`).
-    public private(set) var lockedUntil: Date?
-    /// La fin d'une pause due à des ouvertures interrompues (#26124), en heure de l'appareil. Elle ne dit rien d'un code faux.
-    public private(set) var unlockRetryAt: Date?
-    public let attemptInProgress: Bool?
-    public private(set) var attemptsBeforeNextConsequence: Int?
-    public private(set) var nextConsequence: String?
-    public private(set) var nextPauseMs: Double?
-    public private(set) var nextFailureDestroys: Bool?
-    public let destroyAt: Int?
-    public let categories: [Category]?
-    public let destroyedAt: Date?
-    public let reason: String?
-    /// Ce que la passerelle sait garder hors des quatre catégories, dans tous les états. Absent : une passerelle plus ancienne.
-    public let supportedFolders: [String]?
-    /// L'état de ces dossiers, Kernel actif seulement.
-    public let folders: [Folder]?
-    /// L'ajout sans code (#25158). Absent : une passerelle plus ancienne.
-    public let deposit: KernelDepositStatus?
-    /// Les courriels d'alerte portent la position de l'appareil (#22777). Absent : une passerelle plus ancienne.
-    public let alertPosition: Bool?
-    /// Un texte brut, comme `folder` : une forme inconnue ne rend pas l'état illisible.
-    let codeKind: String?
-
-    /// La forme du code du COFFRE ; `nil` si personne ne l'a dite, ou si elle est inconnue de cette version.
-    public var vaultCodeKind: KernelCodeKind? { codeKind.flatMap(KernelCodeKind.init(rawValue:)) }
-
-    /// `folder` reste un texte brut : un dossier d'une version plus récente ne rend pas l'état illisible.
-    public struct Folder: Decodable, Sendable, Equatable {
-        public let folder: String
-        public let ready: Bool
-        public let itemCount: Int
-    }
-
-    /// Cette passerelle sait garder un message, que le Kernel existe ou non. `false` : l'entrée « Ajouter au Kernel » est ABSENTE.
-    public var keepsMessages: Bool { supportedFolders?.contains(KernelKept.folder) ?? false }
-
-    /// L'état du dossier des messages gardés ; `nil` sans Kernel actif.
-    public var keptFolder: Folder? { folders?.first { $0.folder == KernelKept.folder } }
-
-    func onDeviceClock(_ lead: TimeInterval) -> KernelStatus {
-        var shifted = self
-        shifted.lockedUntil = lockedUntil?.addingTimeInterval(lead)
-        shifted.unlockRetryAt = unlockRetryAt?.addingTimeInterval(lead)
-        return shifted
-    }
-
-    /// Le même état une fois un code juste accepté : la passerelle vient de remettre les essais à zéro et de lever les pauses.
-    public func afterRightCode() -> KernelStatus {
-        let limit = destroyAt ?? KernelAttemptPolicy.destroyAt
-        let next = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: 0, destroyAt: limit)
-        var opened = self
-        opened.consecutiveFailures = 0
-        opened.lockedUntil = nil
-        opened.unlockRetryAt = nil
-        opened.attemptsBeforeNextConsequence = next.attempts
-        opened.nextConsequence = next.consequence.rawValue
-        opened.nextPauseMs = next.lockFor * 1_000
-        opened.nextFailureDestroys = KernelAttemptPolicy.nextFailureDestroys(failures: 0, destroyAt: limit)
-        return opened
-    }
-}
-
-public struct KernelSessionGrant: Decodable, Sendable {
-    public struct CategoryKey: Decodable, Sendable {
-        public let category: KernelCategory
-        public let mode: KernelCategoryMode
-        public let wrappedKey: String?
-    }
-
-    public let sessionToken: String
-    /// En heure de l'appareil (`KernelServerClock`).
-    public private(set) var expiresAt: Date
-    public let epoch: Int
-    public let target: String?
-    public let wrappedMasterKey: String?
-    public let categories: [CategoryKey]?
-    public let folders: [FolderKey]?
-    /// Le coffre, le réglage et les paires de l'ajout sans code (#25158).
-    public let deposit: KernelDepositGrant?
-
-    public struct FolderKey: Decodable, Sendable {
-        public let folder: String
-        public let wrappedKey: String?
-    }
-
-    func onDeviceClock(_ lead: TimeInterval) -> KernelSessionGrant {
-        var shifted = self
-        shifted.expiresAt = expiresAt.addingTimeInterval(lead)
-        return shifted
-    }
-}
-
-public struct KernelUnlockFailure: Decodable, Sendable, Equatable {
-    public let consecutiveFailures: Int
-    public let lockedUntil: Date?
-    public let destroyed: Bool
-    public let attemptsBeforeNextConsequence: Int
-    public let nextFailureDestroys: Bool
-}
-
-public struct KernelItemRow: KernelFolderRow, Decodable, Sendable, Identifiable, Equatable {
-    public let id: String
-    /// L'identifiant tiré par l'appareil : la DEK est scellée sous lui.
-    public let clientItemId: String
-    public let category: KernelCategory
-    public let cipherSize: Int
-    public let partCount: Int
-    public private(set) var encryptedManifest: String
-    public let wrappedDek: String?
-    public let createdAt: Date
-    public let origin: String?
-    public let depositSeal: String?
-    public let depositKeyId: String?
-    /// Un appareil n'a pas su l'ouvrir, et l'a dit à la passerelle.
-    public let unreadable: Bool?
-
-    /// Un élément que cet appareil vient de ranger avec le code (#24641) : montré sans attendre que la passerelle le relise.
-    public init(id: String, clientItemId: String, category: KernelCategory, cipherSize: Int, partCount: Int,
-                encryptedManifest: String, wrappedDek: String, createdAt: Date) {
-        self.id = id
-        self.clientItemId = clientItemId
-        self.category = category
-        self.cipherSize = cipherSize
-        self.partCount = partCount
-        self.encryptedManifest = encryptedManifest
-        self.wrappedDek = wrappedDek
-        self.createdAt = createdAt
-        origin = nil
-        depositSeal = nil
-        depositKeyId = nil
-        unreadable = nil
-    }
-
-    /// Ce qui suffit à relire le contenu : un dossier entier tient ainsi en mémoire, vignettes en moins.
-    public var withoutManifest: KernelItemRow {
-        var row = self
-        row.encryptedManifest = ""
-        return row
-    }
-}
-
-public struct KernelAttemptRow: Decodable, Sendable, Identifiable, Equatable {
-    public var id: String { "\(kind ?? "")-\(at.timeIntervalSince1970)" }
-    /// Le type de l'événement, tel que la passerelle le nomme. Absent : une passerelle plus ancienne.
-    public let kind: String?
-    public let success: Bool
-    public let at: Date
-    public let device: String?
-    public let location: String?
-    public let ip: String?
-}
-
-/// Les refus du Kernel, lus dans le corps de l'erreur (le pipeline commun les aplatirait).
-public enum KernelServiceError: Error, Equatable, Sendable {
-    case unavailable
-    case noVault
-    case alreadyExists
-    case destroyed
-    case locked(until: Date?, failures: Int)
-    /// Une ouverture attend son tour : `until` dit jusqu'à quand. `interrupted` : une pause après plusieurs ouvertures
-    /// interrompues ; sinon, une seule reste sans suite.
-    case attemptInProgress(until: Date?, interrupted: Bool)
-    case wrongCode(KernelUnlockFailure)
-    case sessionRequired
-    case invalidPassword
-    /// Ce compte n'a pas de mot de passe : l'effacement ne peut pas le vérifier.
-    case passwordNotSet
-    /// Trop de mots de passe essayés pour effacer. `retryAfter` : en secondes, si la passerelle le dit.
-    case tooManyPasswordAttempts(retryAfter: TimeInterval?)
-    /// Trop de changements de code en une heure, essais compris. Rien n'a changé.
-    case tooManyCodeChanges
-    /// L'effacement ne peut pas se vérifier pour l'instant. Rien n'est effacé, et le Kernel, lui, répond.
-    case destroyUnavailable
-    case invalid(code: String?)
-    /// L'élément n'existe pas, ou plus, dans ce coffre.
-    case itemNotFound
-    /// « Demander le code à chaque ajout » est activé.
-    case depositCodeRequired
-    /// Un autre appareil a changé ce réglage entre-temps : voici où il en est.
-    case depositSettingConflict(KernelDepositSettingReply)
-    /// Le jeton d'un ajout sans code a expiré, ou un autre l'a remplacé.
-    case depositTokenInvalid
-    /// Le coffre est plein : le code n'y changerait rien.
-    case quotaExceeded
-    case server(status: Int)
-    case accountSessionExpired
-}
-
-/// Le début d'une création. `epoch` se renvoie telle quelle à la fin ; `nil` : cette passerelle ne la dit pas encore.
-public struct KernelSetupStarted: Decodable, Sendable, Equatable {
-    public let registrationResponse: String
-    public let epoch: Int?
-
-    public init(registrationResponse: String, epoch: Int? = nil) {
-        self.registrationResponse = registrationResponse
-        self.epoch = epoch
-    }
-}
-
 // MARK: - Contrat du service
 
 /// Les appels du Kernel dont l'orchestration de l'app a besoin. `KernelService`
@@ -325,6 +81,8 @@ public final class KernelService: KernelServiceProviding {
     private let openings: KernelOpenings
     /// Le compte de l'app : chacun a sa première ouverture (#22782).
     private let account: @Sendable @concurrent () async -> String?
+    /// L'attente avant de refaire une demande ; les témoins la rendent immédiate.
+    private let replayPause: @Sendable @concurrent (TimeInterval) async throws -> Void
     // Construits à l'usage : JSONEncoder / JSONDecoder ne sont pas Sendable.
     private var encoder: JSONEncoder { MeeshyCoders.encoder(.api) }
     private var decoder: JSONDecoder { MeeshyCoders.decoder(.api) }
@@ -334,12 +92,14 @@ public final class KernelService: KernelServiceProviding {
     }
 
     init(api: APIClient, capabilities: GatewayCapabilityMemory, openings: KernelOpenings,
-         account: @escaping @Sendable @concurrent () async -> String? = { await AuthManager.shared.activeAccountId }) {
+         account: @escaping @Sendable @concurrent () async -> String? = { await AuthManager.shared.activeAccountId },
+         replayPause: @escaping @Sendable @concurrent (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
         self.api = api
         network = Self.uncached(api.urlSession)
         self.capabilities = capabilities
         self.openings = openings
         self.account = account
+        self.replayPause = replayPause
     }
 
     /// La session de l'app, sans son cache : ni l'état du Kernel, ni un manifeste ou une part, même scellés, ne s'écrivent sur
@@ -390,7 +150,8 @@ public final class KernelService: KernelServiceProviding {
         query: [URLQueryItem] = [],
         session: String? = nil,
         depositToken: String? = nil,
-        mayBeAbsent: Bool = false
+        mayBeAbsent: Bool = false,
+        patience: TimeInterval? = nil
     ) async throws -> Answer {
         guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
         let apiBaseURL = MeeshyConfig.shared.apiBaseURL
@@ -402,6 +163,7 @@ public final class KernelService: KernelServiceProviding {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.cachePolicy = .reloadIgnoringLocalCacheData
+        if let patience { request.timeoutInterval = patience }
         for (key, value) in await ClientInfoProvider.shared.buildHeaders() {
             request.setValue(value, forHTTPHeaderField: key)
         }
@@ -418,7 +180,7 @@ public final class KernelService: KernelServiceProviding {
         request.setValue("1", forHTTPHeaderField: "X-Kernel-Deposits")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
-        let (data, response) = try await network.data(for: request)
+        let (data, response) = try await answer(to: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let clockLead = KernelServerClock.lead(over: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Date"))
         // Avant l'observation : cette seule route manque, le Kernel n'est pas « absent » pour autant.
@@ -434,6 +196,16 @@ public final class KernelService: KernelServiceProviding {
         return Answer(data: data, clockLead: clockLead)
     }
 
+    /// Sans réponse, c'est souvent la connexion qui est morte sans le dire : gardée, elle rendrait muette la demande suivante aussi.
+    private func answer(to request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            return try await network.data(for: request)
+        } catch let silence as URLError where silence.code == .timedOut {
+            await network.flush()
+            throw silence
+        }
+    }
+
     func mapError(status: Int, body: Data, from endpoint: MeEndpoint, retryAfter header: String? = nil,
                   clockLead: TimeInterval = 0) -> KernelServiceError {
         let err = try? decoder.decode(ErrorBody.self, from: body)
@@ -441,6 +213,9 @@ public final class KernelService: KernelServiceProviding {
         switch endpoint {
         case .kernelDestroy, .kernelDestroyConfirm:
             if let refusal = destroyRefusal(status: status, err, header) { return refusal }
+        case .kernelUnlockStart, .kernelUnlockFinish, .kernelUnlockAbort:
+            // Sans délai, c'est le Kernel fermé, pas une panne.
+            if status == 503, let delay = Self.seconds(header.flatMap(Double.init)) { return .serverSilent(retryAfter: delay) }
         default: break
         }
         switch (status, err?.code) {
@@ -480,12 +255,13 @@ public final class KernelService: KernelServiceProviding {
         case (400, "PASSWORD_REQUIRED"): return .invalidPassword
         case (409, "PASSWORD_NOT_SET"): return .passwordNotSet
         case (429, "RATE_LIMIT_EXCEEDED"):
-            let seconds = body?.retryAfter ?? header.flatMap(Double.init)
-            return .tooManyPasswordAttempts(retryAfter: seconds.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil })
+            return .tooManyPasswordAttempts(retryAfter: Self.seconds(body?.retryAfter ?? header.flatMap(Double.init)))
         case (503, "KERNEL_DESTROY_UNAVAILABLE"): return .destroyUnavailable
         default: return nil
         }
     }
+
+    private static func seconds(_ served: Double?) -> TimeInterval? { served.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } }
 
     func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
         try decoder.decode(Envelope<T>.self, from: data).data
@@ -493,8 +269,17 @@ public final class KernelService: KernelServiceProviding {
 
     // MARK: État, création
 
+    /// L'écran du Kernel attend cette petite réponse : passé ce délai, on la redemande une fois sur une connexion neuve.
+    private static let statusPatience: TimeInterval = 15
+
     public func status() async throws -> KernelStatus {
-        let answer = try await exchange(MeEndpoint.kernel, method: "GET")
+        func ask() async throws -> Answer { try await exchange(MeEndpoint.kernel, method: "GET", patience: Self.statusPatience) }
+        let answer: Answer
+        do {
+            answer = try await ask()
+        } catch let silence as URLError where silence.code == .timedOut {
+            answer = try await ask()
+        }
         return try decode(KernelStatus.self, answer.data).onDeviceClock(answer.clockLead)
     }
 
@@ -542,11 +327,16 @@ public final class KernelService: KernelServiceProviding {
         public let loginId: String
         public let loginResponse: String
         public let expiresAt: Date
+
+        func onDeviceClock(_ lead: TimeInterval) -> UnlockStarted {
+            UnlockStarted(loginId: loginId, loginResponse: loginResponse, expiresAt: expiresAt.addingTimeInterval(lead))
+        }
     }
 
     public func unlockStart(target: String, startLoginRequest: String, session: String?) async throws -> UnlockStarted {
-        let data = try await send(MeEndpoint.kernelUnlockStart, method: "POST", json: ["target": target, "startLoginRequest": startLoginRequest], session: session)
-        return try decode(UnlockStarted.self, data)
+        let body = ["target": target, "startLoginRequest": startLoginRequest]
+        let answer = try await replayed { try await exchange(MeEndpoint.kernelUnlockStart, method: "POST", json: body, session: session) }
+        return try decode(UnlockStarted.self, answer.data).onDeviceClock(answer.clockLead)
     }
 
     public func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
@@ -562,8 +352,27 @@ public final class KernelService: KernelServiceProviding {
     private func finishUnlock(_ loginId: String, _ finishLoginRequest: String, first: Bool, session: String?,
                               _ position: KernelAlertPosition?) async throws -> KernelSessionGrant {
         let body = UnlockFinishBody(loginId: loginId, finishLoginRequest: finishLoginRequest, firstSinceLaunch: first ? true : nil, position: position)
-        let answer = try await exchange(MeEndpoint.kernelUnlockFinish, method: "POST", json: body, session: session)
+        let answer = try await replayed { try await exchange(MeEndpoint.kernelUnlockFinish, method: "POST", json: body, session: session) }
         return try decode(KernelSessionGrant.self, answer.data).onDeviceClock(answer.clockLead)
+    }
+
+    /// Trois demandes en tout, et jamais une longue attente : au-delà, la personne attendrait pour rien.
+    private static let replays = 2, longestReplayPause: TimeInterval = 5
+
+    /// La base a manqué pendant l'ouverture : la passerelle dit quand refaire la MÊME demande, et garde l'essai déjà posé (#26665).
+    /// Un essai qu'elle ne connaît plus ensuite ne dit rien du code.
+    private func replayed(_ ask: () async throws -> Answer) async throws -> Answer {
+        var replay = 0
+        while true {
+            do {
+                return try await ask()
+            } catch KernelServiceError.serverSilent(let delay?) where replay < Self.replays && delay <= Self.longestReplayPause {
+                try await replayPause(delay)
+                replay += 1
+            } catch KernelServiceError.server(status: 409) where replay > 0 {
+                throw KernelServiceError.serverSilent(retryAfter: nil)
+            }
+        }
     }
 
     struct UnlockFinishBody: Encodable {
@@ -584,7 +393,8 @@ public final class KernelService: KernelServiceProviding {
 
     public func unlockAbort(loginId: String, position: KernelAlertPosition?) async -> KernelServiceError {
         do {
-            _ = try await send(MeEndpoint.kernelUnlockAbort, method: "POST", json: UnlockAbortBody(loginId: loginId, position: position))
+            let body = UnlockAbortBody(loginId: loginId, position: position)
+            _ = try await replayed { try await exchange(MeEndpoint.kernelUnlockAbort, method: "POST", json: body) }
             return .server(status: 200)
         } catch let error as KernelServiceError {
             return error

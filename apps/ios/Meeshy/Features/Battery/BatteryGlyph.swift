@@ -104,12 +104,14 @@ struct BatteryLiveGlyph: View {
 struct AvatarBatteryOverlay: ViewModifier {
     let userId: String?
     let avatarSize: CGFloat
+    /// Ce que le contour de l'avatar peint : le badge se pose au-delà (#20532).
+    var outerRadius: CGFloat? = nil
 
     func body(content: Content) -> some View {
         content.overlay {
             if userId != nil {
                 BatteryLiveGlyph(userId: userId, avatarSize: avatarSize)
-                    .avatarBadge(in: .topLeading, of: AvatarBadgeLayout(footprint: avatarSize))
+                    .avatarBadge(in: .topLeading, of: AvatarBadgeLayout(footprint: avatarSize, outerRadius: outerRadius), holding: .battery)
                     .allowsHitTesting(false)
             }
         }

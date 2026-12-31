@@ -11,6 +11,7 @@ import {
   meeshyAudioPlayRingDashOffset,
   meeshyAudioPlayRingRecipe,
   meeshyAudioPlayRingStyle,
+  percentIsInteractive,
   type MeeshyAudioPlayRingPhase,
   type MeeshyAudioPlayRingSize,
   type MeeshyAudioPlayRingSurface,
@@ -32,6 +33,7 @@ export type MeeshyAudioPlayRingProps = {
   readonly onToggle?: (() => void) | undefined;
   readonly onExpand?: (() => void) | undefined;
   readonly expandLabel?: string | undefined;
+  readonly inFullscreen?: boolean | undefined;
   readonly restingFraction?: number | undefined;
   readonly fallbackDuration?: number | undefined;
   readonly size?: MeeshyAudioPlayRingSize | undefined;
@@ -98,7 +100,7 @@ function useMorphs(isPlaying: boolean): boolean {
  * la valeur dite. Sans `onToggle`, il est un décor : l'hôte reste le seul contrôle.
  */
 export const MeeshyAudioPlayRing = memo(function MeeshyAudioPlayRing(props: MeeshyAudioPlayRingProps) {
-  const { media, isPlaying, progress, toggleLabel, progressLabel, onToggle, onExpand, expandLabel, restingFraction = 0, fallbackDuration, size, surface = 'tint', tint, phase = 'ready', toggleData, percentData, data, className } = props;
+  const { media, isPlaying, progress, toggleLabel, progressLabel, onToggle, onExpand, expandLabel, inFullscreen = false, restingFraction = 0, fallbackDuration, size, surface = 'tint', tint, phase = 'ready', toggleData, percentData, data, className } = props;
   const arcRef = useRef<SVGCircleElement | null>(null);
   const percentRef = useRef<HTMLElement | null>(null);
   const shownPercent = useRef(-1);
@@ -156,7 +158,7 @@ export const MeeshyAudioPlayRing = memo(function MeeshyAudioPlayRing(props: Mees
     );
   return (
     <span className={className === undefined ? 'kit-play-ring' : `kit-play-ring ${className}`} data-kit-play-ring="" data-size={said.size} data-playing={isPlaying ? '' : undefined} data-phase={phase === 'ready' ? undefined : phase} style={meeshyAudioPlayRingStyle(said, tint)} {...data}>
-      {onExpand === undefined || failed ? (
+      {onExpand === undefined || failed || !percentIsInteractive({ inFullscreen }) ? (
         <span ref={setPercent} className="kit-play-ring__percent" data-kit-play-ring-percent="" aria-hidden="true" {...percentData}>
           {percentText}
         </span>

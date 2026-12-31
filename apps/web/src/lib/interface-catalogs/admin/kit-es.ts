@@ -73,6 +73,7 @@ const f = {
   'admin.kit.entity.open': 'Abrir la ficha de {name}',
   'admin.kit.hub.signedAs': 'Sesión iniciada como {role}',
   'admin.kit.refused.permission': 'No tienes derecho a realizar esta acción.',
+  'admin.kit.refused.ownAccount': 'Es tu propia cuenta: haz este cambio en tus ajustes.',
   'admin.kit.refused.invalid': 'La acción fue rechazada: la información no es válida.',
   'admin.kit.close': 'Cerrar',
   'admin.kit.more': 'Más acciones',

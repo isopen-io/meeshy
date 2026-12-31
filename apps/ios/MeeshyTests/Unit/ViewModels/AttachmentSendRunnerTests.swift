@@ -373,16 +373,16 @@ final class AttachmentSendRunnerTests: XCTestCase {
         XCTAssertEqual(Array(fx.journal.entries.prefix(2)), ["markFailed:t1:\(KernelPieceCopy.onlineOnly)", "enqueueOffline:t2"])
     }
 
-    func test_run_onlineFailure_kernelPiece_isNeverRequeued() async {
-        let fx = makeSUT()
-        fx.uploader.failures["t1"] = UploadBoom()
-        var kernel = send("t1", attachmentIds: ["k"])
-        kernel.carriesKernelPiece = true
-
-        await fx.runner.run(makeBatch(sends: [kernel]))
-
-        XCTAssertFalse(fx.journal.entries.contains("requeue:t1"))
-        XCTAssertTrue(fx.journal.entries.contains("markFailed:t1:\(KernelPieceCopy.onlineOnly)"))
+    func test_run_onlineFailure_kernelPiece_isNeverRequeued_andSaysWhatStoppedIt() async {
+        let causes: [(any Error, String)] = [(UploadBoom(), failureToast), (URLError(.timedOut), String(localized: "kernel.error.serverSilent"))]
+        for (cause, said) in causes {
+            let fx = makeSUT()
+            fx.uploader.failures["t1"] = cause
+            var kernel = send("t1", attachmentIds: ["k"])
+            kernel.carriesKernelPiece = true
+            await fx.runner.run(makeBatch(sends: [kernel]))
+            XCTAssertEqual(fx.journal.entries, ["upload:t1", "recordFailure:t1", "markFailed:t1:\(said)", "failed", "toast:\(said)"])
+        }
     }
 
     func test_run_rereadsTheNetworkForEachGroup() async {
@@ -581,6 +581,18 @@ final class AttachmentSendRunnerTests: XCTestCase {
         XCTAssertTrue(fx.host.sent.isEmpty)
         XCTAssertFalse(fx.journal.entries.contains { $0.hasPrefix("upload:") })
         XCTAssertEqual(fx.journal.entries.filter { $0.hasPrefix("markFailed:") }.count, 1)
+    }
+
+    /// D8 (#22890) — la légende d'un groupe scellé garde l'origine déclarée de son texte, comme la voie en clair :
+    /// le scelleur la met dans le contenu chiffré.
+    func test_run_e2eeCaption_keepsTheDeclaredTextOrigin() async {
+        let fx = makeSUT(sealsPieces: true)
+        var batch = makeBatch(sends: [send("t1", attachmentIds: ["a"], text: "Avec plaisir")])
+        batch.textOrigin = .suggested
+
+        await fx.runner.run(batch)
+
+        XCTAssertEqual(fx.host.sent.map(\.origin), [.suggested])
     }
 
     func test_run_e2ee_leTexteDuLotPartAussi_scelle() async {

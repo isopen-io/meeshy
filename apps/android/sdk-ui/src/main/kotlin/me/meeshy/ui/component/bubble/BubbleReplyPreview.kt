@@ -42,14 +42,13 @@ import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
-import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
- * The quoted-message section of a bubble: shown when the message replies to another one (even a
- * deleted one). A blank quoted text falls back to the media label ("Photo", "Attachment"), then to
- * the deleted label. The preview is tappable only when the quoted message id is known.
+ * The quoted-message section of a bubble: shown when the message replies to another one. A deleted quoted message says
+ * so, and only it does (#26824). A blank quoted text falls back to the media label ("Photo", "Audio", "Attachment"), then
+ * to the generic one, as in the flat row. The preview is tappable only when the quoted message id is known.
  */
 @Composable
 internal fun BubbleReplySection(
@@ -63,16 +62,17 @@ internal fun BubbleReplySection(
     if (content.replyToText == null && !content.replyToDeleted) return
     val voice = content.replyToAudio?.takeIf { !content.replyToDeleted }
     val live = quotedPlayback?.takeIf { BubbleVoiceProjection.followsQuote(it.attachmentId, voice?.attachmentId) }
-    val mediaLabel = when {
-        voice != null -> stringResource(R.string.media_label_audio)
-        else -> replyMediaLabel(content.replyToMediaKind)
-    }
+    val mediaLabel = quotedMediaLabel(content)
     val card = content.replyToContentLink.takeIf { !content.replyToDeleted }
     val cards = LocalContentLinkCards.current
     val showsCard = card != null && cards != null
-    val replyText = content.replyToText?.takeIf { it.isNotBlank() }
-        ?: mediaLabel
-        ?: if (showsCard) "" else stringResource(R.string.bubble_message_deleted)
+    val replyText = when {
+        content.replyToDeleted -> stringResource(R.string.bubble_message_deleted)
+        !content.replyToText.isNullOrBlank() -> content.replyToText
+        mediaLabel != null -> mediaLabel
+        showsCard -> ""
+        else -> stringResource(R.string.bubble_reply_media)
+    }
     ReplyPreview(
         senderName = content.replyToSenderName,
         previewText = replyText,
@@ -96,14 +96,14 @@ internal fun BubbleReplySection(
     }
 }
 
-/** Le mot qui nomme un média cité sans texte, le même dans la bulle et dans la rangée focale. */
+/** Le mot qui nomme le média cité quand il ne dit rien de lui-même, le même dans la bulle et dans la rangée focale. */
 @Composable
-internal fun replyMediaLabel(kind: ReplyMediaKind): String? = when (kind) {
-    ReplyMediaKind.Image -> stringResource(R.string.bubble_reply_photo)
-    ReplyMediaKind.Video -> stringResource(R.string.media_label_video)
-    ReplyMediaKind.File -> stringResource(R.string.bubble_reply_attachment)
-    ReplyMediaKind.None -> null
-}
+internal fun quotedMediaLabel(content: BubbleContent): String? =
+    if (content.replyToAudio != null && !content.replyToDeleted) {
+        stringResource(R.string.media_label_audio)
+    } else {
+        replyMediaLabel(content.replyToMediaKind)
+    }
 
 @Composable
 private fun ReplyPreview(
@@ -147,15 +147,7 @@ private fun ReplyPreview(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize(),
                 )
-                if (mediaKind == ReplyMediaKind.Video) {
-                    Box(Modifier.matchParentSize().background(MeeshyMediaChromeColors.ScrimSoft))
-                    Icon(
-                        imageVector = MeeshyIcons.Play,
-                        contentDescription = null,
-                        tint = MeeshyMediaChromeColors.OnMedia,
-                        modifier = Modifier.size(QUOTED_PLAY_GLYPH_SIZE),
-                    )
-                }
+                if (mediaKind == ReplyMediaKind.Video) QuotedVideoMark()
             }
         }
         Column(
@@ -173,22 +165,7 @@ private fun ReplyPreview(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val mediaIcon = when (mediaKind) {
-                    ReplyMediaKind.Image -> MeeshyIcons.PhotoFilled
-                    ReplyMediaKind.Video -> MeeshyIcons.Video
-                    ReplyMediaKind.File -> MeeshyIcons.AttachFile
-                    ReplyMediaKind.None -> null
-                }
-                if (mediaIcon != null && thumbnailUrl == null) {
-                    Icon(
-                        imageVector = mediaIcon,
-                        contentDescription = null,
-                        tint = accentColor.copy(alpha = 0.8f),
-                        modifier = Modifier
-                            .padding(end = 2.dp)
-                            .size(14.dp),
-                    )
-                }
+                if (thumbnailUrl == null) QuotedMediaIcon(mediaKind, accentColor.copy(alpha = 0.8f), Modifier.padding(end = 2.dp))
                 if (previewText.isNotEmpty()) {
                     Text(
                         text = previewText,
@@ -261,4 +238,3 @@ private fun QuotedVoiceButton(
 }
 
 private val QUOTED_THUMBNAIL_SIZE = 32.dp
-private val QUOTED_PLAY_GLYPH_SIZE = 18.dp

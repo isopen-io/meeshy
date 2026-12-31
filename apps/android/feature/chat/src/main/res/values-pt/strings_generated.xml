@@ -36,8 +36,6 @@
     <string name="chat_action_reply">Responder</string>
     <string name="chat_action_report">Denunciar</string>
     <string name="chat_action_save_media">Salvar</string>
-    <string name="chat_action_share">Compartilhar</string>
-    <string name="chat_action_share_file">Compartilhar</string>
     <string name="chat_action_star">Favorito</string>
     <string name="chat_action_thread">Discussão</string>
     <string name="chat_action_transcription">Transcrição</string>
@@ -848,7 +846,7 @@
     <string name="share_withheld_flame">Uma chama não é publicada, salva nem copiada.</string>
     <string name="share_withheld_not_a_reel">Este conteúdo não forma um reel.</string>
     <string name="share_withheld_single_photo">Uma única foto não forma um reel.</string>
-    <string name="share_withheld_too_many">Uma publicação leva no máximo 10 mídias.</string>
+    <string name="share_withheld_too_many">Mídias demais para uma publicação.</string>
     <string name="share_zone_content">O que será enviado</string>
     <string name="starred_back">Voltar</string>
     <string name="starred_empty_title">Nenhuma mensagem favorita</string>

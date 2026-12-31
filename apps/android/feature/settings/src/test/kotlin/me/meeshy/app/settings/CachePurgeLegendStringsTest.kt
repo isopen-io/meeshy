@@ -18,8 +18,7 @@ class CachePurgeLegendStringsTest {
             .toSet()
 
     private val legend = listOf(
-        "purge_limitation_no_store", "purge_limitation_embedded",
-        "purge_limitation_indivisible", "purge_limitation_not_applicable",
+        "purge_limitation_embedded", "purge_limitation_indivisible", "purge_limitation_not_applicable",
     )
 
     @Test

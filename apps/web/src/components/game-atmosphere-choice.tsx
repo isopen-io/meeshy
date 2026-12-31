@@ -8,6 +8,7 @@ import { INFORM_FADE, layerMotion, useLayerLeave } from '@/lib/view/layer-presen
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { gameText } from '@/lib/view/game-copy';
 
+import { PRESS } from './game-press';
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2 } from './game-surface';
 
 /**
@@ -68,7 +69,7 @@ export function GameAtmosphereChoice({ current, tiles, kicker = null, busy = fal
           <p className="text-check font-semibold uppercase tracking-wide" style={{ color: GAME_INK_2 }}>
             {gameText('game.atmosphere.yours')}
           </p>
-          <button type="button" data-atmosphere-close="" onClick={close} className="rounded-chip px-3 text-body font-semibold" style={{ minHeight: 44, color: GAME_BRAND }}>
+          <button type="button" data-atmosphere-close="" onClick={close} className={`${PRESS} rounded-chip px-3 text-body font-semibold`} style={{ minHeight: 44, color: GAME_BRAND }}>
             {gameText('game.photo.close')}
           </button>
         </div>
@@ -95,7 +96,7 @@ export function GameAtmosphereChoice({ current, tiles, kicker = null, busy = fal
                 aria-checked={selected}
                 data-atmosphere-option={tile.atmosphere}
                 onClick={() => setPicked(tile.atmosphere)}
-                className="flex items-center gap-3 rounded-card px-3 py-2 text-start"
+                className={`${PRESS} flex items-center gap-3 rounded-card px-3 py-2 text-start`}
                 style={{ minHeight: 64, backgroundColor: 'var(--color-ios-card)', outline: selected ? `2px solid ${GAME_BRAND}` : 'none', outlineOffset: -2 }}
               >
                 {tile.cover === null ? (
@@ -132,13 +133,13 @@ export function GameAtmosphereChoice({ current, tiles, kicker = null, busy = fal
           disabled={busy}
           aria-busy={busy}
           onClick={() => onChoose(picked)}
-          className="rounded-chip px-4 text-body font-semibold disabled:opacity-60"
+          className={`${PRESS} rounded-chip px-4 text-body font-semibold disabled:opacity-60`}
           style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: 'var(--color-ios-surface)' }}
         >
           {gameText('game.atmosphere.continue', { name })}
         </button>
         {onLater === undefined ? null : (
-          <button type="button" data-atmosphere-later="" onClick={onLater} className="rounded-chip px-4 text-body font-semibold" style={{ minHeight: 44, color: GAME_INK_2 }}>
+          <button type="button" data-atmosphere-later="" onClick={onLater} className={`${PRESS} rounded-chip px-4 text-body font-semibold`} style={{ minHeight: 44, color: GAME_INK_2 }}>
             {gameText('game.atmosphere.later')}
           </button>
         )}

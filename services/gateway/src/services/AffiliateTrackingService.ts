@@ -1,9 +1,11 @@
+import { AFFILIATE_INVITER_SELECT, affiliateInviterOf } from './linkUnfurl/affiliate';
 import { createHash, randomUUID } from 'crypto';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { EngagementService } from './engagement/EngagementService.js';
 import { recordFriendship } from './relations/userRelationWriter.js';
 import { isBlockedBetween } from '../utils/blocking.js';
+import { CAMPAIGN_TOKENS_ONLY } from './ReferralCodeService';
 import type { AffiliateReferralJoined } from './affiliate-referral-announce';
 import type { AffiliateFriendshipLinked } from './affiliate-friendship-announce';
 
@@ -138,6 +140,13 @@ export class AffiliateTrackingService {
             status: existingRelation.status
           }
         };
+      }
+
+      // Un parrain qui ne se nomme plus — désactivé, supprimé — ne recrute plus, et
+      // personne ne se parraine : la règle de la validation du lien, relue ici.
+      const sponsor = await prisma.user.findUnique({ where: { id: affiliateToken.createdBy }, select: AFFILIATE_INVITER_SELECT });
+      if (affiliateToken.createdBy === userId || !affiliateInviterOf(sponsor)) {
+        return { success: false, error: 'Token invalide' };
       }
 
       // Ni un blocage, ni un compte ancien : la conversion crée une amitié,
@@ -411,10 +420,11 @@ export class AffiliateTrackingService {
           }
         }),
 
-        // Tokens d'affiliation de l'utilisateur
+        // Les liens que la personne a créés — les mêmes que `GET /affiliate/tokens`, sans le jeton de son code.
         prisma.affiliateToken.findMany({
           where: {
-            createdBy: userId
+            createdBy: userId,
+            ...CAMPAIGN_TOKENS_ONLY
           },
           include: {
             _count: {
