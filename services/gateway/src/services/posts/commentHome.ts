@@ -28,6 +28,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { EngagementPostPath } from '@meeshy/shared/types/engagement-scale';
 import { isBlockedWithAny } from '../../utils/blocking';
+import { isBlockedWithContentAuthors } from './contentAuthorBlock';
 import { resolveConsumptionTarget, type PostRedirectRecord } from './postVisibility';
 import { NOT_DELETED } from './softDelete';
 
@@ -84,7 +85,10 @@ export async function admitCommentHome(
   request: { readonly commenterId: string; readonly parentId?: string | null },
 ): Promise<CommentHomeAdmission> {
   const through = target.redirectedFrom;
-  if (await isBlockedWithAny(prisma, request.commenterId, [target.authorId, through?.authorId])) return { refusal: 'NOT_FOUND' };
+  if (
+    (await isBlockedWithContentAuthors(prisma, { actorId: request.commenterId, postId: target.id })) ||
+    (through && (await isBlockedWithContentAuthors(prisma, { actorId: request.commenterId, postId: through.id })))
+  ) return { refusal: 'NOT_FOUND' };
   if (target.commentsDisabled || through?.commentsDisabled) return { refusal: 'COMMENTS_DISABLED' };
   if (!request.parentId) return { home: commentHomeOf(target) };
 

@@ -119,6 +119,11 @@ async function buildApp(
       findFirst: postRows
         ? jest.fn(({ where }: any) => Promise.resolve(postRows[where.id] ?? null))
         : jest.fn<any>().mockResolvedValue({ id: POST_ID, ...PUBLIC_ACL }),
+      // La garde de blocage (#14278) lit les sources d'une republication par
+      // la loi des auteurs portés : mêmes lignes que `findFirst`, aucune copie.
+      findMany: jest.fn(async ({ where }: any) =>
+        postRows ? where.id.in.flatMap((id: string) => (postRows[id] ? [{ ...postRows[id], snapshotAuthorId: null }] : [])) : [],
+      ),
       findUnique: jest.fn<any>().mockResolvedValue(threadVisibility === null ? null : {
         authorId: owners.threadAuthorId ?? 'author-1',
         commentCount: 1,

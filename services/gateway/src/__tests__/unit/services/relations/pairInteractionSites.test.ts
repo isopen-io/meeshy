@@ -75,7 +75,13 @@ describe('réaction à un post', () => {
     let already = false;
     const prisma = {
       ...store.prisma,
-      post: { findUnique: jest.fn(async () => ({ id: POST_ID, deletedAt: null, authorId: AUTHOR, type: 'POST' })) },
+      // La garde de blocage (#14278) relit le post par la loi des auteurs
+      // portés : même auteur que `findUnique`, sans source ni copie.
+      post: {
+        findUnique: jest.fn(async () => ({ id: POST_ID, deletedAt: null, authorId: AUTHOR, type: 'POST' })),
+        findFirst: jest.fn(async () => ({ id: POST_ID, authorId: AUTHOR, repostOfId: null, originalRepostOfId: null, snapshotAuthorId: null })),
+        findMany: jest.fn(async () => []),
+      },
       postReaction: {
         findFirst: jest.fn(async () => (already ? { id: 'r0', postId: POST_ID, userId: ME, emoji: '🎉', createdAt: new Date(), updatedAt: new Date() } : null)),
         count: jest.fn(async () => 0),
@@ -100,7 +106,11 @@ describe('réaction à un post', () => {
     const store = pairInteractionStore();
     const prisma = {
       ...store.prisma,
-      post: { findUnique: jest.fn(async () => ({ id: POST_ID, deletedAt: null, authorId: ME, type: 'POST' })) },
+      post: {
+        findUnique: jest.fn(async () => ({ id: POST_ID, deletedAt: null, authorId: ME, type: 'POST' })),
+        findFirst: jest.fn(async () => ({ id: POST_ID, authorId: ME, repostOfId: null, originalRepostOfId: null, snapshotAuthorId: null })),
+        findMany: jest.fn(async () => []),
+      },
       postReaction: {
         findFirst: jest.fn(async () => null),
         count: jest.fn(async () => 0),
