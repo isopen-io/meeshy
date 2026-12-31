@@ -169907,6 +169907,194 @@
         }
       }
     },
+    "kernel.forgot.action": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسيت الرمز"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code vergessen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forgot code"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código olvidado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code oublié"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codice dimenticato"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esqueci o código"
+          }
+        }
+      }
+    },
+    "kernel.forgot.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتيح لك تغيير رمز المجلد %@ أو إزالته."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Damit änderst oder entfernst du den Code für den Ordner %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It lets you change the code of the %@ folder, or remove it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite cambiar el código de la carpeta %@ o quitarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il permet de changer le code du dossier %@, ou de l’enlever."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permette di cambiare il codice della cartella %@ o di rimuoverlo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ele permite trocar o código da pasta %@ ou removê-lo."
+          }
+        }
+      }
+    },
+    "kernel.forgot.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الفتح برمز الـ Kernel"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit dem Kernel-Code öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open with the Kernel code"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir con el código del Kernel"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir avec le code du Kernel"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri con il codice del Kernel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir com o código do Kernel"
+          }
+        }
+      }
+    },
+    "kernel.forgot.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "افتح هذا المجلد مرة واحدة برمزه الخاص. بعدها يمكن لرمز الـ Kernel أن يحل محله."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne diesen Ordner einmal mit seinem eigenen Code. Danach kann der Kernel-Code ihn ersetzen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open this folder once with its own code. The Kernel code can then replace it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre esta carpeta una vez con su propio código. Después, el del Kernel podrá sustituirlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre ce dossier une fois avec son propre code. Celui du Kernel pourra ensuite le remplacer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri questa cartella una volta con il suo codice. Poi quello del Kernel potrà sostituirlo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abra esta pasta uma vez com o código dela. Depois, o do Kernel poderá substituí-lo."
+          }
+        }
+      }
+    },
     "kernel.lock": {
       "extractionState": "manual",
       "localizations": {
@@ -171055,43 +171243,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "رمز ثانٍ، حتى لو كان مطابقًا. تُحسب المحاولات الفاشلة على الـ Kernel كله."
+            "value": "رمز ثانٍ، حتى لو كان مطابقًا. يمكن لرمز الـ Kernel استبداله أو إزالته."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein zweiter Code, auch ein gleicher. Fehler zählen für den ganzen Kernel."
+            "value": "Ein zweiter Code, auch ein gleicher. Der Kernel-Code ersetzt oder entfernt ihn."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A second code, even if identical. Failures count for the whole Kernel."
+            "value": "A second code, even if identical. The Kernel code can replace or remove it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un segundo código, aunque sea igual. Los fallos cuentan en todo el Kernel."
+            "value": "Un segundo código, aunque sea igual. El del Kernel puede cambiarlo o quitarlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un second code, même identique. Les échecs comptent pour tout le Kernel."
+            "value": "Un second code, même identique. Celui du Kernel peut le remplacer ou l’enlever."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un secondo codice, anche se uguale. Gli errori contano per tutto il Kernel."
+            "value": "Un secondo codice, anche se uguale. Quello del Kernel può cambiarlo o toglierlo."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um segundo código, mesmo que igual. As falhas contam para todo o Kernel."
+            "value": "Um segundo código, mesmo que igual. O do Kernel pode trocá-lo ou removê-lo."
           }
         }
       }

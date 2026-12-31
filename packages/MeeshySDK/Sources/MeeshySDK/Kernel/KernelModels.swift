@@ -39,6 +39,8 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
         public let category: KernelCategory
         public let mode: KernelCategoryMode
         public let itemCount: Int
+        /// Voir `KernelStatus.recoverable(_:)`.
+        let recoverable: Bool?
     }
 
     public let state: State
@@ -80,7 +82,17 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
         public let itemCount: Int
         /// Un texte brut, comme `folder` : un mode inconnu ne rend pas l'état illisible. Absent du dossier commun.
         let mode: String?
+        let recoverable: Bool?
     }
+
+    /// Le code du Kernel peut-il remplacer celui de ce dossier (#26902) ? `false` : pas avant qu'il ait été ouvert une fois avec son
+    /// propre code. `nil` : il hérite, ou cette passerelle est plus ancienne et compte encore les codes de dossier.
+    public func recoverable(_ folder: String) -> Bool? {
+        categories?.first { $0.category.rawValue == folder }?.recoverable ?? folders?.first { $0.folder == folder }?.recoverable
+    }
+
+    /// Seul le code du Kernel se compte (#26902) ; `nil` : le coffre. Une passerelle plus ancienne compte aussi ceux des dossiers.
+    public func countsCode(of folder: String?) -> Bool { folder.map { recoverable($0) == nil } ?? true }
 
     /// Cette passerelle sait garder un message, que le Kernel existe ou non. `false` : l'entrée « Ajouter au Kernel » est ABSENTE.
     public var keepsMessages: Bool { supportedFolders?.contains(KernelKept.folder) ?? false }
@@ -125,6 +137,7 @@ public struct KernelSessionGrant: Decodable, Sendable {
         public let category: KernelCategory
         public let mode: KernelCategoryMode
         public let wrappedKey: String?
+        let recoverable: Bool?
     }
 
     public let sessionToken: String
@@ -141,6 +154,22 @@ public struct KernelSessionGrant: Decodable, Sendable {
     public struct FolderKey: Decodable, Sendable {
         public let folder: String
         public let wrappedKey: String?
+        let recoverable: Bool?
+    }
+
+    /// La clé du dossier demandé, scellée sous la clé maîtresse (#26902) : rendue à la seule ouverture du coffre qui la demande.
+    public let recovery: Recovery?
+
+    public struct Recovery: Decodable, Sendable {
+        public let folder: String
+        public let recoveryKey: String
+    }
+
+    /// Le dossier que cette ouverture ouvre n'a pas de copie : l'enveloppe à laquelle la nouvelle s'attachera. `nil` : rien à déposer.
+    public func wrappedKeyWithoutCopy(of folder: String) -> String? {
+        if let key = categories?.first(where: { $0.category.rawValue == folder }) { return key.recoverable == false ? key.wrappedKey : nil }
+        guard let key = folders?.first(where: { $0.folder == folder }) else { return nil }
+        return key.recoverable == false ? key.wrappedKey : nil
     }
 
     func onDeviceClock(_ lead: TimeInterval) -> KernelSessionGrant {

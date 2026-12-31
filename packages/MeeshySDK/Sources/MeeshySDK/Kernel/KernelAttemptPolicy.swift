@@ -4,7 +4,7 @@ import Foundation
 ///
 /// La passerelle APPLIQUE l'échelle (elle seule compte les essais) ; l'app ne
 /// fait que l'AFFICHER : « encore 2 essais avant une pause d'1 h », écran du
-/// dernier avertissement. Vecteurs communs :
+/// dernier avertissement. Seul le code du Kernel se compte, jamais celui d'un dossier (#26902). Vecteurs communs :
 /// `packages/shared/fixtures/kernel-attempt-policy.vectors.json`.
 public enum KernelAttemptPolicy {
     /// Le n-ième échec CONSÉCUTIF qui détruit le coffre (lecture L1 : 10).
