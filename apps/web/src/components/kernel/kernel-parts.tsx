@@ -27,6 +27,11 @@ const KeepsMessagesContext = createContext(false);
 export const KernelKeepsMessagesProvider = KeepsMessagesContext.Provider;
 export const useKeepsMessages = (): boolean => useContext(KeepsMessagesContext);
 
+/** Ce compte peut sortir un fichier du Kernel (#26949). Tu ou refusé, aucun téléchargement n'est montré. */
+const MayExportContext = createContext(false);
+export const KernelMayExportProvider = MayExportContext.Provider;
+export const useMayExport = (): boolean => useContext(MayExportContext);
+
 export const TAB_NAMES: Readonly<Record<KernelTab, KernelKey>> = {
   RECENTS: 'kernel.home.recents',
   CONVERSATIONS: 'kernel.web.conversations',

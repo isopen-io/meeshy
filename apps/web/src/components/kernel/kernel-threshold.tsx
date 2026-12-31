@@ -9,7 +9,7 @@ import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { KernelDestroyed, KernelLocked, KernelPaused } from './kernel-gate';
-import { KernelKeepsMessagesProvider, KernelNoticeView, problemText, useKernelText } from './kernel-parts';
+import { KernelKeepsMessagesProvider, KernelMayExportProvider, KernelNoticeView, problemText, useKernelText } from './kernel-parts';
 import { KernelDestroyForm } from './kernel-settings';
 import { KernelSetupView } from './kernel-setup';
 import { KernelVaultNews } from './kernel-vault-door';
@@ -79,10 +79,13 @@ export type KernelThresholdProps = {
 export function KernelThreshold(props: KernelThresholdProps) {
   const accepted = useStore(props.state.vault.store, ({ codesAccepted }) => codesAccepted);
   const keepsMessages = useStore(props.state.vault.store, ({ status }) => status?.keepsMessages === true);
+  const mayExport = useStore(props.state.vault.store, ({ status }) => status?.mayExport === true);
   return (
     <KernelKeepsMessagesProvider value={keepsMessages}>
-      <KernelVaultNews accepted={accepted} />
-      <Stage {...props} />
+      <KernelMayExportProvider value={mayExport}>
+        <KernelVaultNews accepted={accepted} />
+        <Stage {...props} />
+      </KernelMayExportProvider>
     </KernelKeepsMessagesProvider>
   );
 }
