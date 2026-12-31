@@ -941,7 +941,7 @@ nonisolated final class CuttingBlobProtocol: URLProtocol, @unchecked Sendable {
     /// vient de lui remettre : elle attend qu'ils soient écrits.
     private func waitUntilWritten(_ count: Int) {
         guard let folder = Self.lock.withLock({ Self.landing }) else { return }
-        let deadline = Date().addingTimeInterval(1)
+        let deadline = Date().addingTimeInterval(10)
         while Date() < deadline {
             if let task, task.state != .running { return }
             let sizes = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).map { name in

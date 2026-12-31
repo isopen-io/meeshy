@@ -76,7 +76,7 @@
 //                         thumbHash, caption, alt, captionTranslations, altTranslations,
 //                         transcription, translations
 //   Post                  content, translations, metadata, geoPoint, storyEffects, audioUrl,
-//                         reactions, storyViews
+//                         storyViews ; et reactions, hors du schéma (#7423), sur une copie ancienne
 //   PostComment           content, translations, metadata
 //   PostInteractiveResponse text, choice (réglage : énumération gardée, texte libre remplacé)
 //   Hashtag               tag (dérivé de l'_id)

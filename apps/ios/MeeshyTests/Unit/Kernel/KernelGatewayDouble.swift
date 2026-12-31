@@ -229,6 +229,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
         switch (method, steps.dropFirst(2).first, steps.count) {
         case ("GET", nil, _): return Self.ok(status)
         case ("POST", "setup", _) where steps[3] == "trial": return Self.trial(json["wrappedMasterKey"], folders: json["categories"])
+        case ("POST", "code", _) where steps[3] == "start": return Self.ok(#"{"registrationResponse":"r"}"#)
         case ("POST", "code", _) where steps[3] == "trial": return Self.trial(json["wrappedKey"])
         case ("POST", "code", _) where steps[3] == "finish":
             if let target = json["target"] as? String, apart?[target] != nil {

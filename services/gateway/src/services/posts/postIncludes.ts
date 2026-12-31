@@ -354,14 +354,9 @@ export const trayStorySelect = Prisma.validator<Prisma.PostSelect>()({
 
 /**
  * Every Post scalar EXCEPT `storyViews` — the embedded viewer list reserved
- * for the author-only `GET /posts/:id/views` route (`routes/posts/interactions.ts`)
- * — and EXCEPT `reactions`, the legacy Json `[{ userId, emoji, createdAt }]`
- * (#7406) : it handed every reader of every card the id of everyone who
- * reacted, unbounded, while `GET /posts/:postId/interactions` reserves that to
- * the author. No client reads it : `reactionSummary`/`reactionCount` carry the
- * aggregate, and the viewer's own reactions come from the `PostReaction` table
- * (`viewerPostState.ts`). It is no longer written by `likePost`/`unlikePost`
- * either ; only the moderation detail (`routes/admin/posts.ts`) still selects it.
+ * for the author-only `GET /posts/:id/views` route (`routes/posts/interactions.ts`).
+ * `reactionSummary`/`reactionCount` carry the reactions aggregate ; the
+ * viewer's own reactions come from the `PostReaction` table (`viewerPostState.ts`).
  *
  * `visibilityUserIds` IS loaded — the gateway routes its broadcasts and its
  * notifications with it — but loading is not serving : every read served to
@@ -460,7 +455,7 @@ export const postInclude = Prisma.validator<Prisma.PostSelect>()({
 /**
  * Status (mood) shape — the explicit scalars plus author and visible
  * references. The status lists used `include`, which returns EVERY scalar of
- * the model — `storyViews`, `reactions` and all — whatever `postScalarSelect`
+ * the model — `storyViews` and all — whatever `postScalarSelect`
  * decides (#7406).
  */
 export const statusPostSelect = Prisma.validator<Prisma.PostSelect>()({
