@@ -183,10 +183,14 @@ extension ConversationViewModel {
     /// sans quoi une remontée unique téléchargerait tout l'historique.
     func loadOlderMessages(anticipated: Bool) async {
         if isProgrammaticScroll { isProgrammaticScroll = false }
-        guard hasOlderMessages, !isLoadingOlder, !isLoadingInitial, !isOpening else { return }
-        guard let oldestMsg = messages.first else { return }
         let now = Date()
         guard now.timeIntervalSince(lastOlderPaginationTime) >= Self.paginationDebounceInterval else { return }
+        if case .search = messageStore.windowMode { // le fil filtré pagine ses résultats, jamais l'historique (#26913)
+            lastOlderPaginationTime = now
+            return await loadMoreSearchResults()
+        }
+        guard hasOlderMessages, !isLoadingOlder, !isLoadingInitial, !isOpening else { return }
+        guard let oldestMsg = messages.first else { return }
         lastOlderPaginationTime = now
 
         isLoadingOlder = true
