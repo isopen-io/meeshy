@@ -23,6 +23,7 @@ import { readCodeProof } from '../../services/kernel/kernel-code-trial';
 import type { KernelCodeInput, KernelSetupInput } from '../../services/kernel/kernel-setup-input';
 import { readableStates } from '../../services/kernel/kernel-kept-store';
 import { journalDevice, kernelJournalTypes } from '../../services/kernel/kernel-journal';
+import { createKernelFolderThrottle } from '../../services/kernel/kernel-folder-throttle';
 import { KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS, createKernelDestroyAttempts, kernelDestroyRefusal } from '../../services/kernel/kernel-destroy-password';
 import { announceWaitingDeposits } from '../../services/kernel/kernel-deposit-notice';
 import { forVaultJournal } from '../../services/auth/security-event-view';
@@ -60,6 +61,7 @@ function codeInput(body: Record<string, unknown>): KernelCodeInput {
     mode: body.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED',
     registrationRecord: typeof body.registrationRecord === 'string' ? body.registrationRecord : null,
     wrappedKey: str(body.wrappedKey),
+    recoveryKey: body.recoveryKey,
     codeKind: body.codeKind,
   };
 }
@@ -67,6 +69,7 @@ function codeInput(body: Record<string, unknown>): KernelCodeInput {
 export default async function kernelMeRoutes(fastify: FastifyInstance, options: KernelRoutesOptions = {}) {
   const { store, effects, service: vaults } = kernelRuntime(fastify, options);
   const destroyAttempts = createKernelDestroyAttempts(fastify.redis ?? undefined);
+  const folderTries = createKernelFolderThrottle(fastify.redis ?? undefined);
 
   acceptKernelParts(fastify);
   const handle = kernelHandler(vaults);
@@ -94,15 +97,16 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     const body = (request.body ?? {}) as Record<string, unknown>;
     const target = body.target ?? 'VAULT';
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
-    return sendSuccess(reply, await service.startUnlock(userId, target, str(body.startLoginRequest), session));
+    return sendSuccess(reply, await folderTries.around(userId, target, () => service.startUnlock(userId, target, str(body.startLoginRequest), session)));
   }));
 
   fastify.post('/kernel/unlock/finish', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const context = { ...(await kernelAttemptContextFrom(request)), position: readAlertPosition(body.position) };
-    const result = await service.finishUnlock(userId, str(body.loginId), str(body.finishLoginRequest), context, session, openerOf(request, body));
+    const result = await service.finishUnlock(userId, str(body.loginId), str(body.finishLoginRequest), context, session, openerOf(request, body), body.recover);
     if ('grant' in result) {
       const { target, deposit } = result.grant;
+      await folderTries.giveBack(userId, target);
       if (!deposits && target === 'VAULT') void announceWaitingDeposits(fastify, { userId, ...deposit });
       return sendSuccess(reply, result.grant);
     }
@@ -159,6 +163,12 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
   fastify.post('/kernel/folders', auth, handle(async ({ userId, session, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     return sendSuccess(reply, await service.createFolder(userId, session, { folder: str(body.folder), wrappedKey: str(body.wrappedKey) }));
+  }));
+
+  // La copie de la clé d'un dossier, sous la clé maîtresse seule : le code oublié se remplacera avec celui du Kernel (#26902).
+  fastify.post('/kernel/folders/recovery', auth, handle(async ({ userId, session, service, request, reply }) => {
+    const { folder, wrappedKey, recoveryKey } = (request.body ?? {}) as Record<string, unknown>;
+    return sendSuccess(reply, await service.keepRecoveryKey(userId, session, { folder, wrappedKey, recoveryKey }));
   }));
 
   fastify.post('/kernel/items/move', auth, handle(async ({ userId, session, service, request, reply }) =>

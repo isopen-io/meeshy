@@ -26,6 +26,7 @@ import me.meeshy.app.push.media.PushMediaFetcher
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.EncryptedConversationLockStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.InMemoryOpenAccount
 import me.meeshy.sdk.model.security.InMemorySecureStore
 import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.notification.ActiveConversationStore
@@ -187,21 +188,44 @@ class LockedConversationBannerTest {
         }
     }
 
-    /**
-     * #20761 — les codes suivent l'appareil, pas le compte ouvert : la bannière d'un compte quitté mais gardé, reçue sous un
-     * autre compte, se tait comme la sienne. Seul le nom du compte à qui elle s'adresse reste.
-     */
+    /** Deux comptes ont le même chat (#20764) : seul Ada, le compte « user-a », l'a verrouillé ; « user-b » est ouvert. */
+    private fun lockedByAda() = InMemoryOpenAccount("user-a").let { account ->
+        InMemoryConversationLockStore(account = account).apply {
+            setLock("c1", "1234")
+            account.id = "user-b"
+        }
+    }
+
+    /** #20764 — la bannière se tait selon les codes du compte à qui elle va. Seul le nom de ce compte reste. */
     @Test
-    fun `la banniere d un autre compte de l appareil est scellee pour un chat a code`() = runTest {
+    fun `la banniere d un autre compte est scellee quand LUI a verrouille ce chat`() = runTest {
         val addressee = BannerAddressee(accountId = "user-a", name = "Ada")
 
-        assertThat(pipeline(lockedStore("c1")).renderNow(message("c1", "n1", *group), addressee)).isTrue()
+        assertThat(pipeline(lockedByAda()).renderNow(message("c1", "n1", *group), addressee)).isTrue()
 
         assertUnnamed(child())
         assertThat(shownText(child()).filter { "4471" in it }).isEmpty()
         assertThat(shownText(child())).contains(lockedLabel)
         assertThat(shownText(child())).contains(context.getString(R.string.push_banner_addressee, "Ada"))
+        assertThat(child().extras.getString(ConversationBannerExtra.ACCOUNT_KEY)).isEqualTo("user-a")
         coVerify(exactly = 0) { fetcher.fetch(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `le code d un compte ne tait pas la banniere d un autre, pour le meme chat`() = runTest {
+        pipeline(lockedByAda()).renderNow(message("c1", "n1", "recipientUserId" to "user-b"))
+
+        assertThat(shownText(child())).contains(secret)
+        assertThat(child().extras.getString(ConversationBannerExtra.ACCOUNT_KEY)).isEqualTo("user-b")
+    }
+
+    @Test
+    fun `un push qui ne nomme pas son compte se tait des qu un compte a verrouille ce chat`() = runTest {
+        pipeline(lockedByAda()).renderNow(message("c1", "n1"))
+
+        assertThat(shownText(child()).filter { "4471" in it }).isEmpty()
+        assertThat(shownText(child())).contains(lockedLabel)
+        assertThat(child().actions).isNull()
     }
 
     @Test
@@ -341,7 +365,10 @@ class LockedConversationBannerTest {
 
     @Test
     fun `un verrou illisible scelle la banniere plutot que de la laisser fuir`() = runTest {
-        val broken = mockk<ConversationLockStore> { every { isLocked(any()) } throws IllegalStateException("keystore") }
+        val broken = mockk<ConversationLockStore> {
+            every { forAccount(any()) } answers { self as ConversationLockStore }
+            every { isLockedOrUnknown(any()) } throws IllegalStateException("keystore")
+        }
 
         pipeline(broken).renderNow(message("c1", "n1", "senderAvatar" to avatar))
 

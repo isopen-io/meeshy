@@ -46,25 +46,23 @@ final class ConversationOpenRouteTests: XCTestCase {
     /// Une conversation verrouillée par PIN présente la feuille de verrou, quel
     /// que soit le chemin d'ouverture — le témoin lit le gestionnaire réel.
     func test_resolve_conversationLockedByPin_presentsTheLockSheet() {
-        let locks = ConversationLockManager.shared
+        let locks = ConversationLockManager.openedByAlice()
         let conversationId = "open-route-\(UUID().uuidString)"
         locks.setLock(conversationId: conversationId, pin: "1234")
-        defer { locks.removeLock(conversationId: conversationId) }
 
-        XCTAssertTrue(ConversationOpenRoute.resolve(conversationId, searching: false).presentsLockSheet)
-        XCTAssertTrue(ConversationOpenRoute.resolve(conversationId, searching: true).presentsLockSheet)
+        XCTAssertTrue(ConversationOpenRoute.resolve(conversationId, searching: false, locks: locks).presentsLockSheet)
+        XCTAssertTrue(ConversationOpenRoute.resolve(conversationId, searching: true, locks: locks).presentsLockSheet)
     }
 
     /// Une fenêtre détachée (menu « Ouvrir dans une nouvelle fenêtre », glissé
     /// vers le bord de l'iPad) monte le fil sans la liste : jamais pour une
     /// conversation verrouillée.
     func test_mayDetach_conversationLockedByPin_neverOffersAWindow() {
-        let locks = ConversationLockManager.shared
+        let locks = ConversationLockManager.openedByAlice()
         let conversationId = "open-route-\(UUID().uuidString)"
         locks.setLock(conversationId: conversationId, pin: "1234")
-        defer { locks.removeLock(conversationId: conversationId) }
 
-        XCTAssertFalse(ConversationOpenRoute.mayDetach(conversationId))
+        XCTAssertFalse(ConversationOpenRoute.mayDetach(conversationId, locks: locks))
     }
 
     func test_mayDetach_conversationWithoutLock_offersAWindow() {

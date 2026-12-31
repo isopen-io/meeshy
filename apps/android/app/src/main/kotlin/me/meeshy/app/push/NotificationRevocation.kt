@@ -150,6 +150,9 @@ object ConversationBannerExtra {
     /** La conversation dont parle une bannière de TOUT type (réaction, mention, appel manqué) : un code posé l'atteint (#26800). */
     const val ABOUT_KEY = "meeshy.aboutConversationId"
 
+    /** Le compte à qui elle est, quand le push le nomme : seuls ses codes à lui la retirent (#20764). */
+    const val ACCOUNT_KEY = "meeshy.accountId"
+
     /** Posée neutre, sous le scellé d'un code : elle ne nomme rien, et reste. */
     const val SEALED_KEY = "meeshy.sealed"
 

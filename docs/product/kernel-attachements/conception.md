@@ -13,7 +13,7 @@ Quand on veut partager un contenu, un seul sélecteur, proche de celui de Snap, 
 | # | Point ambigu | Lecture retenue | Pourquoi |
 |---|---|---|---|
 | L1 | « au-delà de 9 échecs » | La destruction tombe au **10e** échec consécutif. Les 8e et 9e échecs reposent 48 h chacun, le 9e envoie le dernier avertissement. | C'est la lecture littérale, et c'est la plus tolérante pour une action irréversible. Le seuil est une constante unique (`KERNEL_DESTROY_AT`), le passer à 9 ne coûte qu'une ligne et ses vecteurs. |
-| L2 | Les mots de passe de catégorie ont-ils leur propre compteur ? | **Non : un seul compteur par coffre.** Un échec sur le code du Kernel ou sur le code d'une catégorie avance la même échelle, et la destruction emporte tout. | Un attaquant ne doit pas obtenir 4 × 9 essais en alternant les portes. « On détruit tout » va dans ce sens. |
+| L2 | Les mots de passe de catégorie ont-ils leur propre compteur ? | **Non, et ils ne se comptent pas** (décision du porteur du 2026-12-31, #26902, qui remplace le compteur commun). Seul le code du Kernel avance l'échelle. Un code de catégorie faux n'entraîne ni pause, ni courriel, ni effacement ; oublié, il se remplace avec le code du Kernel. | « Le code faux compté c'est uniquement pour accéder au kernel. » |
 | L3 | « Les sections héritent du mot de passe » | Les **sections** sont les quatre catégories du Kernel : Images, Vidéos, Documents, Musique. Par défaut, ouvrir le Kernel les ouvre toutes. Une catégorie avec « code propre » demande un second code, même si ce code est identique à celui du Kernel. | C'est le seul découpage où « hériter » et « second mot de passe » ont un sens. |
 | L4 | « Les images gardées sans publication » | Le Kernel reçoit ce qu'on y range explicitement : depuis le composer (« Garder dans mon Kernel », à côté de Publier et Envoyer), depuis la pellicule, depuis Fichiers, et depuis une pièce reçue en conversation. Les brouillons du composer (`ComposerAutosave*`) restent des brouillons. | Ranger automatiquement chaque capture non publiée dans un coffre à code transformerait un oubli en contenu verrouillé. |
 | L5 | « Mail au bout de 3 échecs » | Le mail du 3e échec porte déjà les détails (heure, position, appareil). Ceux du 5e et du 7e y ajoutent le bouton « Tout supprimer maintenant ». | Le détail aide l'utilisateur dès la première alerte et ne coûte rien. |
@@ -73,7 +73,7 @@ Identifiants repris par la planche. « Réf. » donne la vue existante dont la n
 | N6 | Kernel détruit | « Ton Kernel a été détruit le … à … après 10 échecs. » Bouton Recréer un Kernel. |
 | N7 | Accueil du Kernel ouvert | Quatre catégories (Images, Vidéos, Documents, Musique) avec compte et cadenas pour celles qui ont leur propre code ; « Récents » en dessous ; bouton Ajouter ; verrouillage manuel. |
 | N8 | Catégorie | Grille (images, vidéos) ou liste (documents avec type et taille, musiques avec durée et lecture). Sélection multiple, Envoyer, Exporter, Supprimer. |
-| N9 | Code de catégorie | Même pavé que N3, titré par la catégorie. Le compteur est celui du coffre (L2). |
+| N9 | Code de catégorie | Même pavé que N3, titré par la catégorie. Un code faux ne se compte pas (L2) ; « Code oublié » redemande celui du Kernel (#26902). |
 | N10 | Visionneuse | Image, vidéo, PDF, lecture audio, aperçu de texte ; zip : liste du contenu, pas d'extraction automatique. Rien n'est écrit en clair sur le disque. |
 | N11 | Ajouter au Kernel | Depuis pellicule, Fichiers, appareil photo ; choix de la catégorie (déduite du type, modifiable) ; option « supprimer l'original de la pellicule ». Progression du chiffrement puis de l'envoi. |
 | N12 | Réglages du Kernel | Changer le code, code propre par catégorie (interrupteur + création), verrouillage automatique (immédiat, 1 min, 5 min), position GPS dans les alertes (désactivée par défaut), journal des tentatives, Détruire maintenant. |
@@ -95,7 +95,7 @@ Identifiants repris par la planche. « Réf. » donne la vue existante dont la n
 
 ## 4. Politique d'échecs
 
-Un **seul compteur d'échecs consécutifs par coffre**, remis à zéro par toute ouverture réussie (code du Kernel ou d'une catégorie). Il vit sur le serveur, donc vaut pour tous les appareils.
+Un **seul compteur d'échecs consécutifs par coffre**, remis à zéro par toute ouverture réussie du Kernel. Le code d'une catégorie n'y touche pas (L2). Il vit sur le serveur, donc vaut pour tous les appareils.
 
 | Échec n° | Effet | Courriel | Prochain essai possible |
 |---|---|---|---|
@@ -131,7 +131,7 @@ C'est exactement ce que fait **OPAQUE** (RFC 9807, IRTF, juillet 2025), un écha
 code ──OPAQUE (serveur : clé OPRF en KMS)──▶ export_key ──HKDF──▶ KEK
 KEK  ──AES-256-GCM──▶ MK  (clé maîtresse du Kernel, 256 bits, tirée sur l'appareil)
 MK   ──▶ CK_catégorie (héritée : enveloppée par MK)
-          ou  HKDF(MK ‖ export_key_catégorie) (code propre : il faut les DEUX codes)
+          ou  HKDF(MK ‖ export_key_catégorie) (code propre), plus une copie enveloppée par MK seule : le code du Kernel suffit à remplacer celui de la catégorie (#26902)
 CK   ──▶ DEK_élément (aléatoire, une par fichier)
 DEK  ──▶ contenu en segments AES-256-GCM de 1 Mio + manifeste chiffré (nom, type, dimensions, durée, vignette)
 ```
@@ -171,7 +171,7 @@ Les tentatives sont journalisées dans le `SecurityEvent` existant (`KERNEL_UNLO
 | `GET /me/kernel` | état, verrou en cours, essais restants avant la prochaine pause, modes des catégories ; aucun secret |
 | `POST /me/kernel/setup/start`, `/finish` | enregistrement OPAQUE, dépôt de MK enveloppée |
 | `POST /me/kernel/unlock/start` | `423` si en pause ; sinon **compte l'échec d'avance** et rend le message OPAQUE KE2 |
-| `POST /me/kernel/unlock/finish` | succès : remet le compteur à zéro, rend les clés enveloppées et un jeton de session Kernel (15 min glissantes, lié à la session de l'appareil) |
+| `POST /me/kernel/unlock/finish` | succès pour le Kernel : remet le compteur à zéro ; rend les clés enveloppées et un jeton de session Kernel (15 min glissantes, lié à la session de l'appareil) |
 | `PUT /me/kernel/code`, `PUT /me/kernel/categories/:c/code` | changer le code, activer ou retirer un code de catégorie (session Kernel requise) |
 | `POST /me/kernel/items` → TUS → `POST /me/kernel/items/:id/commit` | dépôt en deux temps, réutilise `routes/uploads/tus-*` et `MediaStorage` sous un préfixe `kernel/` |
 | `GET /me/kernel/items?category&cursor`, `GET /me/kernel/items/:id/blob`, `DELETE /me/kernel/items/:id` | lister (manifestes chiffrés), télécharger, supprimer ; jeton de session Kernel exigé |
@@ -183,7 +183,7 @@ Les tentatives sont journalisées dans le `SecurityEvent` existant (`KERNEL_UNLO
 
 ### 6.3 Cohérence
 
-- **Un essai à la fois par coffre.** `unlock/start` pose `pendingLoginId` par une mise à jour atomique conditionnelle (`lockedUntil <= now` et aucun essai en cours non expiré) et incrémente le compteur dans la même écriture. Interrompre l'échange avant `finish` ne rend donc aucun essai gratuit, et deux appareils ne peuvent pas deviner en parallèle.
+- **Un essai à la fois par coffre.** `unlock/start` pose `pendingLoginId` par une mise à jour atomique conditionnelle (`lockedUntil <= now` et aucun essai en cours non expiré) et, pour le code du Kernel, incrémente le compteur dans la même écriture. Interrompre l'échange avant `finish` ne rend donc aucun essai gratuit, et deux appareils ne peuvent pas deviner en parallèle.
 - **Une seule fonction décide** de la pause, du mail et de la destruction (`kernelAttemptPolicy`, § 4) ; le gateway l'applique, les clients ne font que l'afficher.
 - **Destruction idempotente** : `ACTIVE → DESTROYING` (effacement des clés dans la même écriture) → balayage des fichiers (même patron que `OrphanMediaCleanupService`) → `DESTROYED` → E5 → `kernel:state`. Un redémarrage reprend au balayage.
 - **Dépôts orphelins** : un `KernelItem` `PENDING` de plus de 24 h est balayé.
@@ -230,7 +230,7 @@ Partage d'un dossier du Kernel avec un proche, sauvegarde ou export du Kernel, b
 ## 11. Questions au porteur
 
 1. L1 : destruction au 9e ou au 10e échec ?
-2. L2 : un compteur commun à toutes les portes (recommandé) ou un par catégorie ?
+2. L2 : tranché le 2026-12-31 (#26902) : seul le code du Kernel se compte.
 3. Quota de stockage du Kernel par utilisateur.
 4. Biométrie en option dans une v2, oui ou non ?
 

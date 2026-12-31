@@ -13,6 +13,12 @@ export type KernelCategoryMode = 'INHERITED' | 'OWN_CODE';
 export type KernelCodeKind = 'digits' | 'alphanumeric';
 export type KernelTarget = 'VAULT' | KernelCodeFolder;
 
+/**
+ * Le code du Kernel peut-il remplacer celui de ce dossier (#26902) ? `false` : pas avant qu'il ait été ouvert une fois avec son
+ * propre code. `null` : il hérite, ou cette passerelle est plus ancienne et compte encore les codes de dossier.
+ */
+export type KernelRecoverable = boolean | null;
+
 export type KernelStatus = {
   readonly state: 'NONE' | 'ACTIVE' | 'DESTROYED';
   readonly ready: boolean;
@@ -24,7 +30,7 @@ export type KernelStatus = {
   readonly nextConsequence: 'pause' | 'destroy';
   readonly nextPauseMs: number;
   readonly nextFailureDestroys: boolean;
-  readonly categories: readonly { readonly category: KernelCategory; readonly mode: KernelCategoryMode; readonly itemCount: number }[];
+  readonly categories: readonly { readonly category: KernelCategory; readonly mode: KernelCategoryMode; readonly itemCount: number; readonly recoverable: KernelRecoverable }[];
   /** Le dossier des éléments gardés (#26055) ; `null` : cette passerelle ne le sert pas. */
   readonly kept: { readonly ready: boolean; readonly itemCount: number } | null;
   /** Cette passerelle garde les messages, les publications et les communautés : elle le dit avant même que le coffre existe. */
@@ -32,7 +38,7 @@ export type KernelStatus = {
   /** Les genres gardés que cette passerelle sait ranger à part, sous leur propre code (#26896) ; vide : une passerelle plus ancienne. */
   readonly separates: readonly KernelSeparateFolder[];
   /** Les dossiers à part qui existent. */
-  readonly apart: readonly { readonly folder: KernelSeparateFolder; readonly mode: KernelCategoryMode; readonly itemCount: number }[];
+  readonly apart: readonly { readonly folder: KernelSeparateFolder; readonly mode: KernelCategoryMode; readonly itemCount: number; readonly recoverable: KernelRecoverable }[];
   readonly destroyedAt: number | null;
   readonly destroyedByFailures: boolean;
   /** Absente d'une passerelle plus ancienne ou d'un coffre d'avant #22929 : le pavé garde sa bascule. */
@@ -58,6 +64,10 @@ export type KernelGrant = {
   readonly apart: readonly { readonly folder: KernelSeparateFolder; readonly wrappedKey: string | null }[];
   readonly epoch: number | null;
   readonly deposit: KernelDepositGrant | null;
+  /** Du dossier que cette ouverture ouvre. */
+  readonly recoverable: KernelRecoverable;
+  /** La clé du dossier demandé, scellée sous la clé maîtresse : rendue à la seule ouverture du coffre qui la demande. */
+  readonly recovery: { readonly folder: KernelCodeFolder; readonly recoveryKey: string } | null;
 };
 
 /** L'ouverture d'essai d'un code proposé (#26067) ; les clés sont celles que la passerelle a REÇUES. */
@@ -137,6 +147,7 @@ export const decodeHasPassword = (me: unknown): boolean | null => {
   return typeof hasPassword === 'boolean' ? hasPassword : null;
 };
 
+const recoverableOf = (value: unknown): KernelRecoverable => (typeof value === 'boolean' ? value : null);
 const modeOf = (value: unknown): KernelCategoryMode => (value === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED');
 const kindOf = (value: unknown): KernelCodeKind | null => (value === 'digits' || value === 'alphanumeric' ? value : null);
 const categoryOf = (value: unknown): KernelCategory => (isKernelCategory(value) ? value : unreadable());
@@ -207,11 +218,11 @@ export function decodeStatus(value: unknown): KernelStatus {
     nextConsequence: s.nextConsequence === 'destroy' ? 'destroy' : 'pause',
     nextPauseMs: countOf(s.nextPauseMs),
     nextFailureDestroys: s.nextFailureDestroys === true,
-    categories: knownRows(s.categories).map((row) => ({ category: categoryOf(row.category), mode: modeOf(row.mode), itemCount: countOf(row.itemCount) })),
+    categories: knownRows(s.categories).map((row) => ({ category: categoryOf(row.category), mode: modeOf(row.mode), itemCount: countOf(row.itemCount), recoverable: recoverableOf(row.recoverable) })),
     kept: kept === null ? null : { ready: kept.ready === true, itemCount: countOf(kept.itemCount) },
     keepsMessages: Array.isArray(s.supportedFolders) && s.supportedFolders.includes(KERNEL_KEPT_FOLDER),
     separates: Array.isArray(s.supportedFolders) ? s.supportedFolders.filter(isKernelSeparateFolder) : [],
-    apart: separateRows(s.folders).map((row) => ({ folder: row.folder, mode: modeOf(row.mode), itemCount: countOf(row.itemCount) })),
+    apart: separateRows(s.folders).map((row) => ({ folder: row.folder, mode: modeOf(row.mode), itemCount: countOf(row.itemCount), recoverable: recoverableOf(row.recoverable) })),
     destroyedAt: dateOf(s.destroyedAt),
     destroyedByFailures: s.reason === 'FAILURES',
     codeKind: kindOf(s.codeKind),
@@ -220,6 +231,11 @@ export function decodeStatus(value: unknown): KernelStatus {
     alertPosition: typeof s.alertPosition === 'boolean' ? s.alertPosition : null,
   };
 }
+
+const isCodeFolder = (value: unknown): value is KernelCodeFolder => isKernelCategory(value) || isKernelSeparateFolder(value);
+
+const recoveryOf = (value: unknown): KernelGrant['recovery'] =>
+  whenReadable(value, (r) => ({ folder: isCodeFolder(r.folder) ? r.folder : unreadable(), recoveryKey: textOf(r.recoveryKey) }));
 
 export function decodeGrant(value: unknown): KernelGrant {
   const g = fieldsOf(value);
@@ -232,6 +248,8 @@ export function decodeGrant(value: unknown): KernelGrant {
     apart: separateRows(g.folders).map((row) => ({ folder: row.folder, wrappedKey: optionalText(row.wrappedKey) })),
     epoch: epochOf(g.epoch),
     deposit: depositGrantOf(g.deposit),
+    recoverable: recoverableOf([...knownRows(g.categories), ...separateRows(g.folders)].find((row) => row.category === g.target || row.folder === g.target)?.recoverable),
+    recovery: recoveryOf(g.recovery),
   };
 }
 

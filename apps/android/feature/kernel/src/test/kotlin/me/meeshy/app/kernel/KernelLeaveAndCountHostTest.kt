@@ -71,9 +71,8 @@ class KernelLeaveAndCountHostTest {
             readable = setOf(KernelCategory.VIDEO, KernelCategory.DOCUMENT, KernelCategory.AUDIO),
             recentFolders = emptyList(),
             decodeKey = "",
-            lockInfo = lockInfo,
+            folderCode = KernelFolderFacts(lockInfo = lockInfo, statusReads = 1),
             isWorking = false,
-            statusReads = 1,
         )
         val actions = KernelHomeActions(
             decodeEverything = {},

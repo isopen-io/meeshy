@@ -54,12 +54,32 @@ final class DeletedAccountRetirementTests: XCTestCase {
         base: URL,
         defaults: UserDefaults,
         sessionResolved: @escaping DeletedAccountRetirement.SessionResolution = {},
+        eraseLocks: @escaping @MainActor (String) -> Bool = { _ in true },
         now: Date = Date(timeIntervalSince1970: 1_000)
     ) -> (sut: DeletedAccountRetirement, accounts: RetiringDouble) {
         let accounts = RetiringDouble()
         let sut = DeletedAccountRetirement(
-            accounts: accounts, gameBase: base, defaults: defaults, sessionResolved: sessionResolved, now: { now })
+            accounts: accounts, gameBase: base, defaults: defaults, sessionResolved: sessionResolved,
+            eraseLocks: eraseLocks, now: { now })
         return (sut, accounts)
+    }
+
+    /// #20764 — ses codes de chats partent avec lui ; tant qu'ils n'ont pas pu partir, le retrait reste noté.
+    func test_retire_erasesItsConversationLocks_andStaysPendingUntilDone() async {
+        var asked: [String] = []
+        var succeeds = false
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let (sut, _) = makeSUT(base: base, defaults: makeDefaults(), eraseLocks: { asked.append($0); return succeeds })
+
+        let first = await sut.retire("user-a")
+        XCTAssertFalse(first)
+        XCTAssertEqual(sut.pending, ["user-a"])
+
+        succeeds = true
+        let second = await sut.retire("user-a")
+        XCTAssertTrue(second)
+        XCTAssertEqual(sut.pending, [])
+        XCTAssertEqual(asked, ["user-a", "user-a"])
     }
 
     /// Le carnet d'un compte, tel que `GamePhotoNotebook.standard` le range.

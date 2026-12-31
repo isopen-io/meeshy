@@ -619,7 +619,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun dialMissedCall(request: MissedCallBackRequest): String? {
         NotificationManagerCompat.from(this).cancel(request.bannerId)
-        val isProtected = conversationLocks.sealsContentOf(request.conversationId)
+        val isProtected = conversationLocks.forAccount(request.accountId).sealsContentOf(request.conversationId)
         val launch = request.launch(getString(R.string.push_someone), authRepository.activeUserId, isProtected) ?: return null
         pendingTapNotificationId = launch.consumedNotificationId
         return launch.route

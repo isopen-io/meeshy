@@ -50,8 +50,7 @@ import me.meeshy.core.kernel.screen.KernelSettingsPage
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.vault.KernelAttemptsRead
-import me.meeshy.core.kernel.vault.KernelDoorState
-import me.meeshy.core.kernel.vault.KernelLockInfo
+import me.meeshy.core.kernel.vault.KernelCodedFolder
 import me.meeshy.core.kernel.vault.KernelOwnCodeRemoval
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelSeparateFolder
@@ -92,10 +91,10 @@ internal data class KernelSettingsFacts(
     /** Les genres gardés que cette passerelle sait garder à part (#26896), et ceux qui ont leur propre code. */
     val separable: Set<KernelSeparateFolder> = emptySet(),
     val keptOwnCodes: Set<KernelSeparateFolder> = emptySet(),
+    /** Les dossiers de médias ouverts : le code des autres se demande avant de se retirer. */
+    val readable: Set<KernelCategory> = KernelCategory.entries.toSet(),
     /** Ce que le pavé montre quand le code d'un dossier refermé se demande. */
-    val lockInfo: KernelLockInfo = NO_FAILURE,
-    val statusReads: Int = 0,
-    val door: KernelDoorState = KernelDoorState(),
+    val folderCode: KernelFolderFacts = KernelFolderFacts(),
 )
 
 /**
@@ -113,7 +112,9 @@ internal class KernelSettingsActions(
     val setKeptCode: suspend (String, KernelSeparateFolder) -> Boolean = { _, _ -> false },
     val removeKeptCode: suspend (KernelSeparateFolder) -> KernelOwnCodeRemoval = { KernelOwnCodeRemoval.Refused(KernelProblem.UNAVAILABLE) },
     val unlockKept: suspend (KernelCodeTry, KernelSeparateFolder) -> KernelUnlockOutcome? = { _, _ -> null },
+    val unlockCategory: suspend (KernelCodeTry, KernelCategory) -> KernelUnlockOutcome? = { _, _ -> null },
     val codePadShown: suspend () -> Unit = {},
+    val forgotten: KernelForgottenActions = KernelForgottenActions(),
 )
 
 /**
@@ -156,6 +157,10 @@ internal fun KernelSettings(
             }
         }
     }
+    val turnOff: (KernelCategory) -> Unit = { category ->
+        refused = null
+        work { if (!actions.removeOwnCode(category)) refused = KernelProblem.GENERIC }
+    }
     BackHandler { if (!busy) onPage(KernelSettingsLaw.back(page)) }
     val reduce = LocalReduceMotion.current
     AnimatedContent(
@@ -167,7 +172,7 @@ internal fun KernelSettings(
         Column(modifier = Modifier.fillMaxSize()) {
             SettingsHeader(title = headerTitle(shown), enabled = !busy, onBack = { onPage(KernelSettingsLaw.back(shown)) })
             Box(modifier = Modifier.weight(1f)) {
-                SettingsPage(shown, facts.copy(isWorking = busy), actions, work, refused, turnOffKept, onPage)
+                SettingsPage(shown, facts.copy(isWorking = busy, folderCode = facts.folderCode.copy(isWorking = busy)), actions, work, refused, turnOff, turnOffKept, onPage)
             }
         }
     }
@@ -195,63 +200,92 @@ private fun SettingsPage(
     actions: KernelSettingsActions,
     work: (suspend () -> Unit) -> Unit,
     refused: KernelProblem?,
+    turnOff: (KernelCategory) -> Unit,
     turnOffKept: (KernelSeparateFolder) -> Unit,
     onPage: (KernelSettingsPage?) -> Unit,
 ) {
     val toMain = { onPage(KernelSettingsPage.Main) }
     when (page) {
-        KernelSettingsPage.Main -> SettingsMain(facts, actions, work, refused, turnOffKept, onPage)
-        KernelSettingsPage.ChangeCode -> NewCodePad(
+        KernelSettingsPage.Main -> SettingsMain(facts, actions, work, refused, turnOff, turnOffKept, onPage)
+        KernelSettingsPage.ChangeCode -> KernelNewCodePad(
             title = stringResource(R.string.kernel_settings_newCode),
-            facts = facts,
+            isWorking = facts.isWorking,
+            problem = facts.problem,
             save = actions.changeVaultCode,
             work = work,
             onSaved = toMain,
         )
-        is KernelSettingsPage.OwnCode -> NewCodePad(
+        is KernelSettingsPage.OwnCode -> KernelNewCodePad(
             title = stringResource(R.string.kernel_settings_categoryCode, categoryTitle(page.category)),
-            facts = facts,
+            isWorking = facts.isWorking,
+            problem = facts.problem,
             save = { code, _ -> actions.setOwnCode(code, page.category) },
             work = work,
             onSaved = toMain,
         )
-        is KernelSettingsPage.KeptCode -> NewCodePad(
+        is KernelSettingsPage.KeptCode -> KernelNewCodePad(
             title = stringResource(R.string.kernel_settings_categoryCode, stringResource(page.folder.title)),
-            facts = facts,
+            isWorking = facts.isWorking,
+            problem = facts.problem,
             save = { code, _ -> actions.setKeptCode(code, page.folder) },
             work = work,
             onSaved = toMain,
         )
-        is KernelSettingsPage.KeptCodeRemoval -> KernelUnlockGate(
-            info = facts.lockInfo,
-            statusReads = facts.statusReads,
-            isWorking = facts.isWorking,
-            createdWhileLeaving = false,
-            creationUnconfirmed = false,
-            // La page quittée annule cette attente : le bon code ne retire alors rien.
-            onUnlock = { attempt ->
-                actions.unlockKept(attempt, page.folder).also {
-                    if (it == KernelUnlockOutcome.Opened) {
-                        toMain()
-                        turnOffKept(page.folder)
-                    }
-                }
-            },
-            onCancel = toMain,
-            door = facts.door,
-            onShown = actions.codePadShown,
-            kept = page.folder,
+        is KernelSettingsPage.CategoryCodeRemoval -> CodeRemovalGate(
+            folder = remember(page) { KernelCodedFolder.Media(page.category) },
+            facts = facts,
+            actions = actions,
+            unlock = { attempt -> actions.unlockCategory(attempt, page.category) },
+            toMain = toMain,
+            remove = { turnOff(page.category) },
+        )
+        is KernelSettingsPage.KeptCodeRemoval -> CodeRemovalGate(
+            folder = remember(page) { KernelCodedFolder.Kept(page.folder) },
+            facts = facts,
+            actions = actions,
+            unlock = { attempt -> actions.unlockKept(attempt, page.folder) },
+            toMain = toMain,
+            remove = { turnOffKept(page.folder) },
         )
         KernelSettingsPage.Journal -> AttemptsJournal(actions.attempts)
         KernelSettingsPage.Intro -> KernelIntroReplay(onDone = toMain)
     }
 }
 
+/** Le code d'un dossier fermé se demande avant de se retirer ; oublié, celui du Kernel le remplace (#26902). */
+@Composable
+private fun CodeRemovalGate(
+    folder: KernelCodedFolder,
+    facts: KernelSettingsFacts,
+    actions: KernelSettingsActions,
+    unlock: suspend (KernelCodeTry) -> KernelUnlockOutcome?,
+    toMain: () -> Unit,
+    remove: () -> Unit,
+) = KernelFolderGate(
+    folder = folder,
+    facts = facts.folderCode,
+    forgotten = actions.forgotten,
+    // La page quittée annule cette attente : le bon code ne retire alors rien.
+    onUnlock = { attempt ->
+        unlock(attempt).also {
+            if (it == KernelUnlockOutcome.Opened) {
+                toMain()
+                remove()
+            }
+        }
+    },
+    onCancel = toMain,
+    onShown = actions.codePadShown,
+    onReset = toMain,
+)
+
 @Composable
 private fun headerTitle(page: KernelSettingsPage): String = when (page) {
     KernelSettingsPage.Main -> stringResource(R.string.kernel_settings)
     KernelSettingsPage.ChangeCode -> stringResource(R.string.kernel_settings_changeCode)
-    is KernelSettingsPage.OwnCode, is KernelSettingsPage.KeptCode, is KernelSettingsPage.KeptCodeRemoval -> stringResource(R.string.kernel_settings_ownCodes)
+    is KernelSettingsPage.OwnCode, is KernelSettingsPage.KeptCode, is KernelSettingsPage.CategoryCodeRemoval,
+    is KernelSettingsPage.KeptCodeRemoval,
+    -> stringResource(R.string.kernel_settings_ownCodes)
     KernelSettingsPage.Journal -> stringResource(R.string.kernel_settings_journal)
     KernelSettingsPage.Intro -> stringResource(R.string.kernel_intro_replay)
 }
@@ -286,16 +320,16 @@ private fun SettingsMain(
     actions: KernelSettingsActions,
     work: (suspend () -> Unit) -> Unit,
     refused: KernelProblem?,
+    turnOff: (KernelCategory) -> Unit,
     turnOffKept: (KernelSeparateFolder) -> Unit,
     onPage: (KernelSettingsPage?) -> Unit,
 ) {
-    var failed by remember { mutableStateOf(false) }
     val servesKept = kernelServesKept()
     val toggled: (KernelCategory, Boolean) -> Unit = { category, enabled ->
-        failed = false
-        when (val toggle = KernelSettingsLaw.ownCodeToggled(category, enabled)) {
+        when (val toggle = KernelSettingsLaw.ownCodeToggled(category, enabled, isReadable = category in facts.readable)) {
             is KernelOwnCodeToggle.AskCode -> onPage(KernelSettingsPage.OwnCode(toggle.category))
-            is KernelOwnCodeToggle.Remove -> work { failed = !actions.removeOwnCode(toggle.category) }
+            is KernelOwnCodeToggle.AskItsCode -> onPage(KernelSettingsPage.CategoryCodeRemoval(toggle.category))
+            is KernelOwnCodeToggle.Remove -> turnOff(toggle.category)
         }
     }
     Column(
@@ -353,8 +387,7 @@ private fun SettingsMain(
                     }
                 }
             }
-            if (failed) SettingProblem(facts.problem)
-            refused?.let { SettingProblem(it) }
+            refused?.let { SettingProblem(it.takeIf { problem -> problem != KernelProblem.GENERIC } ?: facts.problem) }
             if (servesKept && facts.separable.isNotEmpty()) SettingLine(stringResource(R.string.kernel_kept_apartNotice), MeeshyTheme.tokens.textSecondary)
             if (servesKept && KernelSeparateFolder.MESSAGES !in facts.keptOwnCodes) SettingLine(stringResource(R.string.kernel_kept_opensWithKernelCode), MeeshyTheme.tokens.textSecondary)
         }
@@ -496,9 +529,10 @@ private fun SettingLine(text: String, color: Color = MeeshyPalette.Error) {
  * pourquoi. L'enregistrement court sur la portée des réglages ([work]) et le coffre le mène au bout même page quittée.
  */
 @Composable
-private fun NewCodePad(
+internal fun KernelNewCodePad(
     title: String,
-    facts: KernelSettingsFacts,
+    isWorking: Boolean,
+    problem: KernelProblem?,
     save: suspend (String, KernelCodeKind) -> Boolean,
     work: (suspend () -> Unit) -> Unit,
     onSaved: () -> Unit,
@@ -509,13 +543,13 @@ private fun NewCodePad(
     KernelPinPad(
         title = if (entry.confirming) stringResource(R.string.kernel_setup_confirm_title) else title,
         subtitle = stringResource(if (entry.confirming) R.string.kernel_setup_confirm_hint else R.string.kernel_setup_code_digitsHint),
-        warning = entry.rejection?.let { rejectionLine(it) } ?: if (failed) problemLine(facts.problem ?: KernelProblem.GENERIC) else null,
-        isWorking = facts.isWorking,
+        warning = entry.rejection?.let { rejectionLine(it) } ?: if (failed) problemLine(problem ?: KernelProblem.GENERIC) else null,
+        isWorking = isWorking,
         rejection = entry.rejections + failures,
         recommendsAlphanumeric = true,
         modifier = Modifier.fillMaxSize(),
         onSubmit = { code, kind ->
-            if (!facts.isWorking) {
+            if (!isWorking) {
                 failed = false
                 val next = entry.receive(code)
                 entry = next.entry

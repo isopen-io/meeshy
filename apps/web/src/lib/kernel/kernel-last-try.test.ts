@@ -73,13 +73,13 @@ describe('aucun code ne part sur un état qu’on ne vient pas de lire (#24420)'
     expect([tries(bench), bench.gateway.state()]).toEqual([1, 'DESTROYED']);
   });
 
-  test('le code d’un dossier pareil', async () => {
+  test('le code d’un dossier part, lui : il ne détruit jamais rien (#26902)', async () => {
     const bench = await locked();
     await bench.vault.unlock(CODE);
     bench.gateway.setFailures(9);
-    expect(await bench.vault.unlock(WRONG, 'DOCUMENT')).toEqual({ kind: 'last-try' });
-    expect([tries(bench), bench.gateway.state(), phase(bench).kind]).toEqual([1, 'ACTIVE', 'open']);
-    expect(await bench.vault.unlock(FOLDER_CODE, 'DOCUMENT', ACCEPTED)).toEqual({ kind: 'opened' });
+    expect((await bench.vault.unlock(WRONG, 'DOCUMENT')).kind).toBe('wrong');
+    expect([tries(bench), bench.gateway.state(), bench.gateway.failures(), phase(bench).kind]).toEqual([2, 'ACTIVE', 9, 'open']);
+    expect(await bench.vault.unlock(FOLDER_CODE, 'DOCUMENT')).toEqual({ kind: 'opened' });
   });
 
   test('mis en pause ou détruit ailleurs : l’écran le dit, sans essai perdu', async () => {

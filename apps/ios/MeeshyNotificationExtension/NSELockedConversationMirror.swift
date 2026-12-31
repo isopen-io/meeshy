@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Ce que l'extension a LU du fichier miroir des conversations verrouillées.
@@ -39,41 +40,42 @@ nonisolated enum NSELockMirrorRead: Equatable, Sendable {
 /// groupe d'apps (`NSEDataSync`) : il reste lisible écran verrouillé, une fois
 /// le premier déverrouillage passé.
 ///
-/// ## La transition (#9223)
+/// ## Un fichier par compte (#20764)
 ///
-/// Une version antérieure de l'app n'écrit QUE la clé `UserDefaults`. Fichier
-/// absent ⇒ l'extension lit cette clé : une liste lue fait foi, une clé
-/// absente laisse le verrou inconnu. La clé reste écrite par cette version, et
-/// lue à chaque bannière : elle ne peut qu'AJOUTER un verrou, jamais en retirer.
+/// Chaque compte de l'appareil a ses codes, donc son fichier, que l'extension choisit d'après le compte que le push vise.
+/// Une version antérieure n'écrivait qu'un fichier COMMUN et une clé `UserDefaults` : ils se lisent tant que ce compte n'a
+/// pas encore son fichier, et l'app les efface une fois tous les comptes servis.
 ///
-/// Ce fichier n'importe QUE Foundation : il est compilé dans l'extension, dans
+/// Ce fichier n'importe que des bibliothèques du système : il est compilé dans l'extension, dans
 /// l'app (qui l'écrit) et dans `MeeshyTests` (cf. `project.yml`).
 nonisolated enum NSELockedConversationMirror {
 
-    /// La clé `UserDefaults` du groupe d'apps, lue par les versions antérieures
-    /// de l'extension et gardée en renfort.
+    /// La clé `UserDefaults` du groupe d'apps, commune aux comptes : elle n'est plus écrite.
     static let legacyDefaultsKey = "locked_conversation_ids"
 
-    static let fileName = "locked_conversation_ids.json"
+    private static let filePrefix = "locked_conversation_ids"
 
-    static func fileURL(inContainer containerURL: URL?) -> URL? {
-        containerURL?.appendingPathComponent(fileName, isDirectory: false)
+    /// Le fichier commun aux comptes : il n'est plus écrit.
+    static func sharedFileURL(inContainer containerURL: URL?) -> URL? {
+        containerURL?.appendingPathComponent("\(filePrefix).json", isDirectory: false)
+    }
+
+    /// Une empreinte nomme le fichier, jamais l'identifiant du compte en clair.
+    static func fileURL(inContainer containerURL: URL?, account: String) -> URL? {
+        let fingerprint = SHA256.hash(data: Data(account.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+        return containerURL?.appendingPathComponent("\(filePrefix)_\(fingerprint).json", isDirectory: false)
     }
 
     // MARK: - L'écriture (app)
 
     /// Écrit le miroir, jeu VIDE compris : une liste vide dit « aucun verrou ».
-    /// Le fichier d'abord, la clé ensuite ; un échec d'écriture du fichier
-    /// n'empêche pas la clé (qui ne peut qu'ajouter un verrou).
     @discardableResult
     static func mirror(
         _ ids: Set<String>,
         toFile fileURL: URL?,
-        defaults: UserDefaults?,
         writing: (Data, URL) throws -> Void = NSELockedConversationMirror.writeProtectedUntilFirstUnlock
     ) -> Bool {
         let sorted = ids.sorted()
-        defaults?.set(sorted, forKey: legacyDefaultsKey)
         guard let fileURL, let data = try? JSONEncoder().encode(sorted) else { return false }
         do {
             try writing(data, fileURL)
@@ -106,6 +108,20 @@ nonisolated enum NSELockedConversationMirror {
         }
     }
 
+    /// Un push qui ne nomme pas son compte : ce que TOUS les comptes protègent. Un seul fichier illisible, et rien ne se sait.
+    static func readEveryFile(
+        inContainer containerURL: URL?,
+        listing: (URL) throws -> [URL] = {
+            try FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)
+        }
+    ) -> NSELockMirrorRead {
+        guard let containerURL, let files = try? listing(containerURL) else { return .unreadable }
+        let reads = files.filter { $0.lastPathComponent.hasPrefix(filePrefix) && $0.pathExtension == "json" }.map { readFile(at: $0) }
+        guard !reads.isEmpty else { return .absent }
+        guard !reads.contains(.unreadable) else { return .unreadable }
+        return .ids(Set(reads.flatMap(\.lockedIds)).sorted())
+    }
+
     static func isNoSuchFile(_ error: Error) -> Bool {
         let nsError = error as NSError
         if nsError.domain == NSCocoaErrorDomain {
@@ -117,29 +133,31 @@ nonisolated enum NSELockedConversationMirror {
 
     // MARK: - La composition
 
-    /// **Ce que l'extension sait du verrou PIN de la conversation d'une charge.**
+    /// **Ce que l'extension sait du verrou PIN de la conversation d'une charge**, pour le compte que le push vise.
     ///
-    /// Le fichier se lit EN PREMIER, et son verdict ne dépend d'aucune lecture
+    /// Le fichier de ce compte se lit EN PREMIER, et son verdict ne dépend d'aucune lecture
     /// postérieure : un déverrouillage survenu pendant la composition ne peut
-    /// rien rendre « ouvert » que le fichier n'ait dit ouvert. La clé de
-    /// renfort et le cliché de la liste ne peuvent qu'AJOUTER un verrou.
+    /// rien rendre « ouvert » que le fichier n'ait dit ouvert. Le cliché de la liste ne peut qu'AJOUTER un verrou.
+    /// Le fichier commun et sa clé, d'avant #20764, ne se lisent que si ce compte n'a pas encore de fichier.
     static func conversationLock(
         conversationId: String?,
         readFile: () -> NSELockMirrorRead,
-        readLegacyKey: () -> [String]?,
+        readSharedFile: () -> NSELockMirrorRead,
+        readSharedKey: () -> [String]?,
         snapshotDeclaresLock: (String) -> Bool
     ) -> NSEConversationLock {
         guard let conversationId, !conversationId.isEmpty else { return .noConversation }
-        let file = readFile()
-        let legacy = readLegacyKey()
+        let own = readFile()
+        let file = own == .absent ? readSharedFile() : own
+        let key = own == .absent ? readSharedKey() : nil
         let declaredLocked = snapshotDeclaresLock(conversationId)
-            || (legacy ?? []).contains(conversationId)
+            || (key ?? []).contains(conversationId)
             || file.lockedIds.contains(conversationId)
         guard !declaredLocked else { return .locked }
         switch file {
         case .ids: return .open
         case .unreadable: return .unknown
-        case .absent: return legacy == nil ? .unknown : .open
+        case .absent: return key == nil ? .unknown : .open
         }
     }
 }

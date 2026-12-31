@@ -7920,6 +7920,9 @@ model KernelCategoryKey {
   /// Enregistrement OPAQUE du code propre de la catégorie (mode OWN_CODE seulement).
   opaqueRecord String?
   epoch        Int    @default(1)
+  /// CK scellée AUSSI sous une clé dérivée de MK seule, liée au dossier et à l'époque (mode OWN_CODE) : le code oublié d'un
+  /// dossier se remplace avec celui du Kernel (#26902). Absente : posée à la prochaine ouverture du dossier par son code.
+  recoveryKey  String?
 
   /// La paire de dépôt du dossier (#25158), écrite UNE fois par époque : X25519 sérialisée par libsignal.
   depositPublicKey        String?
@@ -7979,7 +7982,8 @@ model KernelItem {
   @@index([state, createdAt])
 }
 
-/// Le compteur d'échecs consécutifs, UN par coffre, commun à toutes les portes (L2).
+/// Le compteur d'échecs consécutifs du code du KERNEL, UN par coffre. Celui d'un dossier occupe la même place d'essai
+/// (`pendingTarget`) mais ne compte pour rien (#26902).
 model KernelAttemptLedger {
   id                  String    @id @default(auto()) @map("_id") @db.ObjectId
   vaultId             String    @unique @db.ObjectId

@@ -18,6 +18,7 @@ import me.meeshy.app.push.pipeline.PushNotificationPipeline
 import me.meeshy.app.push.pipeline.PushSummaryNotifier
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.InMemoryOpenAccount
 import me.meeshy.sdk.model.security.InMemorySecureStore
 import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.notification.ActiveConversationStore
@@ -121,6 +122,20 @@ class MissedCallBackTest {
         assertThat(actions(missedCall() - "conversationId")).isEmpty()
         locks.setLock(conversationId, "1234")
         assertThat(actions(missedCall())).isEmpty()
+    }
+
+    @Test
+    fun `le code pose par un autre compte ne retire pas Rappeler a celui que le push nomme`() = runTest {
+        val locks = InMemoryOpenAccount("ada").let { account ->
+            InMemoryConversationLockStore(account = account).apply {
+                setLock(conversationId, "1234")
+                account.id = "me"
+            }
+        }
+
+        assertThat(actions(missedCall("recipientUserId" to "me"), locks)).hasSize(1)
+        assertThat(actions(missedCall("recipientUserId" to "ada"), locks)).isEmpty()
+        assertThat(actions(missedCall(), locks)).isEmpty()
     }
 
     @Test

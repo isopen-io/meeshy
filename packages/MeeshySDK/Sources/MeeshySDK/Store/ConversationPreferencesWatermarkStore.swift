@@ -15,7 +15,13 @@ public struct ConversationPreferencesWatermarkStore: Sendable {
         self.save = save
     }
 
-    private static func key(for userId: String) -> String { "meeshy.conversationPrefsCatchUpWatermark.\(userId)" }
+    private static let keyPrefix = "meeshy.conversationPrefsCatchUpWatermark."
+    private static func key(for userId: String) -> String { keyPrefix + userId }
+
+    /// Les comptes qui se sont synchronisés sur cet appareil, retirés depuis compris : leur filigrane reste.
+    public static func accounts(in defaults: UserDefaults = .standard) -> Set<String> {
+        Set(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(keyPrefix) }.map { String($0.dropFirst(keyPrefix.count)) })
+    }
 
     public static let standard = ConversationPreferencesWatermarkStore(
         load: { userId in

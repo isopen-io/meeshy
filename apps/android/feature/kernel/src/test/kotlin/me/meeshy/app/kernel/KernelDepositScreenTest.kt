@@ -130,9 +130,8 @@ class KernelDepositScreenTest {
             readable = KernelCategory.entries.toSet(),
             recentFolders = emptyList(),
             decodeKey = "",
-            lockInfo = KernelLockInfo(failures = 0, attemptsBeforeNextConsequence = 3, nextConsequenceIsDestroy = false, nextPauseMs = 0, nextFailureDestroys = false),
+            folderCode = KernelFolderFacts(lockInfo = KernelLockInfo(failures = 0, attemptsBeforeNextConsequence = 3, nextConsequenceIsDestroy = false, nextPauseMs = 0, nextFailureDestroys = false), statusReads = 1),
             isWorking = false,
-            statusReads = 1,
             discardable = discardable,
         )
         val actions = KernelHomeActions(

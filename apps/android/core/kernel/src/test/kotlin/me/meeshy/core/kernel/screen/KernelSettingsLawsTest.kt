@@ -29,11 +29,13 @@ class KernelSettingsLawsTest {
     }
 
     @Test
-    fun `activer le code propre d'un dossier demande son code, le retirer part tout de suite`() {
+    fun `activer le code propre d'un dossier demande son code, le retirer d'un dossier ouvert part tout de suite`() {
         assertThat(KernelSettingsLaw.ownCodeToggled(KernelCategory.AUDIO, enabled = true))
             .isEqualTo(KernelOwnCodeToggle.AskCode(KernelCategory.AUDIO))
         assertThat(KernelSettingsLaw.ownCodeToggled(KernelCategory.AUDIO, enabled = false))
             .isEqualTo(KernelOwnCodeToggle.Remove(KernelCategory.AUDIO))
+        assertThat(KernelSettingsLaw.ownCodeToggled(KernelCategory.AUDIO, enabled = false, isReadable = false))
+            .isEqualTo(KernelOwnCodeToggle.AskItsCode(KernelCategory.AUDIO))
     }
 
     @Test

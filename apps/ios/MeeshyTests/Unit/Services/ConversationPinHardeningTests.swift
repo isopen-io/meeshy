@@ -17,14 +17,13 @@ import UIKit
 final class ConversationPinHardeningTests: XCTestCase {
 
     private let conversationId = "0000000000000000000000d1"
-    private let lockKey = "meeshy_lock_0000000000000000000000d1"
+    private let lockKey = "alice/meeshy_lock_0000000000000000000000d1"
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func makeSUT(
         vault: InMemoryConversationLockVault = InMemoryConversationLockVault(),
         biometrics: StubBiometricUnlocker = StubBiometricUnlocker(),
-        clock: PinLockClock? = nil,
-        keptAccounts: Set<String> = []
+        clock: PinLockClock? = nil
     ) -> (sut: ConversationLockManager, vault: InMemoryConversationLockVault, clock: PinLockClock) {
         let clock = clock ?? PinLockClock(now: start)
         let sut = ConversationLockManager(
@@ -34,7 +33,7 @@ final class ConversationPinHardeningTests: XCTestCase {
             iterations: 1_000,
             now: { clock.now },
             hasKernel: { true },
-            keptAccountIds: { keptAccounts }
+            knownAccounts: { ["alice"] }, account: { "alice" }
         )
         return (sut, vault, clock)
     }
@@ -141,9 +140,10 @@ final class ConversationPinHardeningTests: XCTestCase {
     func test_attemptLock_legacyHash_isAcceptedThenReDerived() throws {
         let vault = InMemoryConversationLockVault(items: [lockKey: legacySHA256Hex("2468")])
         let defaults = UserDefaults(suiteName: "pin-legacy-\(UUID().uuidString)")!
-        defaults.set([conversationId], forKey: "meeshy.lockedConversationIds")
+        defaults.set([conversationId], forKey: ConversationLockDevice.lockedIdsKey("alice"))
         let start = self.start
-        let sut = ConversationLockManager(vault: vault, defaults: defaults, biometrics: StubBiometricUnlocker(), iterations: 1_000, now: { start })
+        let sut = ConversationLockManager(vault: vault, defaults: defaults, biometrics: StubBiometricUnlocker(), iterations: 1_000, now: { start },
+                                          knownAccounts: { ["alice"] }, account: { "alice" })
 
         XCTAssertTrue(sut.isLocked(conversationId))
         XCTAssertEqual(sut.attemptLock(conversationId: conversationId, pin: "1357"), .rejected(retryIn: 0))
@@ -185,9 +185,10 @@ final class ConversationPinHardeningTests: XCTestCase {
         first.setLock(conversationId: conversationId, pin: "1234")
         (0..<5).forEach { _ in _ = first.attemptLock(conversationId: conversationId, pin: "0000") }
         let defaults = UserDefaults(suiteName: "pin-relaunch-\(UUID().uuidString)")!
-        defaults.set([conversationId], forKey: "meeshy.lockedConversationIds")
+        defaults.set([conversationId], forKey: ConversationLockDevice.lockedIdsKey("alice"))
 
-        let relaunched = ConversationLockManager(vault: vault, defaults: defaults, biometrics: StubBiometricUnlocker(), iterations: 1_000, now: { clock.now })
+        let relaunched = ConversationLockManager(vault: vault, defaults: defaults, biometrics: StubBiometricUnlocker(), iterations: 1_000, now: { clock.now },
+                                                 knownAccounts: { ["alice"] }, account: { "alice" })
 
         XCTAssertEqual(relaunched.attemptLock(conversationId: conversationId, pin: "1234"), .throttled(retryIn: 30))
     }
@@ -315,29 +316,26 @@ final class ConversationPinHardeningTests: XCTestCase {
 
     // MARK: - #20761, #26829 : aucune sortie de session ne lève rien
 
-    /// « Changer de compte » (Alice se rouvre sans mot de passe), puis la dernière déconnexion, où l'appareil ne garde plus
-    /// aucun compte : les verrous, le PIN maître, la biométrie, les chats rangés dans le Kernel et le code de recherche
-    /// attendent la session suivante.
-    func test_sessionDidExit_keepsEveryProtection_evenOnceNoAccountIsKept() {
-        for keptAccounts in [Set(["alice"]), []] {
-            let (sut, vault, _) = makeSUT(keptAccounts: keptAccounts)
-            sut.setMasterPin("123456")
-            sut.setLock(conversationId: conversationId, pin: "4321")
-            sut.moveToKernel(conversationId)
-            XCTAssertTrue(sut.setProtectedCode("les framboises"))
-            _ = sut.enableBiometricUnlock(authorizedBy: "123456")
-            let before = vault.items
+    /// Les verrous, le PIN maître, la biométrie, les chats rangés dans le Kernel et le code de recherche attendent la
+    /// session suivante.
+    func test_sessionDidExit_keepsEveryProtection() {
+        let (sut, vault, _) = makeSUT()
+        sut.setMasterPin("123456")
+        sut.setLock(conversationId: conversationId, pin: "4321")
+        sut.moveToKernel(conversationId)
+        XCTAssertTrue(sut.setProtectedCode("les framboises"))
+        _ = sut.enableBiometricUnlock(authorizedBy: "123456")
+        let before = vault.items
 
-            sut.sessionDidExit()
+        sut.sessionDidExit()
 
-            XCTAssertEqual(vault.items, before)
-            XCTAssertTrue(sut.isLocked(conversationId))
-            XCTAssertTrue(sut.isInKernel(conversationId))
-            XCTAssertTrue(sut.masterPinConfigured)
-            XCTAssertTrue(sut.biometricUnlockEnabled)
-            XCTAssertTrue(sut.isProtectedCode("les framboises"))
-            XCTAssertTrue(sut.verifyLock(conversationId: conversationId, pin: "4321"))
-        }
+        XCTAssertEqual(vault.items, before)
+        XCTAssertTrue(sut.isLocked(conversationId))
+        XCTAssertTrue(sut.isInKernel(conversationId))
+        XCTAssertTrue(sut.masterPinConfigured)
+        XCTAssertTrue(sut.biometricUnlockEnabled)
+        XCTAssertTrue(sut.isProtectedCode("les framboises"))
+        XCTAssertTrue(sut.verifyLock(conversationId: conversationId, pin: "4321"))
     }
 
     /// Une ouverture accordée avant la sortie ne sert pas à la session suivante.
@@ -405,6 +403,19 @@ final class InMemoryConversationLockVault: ConversationLockVault {
     func delete(_ key: String) {
         guard !sealed else { return }
         items[key] = nil
+    }
+}
+
+extension ConversationLockManager {
+    /// Un appareil neuf où seul le compte « alice » est connu, et ouvert.
+    static func openedByAlice() -> ConversationLockManager {
+        let defaults = UserDefaults(suiteName: "alice-locks-\(UUID().uuidString)")!
+        defaults.set([String](), forKey: ConversationLockDevice.lockedIdsKey("alice"))
+        return ConversationLockManager(
+            vault: InMemoryConversationLockVault(), defaults: defaults,
+            biometrics: StubBiometricUnlocker(), iterations: 1_000, isProtectedDataAvailable: { true }, hasKernel: { true },
+            notificationCenter: NotificationCenter(), knownAccounts: { ["alice"] }, account: { "alice" }
+        )
     }
 }
 

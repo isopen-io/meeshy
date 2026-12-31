@@ -13,7 +13,7 @@ import type { KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelFolder } from '@/lib/kernel/kernel-wire';
 import { ActionButton } from '@/routes/link-page-parts';
 
-import { KernelFolderDoor } from './kernel-gate';
+import { KernelFolderDoor } from './kernel-folder-door';
 import { KernelKeepList, spokenIds } from './kernel-keep-list';
 import { INK_2, KernelNoticeView, KernelTextProvider, keptText, problemText, TextButton, useKernelText } from './kernel-parts';
 import { KernelThreshold, useKernelThreshold } from './kernel-threshold';

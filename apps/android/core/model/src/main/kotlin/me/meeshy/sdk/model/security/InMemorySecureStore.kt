@@ -60,6 +60,10 @@ class InMemorySecureStore(
         if (unlistable || hidden) null else keys(account)
     }
 
+    override fun accounts(): Set<String>? = synchronized(lock) {
+        if (unlistable) null else raw.keys.mapNotNullTo(mutableSetOf(), SecureKeyNamespace::owner)
+    }
+
     override fun clearAccount(account: String) {
         val owner = SecureKeyNamespace.normalize(account) ?: return
         synchronized(lock) { raw.keys.removeAll { SecureKeyNamespace.belongsTo(it, owner) } }

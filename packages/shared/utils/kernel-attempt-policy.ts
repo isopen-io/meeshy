@@ -15,9 +15,9 @@
  * avertissement. Le seuil est la SEULE constante `KERNEL_DESTROY_AT` : la passer
  * à 9 fait du 8e échec le dernier avertissement, sans autre changement.
  *
- * Un seul compteur par coffre (L2) : un échec sur le code du Kernel ou sur le
- * code d'une catégorie avance la même échelle. Toute ouverture réussie le remet
- * à zéro.
+ * Un seul compteur par coffre, et seul le code du KERNEL l'avance (#26902) : un
+ * code de dossier faux ne compte pour rien. Seule une ouverture du Kernel le
+ * remet à zéro.
  *
  * Vecteurs : `packages/shared/fixtures/kernel-attempt-policy.vectors.json`,
  * rejoués par Swift et Kotlin.

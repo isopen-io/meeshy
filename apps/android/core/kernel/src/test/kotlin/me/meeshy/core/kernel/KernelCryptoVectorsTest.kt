@@ -43,6 +43,28 @@ class KernelCryptoVectorsTest {
     }
 
     @Test
+    fun `la copie d'une cle de dossier s'ouvre avec la cle maitresse seule, pour ce dossier et cette epoque`() {
+        val v = obj("recoveryKey")
+        val mk = v.text("masterKeyHex").hexBytes()
+        val folder = v.text("folder")
+        val epoch = v.getValue("epoch").jsonPrimitive.int
+        assertThat(KernelCrypto.recoveryWrappingKey(mk, folder).hex()).isEqualTo(v.text("wrappingKeyHex"))
+        assertThat(KernelCrypto.openRecoveryKey(v.text("sealed"), mk, folder, epoch).hex()).isEqualTo(v.text("categoryKeyHex"))
+
+        val mine = KernelCrypto.sealRecoveryKey(v.text("categoryKeyHex").hexBytes(), mk, folder, epoch)
+        assertThat(mine).hasLength(80)
+        assertThat(KernelCrypto.openRecoveryKey(mine, mk, folder, epoch).hex()).isEqualTo(v.text("categoryKeyHex"))
+
+        val refused = listOf(
+            { KernelCrypto.openRecoveryKey(v.text("sealed"), mk, "IMAGE", epoch) },
+            { KernelCrypto.openRecoveryKey(v.text("sealed"), mk, folder, epoch + 1) },
+            { KernelCrypto.openRecoveryKey(v.text("sealed"), KernelCrypto.randomKey(), folder, epoch) },
+            { KernelCrypto.unwrapCategoryKey(v.text("sealed"), mk, folder) },
+        )
+        refused.forEach { open -> assertThrows(KernelCryptoException::class.java) { open() } }
+    }
+
+    @Test
     fun `les cles scellees ailleurs s'ouvrent ici`() {
         val exportKey = vectors.text("exportKeyHex").hexBytes()
         val mk = obj("wrappedMasterKey")

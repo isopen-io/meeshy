@@ -509,6 +509,8 @@ describe('PushNotificationService', () => {
 
       expect(result).toHaveLength(1);
       expect(result[0].success).toBe(true);
+      // #20764 — la sonnerie nomme l'appelé : l'iPhone tient peut-être un autre compte ouvert.
+      expect(mockApnsProviderSend.mock.calls.at(-1)?.[0]?.payload).toMatchObject({ recipientUserId: 'user-123' });
     });
 
     // Gateway audit finding (2026-07-08): the `ENABLE_VOIP_PUSH` kill switch

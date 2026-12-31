@@ -24,6 +24,8 @@ Tous vivent dans le dossier `KEPT`, qui hérite du code du Kernel. La conception
 
 ### Limite connue
 
+**Soldée par #26902** : le code d'un dossier ne se compte plus (`2026-12-31-seul-le-code-du-kernel-se-compte-et-il-remplace-celui-d-un-dossier-26902.md`). Ce qui suit décrit l'état d'avant.
+
 Une ouverture réussie, celle du Kernel comprise, remet le compteur d'échecs à zéro. Qui connaît le code du Kernel peut donc essayer deux codes d'un dossier, rouvrir le Kernel, et recommencer sans pause. Cela vaut déjà pour Images, Vidéos, Documents et Audio. Compter à part les échecs d'un dossier rapproche un propriétaire distrait de l'effacement total : c'est un arbitrage du porteur, tranché dans une issue à part.
 
 ### Écarté

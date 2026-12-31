@@ -34,7 +34,7 @@ class CallBackActionEnricher @Inject constructor(
 
     override suspend fun enrich(builder: NotificationCompat.Builder, request: EnrichmentRequest) {
         val payload = request.push.payload
-        val locked = payload.conversationId?.let(lockStore::sealsContentOf) ?: false
+        val locked = payload.conversationId?.let(lockStore.forAccount(payload.recipientUserId)::sealsContentOf) ?: false
         val callBack = PushNotificationActions.offer(payload, conversationLocked = locked).callBack ?: return
         builder.addAction(
             NotificationCompat.Action.Builder(

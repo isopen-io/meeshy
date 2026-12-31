@@ -73,6 +73,9 @@
     <string name="kernel_final_cancel">Annuler</string>
     <string name="kernel_final_continue">Saisir mon code</string>
     <string name="kernel_final_title">Un échec de plus détruit définitivement ton Kernel</string>
+    <string name="kernel_forgot_action">Code oublié</string>
+    <string name="kernel_forgot_none">Ouvrir avec le code du Kernel</string>
+    <string name="kernel_forgot_unavailable">Ouvre ce dossier une fois avec son code : celui du Kernel pourra le remplacer.</string>
     <string name="kernel_home_chips">Dossiers du Kernel</string>
     <string name="kernel_home_exit">Sortir</string>
     <string name="kernel_home_recents">Récents</string>

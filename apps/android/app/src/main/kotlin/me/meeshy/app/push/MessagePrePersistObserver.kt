@@ -42,7 +42,7 @@ class MessagePrePersistObserver @Inject constructor(
         // restauré la session en mémoire, et c'est précisément le cas que la pré-persistance sert.
         if (!tokenStore.isAuthenticated || tokenStore.userId == null) return
         val seed = MinimalMessageSeed.fromPush(push.payload) ?: return
-        if (lockStore.sealsContentOf(seed.conversationId)) return
+        if (lockStore.forAccount(push.payload.recipientUserId).sealsContentOf(seed.conversationId)) return
         scope.launch {
             try {
                 ingest.ingest(seed)

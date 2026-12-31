@@ -27,14 +27,15 @@ import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelAttemptsRead
+import me.meeshy.core.kernel.vault.KernelCodedFolder
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelKeptContents
 import me.meeshy.core.kernel.vault.KernelKeptEntry
 import me.meeshy.core.kernel.vault.KernelKeptOpening
 import me.meeshy.core.kernel.vault.KernelOpenVaults
-import me.meeshy.core.kernel.vault.KernelPickEvent
 import me.meeshy.core.kernel.vault.KernelOwnCodeRemoval
+import me.meeshy.core.kernel.vault.KernelPickEvent
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
@@ -160,6 +161,10 @@ class KernelViewModel @Inject constructor(
     /** Le code d'un genre gardé à part (#26896). */
     internal suspend fun unlockKept(attempt: KernelCodeTry, folder: KernelSeparateFolder): KernelUnlockOutcome? =
         vault?.unlock(attempt.code, lastTryAccepted = attempt.lastTryAccepted, kept = folder)
+
+    /** Le code du Kernel, redonné pour un dossier dont le code est oublié (#26902). */
+    internal suspend fun proveForgotten(attempt: KernelCodeTry, folder: KernelCodedFolder): KernelUnlockOutcome? =
+        vault?.unlock(attempt.code, lastTryAccepted = attempt.lastTryAccepted, recover = folder)
 
     suspend fun decodeEverything() {
         vault?.library?.decodeEverything()

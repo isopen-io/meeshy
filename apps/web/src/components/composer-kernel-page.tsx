@@ -18,7 +18,7 @@ import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { BookmarkCell, useLiveLinks } from './kernel/kernel-bookmarks';
-import { KernelFolderDoor } from './kernel/kernel-gate';
+import { KernelFolderDoor } from './kernel/kernel-folder-door';
 import { EmptyShelf, GridCell, KernelTabs, RowCell, shelfOf, ShelfProblem, Thumbnail, useFolderVisit, useKernelTab } from './kernel/kernel-home';
 import { keptLine, KeptGroups } from './kernel/kernel-kept-list';
 import { KernelKeptReader } from './kernel/kernel-kept-reader';

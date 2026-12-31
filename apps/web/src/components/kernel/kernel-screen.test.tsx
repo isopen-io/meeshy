@@ -249,7 +249,7 @@ describe('ouvrir', () => {
     await s.says('Un échec de plus détruit définitivement ton Kernel');
   });
 
-  test('la porte d’un dossier avertit pareil : « Annuler » rend son pavé, et rien ne part sans l’accord', async () => {
+  test('la porte d’un dossier n’avertit de rien : son code ne se compte pas (#26902)', async () => {
     const bench = await created();
     const owner = bench.another();
     await owner.unlock(CODE);
@@ -259,11 +259,11 @@ describe('ouvrir', () => {
     bench.gateway.setFailures(9);
     await act(() => bench.vault.refresh());
     await s.press('[data-kernel-tab="DOCUMENT"]');
-    await s.button('Annuler');
     await s.press('[data-kernel-action="code-kind"]');
     await s.typeCode('faux-code-3');
-    await s.says('Un échec de plus détruit définitivement ton Kernel');
-    expect([s.find('[data-kernel-home]')?.dataset.kernelHome, bench.gateway.state()]).toEqual(['DOCUMENT', 'ACTIVE']);
+    await s.says('Code incorrect');
+    expect(s.host.textContent).not.toContain('Un échec de plus détruit définitivement ton Kernel');
+    expect([s.find('[data-kernel-home]')?.dataset.kernelHome, bench.gateway.state(), bench.gateway.failures()]).toEqual(['DOCUMENT', 'ACTIVE', 9]);
   });
 });
 

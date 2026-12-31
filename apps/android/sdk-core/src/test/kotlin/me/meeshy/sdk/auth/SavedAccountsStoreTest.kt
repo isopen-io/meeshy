@@ -107,6 +107,16 @@ class SharedPrefsSavedAccountsStoreTest {
     }
 
     @Test
+    fun a_corrupt_list_says_so_while_an_empty_one_can_be_trusted() {
+        assertThat(newStore().isReadable).isTrue()
+
+        val prefs = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_ITEMS, "}{ not json").commit()
+
+        assertThat(newStore().isReadable).isFalse()
+    }
+
+    @Test
     fun an_account_saved_before_the_migration_gets_the_device_environment_rewritten_once() {
         val legacy = """[{"id":"a1","username":"a1","displayName":null,"avatarUrl":null,"lastActiveAtMillis":1}]"""
         val prefs = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)

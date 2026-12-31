@@ -9,9 +9,13 @@ struct KernelUnlockView: View {
     var category: KernelCategory?
     /// Un genre gardé à part (#26896) ; jamais avec `category`.
     var kept: KernelSeparateFolder?
+    /// Le code du Kernel, redemandé pour un dossier au code oublié (#26902) ; jamais avec les deux précédents.
+    var recovery: KernelFolderRecovery?
     /// « Annuler » du dernier avertissement : rendu à l'hôte.
     let onCancel: () -> Void
     var onOpened: () -> Void = {}
+    /// Le code oublié de ce dossier vient d'être changé ou enlevé.
+    var onReset: () -> Void = {}
     @State private var rejection = 0
     @State private var warning: String?
     /// N3 : l'état que le serveur a rendu avec le dernier échec — la source
@@ -32,9 +36,10 @@ struct KernelUnlockView: View {
     @State private var shownKind: KernelCodeKind?
 
     var body: some View {
-        let line = Self.lockLine(host: info, lastFailure: lastFailure)
+        let line = currentLine
         let title = folder.map { Self.title(folder: $0.title) } ?? Self.title(category: nil)
         let subtitle = Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed)
+            ?? recovery.map { String(localized: "kernel.forgot.detail", defaultValue: "Il permet de changer le code du dossier \($0.folder.title), ou de l’enlever.") }
             ?? model.closedBy?.notice
             ?? Self.reservedLine
         Group {
@@ -46,8 +51,12 @@ struct KernelUnlockView: View {
                 // La place du coffre et du pavé ensemble se lit dans la MÊME passe : le coffre prend ce que le pavé laisse
                 // (#26080). Retenue d'une passe à l'autre, elle donnait au pavé une hauteur passagère, qu'iOS 26.1 gardait :
                 // des touches trop petites et un vide sous elles (#26100).
-                GeometryReader { place in
-                    door(in: place.size, title: title, subtitle: subtitle)
+                VStack(spacing: 0) {
+                    GeometryReader { place in
+                        door(in: place.size, title: title, subtitle: subtitle)
+                    }
+                    // Au-dessus de la liste de « Ajouter au Kernel », la place est mesurée pour le pavé seul.
+                    if let folder, !forKeeping { KernelForgottenCodeButton(model: model, folder: folder, onReset: onReset) }
                 }
                 // K1 — le pavé entier tient dans le panneau : il monte à sa grande hauteur.
                 .onAppear {
@@ -112,6 +121,12 @@ struct KernelUnlockView: View {
 
     private var servedKind: KernelCodeKind? {
         kept == nil ? Self.codeKind(of: model.status, category: category, remembered: KernelCodeKindMemory.remembered(for: model.account())) : nil
+    }
+
+    /// Le code d'un dossier ne se compte pas : son pavé ne parle ni d'essais restants, ni de destruction (#26902).
+    private var currentLine: KernelLockInfo {
+        guard model.status?.countsCode(of: folder?.target) != false else { return .uncounted }
+        return Self.lockLine(host: info, lastFailure: lastFailure)
     }
 
     private var folder: KernelFolderDoor? { KernelFolderDoor(category: category, kept: kept) }
@@ -196,12 +211,12 @@ struct KernelUnlockView: View {
         guard isAbandoned?() != true else { return }
         submitting = true
         // Accepté à l'instant, pour le compte d'essais que l'écran montre.
-        let accepted = confirmedLastChance && Self.lockLine(host: info, lastFailure: lastFailure).nextFailureDestroys
+        let accepted = confirmedLastChance && currentLine.nextFailureDestroys
         Task {
             defer { submitting = false }
             let outcome = await model.unlock(code: code, category: category, kept: kept,
-                                             warmsRecents: kept == nil && Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping,
-                                             lastTryAccepted: accepted, accepted: { haptic(.soft) })
+                                             warmsRecents: kept == nil && recovery == nil && Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping,
+                                             lastTryAccepted: accepted, recovery: recovery, accepted: { haptic(.soft) })
             if outcome == .opened {
                 if folder == nil { KernelCodeKindMemory.opened(with: kind, for: model.account()) }
                 return onOpened()

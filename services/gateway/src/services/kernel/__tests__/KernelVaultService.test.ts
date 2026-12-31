@@ -4,7 +4,7 @@
  * - le serveur ne reçoit jamais le code, et un mauvais code ne s'ouvre pas ;
  * - l'échelle 3 / 5 / 7 / 10 est appliquée (pauses, courriels, destruction) ;
  * - un code vu faux compte, une ouverture interrompue non (#26124), un essai à la fois par coffre ;
- * - un seul compteur pour toutes les portes (coffre et catégories) ;
+ * - seul le code du Kernel se compte, jamais celui d'un dossier (#26902) ;
  * - la destruction efface d'abord les clés, puis les blobs, et se signale.
  */
 import * as opaque from '@serenity-kit/opaque';
@@ -400,7 +400,7 @@ describe('KernelVaultService — un essai à la fois, aucun essai gratuit', () =
 });
 
 describe('KernelVaultService — catégories à code propre', () => {
-  it('une catégorie à code propre ne livre sa clé qu’à son ouverture, et partage le compteur du coffre', async () => {
+  it('une catégorie à code propre ne livre sa clé qu’à son ouverture, et n’avance pas le compteur du coffre', async () => {
     const h = harness();
     await h.create('483920');
     const opened = await h.attempt('483920');
@@ -421,13 +421,13 @@ describe('KernelVaultService — catégories à code propre', () => {
     // Lister IMAGE sans avoir ouvert la catégorie : refusé.
     await expect(h.service.listItems(USER, reopened.grant.sessionToken, 'IMAGE', null, 10)).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
 
-    // Un échec sur la catégorie avance le compteur du coffre (L2).
+    // Un échec sur la catégorie ne compte pas : seul le code du Kernel avance l'échelle (#26902).
     await h.attempt('wrong', 'IMAGE', reopened.grant.sessionToken);
     const status = await h.service.status(USER);
-    expect(status.state === 'ACTIVE' && status.consecutiveFailures).toBe(1);
+    expect(status.state === 'ACTIVE' && status.consecutiveFailures).toBe(0);
 
     const cat = await h.attempt('photos-42', 'IMAGE', reopened.grant.sessionToken);
-    expect(cat.ok && cat.grant.categories).toEqual([{ category: 'IMAGE', mode: 'OWN_CODE', wrappedKey: sealedKey('wrapped-IMAGE-own') }]);
+    expect(cat.ok && cat.grant.categories).toEqual([{ category: 'IMAGE', mode: 'OWN_CODE', wrappedKey: sealedKey('wrapped-IMAGE-own'), recoverable: false }]);
     await expect(h.service.listItems(USER, reopened.grant.sessionToken, 'IMAGE', null, 10)).resolves.toMatchObject({ items: [] });
   });
 });

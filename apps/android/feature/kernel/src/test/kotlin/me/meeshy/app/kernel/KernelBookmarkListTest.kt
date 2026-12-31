@@ -69,7 +69,7 @@ class KernelBookmarkListTest {
         val live = KernelLiveBookmarks(source) { KEPT_AT }
         val facts = KernelHomeFacts(
             library = KernelLibraryState(), readable = KernelCategory.entries.toSet(), recentFolders = emptyList(), decodeKey = "",
-            lockInfo = NO_FAILURE, isWorking = false, statusReads = 1, kept = KernelHomeKept(state, live).takeIf { keeps },
+            folderCode = KernelFolderFacts(lockInfo = NO_FAILURE, statusReads = 1), isWorking = false, kept = KernelHomeKept(state, live).takeIf { keeps },
         )
         val actions = KernelHomeActions(
             decodeEverything = {}, read = { _, _ -> null }, unlockCategory = { _, _ -> null }, delete = {}, categoryEntered = {}, categoryLeft = {},
