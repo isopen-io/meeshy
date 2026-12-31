@@ -99,6 +99,8 @@ const HORS_LANCEUR: Readonly<Record<string, string>> = {
     "Un VÉRIFICATEUR, pas une migration : il compte et n'écrit rien. Le lanceur fait sa propre vérification en fin de série, par un `--eval` en ligne.",
   'media_processing_sweep_indexes_11264.js':
     "Un BALAYAGE d'index (#11264) qu'on lance quand on en a besoin, pas une reprise de données à passer une fois dans l'ordre.",
+  'report_priority_queue_index_14506.js':
+    "Un BALAYAGE d'index (#14506) qu'on lance quand on en a besoin, pas une reprise de données à passer une fois dans l'ordre.",
 };
 
 const scripts = (): readonly string[] =>
