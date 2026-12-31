@@ -198,6 +198,34 @@ describe('ConversationHandler', () => {
       );
     });
 
+    it('#14480 — refuses conversation:join for a pending message request, as not_a_member', async () => {
+      const prisma = makePrisma({ id: 'part-1', bannedAt: null, leftAt: null, isActive: true, messageRequestAt: new Date('2026-11-01T08:00:00.000Z'), messageRequestRisk: 10 });
+      const socket = makeSocket();
+      const handler = makeHandler({ prisma });
+
+      await handler.handleConversationJoin(socket, { conversationId: CONV_ID });
+
+      expect(socket.emit).toHaveBeenCalledWith(
+        SERVER_EVENTS.CONVERSATION_JOIN_ERROR,
+        expect.objectContaining({ reason: 'not_a_member' })
+      );
+      expect(socket.join).not.toHaveBeenCalled();
+    });
+
+    it('#14480 — refuses a contained (minor) pending request exactly like an adult one', async () => {
+      const prisma = makePrisma({ id: 'part-1', bannedAt: null, leftAt: null, isActive: true, messageRequestAt: new Date('2026-11-01T08:00:00.000Z'), messageRequestRisk: 80 });
+      const socket = makeSocket();
+      const handler = makeHandler({ prisma });
+
+      await handler.handleConversationJoin(socket, { conversationId: CONV_ID });
+
+      expect(socket.emit).toHaveBeenCalledWith(
+        SERVER_EVENTS.CONVERSATION_JOIN_ERROR,
+        expect.objectContaining({ reason: 'not_a_member' })
+      );
+      expect(socket.join).not.toHaveBeenCalled();
+    });
+
     it('emits join-error with invalid_payload when schema validation fails', async () => {
       mockValidateSocketEvent.mockReturnValue({ success: false, error: 'Validation failed: bad data' });
       const socket = makeSocket();

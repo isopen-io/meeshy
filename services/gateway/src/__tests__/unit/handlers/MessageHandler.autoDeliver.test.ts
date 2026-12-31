@@ -53,7 +53,7 @@ const messageId = 'm_test';
 function makeHandler(overrides: {
   onlineUsers: string[];
   showReadReceipts?: boolean;
-  participants?: Array<{ id: string; userId: string | null }>;
+  participants?: Array<{ id: string; userId: string | null; messageRequestAt?: Date | null; messageRequestRisk?: number | null }>;
 }) {
   const emit = jest.fn();
   const to = jest.fn(() => ({ to, emit }));
@@ -422,6 +422,67 @@ describe('MessageHandler — auto-deliver to online recipients', () => {
       conversationId,
       messageId
     );
+  });
+
+  it('#14480 — writes no received and emits no read-status for an online recipient with a pending request (adult)', async () => {
+    const { handler, readStatusService, emit } = makeHandler({
+      onlineUsers: [onlineUserId],
+      participants: [
+        { id: senderParticipantId, userId: senderUserId },
+        { id: onlineParticipantId, userId: onlineUserId, messageRequestAt: new Date('2026-11-01T08:00:00.000Z'), messageRequestRisk: 10 },
+        { id: offlineParticipantId, userId: offlineUserId }
+      ]
+    });
+
+    await handler.autoDeliverToOnlineRecipients(
+      { id: messageId, senderId: senderParticipantId } as any,
+      conversationId
+    );
+
+    expect(readStatusService.markMessagesAsReceived).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('#14480 — a contained (minor) pending request is identical: no received, no read-status', async () => {
+    const { handler, readStatusService, emit } = makeHandler({
+      onlineUsers: [onlineUserId],
+      participants: [
+        { id: senderParticipantId, userId: senderUserId },
+        { id: onlineParticipantId, userId: onlineUserId, messageRequestAt: new Date('2026-11-01T08:00:00.000Z'), messageRequestRisk: 80 },
+        { id: offlineParticipantId, userId: offlineUserId }
+      ]
+    });
+
+    await handler.autoDeliverToOnlineRecipients(
+      { id: messageId, senderId: senderParticipantId } as any,
+      conversationId
+    );
+
+    expect(readStatusService.markMessagesAsReceived).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('#14480 — a pending recipient does not block receipts for other online recipients', async () => {
+    const { handler, readStatusService, emit } = makeHandler({
+      onlineUsers: [onlineUserId, offlineUserId],
+      participants: [
+        { id: senderParticipantId, userId: senderUserId },
+        { id: onlineParticipantId, userId: onlineUserId, messageRequestAt: new Date('2026-11-01T08:00:00.000Z'), messageRequestRisk: 10 },
+        { id: offlineParticipantId, userId: offlineUserId }
+      ]
+    });
+
+    await handler.autoDeliverToOnlineRecipients(
+      { id: messageId, senderId: senderParticipantId } as any,
+      conversationId
+    );
+
+    expect(readStatusService.markMessagesAsReceived).toHaveBeenCalledTimes(1);
+    expect(readStatusService.markMessagesAsReceived).toHaveBeenCalledWith(
+      offlineParticipantId, conversationId, messageId
+    );
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit.mock.calls[0][1]).toMatchObject({ participantId: offlineParticipantId, userId: offlineUserId });
   });
 
   it('aborts safely when senderId is missing', async () => {

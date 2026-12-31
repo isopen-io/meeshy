@@ -204,6 +204,33 @@ describe('enqueueForOfflineParticipants — actor exclusion', () => {
   });
 });
 
+describe('enqueueForOfflineParticipants — pending message requests (#14480)', () => {
+  it('does not enqueue a recipient whose message request is still pending', async () => {
+    const participants = [
+      { id: 'participant-A', userId: 'user-A' },
+      { id: 'participant-B', userId: 'user-B', messageRequestAt: new Date('2026-11-01T08:00:00.000Z'), messageRequestRisk: 10 },
+      { id: 'participant-C', userId: null },
+    ];
+    const { sink, deps } = makeDeps(participants as never);
+
+    await enqueueForOfflineParticipants(deps, { ...base, actorParticipantId: 'participant-A', participants: participants as never });
+
+    expect(sink.map((e) => e.userId).sort()).toEqual(['participant-C']);
+  });
+
+  it('does not enqueue a contained (minor) pending request either', async () => {
+    const participants = [
+      { id: 'participant-A', userId: 'user-A' },
+      { id: 'participant-B', userId: 'user-B', messageRequestAt: new Date('2026-11-01T08:00:00.000Z'), messageRequestRisk: 80 },
+    ];
+    const { sink, deps } = makeDeps(participants as never);
+
+    await enqueueForOfflineParticipants(deps, { ...base, actorParticipantId: 'participant-A', participants: participants as never });
+
+    expect(sink).toHaveLength(0);
+  });
+});
+
 describe('enqueueForOfflineParticipants — the queued entry', () => {
   it('carries the event type and the caller payload verbatim', async () => {
     const { sink, deps } = makeDeps(THREE);

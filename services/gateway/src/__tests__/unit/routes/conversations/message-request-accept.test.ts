@@ -33,8 +33,14 @@ function monde() {
 async function accepter(userId: string, world = monde()) {
   const emissions: Array<{ room: string; event: string; payload: unknown }> = [];
   const io = { to: (room: string) => ({ emit: (event: string, payload: unknown) => emissions.push({ room, event, payload }) }) };
+  const joins: Array<{ userId: string; conversationId: string }> = [];
   const fastify = Fastify({ logger: false });
-  (fastify as unknown as Record<string, unknown>).socketIOHandler = { getManager: () => ({ getIO: () => io }) };
+  (fastify as unknown as Record<string, unknown>).socketIOHandler = {
+    getManager: () => ({
+      getIO: () => io,
+      joinUserToConversationRoom: async (userId: string, conversationId: string) => { joins.push({ userId, conversationId }); },
+    }),
+  };
   const auth = async (request: FastifyRequest, _reply: FastifyReply): Promise<void> => {
     (request as unknown as Record<string, unknown>).authContext = {
       type: 'registered', isAuthenticated: true, isAnonymous: false, userId, registeredUser: { id: userId }, hasFullAccess: true,
@@ -44,7 +50,7 @@ async function accepter(userId: string, world = monde()) {
   await fastify.ready();
   const res = await fastify.inject({ method: 'POST', url: `/conversations/${DM}/message-request/accept` });
   await fastify.close();
-  return { res, emissions, world };
+  return { res, emissions, world, joins };
 }
 
 describe('POST /conversations/:id/message-request/accept', () => {
@@ -54,6 +60,12 @@ describe('POST /conversations/:id/message-request/accept', () => {
     expect(res.json().data).toEqual({ conversationId: DM, accepted: true });
     expect(world.participant.rows.find((p) => p.userId === BOB)?.messageRequestAt).toBeNull();
     expect(emissions.filter((e) => e.event === SERVER_EVENTS.RELATION_LEVEL_RAISED).map((e) => e.room).sort()).toEqual([`user:${ALICE}`, `user:${BOB}`].sort());
+  });
+
+  it('#14480 — l’acceptation fait entrer le destinataire dans la room de la conversation', async () => {
+    const { res, joins } = await accepter(BOB);
+    expect(res.statusCode).toBe(200);
+    expect(joins).toEqual([{ userId: BOB, conversationId: DM }]);
   });
 
   it('rejouer l\'acceptation répond 200 sans rien relever ni annoncer', async () => {

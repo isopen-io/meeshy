@@ -188,12 +188,12 @@ describe('GET /conversations — la boîte de demandes (#14107)', () => {
     await app.close();
   });
 
-  it('sans ?requests=, la liste reste celle d\'avant le lot (un ancien client ne perd rien)', async () => {
+  it('#14480 — sans ?requests=, la liste par défaut masque les demandes en attente (comme exclude)', async () => {
     const prisma = makePrisma([]);
     const app = await buildApp(prisma);
     await app.inject({ method: 'GET', url: '/conversations', headers: { authorization: 'Bearer x' } });
-    expect(JSON.stringify(prisma.conversation.findMany.mock.calls[0][0].where)).not.toContain('messageRequest');
-    expect(JSON.stringify(prisma.participant.findMany.mock.calls.map(([args]: any) => args.where))).not.toContain('messageRequest');
+    const asked = prisma.participant.findMany.mock.calls.map(([args]: any) => args.where).filter((where: any) => 'messageRequestAt' in JSON.parse(JSON.stringify(where.OR?.[0] ?? {})));
+    expect(asked).toEqual([{ userId: USER_ID, isActive: true, OR: [{ messageRequestAt: null }, { messageRequestAt: { isSet: false } }] }]);
     await app.close();
   });
 
