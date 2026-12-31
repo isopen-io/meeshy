@@ -31,8 +31,15 @@ nonisolated enum ComposerPostTextPill {
     /// s'ouvrent au repos, comme la story, et leur texte s'écrit depuis l'option
     /// de la colonne. Ni quand la photothèque s'ouvre d'office (#13839) : elle
     /// passe d'abord.
-    static func opensOnAppear(opening: ComposerOpening, format: ComposerFormat, picksFirst: Bool = false) -> Bool {
-        ComposerSurfaceRouting.raisesKeyboardOnOpen(opening: opening, format: format)
+    ///
+    /// Le champ de la zone de création le demande en clair (#26958) : il s'ouvre
+    /// alors toujours, et jamais quand le geste demandait autre chose.
+    static func opensOnAppear(opening: ComposerOpening, format: ComposerFormat,
+                              goal: ComposerOpeningGoal = .automatic, picksFirst: Bool = false) -> Bool {
+        guard goal == .automatic else {
+            return goal == .text && ComposerFormatVariant.of(format).writesPostText
+        }
+        return ComposerSurfaceRouting.raisesKeyboardOnOpen(opening: opening, format: format)
             && ComposerFormatVariant.of(format).writesPostText
             && !picksFirst
     }

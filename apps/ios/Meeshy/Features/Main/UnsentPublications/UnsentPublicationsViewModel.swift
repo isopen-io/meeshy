@@ -2,61 +2,140 @@ import Foundation
 import Combine
 import MeeshySDK
 
-/// **Les publications encore sur l'appareil** (#13415) : un post ou un réel
-/// que le serveur n'a pas confirmé y reste jusqu'à sa confirmation ou au geste
-/// « Supprimer » de son auteur. Chaque action répond tout de suite ; la file
-/// confirme ensuite, et un refus remet la ligne à sa place.
+/// **Ce qui attend encore sur l'appareil** (#13415, #26958) : les publications
+/// que le serveur n'a pas confirmées, et les brouillons. Chaque action répond
+/// tout de suite ; la file confirme ensuite, et un refus remet la ligne à sa
+/// place.
 @MainActor
 final class UnsentPublicationsViewModel: ObservableObject {
     @Published private(set) var publications: [UnsentPublication] = []
+    @Published private(set) var drafts: [ComposerAutosaveSummary] = []
     @Published private(set) var hasLoaded = false
     @Published private(set) var reopenable: Set<String> = []
+    /// La part envoyée de chaque publication, de 0 à 1.
+    @Published private(set) var fractions: [String: Double] = [:]
 
     private let source: UnsentPublicationsSource
-    private let drafts: UnsentPublicationDrafts
+    private let drawers: UnsentPublicationDrafts
+    private let changes: AnyPublisher<Void, Never>
+    private let progress: AnyPublisher<[String: Double], Never>
+    private let sleep: @concurrent @Sendable (Duration) async throws -> Void
 
     init(source: UnsentPublicationsSource = UnsentPublicationsLive.source,
-         drafts: UnsentPublicationDrafts = UnsentPublicationsLive.drafts) {
+         drafts: UnsentPublicationDrafts = UnsentPublicationsLive.drafts,
+         changes: AnyPublisher<Void, Never> = UnsentPublicationsLive.changes,
+         progress: AnyPublisher<[String: Double], Never> = UnsentPublicationsLive.progress,
+         sleep: @escaping @concurrent @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.source = source
-        self.drafts = drafts
+        self.drawers = drafts
+        self.changes = changes
+        self.progress = progress
+        self.sleep = sleep
     }
 
     nonisolated deinit {}
 
-    var count: Int { publications.count }
+    /// Ce que la pastille de l'archive compte.
+    var count: Int { publications.count + drafts.count }
 
-    /// Relit la file — et retire le brouillon gardé d'une publication dont la
-    /// ligne est partie : confirmée par le serveur, ou supprimée.
+    /// La publication dont la zone de création dit l'état : celle qui part,
+    /// sinon celle qui a échoué, sinon la prochaine à partir.
+    var headline: UnsentPublication? {
+        publications.first { $0.state == .sending }
+            ?? publications.first { $0.state == .failed }
+            ?? publications.last
+    }
+
+    /// Relit la file et les tiroirs. La composition gardée d'une publication
+    /// que la file ne tient plus est retirée : le serveur l'a confirmée, ou son
+    /// auteur l'a supprimée.
+    ///
+    /// Les tiroirs se lisent AVANT la file : une publication y entre après
+    /// avoir été acceptée, donc la lire en second ne peut pas la rater. Et une
+    /// file illisible n'efface rien.
     func load() async {
-        publications = await source.unsentPublications()
-        let enFile = Set(publications.map(\.id))
-        let ranges = drafts.parkedPublicationIds()
-        ranges.subtracting(enFile).forEach(drafts.discardDraft(of:))
-        reopenable = ranges.intersection(enFile)
-        hasLoaded = true
+        let contents = await drawers.drawers()
+        guard let queue = await source.unsentPublicationsSnapshot() else {
+            show(drafts: contents.drafts)
+            hasLoaded = true
+            return
+        }
+        contents.parkedIds.subtracting(queue.queuedIds).forEach(drawers.discardDraft(of:))
+        show(drafts: contents.drafts)
+        if publications != queue.publications { publications = queue.publications }
+        let kept = contents.parkedIds.intersection(queue.publications.map(\.id))
+        if reopenable != kept { reopenable = kept }
+        if !hasLoaded { hasLoaded = true }
+    }
+
+    private func show(drafts lus: [ComposerAutosaveSummary]) {
+        if drafts != lus { drafts = lus }
+    }
+
+    /// Suit la file tant que la vue vit. Les signaux disent qu'une ligne entre
+    /// ou sort ; la relecture espacée couvre l'état d'un envoi, que rien
+    /// n'annonce quand il s'arrête.
+    func follow() async {
+        await load()
+        async let signals: Void = followChanges()
+        async let states: Void = followStates()
+        async let shares: Void = followProgress()
+        _ = await (signals, states, shares)
+    }
+
+    private func followProgress() async {
+        for await lues in progress.values where fractions != lues {
+            fractions = lues
+        }
+    }
+
+    private func followChanges() async {
+        for await _ in changes.values {
+            await load()
+        }
+    }
+
+    private func followStates() async {
+        while !Task.isCancelled {
+            guard (try? await sleep(.seconds(4))) != nil else { return }
+            guard !publications.isEmpty else { continue }
+            await load()
+        }
     }
 
     func canReopen(_ id: String) -> Bool {
         reopenable.contains(id)
     }
 
-    /// Retire la publication de la file et rend son brouillon au meuble —
-    /// jamais par-dessus un brouillon déjà ouvert.
+    /// Retire la publication de la file et rend sa composition au meuble. Un
+    /// brouillon déjà en cours est rangé à côté, jamais écrasé.
     func reopen(_ id: String) async -> UnsentPublicationReopening {
         guard reopenable.contains(id) else { return .failed }
-        guard drafts.canReopen() else { return .composerBusy }
         switch await source.cancelPendingPublication(clientMutationId: id) {
         case .removed:
-            drafts.reopen(id)
+            drawers.resume(.publication(id))
             publications.removeAll { $0.id == id }
             reopenable.remove(id)
             return .reopened
-        case .cancelRequested, .notFound:
+        case .cancelRequested:
+            drawers.keepAsDraft(id)
+            await load()
+            return .keptAsDraft
+        case .notFound:
             await load()
             return .alreadySending
         case .failed:
             return .failed
         }
+    }
+
+    func resume(_ draft: ComposerAutosaveSummary) {
+        drawers.resume(draft.slot)
+    }
+
+    func delete(_ draft: ComposerAutosaveSummary) {
+        drafts.removeAll { $0.id == draft.id }
+        drawers.discard(draft.slot)
     }
 
     /// `false` si la file n'a pas pu réarmer la ligne.
@@ -79,7 +158,7 @@ final class UnsentPublicationsViewModel: ObservableObject {
         let verdict = await source.cancelPendingPublication(clientMutationId: id)
         switch verdict {
         case .removed, .cancelRequested:
-            drafts.discardDraft(of: id)
+            drawers.discardDraft(of: id)
             reopenable.remove(id)
         case .notFound:
             break
@@ -89,4 +168,3 @@ final class UnsentPublicationsViewModel: ObservableObject {
         return verdict
     }
 }
-

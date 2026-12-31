@@ -5,7 +5,8 @@ import MeeshySDK
 /// Ce que la liste « Publications non envoyées » lit et fait dans la file
 /// durable (#13415).
 nonisolated protocol UnsentPublicationsSource: Sendable {
-    func unsentPublications() async -> [UnsentPublication]
+    /// `nil` quand la file n'a pas pu être lue (#26958).
+    func unsentPublicationsSnapshot() async -> UnsentPublicationsSnapshot?
     func retryPublication(clientMutationId: String) async throws
     func cancelPendingPublication(clientMutationId: String) async -> PublicationCancellation
 }
@@ -16,17 +17,26 @@ extension OfflineQueue: UnsentPublicationsSource {
     }
 }
 
-/// Les brouillons du meuble rangés par publication acceptée (#13415).
+/// Ce que les tiroirs du meuble portent à un instant donné (#26958).
+nonisolated struct UnsentPublicationDrawers: Equatable, Sendable {
+    /// Les publications acceptées dont la composition est encore sur l'appareil.
+    var parkedIds: Set<String> = []
+    /// Les brouillons de l'auteur, du plus récent au plus ancien.
+    var drafts: [ComposerAutosaveSummary] = []
+}
+
+/// Les compositions du meuble gardées sur l'appareil (#13415, #26958).
 @MainActor
 protocol UnsentPublicationDrafts {
-    /// Les publications dont le brouillon complet est encore sur l'appareil.
-    func parkedPublicationIds() -> Set<String>
+    /// Lit les tiroirs hors du fil principal.
+    func drawers() async -> UnsentPublicationDrawers
     func discardDraft(of publicationId: String)
-    /// `false` si la création du meuble porte déjà un brouillon : il ne
-    /// s'écrase jamais.
-    func canReopen() -> Bool
-    /// Rend le brouillon de la publication à la création du meuble.
-    func reopen(_ publicationId: String)
+    func discard(_ slot: ComposerAutosaveSlot)
+    /// Met ce tiroir à la place de la création, après avoir RANGÉ ce qui s'y
+    /// composait : rien ne s'écrase.
+    func resume(_ slot: ComposerAutosaveSlot)
+    /// La publication redevient un brouillon, sans ouvrir le composeur.
+    func keepAsDraft(_ publicationId: String)
 }
 
 /// Les sources réelles, nommées hors du modèle de vue.
@@ -34,6 +44,22 @@ protocol UnsentPublicationDrafts {
 enum UnsentPublicationsLive {
     static var source: UnsentPublicationsSource { OfflineQueue.shared }
     static var drafts: UnsentPublicationDrafts { ComposerUnsentPublicationDrafts() }
+    static var progress: AnyPublisher<[String: Double], Never> {
+        PublicationUploadProgressStore.shared.$fractions.eraseToAnyPublisher()
+    }
+    /// Ce qui peut changer la liste : la file, un tiroir, un envoi qui démarre.
+    /// Les fermetures sont `@Sendable` : la sauvegarde automatique et la file
+    /// signalent depuis LEUR file d'exécution, et une fermeture isolée à
+    /// l'acteur principal y arrête l'application.
+    static var changes: AnyPublisher<Void, Never> {
+        Publishers.Merge3(
+            OfflineQueue.shared.pendingUIItemsPublisher.map { @Sendable _ in () },
+            NotificationCenter.default.publisher(for: ComposerAutosaveStore.didChange).map { @Sendable _ in () },
+            PublicationUploadProgressStore.shared.$fractions.map { @Sendable in Set($0.keys) }.removeDuplicates().map { @Sendable _ in () }
+        )
+        .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
+        .eraseToAnyPublisher()
+    }
 }
 
 @MainActor
@@ -44,25 +70,41 @@ struct ComposerUnsentPublicationDrafts: UnsentPublicationDrafts {
                                 serverOrigin: MeeshyConfig.shared.persistedServerOrigin)
     }
 
-    func parkedPublicationIds() -> Set<String> {
-        guard let account = account() else { return [] }
-        return Set(store.publicationSlots(account: account).compactMap(\.publicationId))
+    func drawers() async -> UnsentPublicationDrawers {
+        guard let account = account() else { return UnsentPublicationDrawers() }
+        return await Self.read(store, account: account)
+    }
+
+    @concurrent
+    private static func read(_ store: ComposerAutosaveProviding,
+                             account: ComposerAutosaveAccount) async -> UnsentPublicationDrawers {
+        UnsentPublicationDrawers(
+            parkedIds: Set(store.publicationSlots(account: account).compactMap(\.publicationId)),
+            drafts: store.summaries(account: account).filter(\.slot.isDraft)
+        )
     }
 
     func discardDraft(of publicationId: String) {
-        guard let account = account() else { return }
-        store.delete(account: account, slot: .publication(publicationId))
+        discard(.publication(publicationId))
     }
 
-    func canReopen() -> Bool {
-        guard let account = account() else { return false }
-        return !store.hasDraft(account: account, slot: .creation)
+    func discard(_ slot: ComposerAutosaveSlot) {
+        guard let account = account() else { return }
+        store.delete(account: account, slot: slot)
     }
 
-    func reopen(_ publicationId: String) {
-        guard let account = account() else { return }
-        store.move(account: account, from: .publication(publicationId), to: .creation)
+    func resume(_ slot: ComposerAutosaveSlot) {
+        guard let account = account(), slot != .creation else { return }
+        if store.hasDraft(account: account, slot: .creation) {
+            store.move(account: account, from: .creation, to: .draft(UUID().uuidString))
+        }
+        store.move(account: account, from: slot, to: .creation)
         store.waitForPendingWrites()
+    }
+
+    func keepAsDraft(_ publicationId: String) {
+        guard let account = account() else { return }
+        store.move(account: account, from: .publication(publicationId), to: .draft(publicationId))
     }
 }
 
@@ -70,9 +112,10 @@ struct ComposerUnsentPublicationDrafts: UnsentPublicationDrafts {
 enum UnsentPublicationReopening: Equatable {
     /// Le brouillon est dans le meuble ; l'hôte ouvre le composeur.
     case reopened
-    /// Le meuble porte déjà un brouillon, qui ne s'écrase pas.
-    case composerBusy
-    /// La publication part en ce moment, ou vient de partir.
+    /// Son envoi était en cours : il s'arrête, et la publication attend
+    /// désormais parmi les brouillons.
+    case keptAsDraft
+    /// Elle vient de partir.
     case alreadySending
     case failed
 }
@@ -107,11 +150,25 @@ enum UnsentPublicationsCopy {
     static var reopen: String {
         String(localized: "feed.unsent.reopen", defaultValue: "Rouvrir en brouillon", bundle: .main)
     }
-    static var composerBusy: String {
-        String(localized: "feed.unsent.composerBusy", defaultValue: "Terminez d'abord le brouillon en cours.", bundle: .main)
+    static var archive: String {
+        String(localized: "feed.archive.title", defaultValue: "Brouillons et envois", bundle: .main)
     }
+    static var drafts: String { String(localized: "story.mine.tab.drafts", defaultValue: "Brouillons", bundle: .main) }
+    static var resume: String { String(localized: "story.mine.failed.resume", defaultValue: "Reprendre", bundle: .main) }
     static var alreadySending: String {
         String(localized: "feed.unsent.alreadySending", defaultValue: "Cette publication est en train de partir.", bundle: .main)
+    }
+    static func stateLabel(_ state: UnsentPublication.State) -> String {
+        switch state {
+        case .waiting: waiting
+        case .sending: sending
+        case .failed: failed
+        }
+    }
+    static func typeLabel(_ format: ComposerFormat) -> String {
+        format == .story
+            ? String(localized: "content.kind.story", defaultValue: "Story", bundle: .main)
+            : typeLabel(ComposerAutosaveFormatCode.code(format).uppercased())
     }
     static func typeLabel(_ type: String) -> String {
         switch type {

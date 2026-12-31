@@ -25,6 +25,19 @@ final class OutboxFlusherPayloadPreservationTests: XCTestCase {
         XCTAssertEqual(written.attempts, 0)
     }
 
+    /// iOS retire le temps d'arrière-plan pendant un gros envoi : l'auteur a
+    /// changé d'application, rien n'a échoué. Compter une tentative déclarait
+    /// la publication perdue au cinquième passage en arrière-plan.
+    func test_flush_suspendedUpload_consumesNoAttemptAndResumesSoon() async throws {
+        let before = Date()
+        let written = try await payloadAfterFailedDispatch(failure: TusUploadSuspendedError())
+
+        XCTAssertEqual(written.status, .pending)
+        XCTAssertEqual(written.attempts, 0)
+        XCTAssertEqual(written.payload, Self.payloadWrittenDuringDispatch)
+        XCTAssertLessThan(written.nextAttemptAt.timeIntervalSince(before), RetryPolicy.messageOutbox.deferral)
+    }
+
     func test_flush_permanentRejectionAfterPayloadWrittenDuringDispatch_keepsTheWrittenPayload() async throws {
         let written = try await payloadAfterFailedDispatch(failure: MeeshyError.server(statusCode: 413, message: "too large"))
 

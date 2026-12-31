@@ -56,17 +56,23 @@ nonisolated struct ComposerIntent: Equatable {
     /// carte Imager, et c'est la photo prise qui deviendra le fond.
     let armsCameraOnOpen: Bool
 
-    init(origin: ComposerOrigin, opening: ComposerFormat? = nil, communityId: String? = nil, armsCameraOnOpen: Bool = false) {
+    /// **Ce que l'auteur a touché dans la zone de création** (#26958) : le champ,
+    /// l'image, la caméra ou un brouillon. Les autres portes gardent `.automatic`.
+    let goal: ComposerOpeningGoal
+
+    init(origin: ComposerOrigin, opening: ComposerFormat? = nil, communityId: String? = nil,
+         armsCameraOnOpen: Bool = false, goal: ComposerOpeningGoal = .automatic) {
         self.origin = origin
         self.opening = opening
         self.communityId = communityId
         self.armsCameraOnOpen = armsCameraOnOpen
+        self.goal = goal
     }
 
     /// La porte de l'onglet Publications d'une communauté (#21455) : le composer
     /// du fil, posé dans la communauté.
-    static func community(_ communityId: String) -> ComposerIntent {
-        ComposerIntent(origin: .feedComposer, communityId: communityId)
+    static func community(_ communityId: String, goal: ComposerOpeningGoal = .automatic) -> ComposerIntent {
+        ComposerIntent(origin: .feedComposer, communityId: communityId, goal: goal)
     }
 
     /// Le format que le meuble MONTE à l'ouverture — la table, sauf si un geste

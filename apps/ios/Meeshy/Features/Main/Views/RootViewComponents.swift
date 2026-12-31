@@ -37,11 +37,11 @@ struct ThemedFeedOverlay: View {
     /// séparé, dont la capture périmée d'uid provoquait l'écran noir « introuvable ».
     @EnvironmentObject var storyViewerCoordinator: StoryViewerCoordinator
     @State private var showStatusComposer = false
-    @State private var showFullComposer = false
+    @State private var composerGoal: ComposerOpeningGoal?
 
     private func consumePendingComposerRequest() {
         guard router.consumePendingFeedComposer() else { return }
-        showFullComposer = true
+        composerGoal = .automatic
     }
 
     /// Le fil retenu est-il à l'écran (#16676) ? Caché, il n'élit aucun réel.
@@ -591,10 +591,10 @@ struct ThemedFeedOverlay: View {
         // (`QuoteComposerDoor`). `DocumentComposerDoor` se
         // referme SEULE via `@Environment(\.dismiss)` : pas de binding
         // `onDismiss` à porter ici, le `dismiss()` referme ce `fullScreenCover`
-        // et ramène `showFullComposer` à `false` par le binding.
-        .fullScreenCover(isPresented: $showFullComposer) {
+        // et vide `composerGoal` par le binding.
+        .fullScreenCover(item: $composerGoal) { goal in
             DocumentComposerDoor(
-                intent: ComposerIntent(origin: .feedComposer),
+                intent: ComposerIntent(origin: .feedComposer, goal: goal),
                 viewModel: viewModel,
                 // Réinjectés à travers la frontière du cover : l'APERÇU du
                 // socle monte `StoryViewerView`, qui les lit en
@@ -637,47 +637,13 @@ extension ThemedFeedOverlay {
         meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo(postId, anchor: .top) }
     }
 
-    /// La porte du composeur. Sortie de `body` pour qu'il reste lisible. Une
-    /// publication en attente ne se signale que par l'horloge de sa carte
-    /// (décision du porteur, #14879).
+    /// La porte du composeur, la même que sur l'iPad et dans une communauté.
+    /// Ce qui attend ou part s'y lit et s'y retrouve (#26958).
     var composerPlaceholder: some View {
-        Group {
-            // Composer placeholder — tap to open full composer
-            Button {
-                showFullComposer = true
-            } label: {
-                HStack(spacing: MeeshySpacing.md) {
-                    MeeshyAvatar(
-                        name: getUserDisplayName(AuthManager.shared.currentUser, fallback: "M"),
-                        context: .feedComposer,
-                        avatarURL: AuthManager.shared.currentUser?.avatar,
-                        thumbHash: AuthManager.shared.currentUser?.avatarThumbHash,
-                        ring: AuthManager.shared.currentUser?.profileDecor?.avatarRing
-                    )
+        FeedComposerPlaceholder(onCompose: openComposer, clearsFloatingButtons: true)
+    }
 
-                    Text(String(localized: "composer.placeholder.share", defaultValue: "Partager quelque chose", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                        .foregroundStyle(theme.textMuted)
-
-                    Spacer()
-
-                    Image(systemName: "photo.on.rectangle.angled")
-                        .font(MeeshyFont.relative(MeeshyIconSize.md))
-                        .foregroundStyle(MeeshyColors.indigo400)
-                }
-                .padding(MeeshySpacing.md)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                        .fill(theme.inputBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                                .stroke(theme.inputBorder, lineWidth: 1)
-                        )
-                )
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, MeeshySpacing.lg)
-            .accessibilityIdentifier("feed.composer.placeholder")
-        }
+    private func openComposer(_ goal: ComposerOpeningGoal) {
+        composerGoal = goal
     }
 }

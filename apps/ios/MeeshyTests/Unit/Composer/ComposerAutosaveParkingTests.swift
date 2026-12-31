@@ -46,19 +46,47 @@ final class ComposerAutosaveParkingTests: XCTestCase {
         XCTAssertEqual(store.publicationSlots(account: account).compactMap(\.publicationId), ["cmid_1"])
     }
 
-    func test_reopen_givesTheKeptDraftBackToTheCreation() throws {
+    func test_resume_givesTheKeptDraftBackToTheCreation() async throws {
         let store = makeStore()
         store.save(ComposerAutosaveCodec.write(from: makeState(text: "Repris")), account: account,
                    slot: .publication("cmid_2"))
         let drafts = ComposerUnsentPublicationDrafts(store: store, account: { self.account })
 
-        XCTAssertTrue(drafts.canReopen())
-        drafts.reopen("cmid_2")
+        drafts.resume(.publication("cmid_2"))
 
         let repris = try XCTUnwrap(store.load(account: account, slot: .creation))
         XCTAssertEqual(ComposerAutosaveCodec.state(from: repris)?.text, "Repris")
-        XCTAssertTrue(drafts.parkedPublicationIds().isEmpty)
-        XCTAssertFalse(drafts.canReopen(), "la création porte désormais ce brouillon")
+        let drawers = await drafts.drawers()
+        XCTAssertTrue(drawers.parkedIds.isEmpty)
+    }
+
+    /// #26958 — reprendre une publication range ce qui se composait, sans l'écraser.
+    func test_resume_putsTheDraftInProgressAside_neverOverIt() async throws {
+        let store = makeStore()
+        store.save(ComposerAutosaveCodec.write(from: makeState(text: "En cours")), account: account, slot: .creation)
+        store.save(ComposerAutosaveCodec.write(from: makeState(text: "Refusée")), account: account, slot: .publication("cmid_3"))
+        let drafts = ComposerUnsentPublicationDrafts(store: store, account: { self.account })
+
+        drafts.resume(.publication("cmid_3"))
+
+        let drawers = await drafts.drawers()
+        XCTAssertEqual(Set(drawers.drafts.map(\.text)), ["En cours", "Refusée"])
+        XCTAssertEqual(drawers.drafts.first { $0.slot == .creation }?.text, "Refusée")
+    }
+
+    /// #26958 — un envoi arrêté laisse sa composition parmi les brouillons.
+    func test_keepAsDraft_turnsAPublicationIntoADraft() async {
+        let store = makeStore()
+        store.save(ComposerAutosaveCodec.write(from: makeState(text: "Gardée")), account: account, slot: .publication("cmid_4"))
+        let drafts = ComposerUnsentPublicationDrafts(store: store, account: { self.account })
+        let before = await drafts.drawers()
+        XCTAssertTrue(before.drafts.isEmpty, "une publication en file n'est pas un brouillon")
+
+        drafts.keepAsDraft("cmid_4")
+
+        let after = await drafts.drawers()
+        XCTAssertEqual(after.drafts.map(\.text), ["Gardée"])
+        XCTAssertTrue(after.parkedIds.isEmpty)
     }
 
     func test_handoff_isTakenOnce() {
