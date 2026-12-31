@@ -56,7 +56,23 @@ export type RelationOrigin = 'request' | 'backfill-friend' | 'auto-acquaintance'
  */
 export type RelationTransitionCause = 'auto-acquaintance' | 'explicit' | 'system';
 
-type WrittenTransition = RelationTransition & { readonly cause: RelationTransitionCause };
+export type WrittenTransition = RelationTransition & { readonly cause: RelationTransitionCause };
+
+export type StoredRelationTransition = {
+  readonly actorId?: string;
+  readonly from: string;
+  readonly to: string;
+  readonly at?: Date | null;
+  readonly cause?: string | null;
+};
+
+export type CompactedRelationTransition = {
+  readonly actorId: string;
+  readonly from: RelationLevel;
+  readonly to: RelationLevel;
+  readonly at?: Date | null;
+  readonly cause: RelationTransitionCause;
+};
 
 export type UserRelationRow = {
   readonly id: string;
@@ -68,7 +84,7 @@ export type UserRelationRow = {
   readonly cooldownLowUntil?: Date | null;
   readonly cooldownHighUntil?: Date | null;
   readonly origin?: string | null;
-  readonly transitions?: ReadonlyArray<{ readonly actorId?: string; readonly from: string; readonly to: string; readonly at?: Date | null; readonly cause?: string | null }> | null;
+  readonly transitions?: ReadonlyArray<StoredRelationTransition> | null;
 };
 
 type NewUserRelation = RelationPairKey & {
@@ -95,7 +111,7 @@ export interface UserRelationDb {
         levelSince?: Date;
         cooldownLowUntil?: Date;
         cooldownHighUntil?: Date;
-        transitions?: { push: WrittenTransition[] };
+        transitions?: { set: WrittenTransition[] };
       };
     }): PromiseLike<{ count: number }>;
   };
@@ -151,17 +167,81 @@ const lastPassageIndexOf = (row: UserRelationRow, actorId: string): number =>
  * automatique ne montait jamais après une baisse (`refuseAfterAnyDrop`), c'est donc
  * un geste — une Connaissance redemandée et acceptée.
  */
-const isAutomaticPassage = (row: UserRelationRow, index: number): boolean => {
-  const transitions = row.transitions ?? [];
-  if (index < 0) return row.origin === 'auto-acquaintance';
+const isAutomaticPassageAt = (
+  transitions: ReadonlyArray<StoredRelationTransition>,
+  index: number,
+  origin: string | null | undefined,
+): boolean => {
   const passage = transitions[index];
-  if (passage.to !== 'ACQUAINTANCE') return false;
+  if (!passage || passage.to !== 'ACQUAINTANCE') return false;
   if (typeof passage.cause === 'string') return passage.cause === 'auto-acquaintance';
   const followsADrop = transitions
     .slice(0, index)
     .some((t) => isRelationDrop({ from: parseRelationLevel(t.from), to: parseRelationLevel(t.to) }));
-  return row.origin === 'auto-acquaintance' && passage.from === 'PUBLIC' && !followsADrop;
+  return origin === 'auto-acquaintance' && passage.from === 'PUBLIC' && !followsADrop;
 };
+
+const isAutomaticPassage = (row: UserRelationRow, index: number): boolean => {
+  if (index < 0) return row.origin === 'auto-acquaintance';
+  return isAutomaticPassageAt(row.transitions ?? [], index, row.origin);
+};
+
+/**
+ * Borne l'historique stocké (#14405) : par acteur, la première montée vers
+ * chaque niveau, la dernière baisse, le dernier passage et la dernière baisse
+ * depuis BLOOD — rien d'autre. Les lectures existantes (montées visibles,
+ * `hasRecordedDrop`, `dropOutlivesAcceptance`, `lienSangDepuis`) ne lisent que
+ * cela. Le verdict de cause d'un passage hérité sans `cause` est tranché sur
+ * l'historique COMPLET, avant réduction : écarter une baisse ne doit pas faire
+ * passer une remontée explicite pour automatique. Une baisse sans date est la
+ * plus récente (fail-closed, comme `dropOutlivesAcceptance`).
+ */
+export function compactRelationTransitions(
+  transitions: ReadonlyArray<StoredRelationTransition>,
+  origin: string | null | undefined,
+): CompactedRelationTransition[] {
+  const kept = new Set<number>();
+  const firstRiseSeen = new Set<string>();
+  const lastDrop = new Map<string, number>();
+  const lastBloodDrop = new Map<string, number>();
+  const lastPassage = new Map<string, number>();
+  const recency = (t: StoredRelationTransition): number => (t.at instanceof Date ? t.at.getTime() : Number.POSITIVE_INFINITY);
+  const rememberDrop = (map: Map<string, number>, actor: string, index: number): void => {
+    const current = map.get(actor);
+    if (current === undefined || recency(transitions[index]) >= recency(transitions[current])) map.set(actor, index);
+  };
+
+  transitions.forEach((t, index) => {
+    const actor = t.actorId ?? '';
+    lastPassage.set(actor, index);
+    const from = parseRelationLevel(t.from);
+    const to = parseRelationLevel(t.to);
+    if (compareRelationLevel(to, from) > 0) {
+      const key = `${actor}|${to}`;
+      if (!firstRiseSeen.has(key)) {
+        firstRiseSeen.add(key);
+        kept.add(index);
+      }
+    }
+    if (isRelationDrop({ from, to })) {
+      rememberDrop(lastDrop, actor, index);
+      if (from === 'BLOOD') rememberDrop(lastBloodDrop, actor, index);
+    }
+  });
+  for (const index of [...lastDrop.values(), ...lastBloodDrop.values(), ...lastPassage.values()]) kept.add(index);
+
+  return [...kept].sort((a, b) => a - b).map((index) => {
+    const t = transitions[index];
+    const cause: RelationTransitionCause =
+      t.cause === 'auto-acquaintance' || t.cause === 'explicit' || t.cause === 'system'
+        ? t.cause
+        : isAutomaticPassageAt(transitions, index, origin)
+          ? 'auto-acquaintance'
+          : 'explicit';
+    const base = { actorId: t.actorId ?? '', from: parseRelationLevel(t.from), to: parseRelationLevel(t.to), cause };
+    return t.at === undefined ? base : { ...base, at: t.at };
+  });
+}
 
 /**
  * Une Connaissance AUTOMATIQUE et restée telle quelle (#14406, contre-audit #14464) :
@@ -248,7 +328,7 @@ async function moveTo(
       grantedByHigh: target.high,
       ...(effectiveLevel(current) === effectiveLevel(target) ? {} : { levelSince: at }),
       ...(cooldown ? cooldownColumn(pair, cooldown) : {}),
-      transitions: { push: passages },
+      transitions: { set: compactRelationTransitions([...(row.transitions ?? []), ...passages], row.origin) as WrittenTransition[] },
     },
   });
   return count > 0;
