@@ -146,13 +146,12 @@ struct KernelGalleryPage: View {
                                        size: .s48, tone: .deep,
                                        onRetry: { attempt += 1 })
                 .accessibilityIdentifier("kernel.gallery.transfer")
-            Text(failed ? KernelViewerCopy.failed : KernelViewerCopy.downloading(entry.manifest.plainSize))
-                .font(.footnote.weight(.semibold))
+            KernelReceivedText(failed: failed, progress: progress, plainSize: entry.manifest.plainSize)
                 .foregroundStyle(MeeshyColors.mediaChromeForeground)
-                .multilineTextAlignment(.center)
                 .padding(.horizontal, MeeshySpacing.smPlus)
                 .padding(.vertical, MeeshySpacing.xs)
-                .meeshyGlass(in: Capsule(), tone: .deep)
+                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous), tone: .deep)
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("kernel.gallery.transfer.words")
         }
         .padding(MeeshySpacing.xl)

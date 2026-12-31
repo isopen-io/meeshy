@@ -456,6 +456,18 @@ final class ShareSheetViewModel: ObservableObject {
         guard let recipient = selection.first(where: { $0.id == recipientId }),
               case .failed = deliveries[recipientId] else { return }
         deliveries[recipientId] = .sending
+        await redeliver(to: recipient)
+    }
+
+    /// Toutes « en cours » AVANT la première : l'hôte garde ses fichiers jusqu'à la dernière (`sendingEnds`).
+    func retryAll() async {
+        let ids = Set(failedIds)
+        let failed = selection.filter { ids.contains($0.id) }
+        for recipient in failed { deliveries[recipient.id] = .sending }
+        for recipient in failed { await redeliver(to: recipient) }
+    }
+
+    private func redeliver(to recipient: ShareRecipient) async {
         let plan = plan
         await deliver(ShareSendRequest(
             subject: subject, keptMessageIds: plan.kept, caption: plan.caption == nil ? "" : boundedCaption,
@@ -465,12 +477,13 @@ final class ShareSheetViewModel: ObservableObject {
         ), to: recipient)
     }
 
-    func retryAll() async {
-        for id in failedIds { await retry(id) }
-    }
-
     var failedIds: [String] {
         selection.map(\.id).filter { deliveries[$0].map(Self.isFailure) == true }
+    }
+
+    /// Rend la main quand plus aucune destination n'attend sa mise en file : l'hôte peut alors retirer ses fichiers.
+    func sendingEnds() async {
+        for await states in $deliveries.values where !states.values.contains(.sending) { return }
     }
 
     var isFinished: Bool {

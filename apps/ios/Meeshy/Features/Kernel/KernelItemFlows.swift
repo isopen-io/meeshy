@@ -52,34 +52,28 @@ struct KernelRetouched {
     }
 }
 
-/// **Ce que le menu d'un élément déclenche** (#26895) : retoucher, envoyer, poser dans une scène, enregistrer dans la
-/// galerie, supprimer. Les écrans sont ceux du reste de l'app ; toute copie qui sort est annoncée ou voulue par le geste.
+/// **Ce que le menu d'un élément déclenche** (#26895) : retoucher, publier, supprimer. Les écrans sont ceux du reste
+/// de l'app. La sortie du Kernel a son propre parcours (`KernelExportFlow`).
 struct KernelItemFlows: ViewModifier {
     @Binding var asked: KernelItemRequest?
     let model: KernelVaultModel
     /// Le panneau qui choisit ; `nil` : le Kernel est ouvert pour gérer.
     let deliver: (@MainActor (KernelPickEvent) -> Void)?
     let onDelivered: () -> Void
+    /// La seule sortie du Kernel ; `nil` : ce compte n'exporte pas.
+    let onExport: ((KernelExport) -> Void)?
 
-    @StateObject private var saver = MediaSaveCoordinator(exitGate: .open)
     @StateObject private var copies = KernelItemCopies()
-    @State private var saving: KernelEntry?
     @State private var deleting: KernelEntry?
     @State private var retouching: Retouching?
-    @State private var sending: Sending?
-    /// Retouchée, la pièce s'envoie une fois l'éditeur parti.
-    @State private var next: Sending?
+    /// Retouchée, la pièce part une fois l'éditeur fermé.
+    @State private var retouched: KernelRetouched?
     @State private var refusal: String?
 
     private struct Retouching: Identifiable {
         let id = UUID()
         let entry: KernelEntry
         let source: ConversationRetouchSource
-    }
-
-    private struct Sending: Identifiable {
-        let id = UUID()
-        let incoming: ShareIncoming
     }
 
     func body(content: Content) -> some View {
@@ -89,20 +83,16 @@ struct KernelItemFlows: ViewModifier {
                 asked = nil
                 begin(request)
             }
-            .fullScreenCover(item: $retouching, onDismiss: { sending = next; next = nil }) { retouch($0) }
-            .sheet(item: $sending, onDismiss: copies.erase) { shareSheet($0.incoming) }
-            .modifier(KernelItemQuestions(saving: $saving, deleting: $deleting, onSave: save, onDelete: delete))
+            .fullScreenCover(item: $retouching, onDismiss: leave) { retouch($0) }
+            .modifier(KernelItemQuestion(deleting: $deleting, onDelete: delete))
             .modifier(KernelRefusalAlert(message: $refusal))
-            .mediaSaveFlow(saver)
             .onDisappear(perform: copies.erase)
     }
 
     private func begin(_ request: KernelItemRequest) {
         switch request.action {
-        case .savePhotos: saving = request.entry
         case .delete: deleting = request.entry
         case .edit: Task { await openRetouch(request.entry) }
-        case .send: Task { await send(request.entry) }
         case .scene: Task { await compose(request.entry) }
         case .place, .select, .export: break
         }
@@ -147,14 +137,17 @@ struct KernelItemFlows: ViewModifier {
         copies.erase()
     }
 
-    /// Dans un panneau, la pièce retouchée rejoint ce qu'on compose ; sinon, elle s'envoie.
+    /// Dans un panneau, la pièce retouchée rejoint ce qu'on compose ; sinon, elle s'exporte, ou se publie sans ce droit.
     private func finish(_ piece: Retouching, with media: ComposerReturnedMedia) {
         guard let retouched = KernelRetouched(media, name: piece.entry.manifest.shownName) else {
             abandon()
             return refusal = KernelViewerCopy.failed
         }
         if case .video(let url) = media { copies.adopt(url) }
-        guard let deliver else { return share(retouched) }
+        guard let deliver else {
+            self.retouched = retouched
+            return retouching = nil
+        }
         let id = UUID().uuidString
         deliver(.started(KernelPickStart(id: id, name: retouched.name, mimeType: retouched.mimeType, thumbnail: nil)))
         deliver(.delivered(id: id, KernelPickedItem(data: retouched.data, name: retouched.name, mimeType: retouched.mimeType, arrivalId: id)))
@@ -162,84 +155,57 @@ struct KernelItemFlows: ViewModifier {
         onDelivered()
     }
 
-    private func share(_ retouched: KernelRetouched) {
-        Task {
-            let item = KernelPickedItem(data: retouched.data, name: retouched.name, mimeType: retouched.mimeType)
-            if let url = await SceneKernelExit.files(of: [item]).first {
-                copies.adopt(url)
-                next = Sending(incoming: incoming(url, name: retouched.name, mimeType: retouched.mimeType, bytes: retouched.data.count))
-            }
-            retouching = nil
+    /// L'éditeur parti : une feuille ne s'ouvre pas pendant qu'il se ferme.
+    private func leave() {
+        guard let piece = retouched else { return }
+        retouched = nil
+        if let onExport {
+            onExport(KernelExport(piece))
+            copies.erase()
+        } else {
+            Task { await publish(piece) }
         }
     }
 
-    // MARK: - Envoyer, poser
+    // MARK: - Publier
 
-    private func send(_ entry: KernelEntry) async {
-        guard let url = await copy(of: entry) else { return }
-        sending = Sending(incoming: incoming(url, name: entry.manifest.shownName, mimeType: entry.manifest.mimeType, bytes: entry.manifest.plainSize))
-    }
-
-    private func incoming(_ url: URL, name: String, mimeType: String, bytes: Int) -> ShareIncoming {
-        ShareIncoming(media: [ShareIncomingMedia(id: url.lastPathComponent, mimeType: mimeType, bytes: bytes, fileURL: url, originalName: name)],
-                      text: nil)
-    }
-
-    private func shareSheet(_ incoming: ShareIncoming) -> some View {
-        ShareSheetView(
-            subject: .incoming(incoming),
-            actions: ShareSheetHostActions(onOpenConversation: { conversation in
-                sending = nil
-                NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: conversation.id)
-            }),
-            onDismiss: { sending = nil }
-        )
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+    private func publish(_ piece: KernelRetouched) async {
+        let item = KernelPickedItem(data: piece.data, name: piece.name, mimeType: piece.mimeType)
+        guard let url = await SceneKernelExit.files(of: [item]).first else { return copies.erase() }
+        copies.adopt(url)
+        await openStudio(url, mimeType: piece.mimeType, id: UUID().uuidString)
+        copies.erase()
     }
 
     /// Le studio s'ouvre par la porte des pièces venues d'ailleurs, qui referme d'abord le Kernel.
     private func compose(_ entry: KernelEntry) async {
         guard let url = await copy(of: entry) else { return }
-        guard let seed = await ComposerMediaSeeding.seed(forFile: url, mimeType: entry.manifest.mimeType) else {
+        await openStudio(url, mimeType: entry.manifest.mimeType, id: entry.id)
+    }
+
+    private func openStudio(_ url: URL, mimeType: String, id: String) async {
+        guard let seed = await ComposerMediaSeeding.seed(forFile: url, mimeType: mimeType) else {
             copies.erase()
             return refusal = KernelViewerCopy.failed
         }
         copies.handOver(url)
-        ShareComposeHandoffConsumer.shared.hand(seed, id: entry.id) { try? FileManager.default.removeItem(at: url) }
+        ShareComposeHandoffConsumer.shared.hand(seed, id: id) { try? FileManager.default.removeItem(at: url) }
     }
 
-    // MARK: - Enregistrer, supprimer
-
-    private func save(_ entry: KernelEntry) {
-        Task {
-            guard let url = await copy(of: entry) else { return }
-            let mimeType = entry.manifest.mimeType
-            await saver.pick(.photoLibrary, request: MeeshySpacePiece.request(for: url, kind: AttachmentKind(mimeType: mimeType),
-                                                                              mimeType: mimeType, origin: .transmitted))
-            // Déjà dans le téléphone : la copie peut encore être demandée, elle s'efface en quittant.
-            if saver.alreadyInPhone == nil { copies.erase() }
-        }
-    }
+    // MARK: - Supprimer
 
     private func delete(_ entry: KernelEntry) {
         Task { if await !model.deletes(entry) { refusal = model.lastError } }
     }
 }
 
-/// Les deux questions du menu : la copie n'est plus protégée ; la suppression est définitive.
-private struct KernelItemQuestions: ViewModifier {
-    @Binding var saving: KernelEntry?
+/// La question du menu : la suppression est définitive.
+private struct KernelItemQuestion: ViewModifier {
     @Binding var deleting: KernelEntry?
-    let onSave: (KernelEntry) -> Void
     let onDelete: (KernelEntry) -> Void
 
     func body(content: Content) -> some View {
         content
-            .alert(KernelExportCopy.warning, isPresented: Self.shown($saving), presenting: saving) { entry in
-                Button(KernelItemCopy.label(.savePhotos, place: .conversation)) { onSave(entry) }
-                Button(KernelHomeCopy.cancel, role: .cancel) {}
-            }
             .alert(KernelHomeCopy.deleteQuestion(1), isPresented: Self.shown($deleting), presenting: deleting) { entry in
                 Button(KernelHomeCopy.delete, role: .destructive) { onDelete(entry) }
                 Button(KernelHomeCopy.cancel, role: .cancel) {}
