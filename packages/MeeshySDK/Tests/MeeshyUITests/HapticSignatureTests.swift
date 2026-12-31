@@ -21,7 +21,6 @@ final class HapticSignatureTests: XCTestCase {
         XCTAssertEqual(HapticSignature.of(.recordingEnded), .recordingEnd)
     }
 
-    @MainActor
     func test_of_keyTap_isWeakerThanTheAnswerToTheCode() {
         XCTAssertEqual(HapticSignature.of(.keyTap), .key)
         XCTAssertLessThan(HapticFeedback.keyIntensity, 1)
