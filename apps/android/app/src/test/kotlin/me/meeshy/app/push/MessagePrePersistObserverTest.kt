@@ -21,11 +21,13 @@ import java.util.Collections
 class MessagePrePersistObserverTest {
 
     private val ingested = Collections.synchronizedList(mutableListOf<String>())
+    private val texts = Collections.synchronizedList(mutableListOf<String>())
     private val written = CompletableDeferred<Unit>()
 
     private val ingest = mockk<MinimalMessageIngest> {
         coEvery { ingest(any()) } answers {
             ingested += firstArg<MinimalMessageSeed>().conversationId
+            texts += firstArg<MinimalMessageSeed>().content
             written.complete(Unit)
             true
         }
@@ -37,7 +39,8 @@ class MessagePrePersistObserverTest {
     private fun push(conversationId: String) = IncomingPush.of(
         mapOf(
             "type" to "new_message", "notificationId" to "n-$conversationId", "conversationId" to conversationId,
-            "messageId" to "m-$conversationId", "senderId" to "u1", "body" to "mon code est 4471",
+            "messageId" to "m-$conversationId", "senderId" to "u1", "createdAt" to "2026-12-30T12:43:00.000Z",
+            "body" to "Message texte", "content" to "mon code est 4471", "originalLanguage" to "fr",
         ),
     )
 
@@ -49,6 +52,7 @@ class MessagePrePersistObserverTest {
 
         awaitWrite()
         assertThat(ingested).containsExactly("c2")
+        assertThat(texts).containsExactly("mon code est 4471")
     }
 
     @Test

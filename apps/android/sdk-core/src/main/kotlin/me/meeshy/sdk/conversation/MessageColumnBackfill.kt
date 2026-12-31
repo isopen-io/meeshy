@@ -10,9 +10,12 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.MessageDao
+import me.meeshy.core.database.dao.MessageKeys
 import me.meeshy.core.database.entity.MessageEntity
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ConversationEventDeltas
+import me.meeshy.sdk.model.MinimalMessageSeed
+import me.meeshy.sdk.model.sync.ThreadContiguity
 import me.meeshy.sdk.net.MeeshyApi
 
 /**
@@ -66,11 +69,43 @@ public class MessageColumnBackfill @Inject internal constructor(
         sealed.size
     }
 
-    /** Fire-and-forget entry point for the startup hook: the columns first, then the seal of the opened view-onces. */
+    /**
+     * #26920 — removes every row an earlier version seeded with the text of a BANNER (« Message texte ») instead of the
+     * message's own ([MinimalMessageSeed.holdsBannerText]). The thread's contiguity watermark goes back under the oldest one
+     * removed, so its next read sweeps from there and brings the real messages back: never a silent hole. A thread never read
+     * has no watermark to move; its first read serves them. A row without a date (filed at the epoch: the correction of a
+     * notification) proves nothing of where to read from. Idempotent, and nothing seeds such a row any more. Returns how many
+     * rows left.
+     */
+    public suspend fun dropBannerTexts(): Int = database.withTransaction {
+        val lying = messageDao.uncompletedSeedCandidates().filter { row ->
+            runCatching { MeeshyApi.json.decodeFromString<ApiMessage>(row.payload) }.getOrNull()
+                ?.let(MinimalMessageSeed::holdsBannerText) == true
+        }
+        MessageChildRows.delete(database, lying.map { MessageKeys(it.id, it.serverId, it.conversationId) })
+        lying.map { it.id }.chunked(DELETE_CHUNK).forEach { messageDao.deleteByIds(it) }
+        lying.filter { it.createdAt > 0 }.groupBy { it.conversationId }
+            .forEach { (conversationId, rows) -> rereadFrom(conversationId, rows.minOf { it.createdAt }) }
+        lying.size
+    }
+
+    /**
+     * The next read of [conversationId] sweeps from just under [createdAt], or from where it already would when that is lower
+     * ([ThreadContiguity.sweepFrom], over what is still held).
+     */
+    private suspend fun rereadFrom(conversationId: String, createdAt: Long) {
+        val syncMeta = database.syncMetaDao()
+        val key = ThreadSyncKey.of(conversationId)
+        val from = ThreadContiguity(syncMeta.watermark(key)).sweepFrom(messageDao.newestSyncedCreatedAt(conversationId)) ?: return
+        syncMeta.setWatermark(key, minOf(from, createdAt - 1))
+    }
+
+    /** Fire-and-forget entry point for the startup hook: the columns, the seal of the opened view-onces, the banner texts. */
     public fun launchIn(scope: CoroutineScope): Job = scope.launch {
         try {
             run()
             sealOpenedViewOnces()
+            dropBannerTexts()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -93,5 +128,8 @@ public class MessageColumnBackfill @Inject internal constructor(
 
     private companion object {
         const val DEFAULT_BATCH = 200
+
+        /** Under SQLite's 999 bound variables (API 26-29). */
+        const val DELETE_CHUNK = 500
     }
 }

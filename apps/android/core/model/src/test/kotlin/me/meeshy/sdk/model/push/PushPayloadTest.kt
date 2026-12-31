@@ -13,7 +13,7 @@ class PushPayloadTest {
             "notificationId", "type", "conversationId", "messageId", "senderId", "postId",
             "postType", "commentId", "parentCommentId", "callId", "title", "body", "subtitle",
             "notificationLocKey", "firstAttachmentUrl", "thumbnailUrl",
-            "replacesNotificationId", "replacesActorSubject", "createdAt",
+            "replacesNotificationId", "replacesActorSubject", "createdAt", "content", "originalLanguage",
         )
         val payload = PushPayload.decode(keys.associateWith { "v-$it" })
 
@@ -36,6 +36,8 @@ class PushPayloadTest {
         assertThat(payload.replacesNotificationId).isEqualTo("v-replacesNotificationId")
         assertThat(payload.replacesActorSubject).isEqualTo("v-replacesActorSubject")
         assertThat(payload.createdAt).isEqualTo("v-createdAt")
+        assertThat(payload.content).isEqualTo("v-content")
+        assertThat(payload.originalLanguage).isEqualTo("v-originalLanguage")
     }
 
     @Test

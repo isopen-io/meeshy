@@ -18,6 +18,8 @@ import me.meeshy.sdk.conversation.MinimalMessageIngest
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.MinimalMessageSeed
 import me.meeshy.sdk.model.push.PushPayload
@@ -114,7 +116,8 @@ class PushPrefetchRepositoryTest {
     @Test
     fun `an existing row is never replaced`() = runTest {
         val s = Setup().also { it.serve(message("Hello")) }
-        s.database.messageDao().upsertAll(listOf(MessageEntityFactory.cached(message("Rich"), 1L)))
+        val delivered = message("Rich").copy(sender = ApiMessageSender(userId = "u1", displayName = "Ana"))
+        s.database.messageDao().upsertAll(listOf(MessageEntityFactory.cached(delivered, 1L)))
 
         s.repository.prefetch(push("message_reply"))
 
@@ -166,7 +169,40 @@ class PushPrefetchRepositoryTest {
 
     /** Un push qui décrit assez le message pour que son pré-enregistrement en écrive la ligne minimale. */
     private fun seedingPush() =
-        push("new_message").copy(body = "Hello", senderId = "u1", createdAt = "2026-06-01T10:00:00.000Z")
+        push("new_message").copy(
+            body = "Message texte", content = "Hello", originalLanguage = "en", senderId = "u1", createdAt = "2026-06-01T10:00:00.000Z",
+        )
+
+    @Test
+    fun `the message fetched completes the row its own push has just seeded`() = runTest {
+        val served = message("Hello").copy(
+            sender = ApiMessageSender(userId = "u1", displayName = "Ana"),
+            attachments = listOf(ApiMessageAttachment(id = "a1", fileUrl = "https://cdn/a1.jpg")),
+        )
+        val s = Setup().also { it.serve(served) }
+        s.seedFrom(seedingPush())
+
+        s.repository.prefetch(seedingPush())
+
+        val row = MeeshyApi.json.decodeFromString<ApiMessage>(checkNotNull(s.database.messageDao().find("m1")).payload)
+        assertThat(row.content).isEqualTo("Hello")
+        assertThat(row.sender?.displayName).isEqualTo("Ana")
+        assertThat(row.attachments.map { it.id }).containsExactly("a1")
+        assertThat(s.database.messageDao().listForConversation("c1")).hasSize(1)
+    }
+
+    @Test
+    fun `a push without the text of its message seeds nothing, and the message fetched is written whole`() = runTest {
+        val push = seedingPush().copy(body = "Image haute définition", content = null, originalLanguage = null)
+        val s = Setup().also { it.serve(message("").copy(attachments = listOf(ApiMessageAttachment(id = "a1", fileUrl = "https://cdn/a1.jpg")))) }
+
+        assertThat(MinimalMessageSeed.fromPush(push)).isNull()
+        s.repository.prefetch(push)
+
+        val payload = checkNotNull(s.database.messageDao().find("m1")).payload
+        assertThat(payload).contains("https://cdn/a1.jpg")
+        assertThat(payload).doesNotContain("Image haute")
+    }
 
     @Test
     fun `the row this very push has just written does not pass for a delivery by the socket`() = runTest {
@@ -182,8 +218,8 @@ class PushPrefetchRepositoryTest {
     fun `the row another push of the same message has seeded does not pass for a delivery either`() = runTest {
         val otherPushes = listOf(
             push("user_mentioned"),
-            seedingPush().copy(body = "Hello, corrected"),
-            seedingPush().copy(type = "message_reply", body = "Bonjour"),
+            seedingPush().copy(content = "Hello, corrected"),
+            seedingPush().copy(type = "message_reply", content = "Bonjour", originalLanguage = "fr"),
         )
 
         otherPushes.forEach { other ->
