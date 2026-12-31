@@ -91,6 +91,7 @@ describe('PasswordResetService', () => {
         return true;
       },
       del: async (key) => { store.delete(key); },
+      delStrict: async (key) => { store.delete(key); },
       keys: async (pattern) => {
         const regex = new RegExp('^' + pattern.replace(/\*/g, '.*') + '$');
         return [...store.keys()].filter(k => regex.test(k));
