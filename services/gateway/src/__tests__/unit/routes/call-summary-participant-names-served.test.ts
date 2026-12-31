@@ -91,6 +91,7 @@ import { registerMessagesReadRoutes } from '../../../routes/messages-reads';
 import { resolveDashboardPreviews } from '../../../routes/users/dashboardRecentPreview';
 import { registerMessagePinRoutes } from '../../../routes/conversations/messages-pin';
 import { registerThreadsRoutes } from '../../../routes/conversations/threads';
+import { designating } from '../../helpers/translated-candidates';
 import { findManyIn, type MongoDocument } from '../../helpers/mongo-where';
 
 const CONV_ID = '507f1f77bcf86cd799439011';
@@ -284,7 +285,7 @@ describe('recherche — GET /conversations/:id/messages/search (#18453)', () => 
     app.decorate('notificationService', null);
     const prisma = {
       participant: { findFirst: async () => null, findMany: namesOr(() => []) },
-      message: { count: async () => 1, findFirst: async () => null, findMany: async () => [callSummary(ORDINARY_EXIT)] },
+      message: { count: async () => 1, findFirst: async () => null, findMany: async () => [callSummary(ORDINARY_EXIT)], aggregateRaw: designating(() => [callSummary(ORDINARY_EXIT)]) },
       user: { findFirst: async () => null },
     };
     mockResolveConversationId.mockResolvedValue(CONV_ID);

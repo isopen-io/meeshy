@@ -62,15 +62,8 @@ class KernelScreenLawsTest {
     }
 
     @Test
-    fun `une touche frappée s'allume et lance un anneau qui s'efface, sans anneau quand les animations sont supprimées`() {
-        assertThat(KernelPinPadLook.keyGlow(pressed = true)).isGreaterThan(0.2f)
-        assertThat(KernelPinPadLook.keyGlow(pressed = false)).isEqualTo(0f)
-        assertThat(KernelPinPadLook.haloAlpha(0f)).isGreaterThan(0.5f)
-        assertThat(KernelPinPadLook.haloAlpha(1f)).isEqualTo(0f)
-        assertThat(KernelPinPadLook.haloScale(1f)).isGreaterThan(KernelPinPadLook.haloScale(0f))
-        assertThat(KernelPinPadLook.showsHalo(taps = 0, reduceMotion = false)).isFalse()
-        assertThat(KernelPinPadLook.showsHalo(taps = 1, reduceMotion = false)).isTrue()
-        assertThat(KernelPinPadLook.showsHalo(taps = 1, reduceMotion = true)).isFalse()
+    fun `le code part presque aussitôt après le dernier chiffre`() {
+        assertThat(KernelPinPadLook.LAST_DOT_BEAT_MS).isAtMost(100L)
     }
 
     @Test

@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { contentPrismsFor, electForRecipient, type ContentPrism } from '../notifications/recipient-prism';
 import { generateDefaultConversationTitle } from '@meeshy/shared/utils/conversation-helpers';
 import { resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
@@ -16,8 +16,9 @@ import { withOrphanedSenderRepair } from '../messaging/withOrphanedSenderRepair'
 import { keepAliveForReader } from '../messaging/quoteCascade';
 import { appearsInSearch, SEARCH_EXIT_LAW_SELECT, onlyDiscoverable } from '../messaging/searchExitLaw';
 import { newestPlace, readVisibleRows } from '../messaging/searchVisibleRows';
+import { discoverableBits, messagesSaying, readDesignated, searchedScope, transcribedLot, transcribedTextsOf, translatedLot, type Lot } from '../messaging/designatedMessages';
 import { AT_REST_EMPTY_SCAN_LIMIT, AT_REST_SCAN_LIMIT, openForSearch, scanAtRest, searchKeyring } from '../messaging/atRestSearch';
-import type { AtRestKeyring } from '../messaging/serverAtRest';
+import { isServerAtRestMode, type AtRestKeyring } from '../messaging/serverAtRest';
 import { decodeCursor, encodeCursor, isAtOrNewerThan, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
 import {
   answeringPiece,
@@ -210,8 +211,12 @@ type ScanOptions = {
   readonly mayGoLong?: () => Promise<boolean>;
 };
 
-/** Ses traductions sont en clair ; celles d'un message `server`/`hybrid` se cherchent ouvertes. */
-const NOT_AT_REST = { OR: [{ encryptionMode: { isSet: false } }, { encryptionMode: null }] };
+/** De quoi juger une pièce transcrite, son message, et rien de plus : ni segments, ni voix clonée. */
+const TRANSCRIBED_PIECE = {
+  isEncrypted: 1, encryptionMode: 1, isViewOnce: 1, isBlurred: 1, effectFlags: 1, 'transcription.text': 1,
+  translations: transcribedTextsOf('$translations'),
+} as const;
+const PROTECTION_COLUMNS = { isViewOnce: 1, isBlurred: 1, effectFlags: 1, ephemeralDuration: 1, expiresAt: 1 } as const;
 
 const textAnswers = (row: Pick<HitRow, 'content' | 'translations'>, needle: string): boolean =>
   (row.content ?? '').toLowerCase().includes(needle) || translationMatches(row.translations, needle);
@@ -222,75 +227,67 @@ async function scanCandidates(prisma: PrismaClient, scope: Scope, options: ScanO
     deletedAt: null,
     AND: [{ OR: scope.clauses }, ...(cursor ? [keysetBeforeClause(cursor)] : [])],
   }));
+  const scoped = searchedScope(base, { blurred: transcripts });
   const contentTake = limit * 3 + 1;
   const repaired = <T>(read: () => Promise<T>): Promise<T> =>
     withOrphanedSenderRepair({ prisma, conversationIds: [...scope.participantByConversation.keys()] }, read);
   // Ce que le lecteur RECEVRA, compté à la place de ce que la base a trouvé : une réponse morte ne remplit pas la page, et ne la fait pas finir.
   const served = async (rows: readonly HitRow[]) => servableForReader(prisma, scope, await openForSearch(rows, keyring), options);
-  const readByIds = async (ids: readonly string[]) => served((await repaired(() => prisma.message.findMany({
+  const hitsAmong = async (ids: readonly string[]) => (await repaired(() => prisma.message.findMany({
     where: { AND: [base, { id: { in: [...ids] } }] },
     select: HIT_SELECT,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: ids.length,
-  }))) as unknown as HitRow[]);
+  }))) as unknown as HitRow[];
+  const readByIds = async (ids: readonly string[]) => served(await hitsAmong(ids));
 
   const stillAhead = (reading: Reading | undefined): Reading | null => {
     if (!reading || !cursor || (reading.bound !== null && isAtOrNewerThan({ createdAt: new Date(reading.bound.createdAt), id: reading.bound.id }, cursor))) return null;
     return { rows: reading.rows.filter((row) => !isAtOrNewerThan(row, cursor)), bound: reading.bound };
   };
 
-  /** Lit un lot sans ses résultats, y cherche le mot, et ne relit que ce qui répond, jusqu'à remplir la page. */
-  const searchLot = async (where: Prisma.MessageWhereInput, select: Prisma.MessageSelect, answers: (row: HitRow) => boolean): Promise<Reading> => {
-    const rows = (await prisma.message.findMany({
-      where: { AND: [base, where] },
-      select: { id: true, createdAt: true, ...select },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: lot,
-    })) as unknown as HitRow[];
-    const answering = rows.filter(answers).map(({ id }) => id);
+  /** Ne relit d'un lot que ce qui répond, jusqu'à remplir la page. */
+  const answersOf = async ({ answering, last }: Lot): Promise<Reading> => {
     const collect = async (ids: readonly string[], found: readonly HitRow[]): Promise<readonly HitRow[]> =>
       ids.length === 0 || found.length >= contentTake ? found : collect(ids.slice(READ_TOGETHER), [...found, ...(await readByIds(ids.slice(0, READ_TOGETHER)))]);
     const found = await collect(answering, []);
     if (found.length >= contentTake) return { rows: found.slice(0, contentTake), bound: placeOf(found[contentTake - 1]) };
-    return { rows: found, bound: rows.length < lot ? null : placeOf(rows[rows.length - 1]) };
+    return { rows: found, bound: last && placeOf(last) };
   };
 
-  const [content, translated, transcribed] = await repaired(() => Promise.all([
-    stillAhead(before?.content) ?? readVisibleRows(contentTake, async (after, take) => (await prisma.message.findMany({
-      where: { ...base, AND: [...base.AND, ...(after ? [keysetBeforeClause(after)] : [])], content: { contains: needle, mode: 'insensitive' } },
-      select: HIT_SELECT,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take,
-    })) as unknown as HitRow[], served),
-    stillAhead(before?.translations) ?? searchLot(
-      { ...NOT_AT_REST, translations: { not: { equals: null } } },
-      { translations: true },
-      (row) => translationMatches(row.translations, needle),
-    ),
-    !transcripts ? NOTHING : stillAhead(before?.transcripts) ?? searchLot(
-      { attachments: { some: { transcription: { not: { equals: null } } } } },
-      { ...SEARCH_EXIT_LAW_SELECT, attachments: SEARCH_HIT_ATTACHMENT_SELECT },
-      (row) => answeringPiece(row.attachments, row, needle) !== null,
-    ),
-  ]));
-  const readBound = newestPlace([content.bound, translated.bound, transcribed.bound]);
-  const inClear = [...content.rows, ...translated.rows, ...transcribed.rows];
-  const sealed = await scanAtRest<HitRow>(prisma, {
-    where: readBound ? { AND: [base, { createdAt: { gte: new Date(readBound.createdAt) } }] } : base,
+  const readingInClear = repaired(() => Promise.all([
+    stillAhead(before?.content) ?? readVisibleRows(contentTake, readDesignated(messagesSaying(prisma, scoped, needle), hitsAmong), served),
+    stillAhead(before?.translations) ?? translatedLot(prisma, scoped, needle, lot).then(answersOf),
+    !transcripts ? NOTHING : stillAhead(before?.transcripts) ?? transcribedLot<SearchHitAttachment, HitRow>(prisma, scoped, lot, {
+      piece: TRANSCRIBED_PIECE,
+      carrier: PROTECTION_COLUMNS,
+      answers: (pieces, row) => answeringPiece(pieces, row, needle) !== null,
+    }).then(answersOf),
+  ])).then(([content, translations, transcripts]) => ({
+    readings: { content, translations, transcripts },
+    readBound: newestPlace([content.bound, translations.bound, transcripts.bound]),
+    inClear: [...content.rows, ...translations.rows, ...transcripts.rows],
+  }));
+  const scanning = scanAtRest<HitRow>(prisma, {
+    where: base,
+    ahead: before === undefined && [...scope.modeByConversation.values()].some(isServerAtRestMode),
+    downTo: readingInClear.then(({ readBound }) => readBound && new Date(readBound.createdAt)),
+    also: discoverableBits({ blurred: transcripts }),
     keyring,
     answers: (row) => textAnswers(row as Pick<HitRow, 'content' | 'translations'>, needle),
     read: readByIds,
     wanted: contentTake,
     budget: Math.max(0, AT_REST_SCAN_LIMIT - opened),
     emptyBudget: AT_REST_EMPTY_SCAN_LIMIT - opened,
-    answeredDownTo: async (reached) => answered || inClear.some((row) => isAtOrNewerThan(row, reached)),
+    answeredDownTo: async (reached) => answered || (await readingInClear).inClear.some((row) => isAtOrNewerThan(row, reached)),
     mayGoLong,
   });
+  const [{ readings, readBound, inClear }, sealed] = await Promise.all([readingInClear, scanning]);
   const bound = newestPlace([readBound, sealed.stoppedAt]);
   const servable = [...new Map([...inClear, ...sealed.found].map((row) => [row.id, row] as const)).values()]
     .filter((row) => bound === null || isAtOrNewerThan(row, bound))
     .sort(byRecency);
-  return { servable, bound, opened: opened + sealed.scanned, readings: { content, translations: translated, transcripts: transcribed } };
+  return { servable, bound, opened: opened + sealed.scanned, readings };
 }
 
 /** Une recherche ne débite qu'un long balayage, quel que soit le nombre de ses tours. */

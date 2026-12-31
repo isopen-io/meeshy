@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type PointerEvent } from 'react';
 
 import '@/styles/kernel.css';
 
@@ -15,7 +15,7 @@ import { CARD, FOCUS, INK, INK_2, TextButton, useKernelText } from './kernel-par
 import { useForgetWhenHidden } from './use-forget-when-hidden';
 
 /** Le dernier point se remplit sous les yeux avant que le code parte. */
-const LAST_DOT_MS = 220;
+const LAST_DOT_MS = 80;
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'delete'] as const;
 
 export type CodeEntryProps = {
@@ -61,7 +61,6 @@ function useBeat(onSubmit: (code: string) => void, clear: () => void) {
       timer.current = null;
       setHeld(false);
       latest.current.clear();
-      impact('light');
       latest.current.onSubmit(code);
     }, LAST_DOT_MS);
   };
@@ -75,29 +74,46 @@ const isTypedOn = (pad: HTMLElement | null, target: EventTarget | null): boolean
 function PinPad({ busy = false, closed = false, refusals = 0, label, describedBy, onSubmit }: CodeEntryProps) {
   const text = useKernelText();
   const [code, setCode] = useState('');
-  const { held, send } = useBeat(onSubmit, () => setCode(''));
+  // Deux frappes tiennent dans une même image : la saisie se lit ici, l'état ne fait que la montrer.
+  const typed = useRef('');
+  const show = (next: string): void => {
+    typed.current = next;
+    setCode(next);
+  };
+  const { held, send } = useBeat(onSubmit, () => show(''));
   const waiting = busy || held;
   const filled = waiting ? PIN_LENGTH : code.length;
 
   const tap = (key: string): void => {
-    if (waiting || closed) return;
-    if (key === 'delete') return setCode(code.slice(0, -1));
-    const typed = `${code}${key}`;
-    setCode(typed);
-    if (typed.length === PIN_LENGTH) send(typed);
+    if (waiting || closed || typed.current.length >= PIN_LENGTH) return;
+    impact('light');
+    if (key === 'delete') return show(typed.current.slice(0, -1));
+    show(`${typed.current}${key}`);
+    if (typed.current.length === PIN_LENGTH) send(typed.current);
+  };
+  /** Un chiffre compte dès que le doigt se pose ; le clic qui suit se tait. Un lecteur d'écran ou le clavier n'envoie que le clic. */
+  const pressed = useRef(new Set<string>());
+  const press = (key: string, event: PointerEvent): void => {
+    if (event.button !== 0) return;
+    pressed.current.add(key);
+    tap(key);
+  };
+  const click = (key: string, event: MouseEvent): void => {
+    const counted = pressed.current.delete(key) && event.detail !== 0;
+    if (!counted) tap(key);
   };
   const latest = useRef(tap);
   latest.current = tap;
   const pad = useRef<HTMLDivElement>(null);
   useEffect(() => {
     pad.current?.focus({ preventScroll: true });
-    const typed = (event: KeyboardEvent): void => {
+    const onKey = (event: KeyboardEvent): void => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !isTypedOn(pad.current, event.target)) return;
       if (/^\d$/.test(event.key)) latest.current(event.key);
       else if (event.key === 'Backspace') latest.current('delete');
     };
-    window.addEventListener('keydown', typed);
-    return () => window.removeEventListener('keydown', typed);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   return (
@@ -115,7 +131,7 @@ function PinPad({ busy = false, closed = false, refusals = 0, label, describedBy
           key === '' ? (
             <span key="blank" />
           ) : (
-            <button key={key} type="button" data-kernel-key={key} aria-disabled={waiting || closed} aria-label={key === 'delete' ? text.say('kernel.pin.delete') : `${text.say('kernel.pin.digit')} ${key}`} onClick={() => tap(key)} className={`kernel-key btn-press grid place-items-center rounded-full font-medium tabular-nums ${FOCUS}`} style={key === 'delete' ? INK : { ...CARD, ...INK }}>
+            <button key={key} type="button" data-kernel-key={key} aria-disabled={waiting || closed} aria-label={key === 'delete' ? text.say('kernel.pin.delete') : `${text.say('kernel.pin.digit')} ${key}`} onPointerDown={(event) => press(key, event)} onClick={(event) => click(key, event)} className={`kernel-key btn-press grid place-items-center rounded-full font-medium tabular-nums ${FOCUS}`} style={key === 'delete' ? INK : { ...CARD, ...INK }}>
               {key === 'delete' ? <GlyphSvg glyph={KERNEL_GLYPHS.backspace} size={26} /> : key}
             </button>
           ),

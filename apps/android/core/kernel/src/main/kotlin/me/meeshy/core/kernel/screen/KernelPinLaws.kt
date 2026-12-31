@@ -100,21 +100,14 @@ public object KernelCodeRule {
 }
 
 /**
- * Le pavé vivant (#23088, #23671) : le grossissement d'un point rempli, le rebond des touches, le battement qui
+ * Le pavé vivant (#23088, #23671) : le grossissement d'un point rempli, le battement qui
  * laisse voir le dernier point avant que le code parte, puis l'onde des points pleins pendant la vérification.
  * Sous « Supprimer les animations », ni ressort ni onde : le changement d'état reste, le mouvement part.
  */
 public object KernelPinPadLook {
-    public const val PRESSED_KEY_SCALE: Float = 0.86f
     public const val FILLED_DOT_SCALE: Float = 1.35f
 
-    /** Une frappe franche garde la touche enfoncée et allumée ce temps de plus : un toucher bref ne dure qu'une image. */
-    public const val TAP_HOLD_MS: Long = 110
-    public const val LIT_ALPHA: Float = 0.38f
-    public const val HALO_SCALE: Float = 1.42f
-    public const val HALO_ALPHA: Float = 0.75f
-    public const val HALO_MS: Int = 420
-    public const val LAST_DOT_BEAT_MS: Long = 220
+    public const val LAST_DOT_BEAT_MS: Long = 80
     public const val WAVE_PERIOD_S: Double = 0.9
     public const val WAVE_LAG: Double = 0.12
     public const val WAVE_AMPLITUDE: Float = 0.28f
@@ -151,18 +144,6 @@ public object KernelPinPadLook {
     /** Le chiffre, en dp : il suit sa touche et la taille du texte, sans jamais s'y rogner. */
     public fun digitSize(side: Float, fontScale: Float): Float =
         min(max(SMALLEST_DIGIT, side * DIGIT_SHARE) * fontScale, side * LARGEST_DIGIT_SHARE)
-
-    public fun keyScale(pressed: Boolean, reduceMotion: Boolean): Float = if (pressed && !reduceMotion) PRESSED_KEY_SCALE else 1f
-
-    /** La touche s'allume à la frappe ; c'est un état, « Supprimer les animations » le garde. */
-    public fun keyGlow(pressed: Boolean): Float = if (pressed) LIT_ALPHA else 0f
-
-    /** L'anneau d'une frappe, de sa naissance (0) à son effacement (1). */
-    public fun haloScale(progress: Float): Float = 0.9f + (HALO_SCALE - 0.9f) * progress
-
-    public fun haloAlpha(progress: Float): Float = HALO_ALPHA * (1f - progress)
-
-    public fun showsHalo(taps: Int, reduceMotion: Boolean): Boolean = taps > 0 && !reduceMotion
 
     public fun dotScale(filled: Boolean): Float = if (filled) FILLED_DOT_SCALE else 1f
 

@@ -115,6 +115,7 @@ function buildApp(): { app: FastifyInstance; prisma: any } {
       findFirst: conversationAwareFindFirst(),
       count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn().mockResolvedValue([]),
+      aggregateRaw: jest.fn().mockResolvedValue([]),
     },
     user: {
       findFirst: jest.fn().mockResolvedValue({
@@ -198,6 +199,9 @@ describe('GET /conversations/:id/messages/search?cursor= — scope de conversati
       for (const call of prisma.message.findMany.mock.calls) {
         expect(call[0].where.createdAt).toBeUndefined();
       }
+      const native = JSON.stringify(prisma.message.aggregateRaw.mock.calls);
+      expect(native).toContain('bonjour');
+      expect(native).not.toContain(FOREIGN_CREATED_AT.toISOString());
     } finally {
       await app.close();
     }

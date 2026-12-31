@@ -14,7 +14,7 @@ import { assertReactionAllowed } from '../utils/reaction-limit-guard.js';
 import { assertValidObjectId } from '../utils/object-id.js';
 import { EngagementService } from './engagement/EngagementService';
 import { DailyGestureGate, mayCredit } from './engagement/DailyGestureGate';
-import { isBlockedWithAny } from '../utils/blocking';
+import { isBlockedWithContentAuthors } from './posts/contentAuthorBlock';
 import { receiptBucket } from './engagement/EngagementReceipts';
 import { notePairInteraction } from './relations/pairInteractionRecorder.js';
 import {
@@ -137,10 +137,15 @@ export class PostReactionService {
       throw new Error('Post has been deleted');
     }
 
-    // Un blocage, dans un sens ou l'autre, avec l'auteur du post — ou de la
-    // republication traversée — refuse la réaction comme un post introuvable,
-    // avant toute écriture et sans rien révéler du blocage (fermé sur l'échec).
-    if (await isBlockedWithAny(this.prisma, userId, [post.authorId, through?.authorId])) {
+    // Un blocage, dans un sens ou l'autre, avec les auteurs PORTÉS du post —
+    // son auteur, ceux de ses sources et l'auteur d'origine d'une copie
+    // (#14247) — ou de la republication traversée, refuse la réaction comme
+    // un post introuvable, avant toute écriture et sans rien révéler du
+    // blocage (fermé sur l'échec).
+    if (
+      (await isBlockedWithContentAuthors(this.prisma, { actorId: userId, postId })) ||
+      (through && (await isBlockedWithContentAuthors(this.prisma, { actorId: userId, postId: through.id })))
+    ) {
       throw new Error('Post not found');
     }
 

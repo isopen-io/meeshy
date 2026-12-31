@@ -69,6 +69,16 @@ function fauxPrisma(blocage: Blocage, parent: { authorId: string } | null = { au
   return {
     lectures,
     prisma: {
+      // La première garde (#14278) relit le post par la loi des auteurs
+      // portés : même ligne que `CIBLE`, sans source ni copie.
+      post: {
+        findFirst: jest.fn<any>(async ({ where }: any) =>
+          where?.id === POST_ID
+            ? { authorId: ALICE, repostOfId: null, originalRepostOfId: null, snapshotAuthorId: null }
+            : null,
+        ),
+        findMany: jest.fn<any>(async () => []),
+      },
       postComment: {
         findFirst: jest.fn<any>(async () => {
           lectures.parent += 1;

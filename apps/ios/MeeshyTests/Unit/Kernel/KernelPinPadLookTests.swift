@@ -3,7 +3,7 @@ import XCTest
 import MeeshyUI
 @testable import Meeshy
 
-/// **Le pavé du Kernel est vivant** (#23088) : les touches rebondissent, les points grossissent en se remplissant
+/// **Le pavé du Kernel est vivant** (#23088) : les points grossissent en se remplissant
 /// et prennent la couleur de l'hôte — l'accent de la conversation dans le fil, celui du post ou de la scène dans
 /// le compositeur, la marque Meeshy à défaut. Sous « Réduire les animations », aucun ressort.
 final class KernelPinPadLookTests: XCTestCase {
@@ -60,33 +60,97 @@ final class KernelPinPadLookTests: XCTestCase {
                              KernelPinPadLook.digitSize(side: KernelPinPadLook.smallestKey))
     }
 
-    // MARK: - Les touches rebondissent
+    // MARK: - #26929 : un chiffre compte dès que le doigt se pose
 
-    func test_keyScale_pressed_shrinks_thenSpringsBack() {
-        XCTAssertLessThan(KernelPinPadLook.keyScale(pressed: true, reduceMotion: false), 1)
-        XCTAssertEqual(KernelPinPadLook.keyScale(pressed: false, reduceMotion: false), 1)
+    @MainActor
+    func test_stroke_countsAtTouchDown_andNotAgainWhenTheFingerLifts() {
+        let stroke = KernelKeyStroke()
+        XCTAssertTrue(stroke.pressChanged(isDown: true, countsOnTouchDown: true))
+        XCTAssertFalse(stroke.pressChanged(isDown: false, countsOnTouchDown: true))
+        XCTAssertFalse(stroke.activated(), "le relâché du même toucher ne compte pas une seconde fois")
     }
 
-    func test_keyScale_reduceMotion_neverMoves() {
-        XCTAssertEqual(KernelPinPadLook.keyScale(pressed: true, reduceMotion: true), 1)
+    /// SwiftUI peut déclencher le bouton avant de dire le doigt levé.
+    @MainActor
+    func test_stroke_activatedBeforeTheLift_stillCountsOnce() {
+        let stroke = KernelKeyStroke()
+        XCTAssertTrue(stroke.pressChanged(isDown: true, countsOnTouchDown: true))
+        XCTAssertFalse(stroke.activated())
+        XCTAssertFalse(stroke.pressChanged(isDown: false, countsOnTouchDown: true))
+        XCTAssertTrue(stroke.pressChanged(isDown: true, countsOnTouchDown: true), "la même touche deux fois de suite")
     }
 
-    /// Un toucher bref ne dure qu'une image : la touche reste enfoncée assez pour se voir, sans traîner entre deux chiffres.
-    func test_tapHold_letsABriefTapBeSeen_withoutLaggingBehindTheTyping() {
-        XCTAssertGreaterThanOrEqual(KernelPinPadLook.tapHold, .milliseconds(80))
-        XCTAssertLessThanOrEqual(KernelPinPadLook.tapHold, .milliseconds(150))
+    /// VoiceOver, ou un toucher si bref que l'enfoncement n'a pas été vu.
+    @MainActor
+    func test_stroke_activationAlone_counts() {
+        let stroke = KernelKeyStroke()
+        XCTAssertTrue(stroke.activated())
+        XCTAssertTrue(stroke.activated())
     }
 
-    /// La touche frappée s'allume, même sans mouvement ; au repos, rien.
-    func test_keyGlow_onlyWhileTheKeyIsDown() {
-        XCTAssertGreaterThan(KernelPinPadLook.keyGlow(pressed: true), 0.2)
-        XCTAssertEqual(KernelPinPadLook.keyGlow(pressed: false), 0)
+    @MainActor
+    func test_stroke_slidOffTheKey_doesNotSwallowALaterActivation() {
+        let stroke = KernelKeyStroke(), start = ContinuousClock.now
+        XCTAssertTrue(stroke.pressChanged(isDown: true, countsOnTouchDown: true, at: start))
+        XCTAssertFalse(stroke.pressChanged(isDown: false, countsOnTouchDown: true, at: start))
+        XCTAssertTrue(stroke.activated(at: start + .seconds(1)))
     }
 
-    func test_halo_followsATap_neverUnderReducedMotion() {
-        XCTAssertFalse(KernelPinPadLook.showsHalo(taps: 0, reduceMotion: false))
-        XCTAssertTrue(KernelPinPadLook.showsHalo(taps: 1, reduceMotion: false))
-        XCTAssertFalse(KernelPinPadLook.showsHalo(taps: 1, reduceMotion: true))
+    /// Un pavé qui défile attend que le doigt se lève : glisser pour défiler n'écrit rien.
+    @MainActor
+    func test_stroke_inAScrollingPad_countsOnlyAtTheLift() {
+        let stroke = KernelKeyStroke()
+        XCTAssertFalse(stroke.pressChanged(isDown: true, countsOnTouchDown: false))
+        XCTAssertFalse(stroke.pressChanged(isDown: false, countsOnTouchDown: false))
+        XCTAssertTrue(stroke.activated())
+    }
+
+    /// Une frappe rapide : le doigt suivant se pose avant que le précédent se lève. Les six chiffres arrivent, dans l'ordre.
+    @MainActor
+    func test_overlappingFingers_loseNoDigit() {
+        let strokes = Dictionary(uniqueKeysWithValues: "284917".map { ($0, KernelKeyStroke()) })
+        var entry = KernelPinEntry()
+        var submitted: String?
+        var previous: Character?
+        for key in "284917" {
+            if strokes[key]?.pressChanged(isDown: true, countsOnTouchDown: true) == true {
+                submitted = entry.tap(String(key), minimumLength: 6)
+            }
+            if let previous, let stroke = strokes[previous] {
+                XCTAssertFalse(stroke.activated())
+                XCTAssertFalse(stroke.pressChanged(isDown: false, countsOnTouchDown: true))
+            }
+            previous = key
+        }
+        XCTAssertEqual(submitted, "284917")
+    }
+
+    /// Un défilement retient les touchers : il ne reste allumé que si le pavé déborde.
+    func test_scrolls_onlyWhenThePadOverflows() {
+        XCTAssertFalse(KernelPinPadLook.scrolls(content: nil, viewport: nil))
+        XCTAssertFalse(KernelPinPadLook.scrolls(content: 600, viewport: 600.2))
+        XCTAssertTrue(KernelPinPadLook.scrolls(content: 440, viewport: 300))
+    }
+
+    /// Sur le vrai pavé : six touches sans pause partent en un seul code, et chacune vibre une fois.
+    @MainActor
+    func test_sixKeysWithoutAPause_sendTheWholeCode_andEachKeyIsFelt() async throws {
+        let sent = Sent()
+        let screen = RenderedScreen(KernelPinPad(title: "Pave", kind: .digits) { code, _ in sent.codes.append(code) }
+            .environment(\.scenePhase, .active)
+            .environment(\.kernelKeyHaptic) { sent.felt += 1 })
+        defer { screen.dismount() }
+        for key in "284917" { XCTAssertTrue(screen.activate(labeled: String(key))) }
+        for _ in 0..<250 where sent.codes.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(sent.codes, ["284917"])
+        XCTAssertEqual(sent.felt, 6)
+    }
+
+    @MainActor
+    private final class Sent {
+        nonisolated deinit {}
+        var codes: [String] = []
+        var felt = 0
     }
 
     // MARK: - Les points grossissent au remplissage
@@ -152,16 +216,9 @@ final class KernelPinPadLookTests: XCTestCase {
         XCTAssertEqual(entry.filledCount(holding: true), 1)
     }
 
-    /// Le battement suffit à voir le point, sans retarder l'ouverture au point de la sentir.
-    func test_lastDotBeat_isSeenWithoutSlowingTheUnlock() {
-        XCTAssertGreaterThanOrEqual(KernelPinPadLook.lastDotBeat, .milliseconds(150))
-        XCTAssertLessThanOrEqual(KernelPinPadLook.lastDotBeat, .milliseconds(300))
-    }
-
-    /// Une touche rebondit au relâché (#25176), sauf sous « Réduire les animations ».
-    func test_keyMotion_bounces_unlessMotionIsReduced() {
-        XCTAssertNotNil(KernelPinPadLook.keyMotion(pressed: false, reduceMotion: false))
-        XCTAssertNotNil(KernelPinPadLook.keyMotion(pressed: true, reduceMotion: false))
-        XCTAssertNil(KernelPinPadLook.keyMotion(pressed: false, reduceMotion: true))
+    /// Le battement ne prend rien à la seconde que dure une frappe rapide.
+    func test_lastDotBeat_isShort() {
+        XCTAssertGreaterThan(KernelPinPadLook.lastDotBeat, .zero)
+        XCTAssertLessThanOrEqual(KernelPinPadLook.lastDotBeat, .milliseconds(100))
     }
 }

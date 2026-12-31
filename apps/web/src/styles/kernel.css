@@ -23,24 +23,15 @@
   width: var(--key);
   height: var(--key);
   font-size: max(22px, calc(var(--key) * 0.4));
-  --press-scale: 0.86;
-  --press-return-ms: 420ms;
-  --press-curve: linear(0, 0.45 14%, 0.94 28%, 1.12 40%, 1.06 54%, 0.98 70%, 1);
+  --press-scale: 0.94;
+  --press-return-ms: 160ms;
+  touch-action: none;
+  user-select: none;
   outline-color: var(--tint);
 }
 
 .kernel-key:active:not([aria-disabled='true']) {
   background-image: linear-gradient(color-mix(in srgb, var(--tint) 38%, transparent) 0 100%);
-}
-
-.kernel-key::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 2px solid var(--tint);
-  border-radius: inherit;
-  opacity: 0;
-  pointer-events: none;
 }
 
 .kernel-dot {
@@ -107,11 +98,6 @@
   margin-inline: -6px;
   padding-inline: 6px;
   overflow-y: auto;
-}
-
-/* L'anneau d'une touche s'échappe sous la dernière rangée : sa place, sinon la scène défilerait pour lui seul. */
-.kernel-keep .kernel-keys {
-  margin-bottom: calc(var(--key) * 0.21 - 0.5rem);
 }
 
 .kernel-keep-list {
@@ -181,20 +167,6 @@
 
   .kernel-dot[data-filled] {
     scale: 1.35;
-  }
-
-  /* L'anneau s'échappe au relâché : il est posé sous le doigt, puis s'efface en grandissant. */
-  .kernel-key::after {
-    scale: 1.42;
-    transition:
-      opacity 500ms ease-out,
-      scale 500ms ease-out;
-  }
-
-  .kernel-key:active:not([aria-disabled='true'])::after {
-    opacity: 0.75;
-    scale: 1;
-    transition: none;
   }
 
   .kernel-refused {
