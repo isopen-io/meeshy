@@ -188,7 +188,7 @@ extension KernelVaultModel {
         defer { if epoch == startedAt { setListing(category, false) } }
         do {
             let token = try session()
-            let ck = try key(for: category)
+            let ck = try key(for: category), before = Set((entries[category] ?? []).map(\.id))
             let depositKey = deposits.keys[category.rawValue]
             var collected: [KernelEntry] = []
             var unreadable: [KernelItemRow] = []
@@ -211,6 +211,8 @@ extension KernelVaultModel {
             } while cursor != nil && pages < pageLimit && collected.count + unreadable.count < Self.listingCeiling
             setEntries(collected, for: category)
             setUnreadableDeposits(unreadable, for: category)
+            if cursor == nil { await KernelPartsUpkeep(model: self).follow(Set(collected.map(\.id) + unreadable.map(\.id)), before: before) }
+            guard epoch == startedAt else { return false }
             // La clé d'ajout prouvée pendant la lecture n'a pas servi : le dossier se relit avec elle.
             guard !unreadable.isEmpty, let proven = deposits.keys[category.rawValue], proven.keyId != depositKey?.keyId else {
                 if cursor == nil || pages < pageLimit {
@@ -313,8 +315,8 @@ extension KernelVaultModel {
             // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
             commits.settle(incoming.id)
             if !created.isCommitted {
-                let transfer = KernelItemTransfer(itemId: created.id, partCount: partCount, dek: dek, service: service, session: token)
-                try await transfer.send(incoming.data, remembering: sent) { try stillInside(since: startedAt) }
+                let transfer = KernelItemTransfer(itemId: created.id, partCount: partCount, dek: dek, service: service, session: token, shelf: await shelf())
+                try await transfer.send(incoming.data, remembering: sent) { try self.stillInside(since: startedAt) }
                 try await sent.validating(created.id) { try await commits.commit(incoming, as: created.id, by: service, token: token) }
             }
             guard epoch == startedAt else { return true }
@@ -350,7 +352,8 @@ extension KernelVaultModel {
     /// chacune s'ouvre dès qu'elle arrive, hors du fil principal, puis se range à sa place dans un tampon de la taille
     /// scellée au manifeste (#25159) : rien ne tient la concaténation des parts scellées. `progress` dit où en est la
     /// lecture. Quitter le Kernel pendant la lecture la rend vaine : rien n'est remis à l'appelant.
-    func content(of entry: KernelEntry, progress: @escaping @MainActor (Double) -> Void = { _ in }) async throws -> Data {
+    /// `fromGateway` : ce qu'on lit doit prouver ce que la passerelle tient, donc rien ne se prend sur l'iPhone.
+    func content(of entry: KernelEntry, fromGateway: Bool = false, progress: @escaping @MainActor (Double) -> Void = { _ in }) async throws -> Data {
         let startedAt = epoch
         reunion?.spare([entry.id])
         let token = try session()
@@ -358,7 +361,8 @@ extension KernelVaultModel {
         let dek = try KernelCrypto.itemKey(of: entry.row, folderKey: ck, depositKey: deposits.keys[entry.row.category.rawValue])
         let interval = KernelSignpost.begin(.read)
         defer { KernelSignpost.end(interval) }
-        let transfer = KernelItemTransfer(itemId: entry.id, partCount: entry.row.partCount, dek: dek, service: service, session: token)
+        let transfer = KernelItemTransfer(itemId: entry.id, partCount: entry.row.partCount, dek: dek, service: service, session: token,
+                                          shelf: fromGateway ? nil : await shelf())
         let data: Data
         do {
             data = try await transfer.read(plainSize: entry.manifest.plainSize) { [weak self] done in
@@ -446,9 +450,10 @@ extension KernelVaultModel {
     func deletes(_ entry: KernelEntry) async -> Bool {
         reunion?.spare([entry.id])
         do {
-            let startedAt = epoch
+            let startedAt = epoch, token = try session()
+            await KernelPartsUpkeep(model: self).forget([entry.id])
             do {
-                try await service.deleteItem(itemId: entry.id, session: try session())
+                try await service.deleteItem(itemId: entry.id, session: token)
             } catch KernelServiceError.itemNotFound {
                 // Déjà partie, d'un autre appareil peut-être.
             }

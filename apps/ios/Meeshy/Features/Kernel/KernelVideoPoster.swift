@@ -37,6 +37,12 @@ nonisolated enum KernelVideoPoster {
         defer { KernelSignpost.end(interval) }
         let loader = KernelMemoryResourceLoader(data: data, mimeType: mimeType, label: "me.meeshy.kernel.poster")
         guard let asset = loader.asset(scheme: "meeshy-memory") else { return Reading() }
+        var reading = await read(asset, withPoster: withPoster)
+        reading.servedBytes = withExtendedLifetime(loader) { loader.servedBytes }
+        return reading
+    }
+
+    @concurrent static func read(_ asset: AVURLAsset, withPoster: Bool) async -> Reading {
         var reading = Reading()
         if withPoster { reading.poster = await firstImage(of: asset) }
         if let duration = try? await asset.load(.duration) { reading.durationMs = milliseconds(duration) }
@@ -44,7 +50,6 @@ nonisolated enum KernelVideoPoster {
             reading.width = size.width
             reading.height = size.height
         }
-        reading.servedBytes = withExtendedLifetime(loader) { loader.servedBytes }
         return reading
     }
 
@@ -168,44 +173,77 @@ nonisolated struct KernelShownReading {
 }
 
 extension KernelVaultModel {
-    /// Ce qui manque à cet élément, pris du contenu qu'on vient d'ouvrir. `tellsDuration` faux : sa durée attend l'ouverture.
     func readMissing(of entry: KernelEntry, from data: Data, tellsDuration: Bool = true) async {
-        let known = entries[entry.row.category]?.first { $0.id == entry.id }?.manifest ?? entry.manifest
+        await KernelMissingReading(model: self, entry: entry).read(data, tellsDuration: tellsDuration)
+    }
+
+    func readShown(_ entry: KernelEntry, sparing: Bool = NetworkConditionMonitor.shared.condition != .wifi) async {
+        await KernelMissingReading(model: self, entry: entry).readShown(sparing: sparing)
+    }
+}
+
+/// L'affiche et la durée qu'un élément n'a pas, lues de son contenu.
+@MainActor
+struct KernelMissingReading {
+    let model: KernelVaultModel
+    let entry: KernelEntry
+
+    private var known: KernelManifest { model.entries[entry.row.category]?.first { $0.id == entry.id }?.manifest ?? entry.manifest }
+
+    /// Ce qui manque à cet élément, pris du contenu qu'on vient d'ouvrir. `tellsDuration` faux : sa durée attend l'ouverture.
+    func read(_ data: Data, tellsDuration: Bool = true) async {
+        let known = known
         guard known.lacksItsReading else { return }
-        let startedAt = epoch
+        let startedAt = model.epoch
         guard var reading = await KernelVideoPoster.missing(of: known, in: data) else { return }
         if !tellsDuration { reading.durationMs = nil }
+        learn(reading, since: startedAt)
+    }
+
+    /// La même chose d'une vidéo lue à mesure : son en-tête et sa première image y suffisent.
+    func read(_ content: KernelStreamedContent) async {
+        let known = known, startedAt = model.epoch
+        let loader = KernelStreamResourceLoader(content: content)
+        guard known.lacksItsReading, let asset = loader.asset(scheme: "meeshy-memory") else { return }
+        let reading = await KernelVideoPoster.read(asset, withPoster: known.thumbnail == nil)
+        withExtendedLifetime(loader) {}
+        guard !Task.isCancelled else { return }
+        learn(reading, since: startedAt)
+    }
+
+    private func learn(_ reading: KernelVideoPoster.Reading, since startedAt: Int) {
         guard reading.poster != nil || reading.durationMs != nil,
-              epoch == startedAt, let listed = entries[entry.row.category], listed.contains(where: { $0.id == entry.id }) else { return }
-        if let image = reading.poster.flatMap(UIImage.init(data:)) { thumbnails.store(image, for: entry.id) }
-        shownReading.learn(reading, of: entry.id)
-        setEntries(listed, for: entry.row.category)
+              model.epoch == startedAt, let listed = model.entries[entry.row.category], listed.contains(where: { $0.id == entry.id }) else { return }
+        if let image = reading.poster.flatMap(UIImage.init(data:)) { model.thumbnails.store(image, for: entry.id) }
+        model.shownReading.learn(reading, of: entry.id)
+        model.setEntries(listed, for: entry.row.category)
     }
 
     /// Une vignette paraît : ce qui lui manque se lit à son tour, et s'arrête si elle s'en va. Un échec ne se dit pas, rien
     /// n'a été demandé.
-    func readShown(_ entry: KernelEntry, sparing: Bool = NetworkConditionMonitor.shared.condition != .wifi) async {
-        guard !shownReading.tried.contains(entry.id), let parts = KernelShownReading.parts(of: entry.manifest, sparing: sparing) else { return }
-        let before = shownReading.turn
-        let turn = Task { [weak self] in
+    func readShown(sparing: Bool) async {
+        guard !model.shownReading.tried.contains(entry.id), let parts = KernelShownReading.parts(of: entry.manifest, sparing: sparing) else { return }
+        let before = model.shownReading.turn
+        let turn = Task { [weak model, entry] in
             await before?.value
-            guard !Task.isCancelled else { return }
-            await self?.readShown(entry, parts: parts)
+            guard !Task.isCancelled, let model else { return }
+            await KernelMissingReading(model: model, entry: entry).readShown(parts: parts)
         }
-        shownReading.turn = turn
+        model.shownReading.turn = turn
         await withTaskCancellationHandler { await turn.value } onCancel: { turn.cancel() }
     }
 
-    private func readShown(_ entry: KernelEntry, parts: [Int]) async {
-        let startedAt = epoch
-        guard let listed = entries[entry.row.category]?.first(where: { $0.id == entry.id }), listed.manifest.lacksItsReading,
-              let token = try? session(), let folderKey = try? key(for: entry.row.category),
-              let dek = try? KernelCrypto.itemKey(of: entry.row, folderKey: folderKey, depositKey: deposits.keys[entry.row.category.rawValue]) else { return }
-        let transfer = KernelItemTransfer(itemId: entry.id, partCount: entry.row.partCount, dek: dek, service: service, session: token)
-        guard let data = try? await transfer.read(parts, plainSize: entry.manifest.plainSize), epoch == startedAt, !Task.isCancelled else { return }
-        await readMissing(of: entry, from: data, tellsDuration: KernelShownReading.tellsItsDuration(data, parts: parts))
-        guard epoch == startedAt else { return }
-        shownReading.note(entry.id)
+    private func readShown(parts: [Int]) async {
+        let startedAt = model.epoch
+        guard let listed = model.entries[entry.row.category]?.first(where: { $0.id == entry.id }), listed.manifest.lacksItsReading,
+              let token = try? model.session(), let folderKey = try? model.key(for: entry.row.category),
+              let dek = try? KernelCrypto.itemKey(of: entry.row, folderKey: folderKey, depositKey: model.deposits.keys[entry.row.category.rawValue]) else { return }
+        let transfer = KernelItemTransfer(itemId: entry.id, partCount: entry.row.partCount, dek: dek, service: model.service, session: token,
+                                          shelf: await model.shelf())
+        guard let data = try? await transfer.read(parts, plainSize: entry.manifest.plainSize), model.epoch == startedAt, !Task.isCancelled else { return }
+        await read(data, tellsDuration: KernelShownReading.tellsItsDuration(data, parts: parts))
+        guard model.epoch == startedAt else { return }
+        model.shownReading.note(entry.id)
     }
 }
 

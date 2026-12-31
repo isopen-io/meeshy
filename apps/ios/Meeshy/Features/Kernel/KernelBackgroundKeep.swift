@@ -38,7 +38,7 @@ extension KernelKeepAnnouncing {
 @MainActor
 final class KernelBackgroundKeep {
     nonisolated deinit {}
-    static let shared = KernelBackgroundKeep(queue: .shared)
+    static let shared = KernelBackgroundKeep(queue: .shared, parts: .shared)
 
     private struct Run {
         let model: KernelVaultModel
@@ -90,6 +90,7 @@ final class KernelBackgroundKeep {
     let onTheirWay: @MainActor () -> [KernelKeepBatch]
     let revocations: KernelRevocations
     private let queue: KernelKeepQueue?
+    private let parts: KernelSealedParts?
     private var runs: [ObjectIdentifier: Run] = [:]
     private weak var waiting: Waiting?
     /// Les messages, et les lots où une pièce au moins, dont la validation est partie sans réponse. Le toast disparu, ils
@@ -113,8 +114,9 @@ final class KernelBackgroundKeep {
          isAway: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background },
          released: @escaping @MainActor (KernelIncoming) -> Void = { ShareRelayConsumer.shared.released($0) },
          onTheirWay: @escaping @MainActor () -> [KernelKeepBatch] = { KernelKeepRetryPresenter.shared.onTheirWay },
-         queue: KernelKeepQueue? = nil) {
+         queue: KernelKeepQueue? = nil, parts: KernelSealedParts? = nil) {
         self.queue = queue
+        self.parts = parts
         self.released = { item in
             released(item)
             guard let queue, let account = owner() else { return }
@@ -189,11 +191,11 @@ final class KernelBackgroundKeep {
         let wrapped = wrappedKeys(of: items, under: model)
         let lease = queue.map { _ in BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.queue") }
         let task = Task { [weak self, queue] in
-            if let queue, let account { await queue.hold(Array(items.dropFirst(kept)), wrapped: wrapped, for: account) }
-            lease?.end()
+            let holding = await Self.holding(Array(items.dropFirst(kept)), wrapped: wrapped, in: queue, for: account) { lease?.end() }
             let lookup = KernelMediaLookup(model)
             var already: Set<UUID> = []
             let done = await KernelKeepRun.resume(items, from: kept) { item in
+                await holding[item.id]?.value
                 guard !Task.isCancelled else { return false }
                 guard let item = try? await item.identified() else { return false }
                 if await lookup.holds(item) {
@@ -205,6 +207,7 @@ final class KernelBackgroundKeep {
                 self?.released(item)
                 return true
             }
+            for hold in holding.values { await hold.value }
             var rest = Array(items.dropFirst(done))
             if let cut = rest.first, model.commits.uncertain.contains(cut.id) { rest[0].mayBeKept = true }
             let reason = KernelKeepCopy.reason(lastError: model.lastError)
@@ -215,6 +218,33 @@ final class KernelBackgroundKeep {
         }
         runs[key]?.task = task
         return task
+    }
+
+    /// Chaque élément se scelle dans la file à son tour, et part dès que LUI y est (#26933) : le premier n'attend plus le lot. Un lot
+    /// coupé continue de se sceller, c'est ce qui le sauve ; `isOver` quand tout y est. Un effacement arrête la suite.
+    private static func holding(_ items: [KernelIncoming], wrapped: [String: String], in queue: KernelKeepQueue?, for account: String?,
+                                isOver: @escaping @MainActor () -> Void) async -> [UUID: Task<Void, Never>] {
+        guard let queue, let account else {
+            isOver()
+            return [:]
+        }
+        let erasure = await queue.erasure(of: account)
+        var tasks: [UUID: Task<Void, Never>] = [:]
+        var previous: Task<Void, Never>?
+        for item in items {
+            let before = previous
+            let task = Task {
+                await before?.value
+                await queue.hold([item], wrapped: wrapped, for: account, since: erasure)
+            }
+            tasks[item.id] = task
+            previous = task
+        }
+        Task {
+            await previous?.value
+            isOver()
+        }
+        return tasks
     }
 
     /// La file ne reçoit que des clés déjà enveloppées : celles des dossiers s'effacent avec le Kernel, sans l'attendre.
@@ -260,6 +290,14 @@ final class KernelBackgroundKeep {
         }
     }
 
+    /// Le serveur a clos la session (code du compte changé, appareils déconnectés) : aucun crochet de sortie ne passe. Lu avant que
+    /// le compte s'efface. La file d'ajout, elle, attend qu'il se reconnecte.
+    @discardableResult
+    func sessionInvalidated() -> Task<Void, Never>? {
+        guard let parts, let account = owner() else { return nil }
+        return Task { await parts.erase(account) }
+    }
+
     /// Un autre appareil a verrouillé, détruit ou changé le code : la garde perd ses clés comme l'écran du Kernel.
     /// L'écho d'une action d'ici ne fait rien oublier.
     func stateChanged(_ event: KernelStateEvent?) {
@@ -282,7 +320,10 @@ final class KernelBackgroundKeep {
     func endBeforeSignOut(erasingQueue: Bool = false) async {
         forgetRetries()
         for key in Array(runs.keys) { stopSilently(key) }
-        if erasingQueue, let queue, let account = owner() { await queue.erase(account) }
+        if erasingQueue, let account = owner() {
+            await queue?.erase(account)
+            await parts?.erase(account)
+        }
         // Ce qu'un ajout coupé laisse à effacer part sous le compte qui sort, sans le retenir longtemps.
         let stopped = stopDeposits()
         if !stopped.isEmpty {

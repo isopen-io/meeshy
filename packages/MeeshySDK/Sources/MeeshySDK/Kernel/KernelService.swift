@@ -100,6 +100,7 @@ public final class KernelService: KernelServiceProviding {
 
     private let api: APIClient
     let network: URLSession
+    let lanes: KernelPartLanes
     private let capabilities: GatewayCapabilityMemory
     private let openings: KernelOpenings
     /// Le compte de l'app : chacun a sa première ouverture (#22782).
@@ -119,17 +120,19 @@ public final class KernelService: KernelServiceProviding {
          replayPause: @escaping @Sendable @concurrent (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
         self.api = api
         network = Self.uncached(api.urlSession)
+        lanes = KernelPartLanes(api.urlSession)
         self.capabilities = capabilities
         self.openings = openings
         self.account = account
         self.replayPause = replayPause
     }
 
-    /// La session de l'app, sans son cache : ni l'état du Kernel, ni un manifeste ou une part, même scellés, ne s'écrivent sur
-    /// le disque. Même délégué, donc même épinglage de certificat.
-    static func uncached(_ session: URLSession) -> URLSession {
+    /// La session de l'app, sans son cache : ni l'état du Kernel, ni un manifeste ou une part ne s'écrivent sur le disque à
+    /// l'insu de l'app. Les parts scellées qu'elle garde, elle les range et les efface elle-même (`KernelSealedParts`, #26933). Même délégué, donc même épinglage de certificat.
+    static func uncached(_ session: URLSession, wholeTransfer: TimeInterval? = nil) -> URLSession {
         let configuration = session.configuration
         configuration.urlCache = nil
+        if let wholeTransfer { configuration.timeoutIntervalForResource = wholeTransfer }
         return URLSession(configuration: configuration, delegate: session.delegate, delegateQueue: nil)
     }
 
@@ -174,7 +177,8 @@ public final class KernelService: KernelServiceProviding {
         session: String? = nil,
         depositToken: String? = nil,
         mayBeAbsent: Bool = false,
-        patience: TimeInterval? = nil
+        patience: TimeInterval? = nil,
+        over line: URLSession? = nil
     ) async throws -> Answer {
         guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
         let apiBaseURL = MeeshyConfig.shared.apiBaseURL
@@ -203,7 +207,7 @@ public final class KernelService: KernelServiceProviding {
         request.setValue("1", forHTTPHeaderField: "X-Kernel-Deposits")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
-        let (data, response) = try await answer(to: request)
+        let (data, response) = try await answer(to: request, over: line ?? network)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let clockLead = KernelServerClock.lead(over: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Date"))
         // Avant l'observation : cette seule route manque, le Kernel n'est pas « absent » pour autant.
@@ -220,7 +224,7 @@ public final class KernelService: KernelServiceProviding {
     }
 
     /// Sans réponse, c'est souvent la connexion qui est morte sans le dire : gardée, elle rendrait muette la demande suivante aussi.
-    private func answer(to request: URLRequest) async throws -> (Data, URLResponse) {
+    private func answer(to request: URLRequest, over network: URLSession) async throws -> (Data, URLResponse) {
         do {
             return try await network.data(for: request)
         } catch let silence as URLError where silence.code == .timedOut {
@@ -518,7 +522,7 @@ public final class KernelService: KernelServiceProviding {
     }
 
     public func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws {
-        _ = try await send(MeEndpoint.kernelItemsByIdPartsByN(id: itemId, n: String(index)), method: "PUT", raw: bytes, session: session)
+        _ = try await carryPart(MeEndpoint.kernelItemsByIdPartsByN(id: itemId, n: String(index)), method: "PUT", raw: bytes, session: session)
     }
 
     public func commitItem(itemId: String, session: String) async throws {
@@ -549,7 +553,7 @@ public final class KernelService: KernelServiceProviding {
     }
 
     public func downloadPart(itemId: String, index: Int, session: String) async throws -> Data {
-        try await send(MeEndpoint.kernelItemsByIdPartsByN(id: itemId, n: String(index)), method: "GET", session: session)
+        try await carryPart(MeEndpoint.kernelItemsByIdPartsByN(id: itemId, n: String(index)), method: "GET", session: session)
     }
 
     public func deleteItem(itemId: String, session: String) async throws {

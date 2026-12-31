@@ -11,28 +11,32 @@ struct KernelExport: Identifiable {
     /// `data` : le contenu déjà ouvert par la visionneuse, que l'export ne relit pas.
     init(_ entries: [KernelEntry], from model: KernelVaultModel, data: Data? = nil) {
         providers = entries.map { entry in
-            Self.provider(for: entry.manifest) { [weak model] in
+            Self.provider(for: entry.manifest) { [weak model] progress in
                 if let data { return data }
                 guard let model else { throw KernelLeftDuringOperation() }
-                return try await model.content(of: entry)
+                return try await model.content(of: entry, progress: progress)
             }
         }
     }
 
-    /// Un Kernel quitté entre-temps ne livre plus rien : la lecture échoue, l'app qui demandait le sait.
-    nonisolated static func provider(for manifest: KernelManifest, read: @escaping @Sendable () async throws -> Data) -> NSItemProvider {
+    /// Le système montre l'avancée et peut y renoncer (#26933). Un Kernel quitté entre-temps ne livre plus rien : la lecture échoue, l'app qui demandait le sait.
+    nonisolated static func provider(for manifest: KernelManifest, read: @escaping @Sendable (_ progress: @escaping @MainActor (Double) -> Void) async throws -> Data) -> NSItemProvider {
         let provider = NSItemProvider()
         provider.suggestedName = (manifest.shownName as NSString).lastPathComponent
         let type = UTType(mimeType: manifest.mimeType) ?? .data
         provider.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .all) { completion in
-            Task {
+            let progress = Progress(totalUnitCount: 100)
+            let reading = Task {
                 do {
-                    completion(try await read(), nil)
+                    let data = try await read { progress.completedUnitCount = Int64($0 * 100) }
+                    progress.completedUnitCount = 100
+                    completion(data, nil)
                 } catch {
                     completion(nil, error)
                 }
             }
-            return nil
+            progress.cancellationHandler = { reading.cancel() }
+            return progress
         }
         return provider
     }
