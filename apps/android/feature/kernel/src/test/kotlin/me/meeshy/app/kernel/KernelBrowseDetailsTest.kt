@@ -50,9 +50,8 @@ class KernelBrowseDetailsTest {
             readable = KernelCategory.entries.toSet(),
             recentFolders = listOf(KernelCategory.VIDEO),
             decodeKey = "",
-            lockInfo = NO_FAILURE,
+            folderCode = KernelFolderFacts(lockInfo = NO_FAILURE, statusReads = 1),
             isWorking = false,
-            statusReads = 1,
         )
         val actions = KernelHomeActions(
             decodeEverything = {},

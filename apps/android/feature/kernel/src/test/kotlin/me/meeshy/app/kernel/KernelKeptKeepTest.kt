@@ -108,8 +108,8 @@ class KernelKeptKeepTest {
             abandoned += itemId
         }
 
-        override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?): KernelSessionGrant =
-            inner.unlockFinish(loginId, finishLoginRequest, session, position).copy(folders = listOfNotNull(wrapped?.let { KernelSessionGrant.FolderKey(KernelKept.FOLDER, it) }))
+        override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?, recover: String?): KernelSessionGrant =
+            inner.unlockFinish(loginId, finishLoginRequest, session, position, recover).copy(folders = listOfNotNull(wrapped?.let { KernelSessionGrant.FolderKey(KernelKept.FOLDER, it) }))
 
         override suspend fun ensureKeptFolder(wrappedKey: String, session: String): String = wrapped ?: wrappedKey.also { wrapped = it }
 

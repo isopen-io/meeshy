@@ -73,6 +73,9 @@
     <string name="kernel_final_cancel">إلغاء</string>
     <string name="kernel_final_continue">أدخل رمزي</string>
     <string name="kernel_final_title">فشل واحد آخر سيدمّر الـ Kernel الخاص بك نهائيًا</string>
+    <string name="kernel_forgot_action">نسيت الرمز</string>
+    <string name="kernel_forgot_none">الفتح برمز الـ Kernel</string>
+    <string name="kernel_forgot_unavailable">افتح هذا المجلد مرة واحدة برمزه الخاص. بعدها يمكن لرمز الـ Kernel أن يحل محله.</string>
     <string name="kernel_home_chips">مجلدات Kernel</string>
     <string name="kernel_home_exit">خروج</string>
     <string name="kernel_home_recents">الأحدث</string>

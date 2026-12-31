@@ -453,7 +453,6 @@
     "POST /api/v1/me/kernel/destroy",
     "POST /api/v1/me/kernel/destroy/confirm",
     "POST /api/v1/me/kernel/folders",
-    "POST /api/v1/me/kernel/folders/recovery",
     "POST /api/v1/me/kernel/items",
     "POST /api/v1/me/kernel/items/:id/commit",
     "POST /api/v1/me/kernel/lock",
@@ -563,8 +562,9 @@
   },
   {
    "status": "implementee-par-transport",
-   "reason": "Ranger un genre gardé dans son dossier à part, sous son propre code (#26896) : appelée par KernelService.moveKeptItems à travers KernelTransport, dont RetrofitKernelTransport reçoit le chemin en @Url. Son gabarit vit dans KernelRoute et KernelRouteParityTest le confronte à celui du manifeste.",
+   "reason": "Ranger un genre gardé dans son dossier à part, sous son propre code (#26896), et déposer la copie qui rend ce code remplaçable (#26902) : appelées par KernelService.moveKeptItems et keepRecoveryKey à travers KernelTransport, dont RetrofitKernelTransport reçoit le chemin en @Url. Leur gabarit vit dans KernelRoute et KernelRouteParityTest le confronte à celui du manifeste.",
    "routes": [
+    "POST /api/v1/me/kernel/folders/recovery",
     "POST /api/v1/me/kernel/items/move"
    ]
   },

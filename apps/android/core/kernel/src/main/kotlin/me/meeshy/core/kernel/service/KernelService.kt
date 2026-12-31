@@ -26,18 +26,21 @@ public interface KernelServiceProviding {
     public suspend fun setupStart(registrationRequest: String): KernelSetupStarted
     /** L'ouverture d'essai (#26067) : rien n'est posé ni compté. `null` : cette passerelle ne la connaît pas encore. */
     public suspend fun setupTrial(proposal: KernelSetupProposal, startLoginRequest: String): KernelCodeTrial?
-    public suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String): KernelCodeTrial?
+    /** `recoveryKey` : la copie de la clé du dossier sous la clé maîtresse (#26902), la même à l'essai et à la fin. Absente, la passerelle efface l'ancienne. */
+    public suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String, recoveryKey: String? = null): KernelCodeTrial?
     /** `proof` : le code a ouvert une fois ; `null` face à une passerelle qui ne sait pas l'essayer. */
     public suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?): KernelSessionGrant
     public suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted
-    /** `position` : pour l'alerte, quand le propriétaire l'a accepté (#22777). */
-    public suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition? = null): KernelSessionGrant
+    /** `position` : pour l'alerte, quand le propriétaire l'a accepté (#22777). `recover` : le dossier au code oublié dont ce code du Kernel demande la clé (#26902). */
+    public suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition? = null, recover: String? = null): KernelSessionGrant
     public suspend fun unlockAbort(loginId: String, position: KernelAlertPosition? = null): KernelServiceError
     public suspend fun setAlertPosition(enabled: Boolean, session: String): KernelStatus
     public suspend fun lock(session: String)
     public suspend fun codeStart(target: String, registrationRequest: String, session: String): String
     /** `codeKind` : la forme du nouveau code du coffre (#22929) ; absente, la passerelle oublie l'ancienne. `null` pour un dossier. */
-    public suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind? = null): KernelStatus
+    public suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind? = null, recoveryKey: String? = null): KernelStatus
+    /** La copie d'un dossier qui n'en avait pas ; `wrappedKey` : la clé que cette ouverture a servie, telle qu'elle doit encore être. */
+    public suspend fun keepRecoveryKey(folder: String, wrappedKey: String, recoveryKey: String, session: String)
     public suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String): KernelService.CreatedItem
     public suspend fun uploadPart(itemId: String, index: Int, bytes: ByteArray, session: String)
     public suspend fun commitItem(itemId: String, session: String)
@@ -83,8 +86,8 @@ public class KernelService(
         return trial(KernelRoute.SETUP_TRIAL, json.encodeToString(SetupTrialBody.serializer(), body), session = null)
     }
 
-    override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String): KernelCodeTrial? {
-        val body = CodeTrialBody(target, mode.name, registrationRecord, wrappedKey, startLoginRequest)
+    override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String, recoveryKey: String?): KernelCodeTrial? {
+        val body = CodeTrialBody(target, mode.name, registrationRecord, wrappedKey, startLoginRequest, recoveryKey)
         return trial(KernelRoute.CODE_TRIAL, json.encodeToString(CodeTrialBody.serializer(), body), session)
     }
 
@@ -99,9 +102,9 @@ public class KernelService(
     override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted =
         data(KernelUnlockStarted.serializer(), verified(KernelRoute.UNLOCK_START, obj("target" to target, "startLoginRequest" to startLoginRequest), session).body)
 
-    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?): KernelSessionGrant {
-        // Ouvrir un dossier se fait sous une session déjà tenue : seule l'ouverture du coffre en pose une.
-        if (session != null) return finishUnlock(UnlockFinishBody(loginId, finishLoginRequest, position), session)
+    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?, recover: String?): KernelSessionGrant {
+        // Un dossier, ou son code oublié, se traite sous une session déjà tenue : seule l'ouverture du coffre en pose une.
+        if (session != null) return finishUnlock(UnlockFinishBody(loginId, finishLoginRequest, position, recover = recover), session)
         return openings.opening(account()) { first -> finishUnlock(UnlockFinishBody(loginId, finishLoginRequest, position, firstSinceLaunch = true.takeIf { first }), session = null) }
     }
 
@@ -154,9 +157,13 @@ public class KernelService(
     override suspend fun codeStart(target: String, registrationRequest: String, session: String): String =
         data(RegistrationResponse.serializer(), send("POST", KernelRoute.CODE_START.path(), json = obj("target" to target, "registrationRequest" to registrationRequest), session = session)).registrationResponse
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?): KernelStatus {
-        val body = json.encodeToString(CodeFinishBody.serializer(), CodeFinishBody(target, mode.name, registrationRecord, wrappedKey, origin, proof, codeKind))
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?, recoveryKey: String?): KernelStatus {
+        val body = json.encodeToString(CodeFinishBody.serializer(), CodeFinishBody(target, mode.name, registrationRecord, wrappedKey, origin, proof, codeKind, recoveryKey))
         return status(exchange("POST", KernelRoute.CODE_FINISH.path(), json = body, session = session))
+    }
+
+    override suspend fun keepRecoveryKey(folder: String, wrappedKey: String, recoveryKey: String, session: String) {
+        send("POST", KernelRoute.FOLDERS_RECOVERY.path(), json = obj("folder" to folder, "wrappedKey" to wrappedKey, "recoveryKey" to recoveryKey), session = session)
     }
 
     override suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String): CreatedItem {
@@ -419,7 +426,7 @@ public class KernelService(
     private data class SetupFinishBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val origin: String?, val epoch: Int?, val proof: KernelCodeProof? = null, val codeKind: KernelCodeKind? = null)
 
     @Serializable
-    private data class CodeFinishBody(val target: String, val mode: String, val registrationRecord: String?, val wrappedKey: String, val origin: String?, val proof: KernelCodeProof? = null, val codeKind: KernelCodeKind? = null)
+    private data class CodeFinishBody(val target: String, val mode: String, val registrationRecord: String?, val wrappedKey: String, val origin: String?, val proof: KernelCodeProof? = null, val codeKind: KernelCodeKind? = null, val recoveryKey: String? = null)
 
     @Serializable
     private data class UnlockAbortBody(val loginId: String, val position: KernelAlertPosition?)
@@ -427,13 +434,13 @@ public class KernelService(
     @Serializable private data class AlertPositionBody(val enabled: Boolean)
 
     @Serializable
-    private data class UnlockFinishBody(val loginId: String, val finishLoginRequest: String, val position: KernelAlertPosition?, val firstSinceLaunch: Boolean? = null)
+    private data class UnlockFinishBody(val loginId: String, val finishLoginRequest: String, val position: KernelAlertPosition?, val firstSinceLaunch: Boolean? = null, val recover: String? = null)
 
     @Serializable
     private data class SetupTrialBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val epoch: Int?, val startLoginRequest: String)
 
     @Serializable
-    private data class CodeTrialBody(val target: String, val mode: String, val registrationRecord: String, val wrappedKey: String, val startLoginRequest: String)
+    private data class CodeTrialBody(val target: String, val mode: String, val registrationRecord: String, val wrappedKey: String, val startLoginRequest: String, val recoveryKey: String? = null)
 
     @Serializable
     private data class CreateItemBody(val clientItemId: String, val category: KernelCategory, val encryptedManifest: String, val wrappedDek: String, val cipherSize: Long, val partCount: Int)

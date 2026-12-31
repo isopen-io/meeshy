@@ -210,6 +210,7 @@ private fun kernelHomeActions(viewModel: KernelViewModel, vault: KernelVault, le
     categoryEntered = viewModel::categoryEntered,
     categoryLeft = viewModel::categoryLeft,
     codePadShown = vault::codePadShown,
+    forgotten = kernelForgottenActions(viewModel, vault),
     openSettings = openSettings,
     exit = leave,
     kept = KernelKeptActions(
@@ -244,6 +245,14 @@ private fun kernelChatsActions(shelf: KernelChatShelf, vault: KernelVault, open:
     takeOut = shelf::takeOut,
 )
 
+private fun kernelForgottenActions(viewModel: KernelViewModel, vault: KernelVault) = KernelForgottenActions(
+    proven = vault.forgotten.proven,
+    prove = viewModel::proveForgotten,
+    setCode = vault.forgotten::setCode,
+    removeCode = vault.forgotten::removeCode,
+    forget = vault.forgotten::forget,
+)
+
 private fun kernelSettingsActions(viewModel: KernelViewModel, vault: KernelVault, requestDestroy: () -> Unit) = KernelSettingsActions(
     changeVaultCode = viewModel::changeVaultCode,
     setOwnCode = viewModel::setOwnCode,
@@ -255,7 +264,9 @@ private fun kernelSettingsActions(viewModel: KernelViewModel, vault: KernelVault
     setKeptCode = viewModel::setKeptCode,
     removeKeptCode = viewModel::removeKeptCode,
     unlockKept = viewModel::unlockKept,
+    unlockCategory = viewModel::unlock,
     codePadShown = vault::codePadShown,
+    forgotten = kernelForgottenActions(viewModel, vault),
 )
 
 private fun kernelSettingsFacts(vault: KernelVault, state: KernelVaultState) = KernelSettingsFacts(
@@ -267,9 +278,19 @@ private fun kernelSettingsFacts(vault: KernelVault, state: KernelVaultState) = K
     codeKind = state.status?.codeKind,
     separable = KernelSeparateFolder.entries.filterTo(HashSet()) { state.status?.separates(it) == true },
     keptOwnCodes = state.ownKeptCodes(),
+    readable = state.openedCategories,
+    folderCode = folderFacts(state),
+)
+
+private fun folderFacts(state: KernelVaultState) = KernelFolderFacts(
     lockInfo = state.status?.let(KernelPhases::lockInfo) ?: NO_FAILURE,
     statusReads = state.statusReads,
+    isWorking = state.isWorking,
     door = state.door,
+    problem = state.lastError,
+    codeKind = state.status?.codeKind,
+    recoverable = (KernelCategory.entries.map { it.name } + KernelSeparateFolder.entries.map { it.folder })
+        .mapNotNull { folder -> state.status?.recoverable(folder)?.let { folder to it } }.toMap(),
 )
 
 private fun KernelVaultState.ownKeptCodes(): Set<KernelSeparateFolder> = KernelSeparateFolder.entries.filterTo(HashSet()) { status?.hasOwnCode(it) == true }
@@ -281,11 +302,9 @@ private fun homeFacts(vault: KernelVault, state: KernelVaultState, library: Kern
         readable = opened,
         recentFolders = KernelFeed.recentFolders({ it in opened }, vault::mode),
         decodeKey = KernelCategory.entries.joinToString("|") { "${vault.servedCount(it)}.${it in opened}.${vault.mode(it)}" },
-        lockInfo = state.status?.let(KernelPhases::lockInfo) ?: NO_FAILURE,
+        folderCode = folderFacts(state),
         isWorking = state.isWorking,
-        statusReads = state.statusReads,
         discardable = KernelCategory.entries.filterTo(HashSet()) { vault.library.discardable(it).isNotEmpty() },
-        door = state.door,
     )
 }
 

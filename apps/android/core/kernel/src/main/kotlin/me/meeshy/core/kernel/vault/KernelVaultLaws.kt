@@ -26,7 +26,12 @@ public data class KernelLockInfo(
     val nextConsequenceIsDestroy: Boolean,
     val nextPauseMs: Long,
     val nextFailureDestroys: Boolean,
-)
+) {
+    public companion object {
+        /** Le code d'un dossier : aucun essai ne se compte (#26902). */
+        public val UNCOUNTED: KernelLockInfo = KernelLockInfo(0, 0, nextConsequenceIsDestroy = false, nextPauseMs = 0, nextFailureDestroys = false)
+    }
+}
 
 /** Pourquoi le Kernel a été effacé ; une raison que cette version ne connaît pas ne se prête à personne. */
 public enum class KernelDestroyCause {
@@ -42,7 +47,7 @@ public enum class KernelDestroyCause {
 }
 
 /** Ce qu'un échec dit à l'utilisateur ; l'écran le traduit dans sa langue. */
-public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, TOO_MANY_CODE_CHANGES, CATEGORY_CLOSED, CODE_NOT_PROVEN, DESTROYED, INTERRUPTED, OPENING_IN_PROGRESS, NOT_RESPONDING, FULL, APART_NOT_EMPTIED, GENERIC }
+public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, TOO_MANY_CODE_CHANGES, CATEGORY_CLOSED, CODE_NOT_PROVEN, DESTROYED, INTERRUPTED, OPENING_IN_PROGRESS, NOT_RESPONDING, FULL, APART_NOT_EMPTIED, FOLDER_NOT_RECOVERABLE, GENERIC }
 
 /**
  * L'issue d'une création (N1). `UNCONFIRMED` : la requête finale est partie et sa réponse s'est perdue — seul cas

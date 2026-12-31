@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +43,7 @@ import me.meeshy.core.kernel.keep.KernelKeepStage
 import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelPhases
 import me.meeshy.core.kernel.vault.KernelSeparateFolder
@@ -205,7 +205,7 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
             KernelLoading(stringResource(R.string.kernel_loading))
         }
         is KernelKeepStage.CategoryCode -> key(stage.category) { KernelUnlockGate(
-            info = state.status?.let(KernelPhases::lockInfo) ?: NO_FAILURE,
+            info = state.status?.takeIf { it.countsCode(stage.category.name) }?.let(KernelPhases::lockInfo) ?: KernelLockInfo.UNCOUNTED,
             statusReads = state.statusReads,
             isWorking = state.isWorking,
             createdWhileLeaving = state.createdWhileLeaving,
