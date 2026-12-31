@@ -20,6 +20,7 @@ import {
   textOf,
   type KernelAttemptRow,
   type KernelCategoryMode,
+  type KernelCodeFolder,
   type KernelCodeKind,
   type KernelCodeProof,
   type KernelCodeTrial,
@@ -34,7 +35,7 @@ import {
 
 /** Un élément qui change de dossier : seule l'enveloppe de sa clé change. */
 export type KernelItemMove = { readonly id: string; readonly wrappedDek: string };
-export type KernelCodeChange = { readonly target: KernelTarget; readonly mode: KernelCategoryMode; readonly registrationRecord: string | null; readonly wrappedKey: string };
+export type KernelCodeChange = { readonly target: KernelTarget; readonly mode: KernelCategoryMode; readonly registrationRecord: string | null; readonly wrappedKey: string; /** La même clé sous la clé maîtresse (#26902) ; sans elle, la passerelle efface la copie précédente. */ readonly recoveryKey?: string };
 
 /** Les appels de `/me/kernel`, sans décision d'écran. Tout refus lève `KernelRefused`. */
 export type KernelService = {
@@ -45,7 +46,9 @@ export type KernelService = {
   setupFinish(proposal: KernelSetupProposal, origin: string, proof: KernelCodeProof | null): Promise<KernelGrant>;
   unlockStart(target: KernelTarget, startLoginRequest: string, session: string | null): Promise<{ readonly loginId: string; readonly loginResponse: string }>;
   /** `position` : celle que l'appareil connaît déjà ; `null`, la passerelle n'en reçoit pas. */
-  unlockFinish(loginId: string, finishLoginRequest: string, session: string | null, position?: SharedLocationFix | null): Promise<KernelGrant>;
+  unlockFinish(loginId: string, finishLoginRequest: string, session: string | null, options?: { readonly position?: SharedLocationFix | null; /** Le dossier dont le code est oublié : l'ouverture du COFFRE rend sa copie. */ readonly recover?: KernelCodeFolder }): Promise<KernelGrant>;
+  /** Dépose la copie qui manquait à un dossier que son propre code vient d'ouvrir ; `wrappedKey` nomme la clé qu'elle double. */
+  keepRecoveryKey(copy: { readonly folder: KernelCodeFolder; readonly wrappedKey: string; readonly recoveryKey: string }, session: string): Promise<void>;
   /** Le code est faux, vu ici : l'échec est compté tout de suite. Rend toujours un refus. */
   unlockAbort(loginId: string, position?: SharedLocationFix | null): Promise<KernelRefusal>;
   lock(session: string): Promise<void>;
@@ -152,13 +155,16 @@ export function createKernelService(params: { readonly transport: KernelTranspor
       const data = fieldsOf(await post(meEndpoints.kernelUnlockStart, { target, startLoginRequest }, session, { answersLate: true }));
       return { loginId: textOf(data.loginId), loginResponse: textOf(data.loginResponse) };
     },
-    unlockFinish: (loginId, finishLoginRequest, session, position = null) => {
+    unlockFinish: (loginId, finishLoginRequest, session, { position = null, recover } = {}) => {
       const finish = async (first: boolean): Promise<KernelGrant> => {
-        const proof = { loginId, finishLoginRequest, ...withFirst(first), ...withPosition(position) };
+        const proof = { loginId, finishLoginRequest, ...withFirst(first), ...withPosition(position), ...(recover === undefined ? {} : { recover }) };
         return decodeGrant(await askAgain(() => post(meEndpoints.kernelUnlockFinish, proof, session, CONCLUDES), wait));
       };
-      // Un dossier s'ouvre sous une session déjà tenue : seule l'ouverture du coffre en pose une.
+      // Un dossier s'ouvre, ou se rouvre avec le code du Kernel, sous une session déjà tenue : seule l'ouverture du coffre en pose une.
       return session === null ? openings.opening(account, finish) : finish(false);
+    },
+    async keepRecoveryKey(copy, session) {
+      await post(meEndpoints.kernelFoldersRecovery, copy, session);
     },
     async unlockAbort(loginId, position = null) {
       try {

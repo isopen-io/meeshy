@@ -46,13 +46,41 @@ async function derive(ikm: Bytes, info: string): Promise<Bytes> {
 /** La KEK d'une porte (`VAULT` ou un dossier), dérivée de l'export_key OPAQUE (64 octets). */
 export const kek = (exportKey: Bytes, target: string): Promise<Bytes> => derive(exportKey, `kek:${target}`);
 
-/** La clé qui scelle celle d'un dossier à code propre : il faut la clé maîtresse ET le code du dossier. */
+/** La clé qui scelle celle d'un dossier à code propre : il faut la clé maîtresse ET le code du dossier. Une copie sous la clé maîtresse seule l'accompagne (`sealRecoveryKey`). */
 export async function ownCategoryWrappingKey(masterKey: Bytes, categoryExportKey: Bytes, category: string): Promise<Bytes> {
   const ikm = concatBytes(masterKey, categoryExportKey);
   try {
     return await derive(ikm, `ck-own:${category}`);
   } finally {
     wipe(ikm);
+  }
+}
+
+/**
+ * La copie de la clé d'un dossier à code propre, sous la clé maîtresse SEULE (#26902) : le code du Kernel suffit alors à
+ * rouvrir ce dossier, donc à lui poser un autre code ou à le lui retirer. Clé dérivée pour ce seul usage (RFC 5869, `info`),
+ * données associées liées au dossier et à l'époque du coffre : elle ne passe ni pour l'enveloppe d'un dossier qui hérite, ni
+ * d'un dossier à l'autre, ni d'un coffre recréé à l'ancien.
+ */
+export const recoveryWrappingKey = (masterKey: Bytes, category: string): Promise<Bytes> => derive(live(masterKey), `ck-recovery:${category}`);
+
+const recoveryAad = (category: string, epoch: number): string => `ck-recovery:${category}:${epoch}:v1`;
+
+export async function sealRecoveryKey(categoryKey: Bytes, masterKey: Bytes, category: string, epoch: number): Promise<string> {
+  const wrapping = await recoveryWrappingKey(masterKey, category);
+  try {
+    return await sealKey(categoryKey, wrapping, recoveryAad(category, epoch));
+  } finally {
+    wipe(wrapping);
+  }
+}
+
+export async function openRecoveryKey(sealed: string, masterKey: Bytes, category: string, epoch: number): Promise<Bytes> {
+  const wrapping = await recoveryWrappingKey(masterKey, category);
+  try {
+    return await openKey(sealed, wrapping, recoveryAad(category, epoch));
+  } finally {
+    wipe(wrapping);
   }
 }
 

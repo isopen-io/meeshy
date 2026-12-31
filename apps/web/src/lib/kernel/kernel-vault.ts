@@ -8,7 +8,7 @@ import { wipe, type Bytes } from './bytes';
 import { NO_ALERT_POSITION, type KernelAlertPositionSource } from './kernel-alert-position';
 import { createKernelApart } from './kernel-apart';
 import { doorMode, doorTarget, proveDoor, proveFolders, proveReturned, withKey, wrapDoor, type KernelCodeDoor } from './kernel-code-door';
-import { kek, ownCategoryWrappingKey, randomKey, unwrapCategoryKey, unwrapMasterKey, VAULT, wrapCategoryKey } from './kernel-crypto';
+import { kek, openRecoveryKey, ownCategoryWrappingKey, randomKey, sealRecoveryKey, unwrapCategoryKey, unwrapMasterKey, VAULT, wrapCategoryKey } from './kernel-crypto';
 import type { KernelDepositHost, KernelDepositRing } from './kernel-deposit-ring';
 import { createKernelKeyRing, type KernelKeys } from './kernel-key-ring';
 import {
@@ -17,6 +17,7 @@ import {
   HOUR_MS,
   KernelCategoryClosed,
   KernelLeftDuringOperation,
+  KernelNotRecoverable,
   newOrigin,
   phaseOf,
   problemOf,
@@ -31,7 +32,7 @@ import { createKernelLibrary, EMPTY_LIBRARY, type KernelLibrary, type KernelLibr
 import type { KernelOpaque } from './kernel-opaque';
 import { KernelRefused, mayHaveBeenApplied, type KernelRefusal } from './kernel-refusal';
 import type { KernelCodeChange, KernelService } from './kernel-service';
-import { KERNEL_FOLDER_ORDER, type KernelAttemptRow, type KernelCategory, type KernelCategoryMode, type KernelCodeFolder, type KernelCodeKind, type KernelCodeProof, type KernelFolder, type KernelGrant, type KernelSeparateFolder, type KernelStatus } from './kernel-wire';
+import { KERNEL_FOLDER_ORDER, type KernelAttemptRow, type KernelCategory, type KernelCategoryMode, type KernelCodeFolder, type KernelCodeKind, type KernelCodeProof, type KernelFolder, type KernelGrant, type KernelRecoverable, type KernelSeparateFolder, type KernelStatus } from './kernel-wire';
 
 export type KernelVaultState = {
   readonly phase: KernelPhase;
@@ -76,6 +77,13 @@ export type KernelVault = {
   create(code: string, codeKind: KernelCodeKind): Promise<KernelCreateOutcome>;
   /** Relit l'état avant tout envoi. Quand un échec de plus détruit, rien ne part sans `lastTryAccepted`. */
   unlock(code: string, category?: KernelCodeFolder | null, options?: { readonly lastTryAccepted?: boolean }): Promise<KernelUnlockOutcome>;
+  recoverable(category: KernelCodeFolder): KernelRecoverable;
+  /**
+   * Le code d'un dossier est oublié (#26902) : celui du KERNEL, un essai réel et compté, rend sa clé. Le dossier ne se montre pas
+   * pour autant : `setOwnCode` ou `removeOwnCode` conclut, `endRecovery` renonce.
+   */
+  recoverFolder(code: string, category: KernelCodeFolder, options?: { readonly lastTryAccepted?: boolean }): Promise<KernelUnlockOutcome>;
+  endRecovery(): void;
   /** Clés et clair effacés AVANT le retour, session serveur révoquée dans la foulée. */
   leave(): Promise<void>;
   lock(): Promise<void>;
@@ -114,6 +122,9 @@ const INITIAL: KernelVaultState = {
   createdWhileLeaving: false,
   creationUnconfirmed: false,
 };
+
+/** Ce qu'un code ouvre : `recover` est celui du Kernel, tapé pour le dossier dont le code est oublié. */
+type KernelOpening = { readonly category: KernelCodeFolder | null; readonly recover: boolean; readonly lastTryAccepted: boolean };
 
 /** Une création tire la clé des quatre dossiers de médias ; celui des éléments gardés naît plus tard. */
 type KernelBirthKeys = { readonly masterKey: Bytes; readonly categories: ReadonlyMap<KernelCategory, Bytes> };
@@ -165,9 +176,12 @@ export function createKernelVault(params: { readonly service: KernelService; rea
   let mustCloseOpaque = false;
   let working = 0;
   let lastRead = 0;
+  /** Rouvert par le code du Kernel, en attente de son nouveau code : sa clé est là, l'écran ne le montre pas encore. */
+  let recovering: KernelCodeFolder | null = null;
 
   const patch = (change: Partial<KernelVaultState>): void => store.setState(change);
-  const publishKeys = (): void => patch({ readable: ring.readable(), expiresAt: ring.expiresAt() });
+  const isShown = (folder: KernelFolder): boolean => folder !== recovering && ring.isReadable(folder);
+  const publishKeys = (): void => patch({ readable: ring.readable().filter(isShown), expiresAt: ring.expiresAt() });
 
   const busy = async <T>(work: () => Promise<T>): Promise<T> => {
     working += 1;
@@ -236,6 +250,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
   /** Efface toute clé et tout manifeste déchiffré ; rend le jeton à révoquer. */
   const forgetKeys = (): string | null => {
     const token = ring.forget();
+    recovering = null;
     deposits?.forget();
     grace.reset();
     library.forget();
@@ -283,6 +298,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
   const servedCategory = (category: KernelFolder) => store.getState().status?.categories.find((row) => row.category === category);
   const servedApart = (folder: KernelFolder) => store.getState().status?.apart.find((row) => row.folder === folder);
   const mode = (category: KernelCodeFolder): KernelCategoryMode => (servedCategory(category) ?? servedApart(category))?.mode ?? 'INHERITED';
+  const recoverable = (category: KernelCodeFolder): KernelRecoverable => (servedCategory(category) ?? servedApart(category))?.recoverable ?? null;
 
   const servedCount = (category: KernelFolder): number | null => (category === KERNEL_KEPT_FOLDER ? store.getState().status?.kept?.itemCount : (servedCategory(category) ?? servedApart(category))?.itemCount) ?? null;
 
@@ -401,14 +417,17 @@ export function createKernelVault(params: { readonly service: KernelService; rea
   const sharesPosition = (): boolean => store.getState().status?.alertPosition === true;
   const attemptPosition = (): SharedLocationFix | null => (sharesPosition() ? alertPosition.known() : null);
 
+  /** Le code d'un dossier ne se compte pas (#26902), sauf devant une passerelle plus ancienne, qui le dit en taisant `recoverable`. */
+  const isCountedOpening = ({ category, recover }: KernelOpening): boolean => category === null || recover || recoverable(category) === null;
+
   /** Un échec compté ailleurs peut avoir fait de cet essai le dernier : le code ne part que sur l'état lu à l'instant. */
-  const heldBack = async (lastTryAccepted: boolean): Promise<KernelUnlockOutcome | null> => {
+  const heldBack = async (opening: KernelOpening): Promise<KernelUnlockOutcome | null> => {
     const read = await readStatus();
     if ('problem' in read) return { kind: 'failed', problem: read.problem };
     const phase = phaseOf(read.status, ring.isOpen(), now());
     if (phase.kind === 'paused') return { kind: 'paused', until: phase.until };
     if (phase.kind === 'destroyed') return { kind: 'destroyed' };
-    return read.status.nextFailureDestroys && !lastTryAccepted ? { kind: 'last-try' } : null;
+    return read.status.nextFailureDestroys && !opening.lastTryAccepted && isCountedOpening(opening) ? { kind: 'last-try' } : null;
   };
 
   /** Ce que l'essai a appris s'affiche sans attendre la relecture : manquée, elle ne tait ni une pause ni une destruction. */
@@ -456,7 +475,45 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     return added;
   };
 
-  const openWith = async (startedAt: number, grant: KernelGrant, exportKey: Bytes, category: KernelCodeFolder | null): Promise<boolean> => {
+  /** La copie s'ouvre avec la clé maîtresse que ce coffre tient déjà : le code tapé n'a servi qu'à la faire rendre. */
+  const openRecovered = async (startedAt: number, grant: KernelGrant, category: KernelCodeFolder): Promise<boolean> => {
+    const { recovery, epoch } = grant;
+    if (recovering !== category) endRecovery();
+    if (recovery === null || recovery.folder !== category || epoch === null) throw new KernelNotRecoverable();
+    const key = await withKey(masterKeyOf(), (masterKey) =>
+      openRecoveryKey(recovery.recoveryKey, masterKey, category, epoch).catch(() => {
+        throw new KernelNotRecoverable();
+      }),
+    );
+    const added = await withKey(key, async (opened) => {
+      recovering = category;
+      return ring.addCategory(startedAt, category, opened, grant.expiresAt);
+    });
+    if (!added) {
+      recovering = null;
+      return false;
+    }
+    publishKeys();
+    if (!isKernelSeparateFolder(category)) deposits?.opened(grant, 'folder');
+    return true;
+  };
+
+  /** Un dossier posé avant #26902, ou par une app plus ancienne, reçoit sa copie à sa première ouverture. Manquée, elle attend la suivante. */
+  const keepRecovery = async (grant: KernelGrant, category: KernelCodeFolder): Promise<void> => {
+    const { epoch } = grant;
+    if (grant.recoverable !== false || epoch === null) return;
+    const wrappedKey = [...grant.categories.map((row) => ({ folder: row.category, wrappedKey: row.wrappedKey })), ...grant.apart].find(({ folder }) => folder === category)?.wrappedKey ?? null;
+    if (wrappedKey === null) return;
+    try {
+      const recoveryKey = await withKey(masterKeyOf(), (masterKey) => withKey(categoryKeyOf(category), (key) => sealRecoveryKey(key, masterKey, category, epoch)));
+      await service.keepRecoveryKey({ folder: category, wrappedKey, recoveryKey }, session());
+    } catch {
+      // Le dossier est ouvert : ce confort-là ne dérange personne.
+    }
+  };
+
+  const openWith = async (startedAt: number, grant: KernelGrant, exportKey: Bytes, { category, recover }: KernelOpening): Promise<boolean> => {
+    if (category !== null && recover) return openRecovered(startedAt, grant, category);
     if (category !== null) return openCategory(startedAt, grant, exportKey, category);
     if (grant.wrappedMasterKey === null) return false;
     return adopt(startedAt, grant, await unwrapAll(exportKey, grant.wrappedMasterKey, grant));
@@ -467,42 +524,51 @@ export function createKernelVault(params: { readonly service: KernelService; rea
    * faux, puis révoquer la session obtenue sans rien en adopter. Sinon elle compterait une ouverture interrompue, et la
    * troisième ferme le Kernel. Une réponse illisible n'est ni l'un ni l'autre : elle ne se déclare jamais fausse.
    */
-  const unlock: KernelVault['unlock'] = (code, category = null, { lastTryAccepted = false } = {}) =>
+  const tryCode = (code: string, opening: KernelOpening): Promise<KernelUnlockOutcome> =>
     busy(() =>
       settled(async () => {
-        const opening = await openWithCode(code, category, lastTryAccepted);
+        const outcome = await openWithCode(code, opening);
         // Le code était juste, et une panne a rendu sa place : rien n'est compté, l'ouverture entière se refait, une fois.
-        return opening === 'attempt-lost' ? orSilent(await openWithCode(code, category, lastTryAccepted)) : opening;
+        return outcome === 'attempt-lost' ? orSilent(await openWithCode(code, opening)) : outcome;
       }),
     );
+  const unlock: KernelVault['unlock'] = (code, category = null, { lastTryAccepted = false } = {}) => tryCode(code, { category, recover: false, lastTryAccepted });
+  const recoverFolder: KernelVault['recoverFolder'] = (code, category, { lastTryAccepted = false } = {}) => tryCode(code, { category, recover: true, lastTryAccepted });
   const orSilent = (opening: KernelUnlockOutcome | 'attempt-lost'): KernelUnlockOutcome => (opening === 'attempt-lost' ? { kind: 'failed', problem: 'no-answer' } : opening);
 
-  const openWithCode = async (code: string, category: KernelCodeFolder | null, lastTryAccepted: boolean): Promise<KernelUnlockOutcome | 'attempt-lost'> => {
+  const openWithCode = async (code: string, opening: KernelOpening): Promise<KernelUnlockOutcome | 'attempt-lost'> => {
     const left: KernelUnlockOutcome = { kind: 'failed', problem: 'locked' };
     if (isAway || isRetired) return left;
     const startedAt = ring.epoch();
     const hasLeft = (): boolean => ring.epoch() !== startedAt;
+    const { category, recover } = opening;
     const held = category === null ? null : ring.session(now());
+    // Rouvrir un dossier se fait dans la session tenue : sans elle, la clé maîtresse n'est plus là pour ouvrir la copie.
+    if (recover && held === null) return left;
     let orphan: string | null = null;
+    let copyOf: KernelGrant | null = null;
     try {
-      const [refused, login] = await Promise.all([heldBack(lastTryAccepted), opaque.startLogin(code)]);
+      const [refused, login] = await Promise.all([heldBack(opening), opaque.startLogin(code)]);
       if (refused !== null) return refused;
       if (hasLeft()) return left;
-      const started = await service.unlockStart(category ?? VAULT, login.request, held);
+      const started = await service.unlockStart(recover ? VAULT : (category ?? VAULT), login.request, held);
       const done = await opaque.finishLogin(code, login.state, started.loginResponse);
       if (done === null) {
         const refusal = await service.unlockAbort(started.loginId, attemptPosition());
         return hasLeft() ? left : outcomeOf(refusal);
       }
       const opened = await withKey(done.exportKey, async (exportKey) => {
-        const grant = await service.unlockFinish(started.loginId, done.finishRequest, held, attemptPosition());
+        const grant = await service.unlockFinish(started.loginId, done.finishRequest, held, { position: attemptPosition(), ...(recover && category !== null ? { recover: category } : {}) });
         orphan = grant.sessionToken === held ? null : grant.sessionToken;
-        return !hasLeft() && (await openWith(startedAt, grant, exportKey, category));
+        const isOpened = !hasLeft() && (await openWith(startedAt, grant, exportKey, opening));
+        if (isOpened && category !== null && !recover) copyOf = grant;
+        return isOpened;
       });
       if (opened) {
         orphan = null;
         store.setState(({ codesAccepted }) => ({ codesAccepted: codesAccepted + 1 }));
       }
+      if (copyOf !== null && category !== null && !hasLeft()) await keepRecovery(copyOf, category);
       if (!hasLeft()) await refresh();
       if (opened) convertDeposits();
       return opened ? { kind: 'opened' } : left;
@@ -544,7 +610,10 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     const response = await service.codeStart(doorTarget(door), registration.request, token);
     const finished = await opaque.finishRegistration(code, registration.state, response);
     const wrappedKey = await withKey(finished.exportKey, (exportKey) => wrapDoor(door, exportKey));
-    const change: KernelCodeChange = { target: doorTarget(door), mode: doorMode(door), registrationRecord: finished.record, wrappedKey };
+    const epoch = store.getState().status?.vault?.epoch ?? null;
+    // Le code du Kernel pourra remplacer celui-ci s'il s'oublie (#26902). Sans copie, la passerelle efface l'ancienne.
+    const copy = door.category === null || epoch === null ? {} : { recoveryKey: await sealRecoveryKey(door.key, door.masterKey, door.category, epoch) };
+    const change: KernelCodeChange = { target: doorTarget(door), mode: doorMode(door), registrationRecord: finished.record, wrappedKey, ...copy };
     const login = await opaque.startLogin(code);
     const trial = await service.codeTrial(change, login.request, token);
     const proof = trial === null ? null : await proveDoor({ door, trial, code, state: login.state, opaque });
@@ -632,8 +701,24 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     return problem;
   };
 
-  const setOwnCode = (code: string, category: KernelCodeFolder) => (isKernelCategory(category) ? attempt(poseOwn(code, category)) : setApartCode(code, category));
-  const removeOwnCode = (category: KernelCodeFolder) => (isKernelCategory(category) ? attempt(returnOwn(category)) : removeApartCode(category));
+  /** Conclue, la reprise d'un dossier au code oublié le montre ; refusée, elle attend un autre choix. */
+  const concluding = async (category: KernelCodeFolder, change: Promise<KernelProblem | null>): Promise<KernelProblem | null> => {
+    const problem = await change;
+    if (problem === null && recovering === category) {
+      recovering = null;
+      publishKeys();
+    }
+    return problem;
+  };
+  const setOwnCode = (code: string, category: KernelCodeFolder) => concluding(category, isKernelCategory(category) ? attempt(poseOwn(code, category)) : setApartCode(code, category));
+  const removeOwnCode = (category: KernelCodeFolder) => concluding(category, isKernelCategory(category) ? attempt(returnOwn(category)) : removeApartCode(category));
+
+  const endRecovery = (): void => {
+    if (recovering === null) return;
+    const folder = recovering;
+    recovering = null;
+    closeCategories([folder]);
+  };
 
   return {
     store,
@@ -672,8 +757,11 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     },
     now,
     mode,
-    isReadable: ring.isReadable,
-    mayKeep: (category) => (category === KERNEL_KEPT_FOLDER ? ring.isOpen() : ring.isReadable(category)),
+    isReadable: isShown,
+    mayKeep: (category) => (category === KERNEL_KEPT_FOLDER ? ring.isOpen() : isShown(category)),
+    recoverable,
+    recoverFolder,
+    endRecovery,
     refresh,
     create,
     unlock,
@@ -712,7 +800,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     },
     categoryEntered: grace.entered,
     categoryLeft(category) {
-      grace.left(category, now(), mode(category) === 'OWN_CODE' && ring.isReadable(category));
+      grace.left(category, now(), mode(category) === 'OWN_CODE' && isShown(category));
     },
     nextGraceDeadline: grace.nextDeadline,
     changeVaultCode,
