@@ -171,7 +171,7 @@ final class KernelAddWithoutCodeDevicesTests: XCTestCase {
 
     func test_aCutMessage_isFinishedByTheCode() async throws {
         let phone = try await readyPhone()
-        phone.gateway.cut("PUT /me/kernel/deposits/:id/parts/:n")
+        phone.gateway.cut("PUT /me/kernel/deposits/:id/parts/:n", times: KernelDepositSender.tries)
         await phone.add(try KernelKeptVaultTests.parcel(KernelKeptVaultTests.message("Coupé")))
         phone.gateway.refuse("POST /me/kernel/deposits", 409, "KERNEL_DEPOSIT_INBOX_FULL")
 

@@ -44,12 +44,14 @@ extension KernelVaultModel {
             let rows = removableDeposits(in: category)
             for row in rows where row.wrappedDek != nil {
                 guard try await !stillUnreadable([row], in: category, since: startedAt).isEmpty else { continue }
+                await KernelPartsUpkeep(model: self).forget([row.id])
                 try await service.deleteItem(itemId: row.id, session: token)
                 guard epoch == startedAt else { return }
                 withdraw([row.id], from: category)
             }
             for batch in KernelDepositRing.batches(rows.filter { $0.wrappedDek == nil }) {
                 let unreadable = try await stillUnreadable(batch, in: category, since: startedAt)
+                await KernelPartsUpkeep(model: self).forget(unreadable.map(\.id))
                 try await deposits.discard(unreadable, session: token)
                 guard epoch == startedAt else { return }
                 withdraw(Set(unreadable.map(\.id)), from: category)

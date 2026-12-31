@@ -55,7 +55,7 @@ extension KernelService: KernelDepositSending {
     }
 
     public func uploadDepositPart(id: String, index: Int, bytes: Data, token: String) async throws {
-        _ = try await send(MeEndpoint.kernelDepositsByIdPartsByN(id: id, n: String(index)), method: "PUT", raw: bytes, depositToken: token)
+        _ = try await carryPart(MeEndpoint.kernelDepositsByIdPartsByN(id: id, n: String(index)), method: "PUT", raw: bytes, depositToken: token)
     }
 
     public func commitDeposit(id: String, token: String) async throws {
@@ -122,15 +122,19 @@ public struct KernelDepositSender: Sendable {
         /// `false` : on y a renoncé en route.
         let isWanted: @Sendable () -> Bool
         let started: @Sendable (KernelDepositTicket) -> Void
+        /// Une part scellée que la passerelle tient désormais : son élément, son rang, ses octets.
+        let uploaded: @Sendable @concurrent (String, Int, Data) async -> Void
         /// Relu juste avant de valider. `false` : rien n'est gardé.
         let mayCommit: @Sendable @concurrent () async -> Bool
 
         public init(goOn: @escaping @Sendable @concurrent () async throws -> Void = {}, isWanted: @escaping @Sendable () -> Bool = { true },
                     started: @escaping @Sendable (KernelDepositTicket) -> Void = { _ in },
+                    uploaded: @escaping @Sendable @concurrent (String, Int, Data) async -> Void = { _, _, _ in },
                     mayCommit: @escaping @Sendable @concurrent () async -> Bool = { true }) {
             self.goOn = goOn
             self.isWanted = isWanted
             self.started = started
+            self.uploaded = uploaded
             self.mayCommit = mayCommit
         }
     }
@@ -141,8 +145,14 @@ public struct KernelDepositSender: Sendable {
     }
 
     private let service: any KernelDepositSending
+    /// L'attente avant de renvoyer une part coupée ; les témoins la rendent immédiate.
+    private let replayPause: @Sendable @concurrent (Int) async throws -> Void
 
-    public init(service: any KernelDepositSending = KernelService.shared) { self.service = service }
+    public init(service: any KernelDepositSending = KernelService.shared,
+                replayPause: @escaping @Sendable @concurrent (Int) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
+        self.service = service
+        self.replayPause = replayPause
+    }
 
     /// Rejouer le même élément ne le double pas : la passerelle le reconnaît à son sceau. Un jeton perdu se redemande UNE fois.
     @concurrent public func send(_ job: Job, _ steps: Steps = Steps()) async throws -> Outcome {
@@ -175,10 +185,7 @@ public struct KernelDepositSender: Sendable {
 
     private func finish(_ job: Job, _ steps: Steps, id: String, token: String) async throws -> Outcome {
         do {
-            for part in 0..<job.request.partCount {
-                try await check(steps)
-                try await service.uploadDepositPart(id: id, index: part, bytes: try job.sealPart(part), token: token)
-            }
+            try await sendParts(of: job, steps, id: id, token: token)
             try await check(steps)
         } catch {
             if Task.isCancelled || !steps.isWanted() { await abandon(id, token: token, steps) }
@@ -190,6 +197,41 @@ public struct KernelDepositSender: Sendable {
         }
         try await Task { [service] in try await service.commitDeposit(id: id, token: token) }.value
         return .kept(id: id)
+    }
+
+    /// Les parts envoyées en même temps.
+    static let width = 3
+    /// Les envois d'une même part, coupures comprises.
+    static let tries = 3
+
+    /// Un échec arrête les autres, et n'est rendu qu'une fois toutes retombées : rien ne part encore quand l'ajout s'abandonne.
+    private func sendParts(of job: Job, _ steps: Steps, id: String, token: String) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            let count = job.request.partCount
+            for part in 0..<count {
+                if part >= Self.width { try await group.next() }
+                group.addTask {
+                    try await check(steps)
+                    let sealed = try job.sealPart(part)
+                    try await upload(sealed, as: part, of: id, token: token, steps)
+                    await steps.uploaded(id, part, sealed)
+                }
+            }
+            try await group.waitForAll()
+        }
+    }
+
+    /// Une coupure ne perd que la part en route : la même repart, celles déjà reçues restent. Un refus de la passerelle, lui, remonte.
+    private func upload(_ sealed: Data, as part: Int, of id: String, token: String, _ steps: Steps) async throws {
+        for attempt in 1..<Self.tries {
+            do {
+                return try await service.uploadDepositPart(id: id, index: part, bytes: sealed, token: token)
+            } catch let cut as URLError where cut.code != .cancelled {
+                try await replayPause(attempt)
+                try await check(steps)
+            }
+        }
+        try await service.uploadDepositPart(id: id, index: part, bytes: sealed, token: token)
     }
 
     /// Un ajout abandonné s'efface de la passerelle ; sinon elle le balaie, son jeton expiré.

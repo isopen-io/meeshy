@@ -16,6 +16,7 @@ struct KernelViewerView: View {
     @State private var failed = false
     @State private var attempt = 0
     @State private var progress: Double?
+    @State private var waits = false
     @State private var exporting: KernelExport?
     @State private var confirmsDelete = false
     @State private var refusal: String?
@@ -25,7 +26,8 @@ struct KernelViewerView: View {
         NavigationStack {
             Group {
                 if let data { KernelContentView(data: data, manifest: entry.manifest) }
-                else { transfer }
+                else if failed || waits { transfer }
+                else { Color.clear }
             }
             .modifier(KernelDepositMention(isDeposit: entry.row.isDeposit))
             .navigationTitle(entry.manifest.shownName)
@@ -50,6 +52,10 @@ struct KernelViewerView: View {
         }
         .modifier(KernelRefusalAlert(message: $refusal))
         .task(id: attempt) { await load() }
+        .task {
+            guard await cancellableSleep(for: KernelViewerCopy.patience) else { return }
+            waits = true
+        }
         .onDisappear { data = nil }
         .modifier(KernelPrivacyShield())
     }
@@ -73,16 +79,13 @@ struct KernelViewerView: View {
     private var transfer: some View {
         VStack(spacing: MeeshySpacing.md) {
             MeeshyMediaTransferControl(state: failed ? .failed : .downloading(progress: progress), isPlayable: false,
-                                       caption: MediaFormat.bytes(Int64(entry.manifest.plainSize)), size: .s48,
+                                       size: .s48,
                                        onRetry: { attempt += 1 })
                 .accessibilityIdentifier("kernel.viewer.transfer")
-            if failed {
-                Text(KernelViewerCopy.failed)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .transition(.opacity)
-            }
+            Text(failed ? KernelViewerCopy.failed : KernelViewerCopy.downloading(entry.manifest.plainSize))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
         .padding(MeeshySpacing.xl)
     }
@@ -105,6 +108,14 @@ struct KernelViewerView: View {
 }
 
 enum KernelViewerCopy {
+    /// En deçà, une ouverture ne montre aucune attente.
+    static let patience: Duration = .milliseconds(300)
+
+    /// Ce que fait l'anneau : la pièce n'est pas sur l'iPhone, elle arrive.
+    static func downloading(_ plainSize: Int) -> String {
+        [String(localized: "common.downloading", defaultValue: "Téléchargement…", bundle: .main), MediaFormat.bytes(Int64(plainSize))].joined(separator: " ")
+    }
+
     static var failed: String {
         String(localized: "kernel.viewer.error", defaultValue: "Impossible d'ouvrir ce fichier")
     }
@@ -125,7 +136,7 @@ struct KernelContentView: View {
     var body: some View {
         let mime = manifest.mimeType
         if mime.hasPrefix("image/"), let image = UIImage(data: data) {
-            Image(uiImage: image).resizable().scaledToFit()
+            KernelZoomablePicture(image: image)
         } else if mime == "application/pdf" {
             KernelPDFView(data: data)
         } else if mime.hasPrefix("audio/") {
@@ -141,6 +152,38 @@ struct KernelContentView: View {
                              art: .none, size: .compact)
         }
     }
+}
+
+/// Une photo qui se pince, se déplace et s'agrandit d'un double toucher dès qu'elle paraît, sous la même loi que les galeries.
+struct KernelZoomablePicture: View {
+    let image: UIImage
+    @State private var zoom = MediaZoomState()
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
+
+    var body: some View {
+        Image(uiImage: image)
+            .resizable()
+            .scaledToFit()
+            .scaleEffect(zoom.scale)
+            .offset(zoom.offset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .clipped()
+            .gesture(MagnificationGesture()
+                .onChanged { zoom = zoom.pinching($0) }
+                .onEnded { _ in meeshyWithMotion(.rise, reduceMotion: reduceMotion) { zoom = zoom.pinchEnded() } })
+            .highPriorityGesture(DragGesture(minimumDistance: 1)
+                .onChanged { zoom = zoom.panning($0.translation) }
+                .onEnded { _ in zoom = zoom.panEnded() }, including: zoom.isZoomed ? .all : .subviews)
+            .onTapGesture(count: 2, perform: toggle)
+            .accessibilityAddTraits(.isImage)
+            .accessibilityAction(named: Text(String(localized: "a11y.main.gallery.zoomToggle", bundle: .main))) { toggle() }
+    }
+
+    private func toggle() { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { zoom = zoom.doubleTapped() } }
 }
 
 private struct KernelZipContent: View {

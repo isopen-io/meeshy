@@ -73,6 +73,7 @@ final class DependencyContainer {
         // pas DependencyContainer (qui est app-side).
         wireAccountStoreSwitch()
         wireOutboxLogoutHook()
+        wireKernelSessionLoss()
         wireRetainedAccountsSweep()
 
         Self.mirrorServedMessages(router: router)
@@ -273,7 +274,10 @@ final class DependencyContainer {
         let accounts = Set(retained.map(\.userId))
         OfflineQueue.purgePendingCommentMedia(keepingOwners: accounts)
         // Leurs ajouts au Kernel en attente, chiffrés mais datés et mesurables (#22949).
-        Task { await KernelKeepQueue.shared.keepOnly(accounts) }
+        Task {
+            await KernelKeepQueue.shared.keepOnly(accounts)
+            await KernelSealedParts.shared.keepOnly(accounts)
+        }
         MessageStoreRouter.sweepDormantAccountStores(
             in: storeDirectory,
             keeping: storeRouter.openAccountFileNames
@@ -429,6 +433,14 @@ final class DependencyContainer {
     /// qu'il restait des lignes outbox non envoyées.
     static func shouldSurfaceOutboxLossToast(sessionWasInvalidated: Bool, pendingCount: Int) -> Bool {
         sessionWasInvalidated && pendingCount > 0
+    }
+
+    /// Une session close par le serveur efface les parts scellées du Kernel (#26933). Sans changer de file : le compte s'efface
+    /// juste après ce signal.
+    private func wireKernelSessionLoss() {
+        AuthManager.shared.sessionInvalidated
+            .sink { MainActor.assumeIsolated { _ = KernelBackgroundKeep.shared.sessionInvalidated() } }
+            .store(in: &cancellables)
     }
 
     /// Pattern calqué sur `ConversationAudioCoordinator.wireAuthLogoutHook` :

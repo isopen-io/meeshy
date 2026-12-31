@@ -104,7 +104,7 @@ final class KernelMediaLookup {
 
     private func content(of line: Line) async -> KernelObject? {
         let manifest = KernelManifest(name: "", mimeType: line.mimeType, plainSize: line.size)
-        guard let content = try? await model.content(of: KernelEntry(id: line.row.id, row: line.row, manifest: manifest)) else { return nil }
+        guard let content = try? await model.content(of: KernelEntry(id: line.row.id, row: line.row, manifest: manifest), fromGateway: true) else { return nil }
         return try? await KernelIncoming.object(of: content)
     }
 
