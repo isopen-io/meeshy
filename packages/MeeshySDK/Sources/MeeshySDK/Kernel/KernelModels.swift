@@ -99,7 +99,7 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     /// Cette passerelle sait garder un message, que le Kernel existe ou non. `false` : l'entrée « Ajouter au Kernel » est ABSENTE.
     public var keepsMessages: Bool { supportedFolders?.contains(KernelKept.folder) ?? false }
 
-    /// Ce compte peut exporter hors du Kernel (#26949) : Ambassadeur du jeu ou plus, ou administrateur de la plateforme.
+    /// Ce compte peut exporter hors du Kernel (#26949) : Ambassadeur du jeu ou plus, ou modérateur de la plateforme et au-dessus.
     /// `false` aussi d'une passerelle plus ancienne : l'export est ABSENT.
     public var allowsExport: Bool { mayExport ?? false }
 
