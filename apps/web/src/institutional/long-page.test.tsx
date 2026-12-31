@@ -118,7 +118,7 @@ describe('Pages longues — le gabarit rendu', () => {
   });
 
   test('la date et la durée de lecture suivent le titre', () => {
-    expect(html).toMatch(/<h1 class="inst-h1">Politique de confidentialité<\/h1><p class="inst-meta"><span>Dernière mise à jour : 29 décembre 2026<\/span><span>\d+ min de lecture<\/span><\/p>/);
+    expect(html).toMatch(/<h1 class="inst-h1">Politique de confidentialité<\/h1><p class="inst-meta"><span>Dernière mise à jour : 31 décembre 2026<\/span><span>\d+ min de lecture<\/span><\/p>/);
   });
 
   test('le titre de page n’emploie plus `text-screen`', () => {
