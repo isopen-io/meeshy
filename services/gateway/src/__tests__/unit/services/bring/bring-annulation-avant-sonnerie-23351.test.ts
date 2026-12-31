@@ -1,10 +1,13 @@
 /**
  * #23351 — une annulation du Bring avant sa sonnerie l'empêche de sonner, et ne s'annonce pas.
  *
- * Un second appui rend le `bringId` (200) avant que le premier envoi ait sonné ; l'expéditeur
+ * Juste avant que le premier envoi ne marque « a sonné », l'expéditeur (ou le destinataire)
  * l'annule aussitôt. La phase « en attente » (#23346) arbitre : l'arrêt y pose « arrêté », donc
  * l'envoi ne passe jamais à « a sonné ». Et puisque l'arrêt y a LU « en attente », rien n'a
  * sonné : aucun « Bring arrêté » ne part, ni en socket ni en push, vers personne.
+ *
+ * L'identifiant est lu sur la clé `bring:rang:` interceptée, à cet instant précis : un second
+ * appui ne le rendrait plus pendant « en attente » (#14468 — il attend la sonnerie, ou rend 503).
  *
  * @jest-environment node
  */
@@ -13,17 +16,16 @@ import { sendBring, stopBring } from '../../../../services/bring/bringService';
 import { AUTRE, MOI } from '../../../helpers/relation-app';
 import { world } from '../../../helpers/bring-world';
 
-type Interleaved = { readonly second: unknown; readonly cancel: unknown };
+type Interleaved = { readonly cancel: unknown };
 
-/** Juste avant que le premier envoi ne marque « a sonné » : un second appui, puis l'annulation de ce qu'il a rendu. */
-async function secondTapThenCancel(actor: (bringId: string) => string) {
+/** Juste avant que le premier envoi ne marque « a sonné » : l'annulation de ce Bring, identifié par sa clé. */
+async function cancelBeforeRinging(actor: (bringId: string) => string) {
   const w = world();
   const seen: Interleaved[] = [];
   const hooked = { ...w.cache, setStrict: async (k: string, v: string) => {
     if (k.startsWith('bring:rang:') && seen.length === 0) {
-      const second = await sendBring(w.deps, MOI, AUTRE);
-      const bringId = second.ok ? second.data.bringId : '';
-      seen.push({ second, cancel: await stopBring(w.deps, actor(bringId), bringId) });
+      const bringId = k.slice('bring:rang:'.length);
+      seen.push({ cancel: await stopBring(w.deps, actor(bringId), bringId) });
     }
     await w.cache.setStrict(k, v);
   } };
@@ -31,16 +33,15 @@ async function secondTapThenCancel(actor: (bringId: string) => string) {
   return { ...w, first, seen: seen[0] };
 }
 
-describe('#23351 — second appui puis annulation avant la sonnerie', () => {
-  it('le second appui rend le même Bring (200) et l’annulation réussit (200)', async () => {
-    const { seen } = await secondTapThenCancel(() => MOI);
+describe('#23351 — annulation avant la sonnerie', () => {
+  it('l’annulation réussit (200)', async () => {
+    const { seen } = await cancelBeforeRinging(() => MOI);
 
-    expect(seen.second).toMatchObject({ ok: true, status: 200 });
     expect(seen.cancel).toMatchObject({ ok: true, status: 200, data: { stopped: true } });
   });
 
   it('rien ne sonne : le premier envoi n’émet ni bring:ring ni push de sonnerie', async () => {
-    const { first, emits, pushes } = await secondTapThenCancel(() => MOI);
+    const { first, emits, pushes } = await cancelBeforeRinging(() => MOI);
 
     expect(first).toMatchObject({ ok: false, status: 404 });
     expect(emits.filter((e) => e.endsWith(':bring:ring'))).toEqual([]);
@@ -48,14 +49,14 @@ describe('#23351 — second appui puis annulation avant la sonnerie', () => {
   });
 
   it('rien n’ayant sonné, aucun « Bring arrêté » ne part, ni en socket ni en push, vers personne', async () => {
-    const { emits, pushes } = await secondTapThenCancel(() => MOI);
+    const { emits, pushes } = await cancelBeforeRinging(() => MOI);
 
     expect(emits).toEqual([]);
     expect(pushes).toEqual([]);
   });
 
   it('un arrêt par le destinataire qui tient déjà l’identifiant, avant la sonnerie, reste muet lui aussi', async () => {
-    const { first, emits, pushes } = await secondTapThenCancel(() => AUTRE);
+    const { first, emits, pushes } = await cancelBeforeRinging(() => AUTRE);
 
     expect(first).toMatchObject({ ok: false, status: 404 });
     expect(emits).toEqual([]);
@@ -63,7 +64,7 @@ describe('#23351 — second appui puis annulation avant la sonnerie', () => {
   });
 
   it('le décompte du jour est rendu et rien ne reste en cache', async () => {
-    const { released, cache } = await secondTapThenCancel(() => MOI);
+    const { released, cache } = await cancelBeforeRinging(() => MOI);
 
     expect(released).toHaveLength(1);
     expect([...cache.store.keys()].filter((k) => !k.startsWith('bring:phase:'))).toEqual([]);
@@ -72,13 +73,13 @@ describe('#23351 — second appui puis annulation avant la sonnerie', () => {
 
 describe('#23953 — l’envoi annulé avant sa sonnerie se dit « annulé », pas « introuvable »', () => {
   it('le premier envoi rend 404 BRING_CANCELLED : le client qui le connaît se tait, un ancien lit le 404 d’avant', async () => {
-    const { first } = await secondTapThenCancel(() => MOI);
+    const { first } = await cancelBeforeRinging(() => MOI);
 
     expect(first).toMatchObject({ ok: false, status: 404, code: 'BRING_CANCELLED' });
   });
 
   it('un arrêt par le destinataire avant la sonnerie se lit de même : rien n’a sonné, rien ne s’annonce', async () => {
-    const { first } = await secondTapThenCancel(() => AUTRE);
+    const { first } = await cancelBeforeRinging(() => AUTRE);
 
     expect(first).toMatchObject({ ok: false, status: 404, code: 'BRING_CANCELLED' });
   });
