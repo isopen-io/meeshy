@@ -12,7 +12,7 @@ La spécification fait foi : `docs/superpowers/specs/2026-12-24-kernel-depot-san
 - **Le jeton de dépôt n'ouvre rien.** Il écrit, valide ou abandonne UN élément du compte authentifié, et l'état du coffre se relit à chaque appel.
 - **La boîte compte aussi les dépôts en cours, à leur taille déclarée.** Sinon vingt déclarations sans un octet rempliraient le quota, et avec lui le parcours du code.
 - **Les anciens clients ne voient aucune ligne `DEPOSITED`** (en-tête `X-Kernel-Deposits: 1`). Une notification le leur dit, au plus une fois par jour ; elle n'empêche jamais d'ouvrir.
-- **`KERNEL_DEPOSIT_ENABLED` est fermé par défaut** et ne coupe que la création : ce qui est déposé reste lisible et retirable. Avant de l'ouvrir, rejouer la migration nommée des index du Kernel et vérifier qu'aucune instance plus ancienne ne sert l'environnement.
+- **`KERNEL_DEPOSIT_ENABLED` était fermé par défaut** (ouvert depuis le 2026-12-31, #26565) et ne coupe que la création : ce qui est déposé reste lisible et retirable. Avant de l'ouvrir, rejouer la migration nommée des index du Kernel et vérifier qu'aucune instance plus ancienne ne sert l'environnement.
 - **On revient en arrière par l'interrupteur, pas par l'image.** Une image d'avant n'est possible qu'après `node dist/src/services/kernel/kernelDepositRollbackCli.js`, qui efface les dépôts en cours et sort en erreur tant qu'il reste un élément déposé.
 
 **Preuve de concurrence.** `kernel-deposit-mongo.test.ts` tourne contre un vrai `mongod` 8.0 en jeu de réplicas (`describeWithMongod`). Retirer la condition d'une des écritures y fait rougir un témoin. Sans le binaire, la suite se saute en local et échoue en CI.

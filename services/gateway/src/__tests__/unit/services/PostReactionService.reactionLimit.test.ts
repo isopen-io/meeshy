@@ -18,8 +18,19 @@ const USER_ID = '507f1f77bcf86cd799439012';
 
 function makePrisma(existingReactionCount: number) {
   return {
+    // La garde de blocage (#14278) relit le post par la loi des auteurs
+    // portés : un post ordinaire, sans source ni copie, aucun blocage.
+    user: { findFirst: jest.fn<any>().mockResolvedValue(null) },
     post: {
-      findUnique: jest.fn<any>().mockResolvedValue({ id: POST_ID, deletedAt: null })
+      findUnique: jest.fn<any>().mockResolvedValue({ id: POST_ID, deletedAt: null }),
+      findFirst: jest.fn<any>().mockResolvedValue({
+        id: POST_ID,
+        authorId: '507f1f77bcf86cd799439013',
+        repostOfId: null,
+        originalRepostOfId: null,
+        snapshotAuthorId: null,
+      }),
+      findMany: jest.fn<any>().mockResolvedValue([]),
     },
     postReaction: {
       findFirst: jest.fn<any>().mockResolvedValue(null),

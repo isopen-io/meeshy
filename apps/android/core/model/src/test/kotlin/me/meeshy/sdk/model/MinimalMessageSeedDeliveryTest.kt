@@ -15,16 +15,18 @@ class MinimalMessageSeedDeliveryTest {
         conversationId = "c1",
         senderId = "u1",
         createdAt = "2026-06-01T10:00:00.000Z",
-        body = "Hello",
+        body = "Petit message texte",
+        content = "Hello",
+        originalLanguage = "en",
     )
 
     @Test
     fun `une ligne semee par un push reste une graine, quel que soit ce que ce push savait du message`() {
         val pushes = listOf(
             newMessage,
-            newMessage.copy(type = "message_reply", body = "Bonjour"),
-            newMessage.copy(senderId = null, createdAt = null),
-            newMessage.copy(notificationLocKey = "push.protected.viewOnce"),
+            newMessage.copy(type = "message_reply", content = "Bonjour", originalLanguage = "fr"),
+            newMessage.copy(effectFlags = 8),
+            newMessage.copy(originalLanguage = null),
         )
 
         val seeds = pushes.map { checkNotNull(MinimalMessageSeed.fromPush(it)).toApiMessage() }

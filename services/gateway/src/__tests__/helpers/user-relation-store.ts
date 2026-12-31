@@ -8,7 +8,7 @@
  *   l'erreur `P2002` de Prisma, c'est ce qui fait tomber un écrivain qui
  *   croirait la paire absente sans le vérifier ;
  * - le `where` d'un `updateMany` (donc la garde de concurrence optimiste) ;
- * - `transitions: { push }` sur le type composite ;
+ * - `transitions: { push }` / `{ set }` et l'affectation d'un tableau sur le type composite ;
  * - le `where` d'un `update` ou d'un `deleteMany` de demande (statut compris) :
  *   une écriture conditionnelle qui ne trouve plus sa ligne rend `P2025`.
  * Toute forme dont il ne sait rien JETTE, comme `findFirstHonouringWhere`.
@@ -117,11 +117,22 @@ export function relationStore(seed: { friendRequests?: readonly Row[]; relations
       const matched = state.relations.filter((row) => matchesMongoWhere(row, args.where));
       matched.forEach((row) => {
         Object.entries(args.data).forEach(([key, value]) => {
+          if (Array.isArray(value)) {
+            row[key] = [...value];
+            return;
+          }
           if (typeof value === 'object' && value !== null && !(value instanceof Date)) {
             const push = (value as { push?: unknown[] }).push;
-            if (!Array.isArray(push)) unsupported(`data.${key}`);
-            row[key] = [...((row[key] as unknown[]) ?? []), ...(push as unknown[])];
-            return;
+            if (Array.isArray(push)) {
+              row[key] = [...((row[key] as unknown[]) ?? []), ...(push as unknown[])];
+              return;
+            }
+            const set = (value as { set?: unknown[] }).set;
+            if (Array.isArray(set)) {
+              row[key] = [...set];
+              return;
+            }
+            unsupported(`data.${key}`);
           }
           row[key] = value;
         });

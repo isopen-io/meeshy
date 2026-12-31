@@ -196,33 +196,54 @@ extension ConversationView {
     /// already shows ONLY the matching bubbles (term highlighted, via the
     /// MessageStore `.search` window). We no longer blur the conversation nor
     /// list mini-cards — just a slim, non-interactive banner announcing the
-    /// match count (or the empty / searching state).
+    /// match count (or the empty / searching state), and the way further when
+    /// the server has more.
     @ViewBuilder
     var searchResultsBanner: some View {
-        let count = viewModel.searchResults.count
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: (count == 0 && !viewModel.isSearching) ? "magnifyingglass" : "text.magnifyingglass")
-                .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-            Text(searchBannerLabel(count: count, searching: viewModel.isSearching))
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
-                .lineLimit(1)
+        let state = ConversationSearchBannerState(count: viewModel.searchResults.count, isSearching: viewModel.isSearching, hasMore: viewModel.searchHasMore)
+        if let label = searchBannerLabel(state.announcement) {
+            HStack(spacing: MeeshySpacing.xsPlus) {
+                Image(systemName: state.announcement == .nothingFound ? "magnifyingglass" : "text.magnifyingglass")
+                    .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
+                Text(label)
+                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundColor(theme.textSecondary)
+            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.vertical, MeeshySpacing.xsPlus)
+            .meeshyGlass(in: Capsule(), tone: .theme)
+            .shadow(color: .black.opacity(MeeshyOpacity.subtle), radius: 3, y: 1)
+            .padding(.top, MeeshySpacing.xsPlus)
+            .allowsHitTesting(false)
         }
-        .foregroundColor(theme.textSecondary)
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.xsPlus)
-        .meeshyGlass(in: Capsule(), tone: .theme)
-        .shadow(color: .black.opacity(MeeshyOpacity.subtle), radius: 3, y: 1)
+        if state.offersFurther { searchFurtherButton }
+    }
+
+    /// Un fil filtré trop court ne défile pas, et une page ratée se redemande : la suite a aussi son bouton.
+    private var searchFurtherButton: some View {
+        Button {
+            Task { await viewModel.loadMoreSearchResults() }
+        } label: {
+            Text(String(localized: "search.messages.further", defaultValue: "Chercher plus loin", bundle: .main))
+                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                .foregroundStyle(Color(hex: accentColor))
+                .padding(.horizontal, MeeshySpacing.md)
+                .frame(minHeight: 44)
+                .contentShape(Capsule())
+                .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
+        }
+        .buttonStyle(MeeshyPointerButtonStyle())
         .padding(.top, MeeshySpacing.xsPlus)
     }
 
-    private func searchBannerLabel(count: Int, searching: Bool) -> String {
-        if searching && count == 0 {
-            return String(localized: "conversation.view.search.searching", defaultValue: "Recherche…", bundle: .main)
+    private func searchBannerLabel(_ announcement: ConversationSearchBannerState.Announcement?) -> String? {
+        switch announcement {
+        case .searching: String(localized: "conversation.view.search.searching", defaultValue: "Recherche…", bundle: .main)
+        case .nothingFound: String(localized: "conversation.view.search.no_results", defaultValue: "Aucun résultat", bundle: .main)
+        case .found(let count): String.localizedStringWithFormat(String(localized: "conversation.view.search.results_count", bundle: .main), count)
+        case nil: nil
         }
-        if count == 0 {
-            return String(localized: "conversation.view.search.no_results", defaultValue: "Aucun résultat", bundle: .main)
-        }
-        return String.localizedStringWithFormat(String(localized: "conversation.view.search.results_count", bundle: .main), count)
     }
 
     // MARK: - Search Actions
@@ -282,14 +303,14 @@ extension ConversationView {
             // No full-screen blur: the conversation itself is filtered in-situ
             // (MessageStore `.search` window) and MUST stay visible. We only
             // float a slim results banner; taps fall through to the filtered
-            // bubbles so the user keeps interacting with the conversation.
+            // bubbles everywhere but on « Chercher plus loin », so the user keeps interacting with the conversation.
             VStack(spacing: 0) {
                 Color.clear.frame(height: ConversationHeaderClearance.top(for: .searchResults, measuredBand: headerState.bandHeight, isHeaderExpanded: composerState.showOptions))
+                    .allowsHitTesting(false)
                 searchResultsBanner
                 Spacer()
             }
             .zIndex(81)
-            .allowsHitTesting(false)
             .transition(.opacity)
         }
     }
@@ -367,4 +388,23 @@ extension ConversationView {
     // a des réponses) est une vraie question produit — mais c'en est une, pas
     // une dette de traduction. Elle se tranche au simulateur, sous une bulle
     // dont les stickers de réaction débordent déjà de quelques points.
+}
+
+/// Ce que dit le bandeau de recherche d'une conversation (#26913) : « aucun résultat » attend que la recherche soit finie.
+nonisolated struct ConversationSearchBannerState: Equatable {
+    enum Announcement: Equatable { case searching, nothingFound, found(Int) }
+
+    let announcement: Announcement?
+    let offersFurther: Bool
+
+    init(count: Int, isSearching: Bool, hasMore: Bool) {
+        offersFurther = hasMore && !isSearching
+        if count > 0 {
+            announcement = .found(count)
+        } else if isSearching {
+            announcement = .searching
+        } else {
+            announcement = hasMore ? nil : .nothingFound
+        }
+    }
 }

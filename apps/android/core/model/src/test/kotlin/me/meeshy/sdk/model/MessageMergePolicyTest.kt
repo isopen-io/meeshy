@@ -3,7 +3,6 @@ package me.meeshy.sdk.model
 import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import me.meeshy.sdk.model.push.PushPayload
 import org.junit.Test
 
 class MessageMergePolicyTest {
@@ -424,23 +423,6 @@ class MessageMergePolicyTest {
         assertThat(outcome.message.sender?.displayName).isEqualTo("Ana")
         assertThat(outcome.message.attachments).hasSize(1)
         assertThat(outcome.changed).isTrue()
-    }
-
-    @Test
-    fun `a push seed keeps the body only when it is the real text`() {
-        val plain = PushPayload(type = "new_message", messageId = "m1", conversationId = "c1", senderId = "u1", body = "salut")
-        val guarded = plain.copy(notificationLocKey = "MESSAGE_VIEW_ONCE")
-        val media = plain.copy(firstAttachmentUrl = "https://cdn/a.jpg", body = "Photo")
-
-        assertThat(MinimalMessageSeed.fromPush(plain)?.content).isEqualTo("salut")
-        assertThat(MinimalMessageSeed.fromPush(guarded)?.content).isEmpty()
-        assertThat(MinimalMessageSeed.fromPush(media)?.content).isEmpty()
-    }
-
-    @Test
-    fun `a push that is not a new message has no seed`() {
-        assertThat(MinimalMessageSeed.fromPush(PushPayload(type = "reaction", messageId = "m1", conversationId = "c1"))).isNull()
-        assertThat(MinimalMessageSeed.fromPush(PushPayload(type = "new_message", conversationId = "c1"))).isNull()
     }
 
     private fun voice(transcription: String?) = ApiMessageAttachment(

@@ -122,9 +122,7 @@ class VoicemailNotificationTest {
     }
 
     @Test
-    fun `its push seeds the message before the conversation opens`() {
-        val seed = MinimalMessageSeed.fromPush(voicemailPush())
-        assertThat(seed?.id).isEqualTo(messageId)
-        assertThat(seed?.conversationId).isEqualTo(conversationId)
+    fun `its push carries no text of the message, so it writes no empty bubble`() {
+        assertThat(MinimalMessageSeed.fromPush(voicemailPush())).isNull()
     }
 }
