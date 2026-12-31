@@ -1,5 +1,6 @@
 /**
- * LA SECTION `relations` DE L'EXPORT (#14400, écart E2 de #13942) — mes liens,
+ * LA SECTION `relations` DE L'EXPORT (#14400, écart E2 de #13942 ; #14402 :
+ * chaque consentement porte aussi `grantedAt` par partage et `consentTextVersion`) — mes liens,
  * ce que J'accorde, mes compteurs par paire et mes consentements, à travers le
  * VRAI sérialiseur de la route. Jamais ce que l'autre m'accorde, ni ses
  * passages, ni ses compteurs envers moi, ni ses consentements (art. 15(4)).
@@ -74,7 +75,7 @@ function relationTables() {
       interactionDay({ userLowId: THIRD, userHighId: STRANGER, low: { byLowMessage: 55555 } }),
     ]),
     relationFeatureSetting: table([
-      { ownerId: ME, otherId: OTHER, listeningTitleShared: true, locationShared: false, locationHistoryShared: false, proximityShared: true, consentedAt: ROSE, locationWithdrawnAt: WITHDRAWN, ghostAt: GHOSTED, proximityRadiusMeters: 250, bloodBundleAcceptedAt: ROSE, bloodBundleVersion: '2026-11-22', callAvailabilityShared: false },
+      { ownerId: ME, otherId: OTHER, listeningTitleShared: true, locationShared: false, locationHistoryShared: false, proximityShared: true, consentedAt: ROSE, listeningTitleGrantedAt: ROSE, locationGrantedAt: BORN, proximityGrantedAt: ROSE, consentTextVersion: '2026-09-01', locationWithdrawnAt: WITHDRAWN, ghostAt: GHOSTED, proximityRadiusMeters: 250, bloodBundleAcceptedAt: ROSE, bloodBundleVersion: '2026-11-22', callAvailabilityShared: false },
       { ownerId: OTHER, otherId: ME, listeningTitleShared: false, locationShared: true, locationHistoryShared: true, proximityShared: false, consentedAt: OTHER_DROP, ghostAt: OTHER_DROP, proximityRadiusMeters: 4321 },
     ]),
     user: {
@@ -144,6 +145,8 @@ describe('GET /export?types=relations', () => {
         consentedAt: ROSE.toISOString(), ghostAt: GHOSTED.toISOString(), proximityRadiusMeters: 250,
         bloodBundleAcceptedAt: ROSE.toISOString(), bloodBundleVersion: '2026-11-22',
         callAvailabilityExcluded: true,
+        grantedAt: { listeningTitleShared: ROSE.toISOString(), locationShared: BORN.toISOString(), locationHistoryShared: null, proximityShared: ROSE.toISOString() },
+        consentTextVersion: '2026-09-01',
         withdrawnAt: { listeningCategoryShared: null, listeningTitleShared: null, locationShared: WITHDRAWN.toISOString(), locationHistoryShared: null, proximityShared: null },
       },
     ]);
