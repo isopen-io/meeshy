@@ -147,6 +147,14 @@ export interface SendPushOptions {
   // except the `notification_revoked` control push, classified by its DATA
   // TYPE and governed by no preference at all (see `applyUserPreferences`).
   bypassDnd?: boolean;
+  /**
+   * Contourne l'intégralité d'`applyUserPreferences` (#14472) : ni `pushEnabled`,
+   * ni Ne pas déranger, ni les préférences de livraison. Drapeau interne,
+   * jamais sérialisé dans le payload — posé par les builders Bring seulement
+   * (`buildBringRingPushes` / `buildBringStoppedPushes`) ; le type de données
+   * seul n'autorise plus rien.
+   */
+  bypassDeliveryPreferences?: boolean;
   /** Le non-lu, calculé SEULEMENT si un appareil peut recevoir ce push (#26453). */
   unread?: () => Promise<PushUnread>;
   /** Les préférences que le producteur vient de lire pour ce destinataire : elles ne sont pas relues. */
