@@ -18,8 +18,11 @@ import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
 
 const logger = enhancedLogger.child({ module: 'KernelDeposit' });
 
-/** L'interrupteur ferme la création de dépôts, jamais leur lecture. Lu à chaque appel. */
-export const kernelDepositsEnabled = (): boolean => process.env.KERNEL_DEPOSIT_ENABLED === 'true';
+/**
+ * Ouvert par défaut, production comprise (décision du porteur, 2026-12-31, #26565). L'interrupteur ferme la création de
+ * dépôts, jamais leur lecture ; une valeur inconnue ferme aussi. Lu à chaque appel.
+ */
+export const kernelDepositsEnabled = (): boolean => (process.env.KERNEL_DEPOSIT_ENABLED || 'true') === 'true';
 
 export type VaultEpoch = { readonly vaultId: string; readonly epoch: number };
 

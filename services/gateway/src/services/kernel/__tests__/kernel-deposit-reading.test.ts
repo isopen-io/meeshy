@@ -196,15 +196,17 @@ describe('l’interrupteur coupe la création, jamais la lecture', () => {
     expect((await w.withCode('PUT', '/kernel/deposit-setting', setting)).status).toBe(200);
   });
 
-  it('se lit dans KERNEL_DEPOSIT_ENABLED, fermé par défaut', async () => {
+  it('se lit dans KERNEL_DEPOSIT_ENABLED, ouvert par défaut ; toute autre valeur que `true` le ferme', async () => {
     const w = await kernelWorld({ depositsEnabled: undefined });
     const available = async () => (await w.call('GET', '/kernel')).data.deposit.available;
     const before = process.env.KERNEL_DEPOSIT_ENABLED;
     try {
       delete process.env.KERNEL_DEPOSIT_ENABLED;
-      expect(await available()).toBe(false);
-      process.env.KERNEL_DEPOSIT_ENABLED = 'true';
       expect(await available()).toBe(true);
+      for (const [value, open] of [['true', true], ['', true], ['false', false], ['0', false], ['flase', false]] as const) {
+        process.env.KERNEL_DEPOSIT_ENABLED = value;
+        expect([value, await available()]).toEqual([value, open]);
+      }
     } finally {
       if (before === undefined) delete process.env.KERNEL_DEPOSIT_ENABLED;
       else process.env.KERNEL_DEPOSIT_ENABLED = before;

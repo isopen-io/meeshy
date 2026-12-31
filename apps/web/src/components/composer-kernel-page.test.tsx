@@ -206,7 +206,7 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     expect(dots()).toBe('2');
   });
 
-  test('le code qui part et le refus se sentent, là où l’appareil vibre (#23089)', async () => {
+  test('chaque touche et le refus se sentent, là où l’appareil vibre (#23089)', async () => {
     const cues: string[] = [];
     installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
     try {
@@ -217,9 +217,10 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
       const root = await mounter.mount(<KernelTextProvider value={kernelTextOf('fr')}><Entry /></KernelTextProvider>);
       for (const digit of '123456') await act(async () => root.querySelector<HTMLElement>(`[data-kernel-key="${digit}"]`)?.click());
       expect(root.querySelector('.kernel-wave')).not.toBeNull();
-      expect(cues).toEqual([]);
+      const keys = Array.from({ length: 6 }, () => 'light');
+      expect(cues).toEqual(keys);
       await act(() => settle(260));
-      expect(cues).toEqual(['light', 'parti', 'warning']);
+      expect(cues).toEqual([...keys, 'parti', 'warning']);
     } finally {
       installHapticsDriver(null);
     }

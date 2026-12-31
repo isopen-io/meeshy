@@ -15,9 +15,11 @@ import UIKit
 /// - un glisser qui franchit un SEUIL de décision : balayer pour répondre ou
 ///   fermer, une détente qui engage, une cible de dépôt atteinte, un
 ///   aimantage, un bord ;
-/// - le cran d'un vrai sélecteur (index alphabétique, cadran, frise).
+/// - le cran d'un vrai sélecteur (index alphabétique, cadran, frise) ;
+/// - une touche du pavé de code du Kernel (directive porteur, #26929) : la plus faible, `keyTap`, car on y tape sans
+///   regarder.
 ///
-/// Elle n'accompagne PAS : le toucher d'un bouton, l'ouverture ou la fermeture
+/// Elle n'accompagne PAS : le toucher d'un autre bouton, l'ouverture ou la fermeture
 /// d'un menu, d'une feuille, d'un panneau, d'un onglet, une bascule, le
 /// défilement d'une page, une apparition ou un changement programmatique, ni
 /// une seconde haptique pour le même acte. **Une pièce jointe ne vibre qu'à son
@@ -39,13 +41,14 @@ import UIKit
 /// allocate and tear down a fresh `UIImpactFeedbackGenerator` on every
 /// call. `prepare()` is invoked before each event so the engine stays
 /// warm — without it the very first tap feels missing.
-/// **Quatre voix** (directives porteur, #25178 puis #25289) : l'impact DOUX, celui qui valide le code du Kernel, pour
+/// **Cinq voix** (directives porteur, #25178, #25289 puis #26929) : l'impact DOUX, celui qui valide le code du Kernel, pour
 /// tout ce qui réussit, se déclenche ou franchit un seuil — envoi et réception compris ; la vibration d'ÉCHEC du système
-/// pour une erreur ou un refus ; et deux voix propres à l'enregistrement vocal, l'impact RIGIDE quand la prise commence
+/// pour une erreur ou un refus ; la touche d'un code, le même impact doux à moindre force ; et deux voix propres à l'enregistrement vocal, l'impact RIGIDE quand la prise commence
 /// et la notification de SUCCÈS quand elle finit. Les noms d'appel (`light`, `medium`, `success`…) restent, ils disent
 /// l'intention du site ; ce qu'ils jouent se lit ici, dans `HapticSignature.of(_:)`, et nulle part ailleurs.
 public nonisolated enum HapticSignature: Equatable, Sendable {
     case soft
+    case key
     case failure
     case recordingStart
     case recordingEnd
@@ -53,6 +56,7 @@ public nonisolated enum HapticSignature: Equatable, Sendable {
     public enum Intent: CaseIterable, Sendable {
         case light, medium, heavy, rigid, soft, success, warning, error
         case recordingStarted, recordingEnded
+        case keyTap
     }
 
     public static func of(_ intent: Intent) -> HapticSignature {
@@ -60,6 +64,7 @@ public nonisolated enum HapticSignature: Equatable, Sendable {
         case .error, .warning: return .failure
         case .recordingStarted: return .recordingStart
         case .recordingEnded: return .recordingEnd
+        case .keyTap: return .key
         case .light, .medium, .heavy, .rigid, .soft, .success: return .soft
         }
     }
@@ -74,6 +79,9 @@ public nonisolated enum HapticSignature: Equatable, Sendable {
 
 public struct HapticFeedback {
 
+    /// La force d'une touche, sur 1 : on la sent sans qu'elle couvre la réponse au code.
+    public static let keyIntensity: CGFloat = 0.5
+
     #if canImport(UIKit) && os(iOS)
     @MainActor private static let softGenerator = UIImpactFeedbackGenerator(style: .soft)
     @MainActor private static let notificationGenerator = UINotificationFeedbackGenerator()
@@ -87,6 +95,9 @@ public struct HapticFeedback {
         case .soft:
             softGenerator.prepare()
             softGenerator.impactOccurred()
+        case .key:
+            softGenerator.impactOccurred(intensity: keyIntensity)
+            softGenerator.prepare()
         case .failure:
             notificationGenerator.prepare()
             notificationGenerator.notificationOccurred(.error)
