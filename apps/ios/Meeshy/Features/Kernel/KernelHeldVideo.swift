@@ -24,7 +24,9 @@ final class KernelHeldVideo: ObservableObject {
             let loader = KernelMemoryResourceLoader(data: data, mimeType: mimeType)
             guard let asset = loader.asset(scheme: "kernel-memory") else { return false }
             manager.isForceMuted = false
-            manager.load(held: AVPlayerItem(asset: asset), key: key)
+            let item = AVPlayerItem(asset: asset)
+            MediaPolicyMonitor.shared.adopt(item, role: .watched)
+            manager.load(held: item, key: key)
             self.loader = loader
         }
         if plays { manager.play() }

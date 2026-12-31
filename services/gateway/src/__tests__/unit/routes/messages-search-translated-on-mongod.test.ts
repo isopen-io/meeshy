@@ -13,6 +13,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { describeWithMongod, startReplicaSet, type ReplicaSet } from '../../helpers/mongod-suite';
 import { createGatewayPrisma } from '../../../utils/gateway-prisma';
 import { resolveSearchMessageIds } from '../../../routes/conversations/messages-list-views';
+import { aliveForReader } from '../../../services/messaging/searchVisibleRows';
 import { registerMessageSearchRoute } from '../../../routes/conversations/messages-search';
 import { messageKeysetWindow, withKeysetWindow } from '../../../routes/conversations/messages-cursor-window';
 import { NO_PERSONAL_HIDING, type PersonalHistoryHiding } from '../../../services/personalHistoryFilter';
@@ -61,7 +62,7 @@ describeWithMongod('la recherche dans les traductions', () => {
   const rank = (messageId: string): number => Number.parseInt(messageId.slice(4), 16);
   const search = async (conversationId: string, term: string, more: { readonly base?: Record<string, unknown>; readonly hiding?: PersonalHistoryHiding; readonly wanted?: number } = {}) =>
     (await resolveSearchMessageIds(prisma, {
-      conversationId, base: { conversationId, deletedAt: null, ...more.base }, hiding: more.hiding ?? NO_PERSONAL_HIDING, term, wanted: more.wanted ?? 21,
+      conversationId, base: { conversationId, deletedAt: null, ...more.base }, hiding: more.hiding ?? NO_PERSONAL_HIDING, served: aliveForReader(prisma, undefined), term, wanted: more.wanted ?? 21,
     })).ids.map(rank);
   const fr = (text: string) => ({ translations: { fr: { text } } });
 

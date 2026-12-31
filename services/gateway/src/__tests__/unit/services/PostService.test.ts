@@ -54,7 +54,6 @@ function makePost(overrides: Record<string, unknown> = {}) {
     expiresAt: null,
     isEdited: false,
     isPinned: false,
-    reactions: [],
     metadata: null,
     media: [],
     ...overrides,

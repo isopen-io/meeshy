@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
+import { firstAnsweringPage } from '@/lib/api/first-answering-page';
 import { searchConversationMessages, type MessageSearchPage } from '@/lib/api/messages-search';
 import type { Message } from '@/lib/api/types';
 
@@ -63,6 +64,9 @@ type Search = (params: {
  * **Fermer remet tout à zéro** (comme `dismissSearch` iOS) : rouvrir la loupe
  * donne un champ vide, jamais les résultats d'une recherche oubliée.
  *
+ * **Une page vide n'est pas « aucun résultat »** tant qu'il reste à lire : sa
+ * suite se demande d'elle-même (`firstAnsweringPage`, #26907).
+ *
  * `search` est injectable pour les témoins ; par défaut, la route de la
  * passerelle (`searchConversationMessages`).
  */
@@ -88,15 +92,20 @@ export function useThreadSearch(params: {
     return () => setThreadSearchOpen(conversationId, false);
   }, [conversationId, open]);
 
-  const search = useMemo<Search>(
-    () =>
+  const search = useMemo<Search>(() => {
+    const readPage: Search =
       params.search ??
       (async ({ query: q, cursor, signal }) => {
         const result = await searchConversationMessages({ ...deps, conversationId, query: q, cursor, signal });
         return result.ok ? result.data : null;
-      }),
-    [params.search, deps, conversationId],
-  );
+      });
+    return ({ query: q, cursor, signal }) =>
+      firstAnsweringPage(
+        (from) => readPage({ query: q, cursor: from, signal }),
+        (page) => (page !== null && page.results.length === 0 && page.hasMore ? page.nextCursor : null),
+        { cursor, signal },
+      );
+  }, [params.search, deps, conversationId]);
 
   const needle = open ? searchNeedle(query) : null;
 

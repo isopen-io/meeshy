@@ -99,6 +99,15 @@ const seed = () => ({
 });
 
 describe('#7423 — effacement de Post.reactions', () => {
+  it('la colonne a quitté le modèle Post, l’agrégat y reste', () => {
+    const schema = readFileSync(resolve(__dirname, '../../../../../../packages/shared/prisma/schema.prisma'), 'utf8');
+    const post = /^model Post \{([\s\S]*?)^\}/m.exec(schema)?.[1] ?? '';
+    const columns = [...post.matchAll(/^\s+(\w+)\s+[A-Z]/gm)].map(([, name]) => name);
+
+    expect(columns).toEqual(expect.arrayContaining(['reactionSummary', 'reactionCount']));
+    expect(columns).not.toContain('reactions');
+  });
+
   it('à blanc par défaut : compte les porteurs, n’écrit rien', () => {
     const database = fakeDatabase(seed());
 

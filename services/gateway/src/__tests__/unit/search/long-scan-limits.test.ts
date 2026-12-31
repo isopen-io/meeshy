@@ -8,7 +8,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import type { FastifyInstance } from 'fastify';
 import { AT_REST_EMPTY_SCAN_LIMIT, AT_REST_SCAN_LIMIT, scanAtRest } from '../../../services/messaging/atRestSearch';
-import { readVisibleRows } from '../../../services/messaging/searchVisibleRows';
+import { READ_VISIBLE_LIMIT, readVisibleRows } from '../../../services/messaging/searchVisibleRows';
 import { LONG_SCANS_PER_MINUTE, longScanAllowance } from '../../../utils/at-rest-search-allowance';
 
 const row = (n: number) => ({
@@ -74,5 +74,30 @@ describe('readVisibleRows', () => {
     const read = jest.fn(async (_after: unknown, take: number) => Array.from({ length: take }, (_, n) => placed(take - n, true)));
     expect(await readVisibleRows(2, read)).toEqual({ rows: [], bound: null });
     expect(read.mock.calls.length).toBeLessThanOrEqual(40);
+  });
+
+  const rowsBelow = (rows: readonly ReturnType<typeof placed>[]) =>
+    jest.fn(async (after: { id: string } | null, take: number) => rows.filter(({ id }) => after === null || id < after.id).slice(0, take));
+  const evenOnly = async <T extends { id: string }>(rows: readonly T[]) => rows.filter(({ id }) => Number(id) % 2 === 0);
+
+  it('ne compte que ce que le lecteur recevra (#26907)', async () => {
+    const page = await readVisibleRows(2, rowsBelow([9, 8, 7, 5, 4, 2].map((n) => placed(n, false))), evenOnly);
+    expect(page.rows.map(({ id }) => Number(id))).toEqual([8, 4]);
+    expect(page.bound?.id).toBe(row(4).id);
+  });
+
+  it('dit où reprendre quand ses lectures n’ont rendu que des lignes mortes, protégées ou non (#26907)', async () => {
+    const dead = Array.from({ length: READ_VISIBLE_LIMIT + 200 }, (_, n) => placed(3 * (READ_VISIBLE_LIMIT + 200 - n), false));
+    const none = async () => [];
+    const alone = await readVisibleRows(2, rowsBelow(dead), none);
+    expect(alone).toEqual({ rows: [], bound: { createdAt: dead[READ_VISIBLE_LIMIT - 1].createdAt.toISOString(), id: dead[READ_VISIBLE_LIMIT - 1].id } });
+
+    const among = dead.flatMap((line, n) => (n % 5 === 0 ? [line, placed(Number(line.id) - 1, true)] : [line]));
+    expect(await readVisibleRows(2, rowsBelow(among), none)).toEqual(alone);
+  });
+
+  it('ne dit pas qu’il en reste quand tout est lu (#26907)', async () => {
+    const dead = Array.from({ length: READ_VISIBLE_LIMIT }, (_, n) => placed(READ_VISIBLE_LIMIT - n, false));
+    expect(await readVisibleRows(2, rowsBelow(dead), async () => [])).toEqual({ rows: [], bound: null });
   });
 });

@@ -1,4 +1,4 @@
-import type { Prisma } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import { contentExitLawOfSource, type ContentExitProjection } from '@meeshy/shared/utils/content-exit-law';
 import { unsetOrNull } from '../../utils/prisma-unset';
@@ -45,7 +45,8 @@ const VANISHING_FLAGS = [0, ...Object.values(APPEARANCE)].flatMap((appearance) =
  * réponse disait ce que la page taisait. Écarté ici, il ne coûte rien.
  *
  * {@link appearsInSearch} reste le contrôle qui fait foi : la base ne voit ni
- * une pièce protégée sur un message ordinaire, ni plusieurs effets combinés.
+ * une pièce protégée sur un message ordinaire, ni plusieurs effets combinés
+ * ({@link vanishingFlagsUnlisted}).
  */
 const DISCOVERABLE: Prisma.MessageWhereInput = {
   AND: [
@@ -69,3 +70,27 @@ export const DISCOVERABLE_RAW = {
   expiresAt: null,
   $nor: [{ effectFlags: { $bitsAnySet: VANISHING_BITS } }],
 } as const;
+
+/**
+ * Ce que {@link onlyDiscoverable} ne reconnaît pas (#26907) : dans CETTE
+ * conversation, les valeurs de bits qui font disparaître un message sans qu'une
+ * colonne le dise, et que la liste n'énumère pas (plusieurs effets d'apparence).
+ *
+ * Pour une lecture qui n'a pas de second contrôle : l'index des médias cherché
+ * par un mot compte et pagine en base. La réponse ne dépend pas du mot, et elle
+ * est vide hors d'un client qui poserait ces bits à la main.
+ */
+export async function vanishingFlagsUnlisted(prisma: Pick<PrismaClient, 'message'>, conversationId: string): Promise<number[]> {
+  const rows = (await prisma.message.aggregateRaw({
+    pipeline: [
+      {
+        $match: {
+          conversationId: { $oid: conversationId }, deletedAt: null, isViewOnce: { $ne: true }, ephemeralDuration: null, expiresAt: null,
+          effectFlags: { $bitsAnySet: VANISHING_BITS, $nin: VANISHING_FLAGS },
+        },
+      },
+      { $group: { _id: '$effectFlags' } },
+    ],
+  })) as unknown as ReadonlyArray<{ readonly _id: number }>;
+  return rows.map(({ _id }) => _id);
+}

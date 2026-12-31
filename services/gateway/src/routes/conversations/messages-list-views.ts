@@ -60,13 +60,13 @@
  * donc rien à migrer côté client.
  */
 
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { applyPersonalHistoryHiding } from '../../services/personalHistoryFilter';
 import { GENRES_DE_MEDIA, lireGenres, ouvertureDeMedia, predicatDeMedia, type OuvertureDeMedia } from './messages-media-kinds';
-import { onlyDiscoverable, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
-import { readVisibleRows } from '../../services/messaging/searchVisibleRows';
+import { onlyDiscoverable, vanishingFlagsUnlisted } from '../../services/messaging/searchExitLaw';
+import { newestPlace, readVisibleRows } from '../../services/messaging/searchVisibleRows';
 import { withSearchTerm } from '../../services/messaging/searchTermMatch';
-import { messagesWithTranslatedTerm, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
+import { FOUND_ROW_SELECT, messagesWithTranslatedTerm, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
 import { messagesAtRestWithTerm } from './messages-list-at-rest-term';
 import { isAtOrNewerThan, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
 
@@ -289,6 +289,29 @@ export const MESSAGES_VIEW_QUERY_PROPERTIES = {
 } as const;
 
 /**
+ * L'index des médias cherché par un MOT compte et pagine en base, sans second
+ * contrôle : une flamme sans durée à plusieurs effets d'apparence, que la liste
+ * de `onlyDiscoverable` n'énumère pas, y répondait au mot (#26907). Ses valeurs
+ * de bits sont donc relevées dans la conversation, puis écartées partout où
+ * l'index se lit : page, total, et messages ouverts.
+ */
+export async function sansFlammeQuiReponde(
+  prisma: Pick<PrismaClient, 'message'>,
+  { conversationId, vue, q }: { readonly conversationId: string; readonly vue: VueResolue; readonly q: string | undefined },
+): Promise<VueResolue> {
+  if (vue.view !== 'media' || !q?.trim()) return vue;
+  const bits = await vanishingFlagsUnlisted(prisma, conversationId);
+  if (bits.length === 0) return vue;
+  const sans = (clause: Prisma.MessageWhereInput): Prisma.MessageWhereInput => ({ AND: [clause, { effectFlags: { notIn: bits } }] });
+  const { ouverture } = vue;
+  return {
+    ...vue,
+    predicate: sans(vue.predicate),
+    ...(ouverture ? { ouverture: { ...ouverture, candidats: sans(ouverture.candidats) } } : {}),
+  };
+}
+
+/**
  * Résout l'ensemble cherché en identifiants — le prédicat que Prisma ne sait
  * pas écrire.
  *
@@ -296,8 +319,8 @@ export const MESSAGES_VIEW_QUERY_PROPERTIES = {
  * TRADUCTION (`messages-list-translated-term.ts`, tout le fil, #26457), et dans
  * un message CHIFFRÉ AU REPOS (`messages-list-at-rest-term.ts`, #14367).
  *
- * La troisième ouvre un nombre borné de messages : arrêtée avant la fin, elle
- * rend `stoppedAt`, l'ensemble ne contient rien de plus ancien, et la page
+ * La troisième ouvre un nombre borné de messages, et la première lit un nombre
+ * borné de réponses mortes : arrêtée avant la fin, la recherche rend `stoppedAt`, l'ensemble ne contient rien de plus ancien, et la page
  * suivante reprend là.
  *
  * Les TROIS reçoivent la base complète de la route (plancher et masquage
@@ -314,7 +337,7 @@ export async function resolveSearchMessageIds(
   demande: EnsembleDeRechercheParams
 ): Promise<{ readonly ids: string[]; readonly stoppedAt: CursorData | null }> {
   const params = { ...demande, base: onlyDiscoverable(demande.base) };
-  const { base, hiding, term, wanted } = params;
+  const { base, hiding, term, wanted, served } = params;
   // Le terme NU : le client Prisma l'échappe (`utils/prisma-literal-text.ts`), l'échapper ici le ferait deux fois.
   const portantLeTerme = applyPersonalHistoryHiding(withSearchTerm(base, term), hiding);
   const enClair = Promise.all([
@@ -322,12 +345,12 @@ export async function resolveSearchMessageIds(
       where: after ? { AND: [portantLeTerme, keysetBeforeClause(after)] } : portantLeTerme,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take,
-      select: { id: true, createdAt: true, ...SEARCH_EXIT_LAW_SELECT },
-    })) as unknown as LigneTrouvee[]),
+      select: FOUND_ROW_SELECT,
+    })) as unknown as LigneTrouvee[], served),
     messagesWithTranslatedTerm(prisma, params),
-  ]).then(([parContenu, parTraduction]) => [...parContenu.rows, ...parTraduction]);
-  const [trouvesEnClair, auRepos] = await Promise.all([enClair, messagesAtRestWithTerm(prisma, params, enClair)]);
-  const { stoppedAt } = auRepos;
+  ]).then(([parContenu, parTraduction]) => ({ rows: [...parContenu.rows, ...parTraduction], arret: parContenu.rows.length < wanted ? parContenu.bound : null }));
+  const [{ rows: trouvesEnClair, arret }, auRepos] = await Promise.all([enClair, messagesAtRestWithTerm(prisma, params, enClair)]);
+  const stoppedAt = newestPlace([arret, auRepos.stoppedAt]);
 
   const uniques = new Map([...trouvesEnClair, ...auRepos.found].map((m) => [m.id, m]));
   const ids = [...uniques.values()]

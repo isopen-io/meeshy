@@ -1272,9 +1272,7 @@ export class PostService {
     }
 
     // `likeCount`/`reactionSummary` sont recalculés depuis la table par
-    // `addReaction`. Le Json legacy `Post.reactions` n'est plus réécrit (#7406) :
-    // plus aucune lecture ne le sert, et le recopier relisait toutes les
-    // réactions du post, sans borne, à chaque like.
+    // `addReaction`, sans relire toutes les réactions du post (#7406).
     return this.prisma.post.findFirst({
       where: { id: postId, deletedAt: NOT_DELETED },
       select: postInclude,
