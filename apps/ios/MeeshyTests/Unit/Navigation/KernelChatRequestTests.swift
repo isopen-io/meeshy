@@ -21,7 +21,8 @@ final class KernelChatRequestTests: XCTestCase {
         let locks = ConversationLockManager(
             vault: InMemoryConversationLockVault(), defaults: UserDefaults(suiteName: "kernel-request-\(UUID().uuidString)")!,
             biometrics: StubBiometricUnlocker(), iterations: 1_000, purgeDeliveredBanners: { _ in },
-            isProtectedDataAvailable: { true }, hasKernel: { true }, notificationCenter: NotificationCenter()
+            isProtectedDataAvailable: { true }, hasKernel: { true }, notificationCenter: NotificationCenter(),
+            knownAccounts: { ["alice"] }, account: { "alice" }
         )
         locks.setLock(conversationId: chat, pin: "1234")
         XCTAssertTrue(locks.moveToKernel(chat))

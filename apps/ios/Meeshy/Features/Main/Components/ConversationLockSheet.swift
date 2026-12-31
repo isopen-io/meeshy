@@ -302,11 +302,6 @@ struct ConversationLockSheet: View {
     private var errCodeIncorrect: String {
         String(localized: "conversation.lock.error.codeIncorrect", defaultValue: "Code incorrect", bundle: .main)
     }
-    private var errKeptByAnotherAccount: String {
-        String(localized: "conversation.lock.error.keptByAnotherAccount",
-               defaultValue: "Un autre compte la range dans son Kernel : son code reste.", bundle: .main)
-    }
-
     private var errCodeNotSaved: String {
         String(localized: "conversation.lock.error.codeNotSaved", defaultValue: "Le code n'a pas pu être enregistré. Réessayez.", bundle: .main)
     }
@@ -389,7 +384,7 @@ struct ConversationLockSheet: View {
         case .unlockConversation:
             guard let id = conversationId else { return }
             if let message = conversationPinRefusal(id) { return shakeAndReset(message) }
-            guard lockManager.removeLock(conversationId: id) else { return shakeAndReset(errKeptByAnotherAccount) }
+            lockManager.removeLock(conversationId: id)
             succeed()
 
         case .openConversation, .moveToKernel:

@@ -28,14 +28,15 @@ final class DetachedConversationDoorTests: XCTestCase {
     private func makeFixture(isProtectedDataAvailable: Bool = true,
                              vault: InMemoryConversationLockVault = InMemoryConversationLockVault()) -> Fixture {
         let suite = "detached-door-\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
-        defaults.set([String](), forKey: "meeshy.lockedConversationIds")
+        defaults.set([String](), forKey: ConversationLockDevice.lockedIdsKey("alice"))
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         let center = NotificationCenter(), protectedData = ProtectedData()
         protectedData.isAvailable = isProtectedDataAvailable
         let locks = ConversationLockManager(
             vault: vault, defaults: defaults,
             biometrics: StubBiometricUnlocker(), iterations: 1_000, purgeDeliveredBanners: { _ in },
-            isProtectedDataAvailable: { protectedData.isAvailable }, hasKernel: { true }, notificationCenter: center
+            isProtectedDataAvailable: { protectedData.isAvailable }, hasKernel: { true }, notificationCenter: center,
+            knownAccounts: { ["alice"] }, account: { "alice" }
         )
         return Fixture(locks: locks, center: center, protectedData: protectedData)
     }
@@ -111,7 +112,7 @@ final class DetachedConversationDoorTests: XCTestCase {
     /// Le trousseau sait déjà que la conversation a un code : il se demande sans attendre la liste.
     func test_unreadableLocks_aCodeInTheVault_isAsked() {
         let vault = InMemoryConversationLockVault()
-        vault.write("code", for: "meeshy_lock_\(chat)")
+        vault.write("code", for: "alice/meeshy_lock_\(chat)")
         let door = makeFixture(isProtectedDataAvailable: false, vault: vault).makeDoor()
 
         door.watch(chat)

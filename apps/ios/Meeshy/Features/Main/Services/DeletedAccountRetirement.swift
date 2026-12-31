@@ -47,6 +47,8 @@ final class DeletedAccountRetirement {
     private let gameBase: URL?
     private let defaults: UserDefaults
     private let sessionResolved: SessionResolution
+    /// Ses codes de chats (#20764).
+    private let eraseLocks: @MainActor (String) -> Bool
     private let now: () -> Date
     private var observer: NSObjectProtocol?
     private var inFlight: Set<String> = []
@@ -56,12 +58,14 @@ final class DeletedAccountRetirement {
         gameBase: URL? = nil,
         defaults: UserDefaults = .standard,
         sessionResolved: @escaping SessionResolution = DeletedAccountRetirement.awaitStoredSessionRead,
+        eraseLocks: @escaping @MainActor (String) -> Bool = { ConversationLockManager.shared.forgetDeletedAccount($0) },
         now: @escaping () -> Date = { Date() }
     ) {
         self.accounts = accounts
         self.gameBase = gameBase
         self.defaults = defaults
         self.sessionResolved = sessionResolved
+        self.eraseLocks = eraseLocks
         self.now = now
     }
 
@@ -84,15 +88,15 @@ final class DeletedAccountRetirement {
         (defaults.stringArray(forKey: Self.pendingKey) ?? []).filter(AccountDeletedSignal.isAccountId)
     }
 
-    /// Retire `userId` : le compte, puis son dossier du jeu. `true` quand les
-    /// deux ont abouti — la note est alors effacée.
+    /// Retire `userId` : le compte, puis son dossier du jeu et ses codes de
+    /// chats. `true` quand tout a abouti — la note est alors effacée.
     @discardableResult
     func retire(_ userId: String) async -> Bool {
         guard AccountDeletedSignal.isAccountId(userId), !inFlight.contains(userId) else { return false }
         inFlight.insert(userId)
         defer { inFlight.remove(userId) }
         note(pending + [userId])
-        guard await accounts.retireDeletedAccount(userId: userId), eraseGameFolder(of: userId) else {
+        guard await accounts.retireDeletedAccount(userId: userId), eraseGameFolder(of: userId), eraseLocks(userId) else {
             Logger.auth.warning("Deleted account retirement incomplete — kept for the next launch")
             return false
         }

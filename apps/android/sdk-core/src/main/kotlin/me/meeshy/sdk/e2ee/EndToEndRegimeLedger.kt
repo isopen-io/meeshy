@@ -42,6 +42,9 @@ interface EndToEndRegimeLedger {
     /** #13820 — la passerelle vient de servir le mode de cette conversation : le cache suffit de nouveau. */
     fun confirmMode(conversationId: String) = Unit
 
+    /** Les comptes qui ont une page dans ce registre, retirés de l'appareil compris. */
+    fun accounts(): Set<String> = emptySet()
+
     companion object {
         /** Aucun registre (témoins, aperçus) : rien n'est appris, rien n'est retenu. */
         val None: EndToEndRegimeLedger = object : EndToEndRegimeLedger {
@@ -58,6 +61,9 @@ class InMemoryEndToEndRegimeLedger(
     private val byAccount = mutableMapOf<String, EndToEndSealedConversations>()
     private val clearByAccount = mutableMapOf<String, Set<String>>()
     private val unconfirmedByAccount = mutableMapOf<String, Set<String>>()
+
+    @Synchronized
+    override fun accounts(): Set<String> = byAccount.keys + clearByAccount.keys + unconfirmedByAccount.keys
 
     @Synchronized
     override fun isModeUnconfirmed(conversationId: String): Boolean =
@@ -153,6 +159,12 @@ class SharedPrefsEndToEndRegimeLedger(
         val current = unconfirmedOf(owner)
         if (conversationId !in current) return
         prefs.edit().putStringSet(unconfirmedKeyOf(owner), current - conversationId).apply()
+    }
+
+    @Synchronized
+    override fun accounts(): Set<String> = prefs.all.keys.mapNotNullTo(mutableSetOf()) { key ->
+        listOf(KEY_PREFIX, CLEAR_KEY_PREFIX, UNCONFIRMED_KEY_PREFIX).firstOrNull(key::startsWith)
+            ?.let(key::removePrefix)?.takeIf(String::isNotBlank)
     }
 
     private fun unconfirmedOf(owner: String): Set<String> =

@@ -31,6 +31,9 @@ object SecureKeyNamespace {
         return rawKey.startsWith("$owner$SEPARATOR")
     }
 
+    /** Le compte à qui est [rawKey], ou `null` pour une clé nue. */
+    fun owner(rawKey: String): String? = if (isNamespaced(rawKey)) rawKey.substringBefore(SEPARATOR) else null
+
     /** The bare key of a raw key owned by [account], or `null` when it is not. */
     fun bareKey(rawKey: String, account: String?): String? {
         if (!belongsTo(rawKey, account)) return null

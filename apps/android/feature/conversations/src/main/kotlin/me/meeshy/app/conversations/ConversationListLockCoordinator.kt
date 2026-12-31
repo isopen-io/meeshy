@@ -5,7 +5,6 @@ import me.meeshy.sdk.model.lock.LockPinMode
 import me.meeshy.sdk.model.lock.LockPinEffect
 import me.meeshy.sdk.model.lock.LockPinResult
 import me.meeshy.sdk.model.lock.LockPinKeypad
-import me.meeshy.sdk.model.lock.keptByAnotherAccount
 import me.meeshy.sdk.model.lock.notSaved
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -113,7 +112,7 @@ internal class ConversationListLockCoordinator(
 
     /** Ouvre la feuille de deverrouillage global ; inerte quand elle ne leverait aucun code. */
     fun onUnlockAll() {
-        if (lockStore.shelter.liftableIds.isEmpty()) return
+        if (lockStore.shelter.protectedIds.isEmpty()) return
         openMasterSheet(LockPinMode.UNLOCK_ALL)
     }
 
@@ -165,8 +164,7 @@ internal class ConversationListLockCoordinator(
                     unlockSession.revoke(effect.conversationId)
                     if (lockStore.isLocked(effect.conversationId)) onLocked(effect.conversationId)
                 }
-                is LockPinEffect.RemoveLock ->
-                    if (!lockStore.removeLock(effect.conversationId)) return show(result.state.keptByAnotherAccount())
+                is LockPinEffect.RemoveLock -> lockStore.removeLock(effect.conversationId)
                 LockPinEffect.RemoveMasterPin -> lockStore.removeMasterPin()
                 LockPinEffect.RemoveAllLocks -> lockStore.removeLocksOutsideKernel()
                 is LockPinEffect.OpenConversation -> {

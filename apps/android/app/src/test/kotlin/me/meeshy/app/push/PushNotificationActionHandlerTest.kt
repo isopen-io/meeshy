@@ -18,6 +18,8 @@ import me.meeshy.sdk.chat.InMemoryConversationDraftStore
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryOpenAccount
 import me.meeshy.sdk.model.ConversationDraft
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.notification.NotificationRepository
@@ -49,6 +51,7 @@ class PushNotificationActionHandlerTest {
         locked: Set<String> = emptySet(),
         fence: AccountFence? = null,
         val drafts: ConversationDraftStore = InMemoryConversationDraftStore(),
+        val locks: ConversationLockStore = InMemoryConversationLockStore().also { store -> locked.forEach { store.setLock(it, "1234") } },
     ) {
         constructor(user: MeeshyUser?, sealed: Boolean) :
             this(user, if (sealed) OutboxAdmissionVerdict.WITHHOLD else OutboxAdmissionVerdict.ADMIT)
@@ -65,7 +68,6 @@ class PushNotificationActionHandlerTest {
             coEvery { queueComment(any(), any(), any(), any()) } returns "cmid_c1"
         }
         val notifications = mockk<NotificationRepository>(relaxed = true)
-        val locks = InMemoryConversationLockStore().also { store -> locked.forEach { store.setLock(it, "1234") } }
         val handler = PushNotificationActionHandler(
             ApplicationProvider.getApplicationContext<Context>(), session, messages, conversations, admission, posts, notifications, locks, drafts, fence,
         )
@@ -425,5 +427,22 @@ class PushNotificationActionHandlerTest {
         assertThat(f.handler.reply("c1", "salut")).isEqualTo(PushNotificationActionHandler.Outcome.ACCOUNT_CHANGED)
         assertThat(f.handler.comment("p1", "Bravo", serverNotificationId = "n7")).isEqualTo(PushNotificationActionHandler.Outcome.ACCOUNT_CHANGED)
         coVerify(exactly = 0) { f.notifications.markAsRead(any()) }
+    }
+
+    @Test
+    fun `une reponse et une lecture se jugent avec les codes du compte qui agit`() = runTest {
+        val account = InMemoryOpenAccount("ada")
+        val locks = InMemoryConversationLockStore(account = account).apply {
+            setLock("c1", "1234")
+            account.id = "me"
+            setLock("c2", "1234")
+            account.id = "ada"
+        }
+        val f = Fixture(me, locks = locks)
+
+        assertThat(f.handler.reply("c1", "salut")).isEqualTo(PushNotificationActionHandler.Outcome.SENT)
+        assertThat(f.handler.markRead("c1")).isEqualTo(PushNotificationActionHandler.Outcome.MARKED_READ)
+        assertThat(f.handler.reply("c2", "salut")).isEqualTo(PushNotificationActionHandler.Outcome.LOCKED)
+        assertThat(f.handler.markRead("c2")).isEqualTo(PushNotificationActionHandler.Outcome.LOCKED)
     }
 }

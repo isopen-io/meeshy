@@ -26,6 +26,12 @@ struct SavedAccountsFormat {
         return sorted
     }
 
+    /// Une liste vide se relit au trousseau avant qu'on y ajoute un compte (#20764) : un lancement en arrière-plan
+    /// rafraîchit un jeton sans l'avoir lue, et l'écrire telle quelle oubliait tous les autres comptes de l'appareil.
+    func known(_ accounts: [SavedAccount]) -> [SavedAccount] {
+        accounts.isEmpty ? load(fallbackOrigin: MeeshyConfig.shared.persistedServerOrigin) : accounts
+    }
+
     func save(_ accounts: [SavedAccount]) {
         do {
             let data = try JSONEncoder().encode(accounts)

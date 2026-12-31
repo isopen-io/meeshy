@@ -71,7 +71,7 @@ class IncomingCallNotificationPresenter @Inject constructor(
     }
 
     fun show(received: IncomingCallPush) {
-        val isProtected = received.conversationId?.let(locks::sealsContentOf) ?: false
+        val isProtected = received.conversationId?.let(locks.forAccount(received.recipientUserId)::sealsContentOf) ?: false
         val push = if (isProtected) received.copy(conversationTitle = null) else received
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
