@@ -2179,7 +2179,7 @@ final class ComposerDocumentSurfaceTests: XCTestCase {
     /// restait à `montages == 0` jusqu'à ce qu'un site de production la
     /// monte réellement. C'est T3.1 : RootViewComponents construit
     /// désormais `DocumentComposerDoor(` sur le PLEIN composer du fil
-    /// (`.fullScreenCover(isPresented: $showFullComposer)`), et la garde se
+    /// (`.fullScreenCover(item: $composerGoal)`), et la garde se
     /// RETOURNE en conséquence — elle ne se supprime pas, elle exige
     /// maintenant `montages == 1` : ni zéro (régression du câblage), ni deux
     /// ou plus (un second site l'aurait montée en plus du fil).

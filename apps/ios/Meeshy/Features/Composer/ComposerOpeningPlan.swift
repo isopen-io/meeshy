@@ -23,6 +23,23 @@ nonisolated struct ComposerOpeningPreferences: Equatable, Sendable {
     }
 }
 
+/// **Ce qu'un toucher a déjà demandé au composer** (#26958). Un geste explicite
+/// passe devant les réglages d'ouverture, qui ne gouvernent que `.automatic`.
+nonisolated enum ComposerOpeningGoal: String, Equatable, Sendable, Identifiable {
+    /// La porte n'a rien précisé : les réglages d'ouverture décident.
+    case automatic
+    /// « Partager quelque chose » : le texte du post, clavier levé.
+    case text
+    /// L'icône d'image : la photothèque.
+    case library
+    /// L'icône de caméra : la caméra armée.
+    case camera
+    /// Un brouillon repris : la composition telle qu'elle était, rien devant.
+    case draft
+
+    var id: String { rawValue }
+}
+
 /// **L'ouverture d'un composer vierge : la caméra armée derrière, la photothèque
 /// devant** (#17269, dépliée en entier depuis #18709). On ne touche plus la scène pour armer : la
 /// caméra l'est déjà, et l'appui long sur la scène filme.
@@ -46,6 +63,7 @@ nonisolated struct ComposerOpeningPlan: Equatable, Sendable {
     /// loi d'ouverture de `ComposerScenePicking`. Chacune se coupe dans Réglages.
     static func resolve(origin: ComposerOrigin,
                         armsCameraOnOpen: Bool = false,
+                        goal: ComposerOpeningGoal = .automatic,
                         compositionIsEmpty: Bool,
                         format: ComposerFormat,
                         sceneServesCapture: Bool,
@@ -55,10 +73,16 @@ nonisolated struct ComposerOpeningPlan: Equatable, Sendable {
         let filme = sceneServesCapture && ComposerSceneCamera.initialMode(for: format) != nil
         // #23013 — une carte posée par « Composer » : le geste demande la caméra pour le fond.
         if armsCameraOnOpen { return filme ? ComposerOpeningPlan(armsCamera: true, library: nil) : .nothing }
+        let presentation: Library = systemMajorVersion >= 17 ? .halfHeight : .fullScreen
+        switch goal {
+        case .text, .draft: return .nothing
+        case .library: return ComposerOpeningPlan(armsCamera: false, library: presentation)
+        case .camera: return filme ? ComposerOpeningPlan(armsCamera: true, library: nil) : .nothing
+        case .automatic: break
+        }
         guard ComposerScenePicking.opensOnPicker(origin: origin, compositionIsEmpty: compositionIsEmpty) else {
             return .nothing
         }
-        let presentation: Library = systemMajorVersion >= 17 ? .halfHeight : .fullScreen
         return ComposerOpeningPlan(armsCamera: preferences.armsCamera && filme,
                                    library: preferences.opensLibrary ? presentation : nil)
     }

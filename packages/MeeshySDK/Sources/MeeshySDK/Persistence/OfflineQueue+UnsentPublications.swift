@@ -26,23 +26,59 @@ public struct UnsentPublication: Sendable, Equatable, Identifiable {
     }
 }
 
+/// Ce que la file tient à un instant donné (#26958).
+public struct UnsentPublicationsSnapshot: Sendable, Equatable {
+    public let publications: [UnsentPublication]
+    /// Y compris une ligne marquée « annulée » encore en vol, ou illisible :
+    /// aucune des deux n'est affichée, mais son envoi n'est pas terminé.
+    public let queuedIds: Set<String>
+
+    public init(publications: [UnsentPublication], queuedIds: Set<String>) {
+        self.publications = publications
+        self.queuedIds = queuedIds
+    }
+
+    /// `nil` quand la file n'a pas pu être lue : « rien en attente » et « je ne
+    /// sais pas » ne se confondent pas, car l'appelant efface la sauvegarde
+    /// d'une publication qui a quitté la file.
+    static func read(from pool: (any DatabaseWriter)?) async -> UnsentPublicationsSnapshot? {
+        guard let pool else { return nil }
+        do {
+            return try await pool.read { db in
+                UnsentPublicationsSnapshot(
+                    publications: try UnsentPublication.fetchAll(db),
+                    queuedIds: try UnsentPublication.fetchQueuedIds(db)
+                )
+            }
+        } catch {
+            MeeshyLog.logger(.offlinequeue, subsystem: .legacySDK)
+                .error("unsentPublications read failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+}
+
 extension OfflineQueue {
 
     /// Toutes les publications encore sur l'appareil, plus récentes d'abord,
     /// quel que soit leur âge — y compris celles dont le média a disparu
     /// (`localMediaURLs` ne porte que ce qui existe encore).
     public func unsentPublications() async -> [UnsentPublication] {
-        guard let pool = outboxPool else { return [] }
-        do {
-            return try await pool.read(UnsentPublication.fetchAll)
-        } catch {
-            logger.error("unsentPublications read failed: \(error.localizedDescription, privacy: .public)")
-            return []
-        }
+        await unsentPublicationsSnapshot()?.publications ?? []
+    }
+
+    public func unsentPublicationsSnapshot() async -> UnsentPublicationsSnapshot? {
+        await UnsentPublicationsSnapshot.read(from: outboxPool)
     }
 }
 
 extension UnsentPublication {
+    static func fetchQueuedIds(_ db: Database) throws -> Set<String> {
+        let rowIds = try String.fetchAll(
+            db, sql: "SELECT id FROM outbox WHERE kind = ?", arguments: [OutboxKind.createPost.rawValue])
+        return Set(rowIds.map { $0.hasPrefix("ofqm_") ? String($0.dropFirst("ofqm_".count)) : $0 })
+    }
+
     static func fetchAll(_ db: Database) throws -> [UnsentPublication] {
         try OutboxRecord
             .filter(Column("kind") == OutboxKind.createPost.rawValue)

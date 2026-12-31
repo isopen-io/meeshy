@@ -28,7 +28,7 @@ import MeeshyUI
 /// cliquet de `FileSizeBudgetGuardTests` refuse tout ajout. L'extraction rend le
 /// fichier plus COURT qu'avant — on extrait d'abord, on ajoute ensuite.
 struct FeedPostComposerDoor: ViewModifier {
-    @Binding var isPresented: Bool
+    @Binding var goal: ComposerOpeningGoal?
     @ObservedObject var router: Router
     let viewModel: FeedViewModel
     let storyViewModel: StoryViewModel
@@ -37,9 +37,9 @@ struct FeedPostComposerDoor: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(isPresented: $isPresented) {
+            .fullScreenCover(item: $goal) { goal in
                 DocumentComposerDoor(
-                    intent: ComposerIntent(origin: .feedComposer),
+                    intent: ComposerIntent(origin: .feedComposer, goal: goal),
                     viewModel: viewModel,
                     storyViewModel: storyViewModel,
                     router: router,
@@ -49,14 +49,14 @@ struct FeedPostComposerDoor: ViewModifier {
             }
             .adaptiveOnChange(of: router.pendingOpenFeedComposer, initial: true) { _, _ in
                 guard router.consumePendingFeedComposer() else { return }
-                isPresented = true
+                goal = .automatic
             }
     }
 }
 
 extension View {
     func feedPostComposer(
-        isPresented: Binding<Bool>,
+        goal: Binding<ComposerOpeningGoal?>,
         router: Router,
         viewModel: FeedViewModel,
         storyViewModel: StoryViewModel,
@@ -64,7 +64,7 @@ extension View {
         conversationListViewModel: ConversationListViewModel
     ) -> some View {
         modifier(FeedPostComposerDoor(
-            isPresented: isPresented, router: router, viewModel: viewModel,
+            goal: goal, router: router, viewModel: viewModel,
             storyViewModel: storyViewModel, statusViewModel: statusViewModel,
             conversationListViewModel: conversationListViewModel
         ))

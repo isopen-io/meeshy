@@ -52,25 +52,25 @@ final class FeedInlineComposerGuardTests: XCTestCase {
     }
 
     // 2 — INVENTAIRE : le placeholder du fil ouvre le composer (le meuble)
-    //     depuis UNE entrée, son champ ; le micro ouvre `showAudioComposer`,
+    //     depuis son champ, son image, sa caméra et un brouillon repris (#26958) ; le micro ouvre `showAudioComposer`,
     //     pas le composer. Le menu « + » annonçait photo, caméra, fichier et
     //     position sans les ouvrir : il est parti (#21859). Le champ passe par
     //     UN site de `FeedView` (#13132).
-    func test_feedView_ouvreLeComposer_depuisSonChampSeul() throws {
+    func test_feedView_ouvreLeComposer_depuisChaqueElementDeSaZone() throws {
         let feedView = compact(try source("Meeshy/Features/Main/Views/FeedView.swift"))
         XCTAssertEqual(
-            feedView.components(separatedBy: "showComposer=true").count - 1, 1,
-            "Un seul `showComposer = true` dans `FeedView` : les entrées du placeholder l'appellent."
+            feedView.components(separatedBy: "composerGoal=goal").count - 1, 1,
+            "Un seul `composerGoal = goal` dans `FeedView` : les entrées du placeholder l'appellent."
         )
         XCTAssertEqual(
             feedView.components(separatedBy: "FeedComposerPlaceholder(onCompose:openComposer,").count - 1, 1,
             "`FeedView` remet ce site unique au placeholder."
         )
         let placeholder = compact(try source("Meeshy/Features/Main/Views/FeedComposerPlaceholder.swift"))
-        XCTAssertEqual(
-            placeholder.components(separatedBy: "onCompose").count - 1, 2,
-            "Le champ seul appelle `onCompose`, plus sa déclaration."
-        )
+        for goal in ["text", "library", "camera", "draft"] {
+            XCTAssertEqual(placeholder.components(separatedBy: "onCompose(.\(goal))").count - 1, 1,
+                           "chaque élément de la zone ouvre ce qu'il montre (#26958) : \(goal)")
+        }
         XCTAssertFalse(placeholder.contains("Menu{"), "plus de menu « + » qui promet des outils sans les ouvrir")
         XCTAssertEqual(
             placeholder.components(separatedBy: "onRecordAudio").count - 1, 3,
@@ -113,6 +113,14 @@ final class FeedInlineComposerGuardTests: XCTestCase {
             "`FeedView` ne doit être monté que par `iPadRootView.swift` — le fait qui rend cet overlay "
                 + "« iPad ». Un second hôte le ferait atteindre l'iPhone, et la mesure du lot serait fausse."
         )
+    }
+
+    /// Les boutons flottants de l'iPhone se posent par défaut sur les deux bouts
+    /// de la première ligne : l'hôte iPhone demande les entrées dessous, sans
+    /// quoi la photothèque est sous le bouton du menu (#26958).
+    func test_lHoteIPhone_poseLesEntreesHorsDesBoutonsFlottants() throws {
+        let hote = compact(try source("Meeshy/Features/Main/Views/RootViewComponents.swift"))
+        XCTAssertTrue(hote.contains("FeedComposerPlaceholder(onCompose:openComposer,clearsFloatingButtons:true)"))
     }
 
     // 4 — le RETRAIT, épinglé par son ABSENCE.
