@@ -67,9 +67,7 @@ import { loadViewerViewedForPage, servedViewerViewed } from './viewerViewed';
  * et écriture (like/unlike posés sur le repost lui-même) divergeraient.
  * Favori et `isRepostedByMe` restent ceux de la publication AFFICHÉE.
  *
- * `isLikedByMe` dérive de la table `PostReaction`, jamais du Json legacy
- * `post.reactions` (jamais mis à jour par le chemin socket : `isLikedByMe`
- * était faux après un like socket, et iOS lit `isLiked = isLikedByMe`).
+ * `isLikedByMe` dérive de la table `PostReaction` (iOS lit `isLiked = isLikedByMe`).
  */
 export type ViewerPostState = {
   readonly isLikedByMe: boolean;

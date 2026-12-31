@@ -9,7 +9,8 @@
  * À BLANC PAR DÉFAUT : rien ne s'écrit sans APPLY=1, et DRY_RUN=1 l'emporte sur APPLY=1. Idempotent. Sortie 2 si la
  * collection est vide ou illisible : ce n'est jamais « 0 à effacer, tout va bien ».
  *
- * AVANT DE LE JOUER, vérifier que le rattrapage `scripts/migrate-post-reactions.ts` (Phase 3G) a bien eu lieu sur
+ * AVANT DE LE JOUER, vérifier que le rattrapage `scripts/migrate-post-reactions.ts` (Phase 3G, retiré avec la colonne,
+ * lisible par `git show d42d8f66ad8`) a bien eu lieu sur
  * cette base : une réaction d'avant `PostReaction` qui n'y a jamais été copiée n'existe QUE dans cette liste, et
  * l'effacement serait sans retour. Le code marche avant comme après ; un ancien serveur aussi (il servait cette liste à
  * la seule fiche de modération, et y réécrivait une liste vide : le script se rejoue après le déploiement).

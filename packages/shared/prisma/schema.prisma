@@ -5109,9 +5109,6 @@ model Post {
   reactionSummary Json?
   /// Total réactions (dénormalisé)
   reactionCount   Int  @default(0)
-  /// Legacy, ni lu ni écrit (#7423) : `PostReaction` fait foi. Sans défaut, un post neuf n'en porte plus ;
-  /// la colonne part quand `2026-12-28-post-reactions-unset` ne trouve plus aucun porteur.
-  reactions       Json?
 
   // ============================================
   // VUES (embedded pour stories/status)
@@ -5209,7 +5206,7 @@ model Post {
   bookmarks   PostBookmark[]
   mediaDownloads PostMediaDownload[]
   engagements PostEngagement[]
-  /// Réactions table (Phase 3 — source de vérité moderne, remplace progressivement reactions: Json[])
+  /// Réactions table (Phase 3 — source de vérité moderne, la seule depuis #7423)
   postReactions PostReaction[] @relation("PostReactionsTable")
   /// Réponses aux stickers interactifs (O10) — table légère à côté du blob storyEffects, #3954
   postInteractiveResponses PostInteractiveResponse[] @relation("PostInteractiveResponsesTable")

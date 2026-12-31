@@ -307,9 +307,10 @@ export const INVENTORY = Object.freeze([
   },
   {
     model: 'Post', collection: 'Post', action: 'transform',
+    // `reactions` a quitté le schéma (#7423) : nettoyé quand même, une copie d'avant le porte encore, avec des noms.
     transform: (p) => p.text('content').json('translations', 'metadata', 'geoPoint', 'storyEffects', 'reactions', 'storyViews').file('audioUrl', { mimeType: 'audio/mpeg' }),
-    fields: t(['content', 'translations', 'metadata', 'geoPoint', 'storyEffects', 'audioUrl', 'reactions', 'storyViews']),
-    checks: { content: ok.text, translations: ok.json, metadata: ok.json, geoPoint: ok.json, storyEffects: ok.json, audioUrl: ok.placeholder, reactions: ok.json, storyViews: ok.json },
+    fields: t(['content', 'translations', 'metadata', 'geoPoint', 'storyEffects', 'audioUrl', 'storyViews']),
+    checks: { content: ok.text, translations: ok.json, metadata: ok.json, geoPoint: ok.json, storyEffects: ok.json, audioUrl: ok.placeholder, storyViews: ok.json },
   },
   {
     model: 'PostComment', collection: 'PostComment', action: 'transform',
