@@ -385,8 +385,8 @@ extension VoIPPushManager: PKPushRegistryDelegate {
         // guaranteed to be on the main thread but the function is nonisolated,
         // so we use MainActor.assumeIsolated to bridge into @MainActor context
         // synchronously — no dispatch_sync, no deadlock.
+        MainActor.assumeIsolated { CallAddresseeLocks.shared.noteRing(in: conversationId, recipient: recipient, activeUserId: activeUserId) }
         MainActor.assumeIsolated {
-            CallAddresseeLocks.shared.noteRing(in: conversationId, recipient: recipient, activeUserId: activeUserId)
             CallManager.shared.incomingRing.reportIncomingVoIPCall(
                 callId: callId,
                 callerUserId: callerUserId,

@@ -14,7 +14,7 @@ Deux comptes sur le même iPhone partageaient tout : le code PIN principal, le c
 ### La mise à jour (`SharedLockInheritance`)
 Rien ne disait qui avait posé les codes communs. Chaque compte présent sur le téléphone en reçoit donc une copie : exactement ce qu'il avait déjà devant lui, qu'il change ensuite sans toucher aux autres. Un chat rangé dans le Kernel ne va qu'au compte qui l'a rangé.
 
-**Les héritiers se comptent une seule fois**, dès que les comptes de l'appareil sont lus et avant toute connexion (`meeshy.conversationLocks.heirs`). Un compte ouvert ensuite pour la première fois ne reçoit rien, même si la passation n'est pas finie. Un compte retiré de la liste avant la mise à jour hérite aussi : la trace de sa dernière synchronisation (`ConversationPreferencesWatermarkStore.accounts`) le nomme encore, et il retrouve ses verrous en revenant. Des codes que rien ne rattache à un compte restent au trousseau, à personne.
+**Les héritiers se comptent une seule fois**, au lancement et avant toute connexion (`SharedLockHeirs`). Un compte ouvert ensuite pour la première fois ne reçoit rien, même si la passation n'est pas finie. Un compte retiré de la liste avant la mise à jour hérite aussi : ce que l'app garde à son nom (`DeviceAccounts`) le désigne encore, et il retrouve ses verrous en revenant. Des codes que rien ne rattache à un compte restent au trousseau, à personne.
 
 Aucun verrou ne tombe en route. Les codes communs ne s'effacent qu'une fois tous les comptes servis. Trousseau scellé, écriture refusée, app tuée, liste des comptes pas encore lue : rien ne se conclut, le compte lit encore les codes communs, et la passation se reprend. Ce qu'un compte a changé ou levé entre-temps ne lui est pas rendu.
 
@@ -25,7 +25,8 @@ Aucun verrou ne tombe en route. Les codes communs ne s'effacent qu'une fois tous
 ### Conséquences
 - Deux comptes membres du même groupe le protègent chacun avec leur code ; l'un peut le laisser ouvert.
 - Juste après la mise à jour, les comptes ont encore les mêmes codes, jusqu'à ce que l'un d'eux les change.
-- Un compte retiré du téléphone retrouve ses codes en revenant. Seule exception : retiré, puis l'app réinstallée AVANT la mise à jour, il n'a plus de trace et repart sans code.
+- Un compte retiré du téléphone avant la mise à jour retrouve ses codes en revenant : ce que l'app garde à son nom (synchronisation des préférences, rangement du trousseau, accueil terminé) le désigne encore. Il repart sans code si ces traces manquent : app réinstallée entre-temps, ou compte retiré avant la version qui les écrit.
+- Les héritiers se comptent au lancement du processus, avant qu'un lien de connexion puisse ouvrir un compte neuf, et seulement si le trousseau a répondu.
 - Le jeton rafraîchi en arrière-plan écrivait une liste de comptes réduite au compte ouvert. `SavedAccountsFormat.known` relit le trousseau d'abord : sans cela, la passation aurait oublié les autres.
 - Oublier son code PIN principal ne touche que son compte.
 - La même loi vaut sur Android.

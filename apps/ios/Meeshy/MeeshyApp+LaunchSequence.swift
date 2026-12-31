@@ -9,6 +9,7 @@ extension MeeshyApp {
         prepareProcess()
         // De nouveau : un réveil avant le premier déverrouillage n'a pas pu lire les codes.
         ReinstalledSessionGate().settle()
+        SharedLockHeirs.countAtLaunch()
         await wireNotificationToasts()
         await bootCaches()
         let bootSession = dependencies.storeRouter.current

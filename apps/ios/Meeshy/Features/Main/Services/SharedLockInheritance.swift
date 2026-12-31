@@ -1,5 +1,6 @@
 import Foundation
 import MeeshySDK
+import UIKit
 
 /// Ce que tous les comptes de l'appareil utilisent sans rien y partager : le coffre, les préférences, le miroir de
 /// l'extension de notification.
@@ -34,8 +35,11 @@ struct ConversationLockMirror {
         NSELockedConversationMirror.readFile(at: NSELockedConversationMirror.fileURL(inContainer: container, account: account))
     }
 
-    func write(_ ids: Set<String>, for account: String) {
-        NSELockedConversationMirror.mirror(ids, toFile: NSELockedConversationMirror.fileURL(inContainer: container, account: account))
+    /// `false` : le fichier n'a pas pu s'écrire. Sans App Group, il n'y a ni fichier ni extension pour le lire.
+    @discardableResult
+    func write(_ ids: Set<String>, for account: String) -> Bool {
+        guard container != nil else { return true }
+        return NSELockedConversationMirror.mirror(ids, toFile: NSELockedConversationMirror.fileURL(inContainer: container, account: account))
     }
 
     /// Le fichier commun, et sa clé de renfort qui ne peut qu'en ajouter ; `nil` quand ni l'un ni l'autre ne se lit.
@@ -55,14 +59,63 @@ struct ConversationLockMirror {
 }
 
 /// Les comptes passés par cet appareil : listés, ouvert, ou retirés depuis de la liste. Ces derniers voyaient les mêmes
-/// codes ; la trace de leur dernière synchronisation les nomme encore, et ils retrouvent leurs verrous en revenant.
+/// codes ; ce que l'app garde encore à leur nom les désigne, et ils retrouvent leurs verrous en revenant.
 @MainActor
 enum DeviceAccounts {
-    /// `nil` : la session du trousseau n'est pas encore lue, la liste peut être vide ou tronquée.
-    static func known(to auth: AuthManager = .shared, defaults: UserDefaults = .standard) -> Set<String>? {
-        guard auth.hasResolvedStoredSession else { return nil }
-        return ConversationPreferencesWatermarkStore.accounts(in: defaults)
-            .union(auth.savedAccounts.map(\.id)).union([auth.activeAccountId].compactMap { $0 })
+    /// Écrits au nom d'un compte dès sa première session, et laissés par la déconnexion comme par le retrait.
+    private static let tracePrefixes = [SessionManager.namespaceMigrationKeyPrefix, UserDefaultsOnboardingSettledStore.keyPrefix]
+
+    /// `nil` : le trousseau ne dit pas quels comptes l'appareil garde. Une liste muette ne vaut pas une liste vide.
+    static func known(
+        kept: @MainActor () -> Set<String>? = { StoredSessions.accountIds() }, defaults: UserDefaults = .standard
+    ) -> Set<String>? {
+        kept().map { $0.union(ConversationPreferencesWatermarkStore.accounts(in: defaults)).union(traces(in: defaults)) }
+    }
+
+    private static func traces(in defaults: UserDefaults) -> Set<String> {
+        let keys = defaults.dictionaryRepresentation().keys
+        return Set(tracePrefixes.flatMap { prefix in
+            keys.filter { $0.hasPrefix(prefix) && $0.count > prefix.count }.map { String($0.dropFirst(prefix.count)) }
+        })
+    }
+}
+
+/// **Qui hérite des codes communs, compté une fois** (#20764) : les comptes de l'appareil au moment de la mise à jour. Un
+/// compte ouvert ensuite pour la première fois n'en est pas, même si la passation n'est pas finie.
+@MainActor
+struct SharedLockHeirs {
+    nonisolated static let key = "meeshy.conversationLocks.heirs"
+
+    let accounts: Set<String>
+    /// À qui revient un chat rangé sans propriétaire.
+    let unownedShelf: String?
+
+    static func counted(in defaults: UserDefaults) -> SharedLockHeirs? {
+        guard let stored = defaults.dictionary(forKey: key), let accounts = stored["accounts"] as? [String] else { return nil }
+        return SharedLockHeirs(accounts: Set(accounts), unownedShelf: stored["unownedShelf"] as? String)
+    }
+
+    /// `nil` : les comptes de l'appareil ne se lisent pas encore, rien ne se retient.
+    static func count(_ known: Set<String>?, opened: String?, in defaults: UserDefaults) -> SharedLockHeirs? {
+        if let counted = counted(in: defaults) { return counted }
+        guard let known else { return nil }
+        let heirs = SharedLockHeirs(accounts: known, unownedShelf: opened ?? (known.count == 1 ? known.first : nil))
+        var stored: [String: Any] = ["accounts": known.sorted()]
+        stored["unownedShelf"] = heirs.unownedShelf
+        defaults.set(stored, forKey: key)
+        return heirs
+    }
+
+    /// Au lancement, avant toute connexion possible : un lien reçu app fermée peut ouvrir un compte neuf avant même que
+    /// la session du trousseau soit reprise. Le premier passage déverrouillé compte ; les suivants ne font rien.
+    static func countAtLaunch(
+        defaults: UserDefaults = .standard,
+        isProtectedDataAvailable: @MainActor () -> Bool = { UIApplication.shared.isProtectedDataAvailable },
+        known: @MainActor () -> Set<String>? = { DeviceAccounts.known() },
+        opened: @MainActor () -> String? = { AuthManager.shared.activeAccountId }
+    ) {
+        guard isProtectedDataAvailable(), !defaults.bool(forKey: SharedLockInheritance.settledKey), counted(in: defaults) == nil else { return }
+        _ = count(known(), opened: opened(), in: defaults)
     }
 }
 
@@ -94,8 +147,7 @@ nonisolated enum KernelShelfFormat {
 /// qui les avait posés : chacun en reçoit donc une copie, soit exactement ce qu'il avait déjà devant lui, puis la change
 /// sans toucher aux autres. Un chat rangé dans le Kernel ne va qu'au compte qui l'a rangé.
 ///
-/// **Les héritiers se comptent une fois**, dès que les comptes de l'appareil sont lus : ceux qui y étaient AVANT. Un compte
-/// ouvert ensuite pour la première fois ne reçoit rien, même si la passation n'est pas finie.
+/// Seuls les comptes déjà là héritent (`SharedLockHeirs`).
 ///
 /// Aucun verrou ne tombe en route. Une copie complète se marque dans le coffre ; les codes communs ne s'effacent qu'une
 /// fois tous les comptes servis ; interrompue, refusée ou faite sur un coffre qui ne répond pas, la passation se reprend,
@@ -106,25 +158,18 @@ final class SharedLockInheritance {
 
     nonisolated static let sharedIdsKey = "meeshy.lockedConversationIds"
     nonisolated static let settledKey = "meeshy.conversationLocks.perAccount"
-    nonisolated static let heirsKey = "meeshy.conversationLocks.heirs"
 
     private let device: ConversationLockDevice
     /// Les comptes passés par l'appareil, déconnectés compris ; `nil` tant qu'ils ne sont pas lus.
     private let knownAccounts: @MainActor () -> Set<String>?
     private let account: @MainActor () -> String?
     private var knownSettled = false
-    private var knownHeirs: Heirs?
+    private var knownHeirs: SharedLockHeirs?
 
     init(device: ConversationLockDevice, knownAccounts: @escaping @MainActor () -> Set<String>?, account: @escaping @MainActor () -> String?) {
         self.device = device
         self.knownAccounts = knownAccounts
         self.account = account
-    }
-
-    private struct Heirs {
-        let accounts: Set<String>
-        /// À qui revient un chat rangé sans propriétaire.
-        let unownedShelf: String?
     }
 
     private struct Estate {
@@ -153,22 +198,8 @@ final class SharedLockInheritance {
         return listed.map(Set.init) ?? device.mirror.sharedIds()
     }
 
-    private func countedHeirs() -> Heirs? {
-        if let knownHeirs { return knownHeirs }
-        guard device.isProtectedDataAvailable(), let stored = device.defaults.dictionary(forKey: Self.heirsKey),
-              let accounts = stored["accounts"] as? [String] else { return nil }
-        knownHeirs = Heirs(accounts: Set(accounts), unownedShelf: stored["unownedShelf"] as? String)
-        return knownHeirs
-    }
-
-    private func countHeirs() -> Heirs? {
-        if let counted = countedHeirs() { return counted }
-        guard let known = knownAccounts() else { return nil }
-        let unownedShelf = account() ?? (known.count == 1 ? known.first : nil)
-        var stored: [String: Any] = ["accounts": known.sorted()]
-        stored["unownedShelf"] = unownedShelf
-        device.defaults.set(stored, forKey: Self.heirsKey)
-        knownHeirs = Heirs(accounts: known, unownedShelf: unownedShelf)
+    private func countedHeirs() -> SharedLockHeirs? {
+        if knownHeirs == nil, device.isProtectedDataAvailable() { knownHeirs = SharedLockHeirs.counted(in: device.defaults) }
         return knownHeirs
     }
 
@@ -176,7 +207,8 @@ final class SharedLockInheritance {
     /// seul compte priverait les autres de leurs codes. Des codes sans aucun héritier restent où ils sont, à personne.
     func settle() {
         guard !isSettled, device.isProtectedDataAvailable() else { return }
-        let heirs = countHeirs()
+        let heirs = countedHeirs() ?? SharedLockHeirs.count(knownAccounts(), opened: account(), in: device.defaults)
+        knownHeirs = heirs
         guard let keys = device.vault.accounts() else { return }
         let shared = keys.filter { ConversationLockKey.account(of: $0) == nil }
         let listed = sharedIds()
@@ -215,7 +247,7 @@ final class SharedLockInheritance {
             guard let stored = KernelShelfFormat.encode(ranged), own.write(stored, for: ConversationLockKey.kernelIds) else { return false }
         }
         device.defaults.set(lockedIds.sorted(), forKey: ConversationLockDevice.lockedIdsKey(heir))
-        device.mirror.write(lockedIds, for: heir)
+        guard device.mirror.write(lockedIds, for: heir) else { return false }
         return own.write("1", for: ConversationLockKey.ownSpace)
     }
 
@@ -226,7 +258,7 @@ final class SharedLockInheritance {
         keys.filter { ConversationLockKey.account(of: $0) == nil || device.vault.read($0) == "" }.forEach { device.vault.delete($0) }
         guard device.vault.accounts()?.allSatisfy({ ConversationLockKey.account(of: $0) != nil }) == true else { return }
         device.defaults.set(true, forKey: Self.settledKey)
-        device.defaults.removeObject(forKey: Self.heirsKey)
+        device.defaults.removeObject(forKey: SharedLockHeirs.key)
         knownSettled = true
     }
 }

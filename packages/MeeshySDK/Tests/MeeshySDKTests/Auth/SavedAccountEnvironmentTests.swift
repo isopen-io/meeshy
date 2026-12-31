@@ -48,6 +48,20 @@ final class SavedAccountEnvironmentTests: XCTestCase {
         XCTAssertEqual(format.known([account(id: "carol", origin: Self.production)]).map(\.id), ["carol"])
     }
 
+    /// #20764 — les comptes gardés, lus sans session : une liste muette ou abîmée ne vaut pas « aucun compte ».
+    @MainActor
+    func test_accountIds_unionsTheListTheActiveAndTheHistoricAccount_andNeverGuesses() {
+        func ids(_ stored: [String: KeychainRead]) -> Set<String>? { StoredSessions.accountIds { stored[$0] ?? .absent } }
+        let list = AuthStorageKeys.savedAccounts
+
+        XCTAssertEqual(ids([:]), [])
+        XCTAssertEqual(ids([list: .value(#"[{"id":"alice"},{"id":"bob"}]"#), PersistedActiveUser.key: .value("carol")]), ["alice", "bob", "carol"])
+        XCTAssertEqual(ids([AuthStorageKeys.legacyUser: .value(#"{"id":"dave"}"#)]), ["dave"])
+        XCTAssertNil(ids([list: .unavailable, PersistedActiveUser.key: .value("carol")]))
+        XCTAssertNil(ids([list: .value("abîmée")]))
+        XCTAssertNil(ids([PersistedActiveUser.key: .unavailable]))
+    }
+
     // MARK: - Ce que la rangée dit
 
     /// M1 — retirer un compte de staging pendant que l'appareil est en

@@ -231,7 +231,7 @@ final class ConversationLockSpacesTests: XCTestCase {
         sut.setLock(conversationId: chat, pin: "9999")
         sut.moveToKernel(chat)
         phone.opened = "alice"
-        let calls = CallAddresseeLocks(locks: sut)
+        let calls = CallAddresseeLocks(locks: { sut })
         XCTAssertFalse(calls.mayBeLocked(chat))
 
         calls.noteRing(in: chat, recipient: "bob", activeUserId: "alice")
@@ -421,9 +421,64 @@ final class ConversationLockSpacesTests: XCTestCase {
     func test_theAccountsOfTheDevice_includeTheOnesRemovedSince() throws {
         let phone = try makePhone()
         phone.defaults.set(1_800_000_000.0, forKey: "meeshy.conversationPrefsCatchUpWatermark.alice")
-        phone.defaults.set("x", forKey: "meeshy.autre.bob")
+        phone.defaults.set(true, forKey: "meeshy.keychain.namespaceMigration.dave")
+        phone.defaults.set(true, forKey: "onboarding.settled.erin")
+        phone.defaults.set("x", forKey: "meeshy.autre.frank")
 
-        XCTAssertEqual(ConversationPreferencesWatermarkStore.accounts(in: phone.defaults), ["alice"])
+        XCTAssertEqual(DeviceAccounts.known(kept: { ["bob"] }, defaults: phone.defaults), ["alice", "bob", "dave", "erin"])
+        XCTAssertNil(DeviceAccounts.known(kept: { nil }, defaults: phone.defaults), "un trousseau muet ne vaut pas « personne »")
+    }
+
+    /// App fermée, un lien de connexion ouvre Carol avant que la session du trousseau soit reprise : les héritiers étaient
+    /// comptés dès le lancement, elle n'en est pas.
+    func test_aSignInLinkOpenedFromCold_doesNotMakeTheNewcomerAnHeir() throws {
+        let phone = try makePhoneFromBefore(kernel: "[\"\(chat)\"]")
+        phone.known = ["alice"]
+        SharedLockHeirs.countAtLaunch(
+            defaults: phone.defaults, isProtectedDataAvailable: { true }, known: { phone.known }, opened: { nil }
+        )
+        phone.known = ["alice", "carol"]
+        phone.opened = "carol"
+
+        let sut = phone.launch()
+
+        XCTAssertFalse(sut.hasMasterPin())
+        XCTAssertFalse(sut.mayBeLocked(chat))
+        phone.opened = "alice"
+        XCTAssertTrue(sut.verifyMasterPin("111111"))
+        XCTAssertEqual(sut.kernelConversationIds, [chat])
+    }
+
+    /// Réveillée écran scellé, l'app ne retient rien d'une liste qu'elle ne peut pas lire.
+    func test_countingHeirs_waitsForTheUnlock_andForAReadableList() throws {
+        let phone = try makePhone()
+        SharedLockHeirs.countAtLaunch(defaults: phone.defaults, isProtectedDataAvailable: { false }, known: { [] }, opened: { nil })
+        SharedLockHeirs.countAtLaunch(defaults: phone.defaults, isProtectedDataAvailable: { true }, known: { nil }, opened: { nil })
+        XCTAssertNil(SharedLockHeirs.counted(in: phone.defaults))
+
+        SharedLockHeirs.countAtLaunch(defaults: phone.defaults, isProtectedDataAvailable: { true }, known: { ["alice"] }, opened: { nil })
+        XCTAssertEqual(SharedLockHeirs.counted(in: phone.defaults)?.accounts, ["alice"])
+    }
+
+    func test_theHeirs_areCountedAsSoonAsTheAppLaunches() throws {
+        let delegate = try AppSourceGuard.unit("Meeshy/AppDelegate.swift")
+        let earliest = try XCTUnwrap(delegate.range(of: "willFinishLaunchingWithOptions"))
+        let counted = try XCTUnwrap(delegate.range(of: "SharedLockHeirs.countAtLaunch()", range: earliest.upperBound..<delegate.endIndex))
+        XCTAssertFalse(delegate[earliest.upperBound..<counted.lowerBound].contains("func "))
+    }
+
+    /// Le fichier que lit l'extension ne s'écrit pas : la copie n'est pas marquée, et les codes communs restent.
+    func test_whenTheExtensionFileCannotBeWritten_theSharedCodesStay() throws {
+        let phone = try makePhoneFromBefore()
+        try FileManager.default.removeItem(at: phone.container)
+
+        let sut = phone.launch()
+
+        XCTAssertTrue(phone.hasSharedCodes())
+        XCTAssertTrue(sut.isLocked(chat))
+        try FileManager.default.createDirectory(at: phone.container, withIntermediateDirectories: true)
+        _ = phone.launch()
+        XCTAssertFalse(phone.hasSharedCodes())
     }
 
     /// Le trousseau refuse d'écrire : les codes communs restent, et la passation se reprend au lancement suivant.

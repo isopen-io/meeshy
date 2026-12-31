@@ -13,11 +13,13 @@ final class CallAddresseeLocks: ConversationLockProbing, KernelConversationProbi
         case unknown
     }
 
-    private let locks: ConversationLockManager
+    /// Lu à la première question, jamais en retenant l'appelé : rien ne doit retarder le signalement de l'appel à iOS.
+    private lazy var locks = makeLocks()
+    private let makeLocks: @MainActor () -> ConversationLockManager
     private var addressees: [String: Addressee] = [:]
 
-    init(locks: ConversationLockManager = .shared) {
-        self.locks = locks
+    init(locks: @escaping @MainActor () -> ConversationLockManager = { .shared }) {
+        makeLocks = locks
     }
 
     func noteRing(in conversationId: String?, recipient: String?, activeUserId: String?) {

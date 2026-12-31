@@ -20,4 +20,30 @@ public enum StoredSessions {
         APIClient.shared.registeredSessionToken = nil
         auth.activeUserId = nil
     }
+
+    /// Les comptes que l'appareil garde, listés ou actif, lus au trousseau sans ouvrir de session (#20764). `nil` : le
+    /// trousseau ne répond pas, ou la liste ne se lit pas ; jamais confondu avec « aucun compte ».
+    public static func accountIds() -> Set<String>? { accountIds(reading: KeychainManager.shared.answer) }
+
+    static func accountIds(reading answer: (String) -> KeychainRead) -> Set<String>? {
+        guard let listed = ids(answer(AuthStorageKeys.savedAccounts), as: [AccountProbe].self, { $0.map(\.id) }),
+              let historic = ids(answer(AuthStorageKeys.legacyUser), as: AccountProbe.self, { [$0.id] }) else { return nil }
+        switch answer(PersistedActiveUser.key) {
+        case .value(let active): return listed.union(historic).union([active])
+        case .absent: return listed.union(historic)
+        case .unavailable: return nil
+        }
+    }
+
+    private struct AccountProbe: Decodable {
+        let id: String
+    }
+
+    private static func ids<Stored: Decodable>(_ read: KeychainRead, as type: Stored.Type, _ ids: (Stored) -> [String]) -> Set<String>? {
+        switch read {
+        case .value(let json): return (try? JSONDecoder().decode(type, from: Data(json.utf8))).map { Set(ids($0)) }
+        case .absent: return []
+        case .unavailable: return nil
+        }
+    }
 }

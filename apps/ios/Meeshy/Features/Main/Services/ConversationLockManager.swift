@@ -69,7 +69,6 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         if space.knowsLockedIds { announceContentLocks() }
         wireProtectedDataReload(notificationCenter)
         wireAuthLogoutHook()
-        wireStoredAccountsHook()
         wireOpenedAccountHook()
     }
 
@@ -125,16 +124,6 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
             .filter { !$0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.sessionDidExit() }
-            .store(in: &cancellables)
-    }
-
-    /// Les comptes de l'appareil viennent d'être lus : ceux qui héritent des codes communs se comptent maintenant.
-    private func wireStoredAccountsHook() {
-        AuthManager.shared.$hasResolvedStoredSession
-            .dropFirst()
-            .filter { $0 }
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.protectedDataMayBeAvailable() }
             .store(in: &cancellables)
     }
 

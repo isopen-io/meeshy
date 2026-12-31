@@ -656,3 +656,14 @@ extension AppDelegate {
         return true
     }
 }
+
+extension AppDelegate {
+    /// #20764 — avant qu'un lien ou un push n'ouvre un compte : qui était là hérite des codes de chats communs, et lui seul.
+    func application(
+        _ application: UIApplication,
+        willFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        SharedLockHeirs.countAtLaunch()
+        return true
+    }
+}
