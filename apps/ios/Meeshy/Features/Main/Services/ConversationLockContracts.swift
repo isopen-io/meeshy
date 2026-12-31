@@ -1,13 +1,5 @@
 import Foundation
 
-/// Où vivent les empreintes des PIN, vu comme trois fonctions : un double en
-/// test (#11558). `SecretsConversationLockVault` l'adapte au coffre.
-struct ConversationLockSecrets {
-    let read: (String) -> String?
-    let save: (String, String) -> Bool
-    let delete: (String) -> Void
-}
-
 // MARK: - Le contenu masqué (#11387)
 
 extension Notification.Name {
@@ -49,6 +41,12 @@ extension ConversationLockGating {
 @MainActor
 protocol ConversationLockProbing: AnyObject {
     func mayBeLocked(_ conversationId: String) -> Bool
+    /// Le même verrou, pour le compte qu'une notification vise. `nil` : elle ne le nomme pas, et tout compte de l'appareil compte.
+    func mayBeLocked(_ conversationId: String, for recipient: String?) -> Bool
+}
+
+extension ConversationLockProbing {
+    func mayBeLocked(_ conversationId: String, for recipient: String?) -> Bool { mayBeLocked(conversationId) }
 }
 
 // MARK: - Ce qu'une liste de contenus a le droit de montrer (#26286)

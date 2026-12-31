@@ -209,7 +209,7 @@ final class CallActivityLawTests: XCTestCase {
     func test_coordinator_sheltersTheActivity_itsAvatarToo_andFollowsTheLock() throws {
         let coordinator = try AppSourceGuard.unit("Meeshy/Features/LiveActivity/CallLiveActivityCoordinator.swift")
 
-        XCTAssertTrue(coordinator.contains("ConversationLockManager.shared.mayBeLocked($0)"))
+        XCTAssertTrue(coordinator.contains("CallAddresseeLocks.shared.mayBeLocked($0)"))
         XCTAssertTrue(coordinator.contains("neutralTitle: isInKernel(manager) ? ProtectedConversationName.neutral : nil"))
         XCTAssertTrue(coordinator.contains("!manager.isGroupMeshCall, !isInKernel(manager)"))
         XCTAssertTrue(coordinator.contains("if publishedAvatarActivityID != nil, isInKernel(manager) { withdrawAvatar(host: host) }"))

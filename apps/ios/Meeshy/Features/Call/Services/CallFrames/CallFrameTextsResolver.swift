@@ -18,7 +18,7 @@ final class CallConversationCache: CallConversationCacheProviding {
 
     init(
         list: @escaping @MainActor () async -> [MeeshyConversation] = { await CallConversationCache.cachedList() },
-        kernel: any KernelConversationProbing = ConversationLockManager.shared
+        kernel: any KernelConversationProbing = CallAddresseeLocks.shared
     ) {
         self.list = list
         self.kernel = kernel

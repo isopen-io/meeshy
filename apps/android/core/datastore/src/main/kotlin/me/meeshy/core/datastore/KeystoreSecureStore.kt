@@ -163,10 +163,12 @@ class KeystoreSecureStore(
     override fun readableKeys(account: String?): Set<String>? =
         listedKeys(account)?.takeUnless { isRecoveryPending(account) }
 
-    private fun listedKeys(account: String?): Set<String>? {
-        val raw = prefs()?.let { prefs -> attempt { prefs.all.keys.toList() } } ?: return null
-        return raw.mapNotNull { SecureKeyNamespace.bareKey(it, account) }.toSet()
-    }
+    override fun accounts(): Set<String>? = rawKeys()?.mapNotNullTo(mutableSetOf(), SecureKeyNamespace::owner)
+
+    private fun listedKeys(account: String?): Set<String>? =
+        rawKeys()?.mapNotNullTo(mutableSetOf()) { SecureKeyNamespace.bareKey(it, account) }
+
+    private fun rawKeys(): List<String>? = prefs()?.let { prefs -> attempt { prefs.all.keys.toList() } }
 
     override fun clearAccount(account: String) {
         val owner = SecureKeyNamespace.normalize(account) ?: return

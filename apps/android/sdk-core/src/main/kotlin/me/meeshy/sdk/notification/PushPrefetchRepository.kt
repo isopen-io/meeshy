@@ -59,7 +59,7 @@ class PushPrefetchRepository @Inject constructor(
 
     suspend fun prefetch(payload: PushPayload) {
         if (!tokenStore.isAuthenticated || tokenStore.userId == null) return
-        val locked = payload.conversationId?.let { lockStore.sealsContentOf(it) } == true
+        val locked = payload.conversationId?.let(lockStore.forAccount(payload.recipientUserId)::sealsContentOf) == true
         val capabilities = liveCapabilities()
         val held = capabilities.isNotEmpty() && swallowing("message déjà reçu") { holdsDelivered(payload) } == true
         val plan = PushPrefetchPolicy.plan(

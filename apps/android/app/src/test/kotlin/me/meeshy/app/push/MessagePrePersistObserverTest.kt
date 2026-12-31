@@ -9,6 +9,7 @@ import kotlinx.coroutines.withTimeout
 import me.meeshy.sdk.conversation.MinimalMessageIngest
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.InMemoryOpenAccount
 import me.meeshy.sdk.model.MinimalMessageSeed
 import me.meeshy.sdk.net.InMemoryTokenStore
 import org.junit.Test
@@ -69,7 +70,10 @@ class MessagePrePersistObserverTest {
 
     @Test
     fun `un verrou illisible ne pre-enregistre rien`() {
-        val broken = mockk<ConversationLockStore> { io.mockk.every { isLocked(any()) } throws IllegalStateException("keystore") }
+        val broken = mockk<ConversationLockStore> {
+            io.mockk.every { forAccount(any()) } answers { self as ConversationLockStore }
+            io.mockk.every { isLockedOrUnknown(any()) } throws IllegalStateException("keystore")
+        }
         val locks = InMemoryConversationLockStore()
         val observer = observer(broken)
 
@@ -78,5 +82,21 @@ class MessagePrePersistObserverTest {
 
         awaitWrite()
         assertThat(ingested).containsExactly("c2")
+    }
+
+    @Test
+    fun `le code pose par un autre compte ne retient pas le message de celui que le push nomme`() {
+        val account = InMemoryOpenAccount("ada")
+        val locks = InMemoryConversationLockStore(account = account).apply {
+            setLock("c1", "1234")
+            account.id = "me"
+        }
+        val named = push("c1").let { IncomingPush.of(it.data + ("recipientUserId" to "me")) }
+
+        observer(locks).onPush(push("c1"))
+        observer(locks).onPush(named)
+
+        awaitWrite()
+        assertThat(ingested).containsExactly("c1")
     }
 }

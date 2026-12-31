@@ -185,7 +185,8 @@ final class ConversationLockGateTests: XCTestCase {
             vault: InMemoryConversationLockVault(),
             defaults: UserDefaults(suiteName: "lock-preview-\(UUID().uuidString)")!,
             biometrics: StubBiometricUnlocker(),
-            iterations: 1_000
+            iterations: 1_000,
+            knownAccounts: { ["alice"] }, account: { "alice" }
         )
         locks.setLock(conversationId: lockedId, pin: "1234")
 
@@ -278,7 +279,8 @@ final class ConversationLockGateTests: XCTestCase {
             vault: InMemoryConversationLockVault(),
             defaults: UserDefaults(suiteName: "lock-gate-\(UUID().uuidString)")!,
             biometrics: StubBiometricUnlocker(),
-            iterations: 1_000
+            iterations: 1_000,
+            knownAccounts: { ["alice"] }, account: { "alice" }
         )
         locks.setLock(conversationId: lockedId, pin: "1234")
         let router = Router(surfaces: PresentedSurfaceRegistry(), locks: locks)

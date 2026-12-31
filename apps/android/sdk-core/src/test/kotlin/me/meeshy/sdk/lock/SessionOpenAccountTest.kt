@@ -44,4 +44,16 @@ class SessionOpenAccountTest {
 
         assertThat(account.id).isNull()
     }
+
+    @Test
+    fun `un invite n'a pas de compte, meme si un ancien reste ecrit`() = runTest {
+        session.adopt(MeeshyUser(id = "guest", username = "guest", isAnonymous = true))
+        assertThat(account.id).isNull()
+
+        session.clear()
+        tokens.jwt = null
+        tokens.sessionToken = "guest-session"
+        tokens.userId = "ada"
+        assertThat(account.id).isNull()
+    }
 }

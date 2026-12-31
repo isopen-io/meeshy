@@ -80,4 +80,22 @@ class InMemorySecureStoreTest {
 
         assertThat(store.read("bad", "A")).isEqualTo(SecureRead.Absent)
     }
+
+    @Test
+    fun `the accounts that hold something are named, bare keys and emptied accounts are not`() {
+        val store = InMemorySecureStore()
+        assertThat(store.accounts()).isEmpty()
+        store.put("master_pin", "x")
+        store.put("lock_c1", "x", "ada")
+        store.put("lock_c1", "x", "bob")
+
+        store.remove("lock_c1", "bob")
+
+        assertThat(store.accounts()).containsExactly("ada")
+    }
+
+    @Test
+    fun `a vault that cannot be listed does not say that nobody holds anything`() {
+        assertThat(InMemorySecureStore(unlistable = true).accounts()).isNull()
+    }
 }

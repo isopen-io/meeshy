@@ -215,5 +215,4 @@ internal fun LockPinError.lockMessageRes(): Int = when (this) {
     LockPinError.MASTER_PIN_INCORRECT, LockPinError.CODE_INCORRECT -> R.string.security_lock_error_master_incorrect
     LockPinError.PIN_MISMATCH, LockPinError.CODE_MISMATCH -> R.string.security_lock_error_pin_mismatch
     LockPinError.CODE_NOT_SAVED -> UiR.string.protected_chats_code_not_saved
-    LockPinError.KEPT_BY_ANOTHER_ACCOUNT -> UiR.string.lock_pin_kept_by_another_account
 }
