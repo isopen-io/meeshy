@@ -80,7 +80,7 @@ public nonisolated enum HapticSignature: Equatable, Sendable {
 public struct HapticFeedback {
 
     /// La force d'une touche, sur 1 : on la sent sans qu'elle couvre la réponse au code.
-    public static let keyIntensity: CGFloat = 0.5
+    public nonisolated static let keyIntensity: CGFloat = 0.5
 
     #if canImport(UIKit) && os(iOS)
     @MainActor private static let softGenerator = UIImpactFeedbackGenerator(style: .soft)
