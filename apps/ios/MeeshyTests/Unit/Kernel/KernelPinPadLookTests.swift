@@ -62,67 +62,72 @@ final class KernelPinPadLookTests: XCTestCase {
 
     // MARK: - #26929 : un chiffre compte dès que le doigt se pose
 
+    /// #26950 — la pose compte ; ni un tremblement ni le relâché n'écrivent.
     @MainActor
-    func test_stroke_countsAtTouchDown_andNotAgainWhenTheFingerLifts() {
-        let stroke = KernelKeyStroke()
-        XCTAssertTrue(stroke.pressChanged(isDown: true, countsOnTouchDown: true))
-        XCTAssertFalse(stroke.pressChanged(isDown: false, countsOnTouchDown: true))
-        XCTAssertFalse(stroke.activated(), "le relâché du même toucher ne compte pas une seconde fois")
+    func test_touch_countsOnce_whateverTheFingerDoesNext() {
+        let key = KernelKeyTouchRecognizer()
+        var count = 0
+        key.onDown = { count += 1 }
+        key.down(at: CGPoint(x: 20, y: 30))
+        key.move(to: CGPoint(x: 24, y: 28))
+        key.lift()
+        XCTAssertEqual(count, 1)
     }
 
-    /// SwiftUI peut déclencher le bouton avant de dire le doigt levé.
+    /// Deux coups très rapprochés sur la même touche : deux chiffres, même si le relâché du premier ne s'est pas dit.
     @MainActor
-    func test_stroke_activatedBeforeTheLift_stillCountsOnce() {
-        let stroke = KernelKeyStroke()
-        XCTAssertTrue(stroke.pressChanged(isDown: true, countsOnTouchDown: true))
-        XCTAssertFalse(stroke.activated())
-        XCTAssertFalse(stroke.pressChanged(isDown: false, countsOnTouchDown: true))
-        XCTAssertTrue(stroke.pressChanged(isDown: true, countsOnTouchDown: true), "la même touche deux fois de suite")
-    }
-
-    /// VoiceOver, ou un toucher si bref que l'enfoncement n'a pas été vu.
-    @MainActor
-    func test_stroke_activationAlone_counts() {
-        let stroke = KernelKeyStroke()
-        XCTAssertTrue(stroke.activated())
-        XCTAssertTrue(stroke.activated())
-    }
-
-    @MainActor
-    func test_stroke_slidOffTheKey_doesNotSwallowALaterActivation() {
-        let stroke = KernelKeyStroke(), start = ContinuousClock.now
-        XCTAssertTrue(stroke.pressChanged(isDown: true, countsOnTouchDown: true, at: start))
-        XCTAssertFalse(stroke.pressChanged(isDown: false, countsOnTouchDown: true, at: start))
-        XCTAssertTrue(stroke.activated(at: start + .seconds(1)))
-    }
-
-    /// Un pavé qui défile attend que le doigt se lève : glisser pour défiler n'écrit rien.
-    @MainActor
-    func test_stroke_inAScrollingPad_countsOnlyAtTheLift() {
-        let stroke = KernelKeyStroke()
-        XCTAssertFalse(stroke.pressChanged(isDown: true, countsOnTouchDown: false))
-        XCTAssertFalse(stroke.pressChanged(isDown: false, countsOnTouchDown: false))
-        XCTAssertTrue(stroke.activated())
+    func test_twoQuickTouchesOnTheSameKey_countTwice() {
+        let key = KernelKeyTouchRecognizer(), point = CGPoint(x: 20, y: 30)
+        var count = 0
+        key.onDown = { count += 1 }
+        key.down(at: point)
+        key.down(at: point)
+        XCTAssertEqual(count, 2)
     }
 
     /// Une frappe rapide : le doigt suivant se pose avant que le précédent se lève. Les six chiffres arrivent, dans l'ordre.
     @MainActor
     func test_overlappingFingers_loseNoDigit() {
-        let strokes = Dictionary(uniqueKeysWithValues: "284917".map { ($0, KernelKeyStroke()) })
         var entry = KernelPinEntry()
         var submitted: String?
-        var previous: Character?
-        for key in "284917" {
-            if strokes[key]?.pressChanged(isDown: true, countsOnTouchDown: true) == true {
-                submitted = entry.tap(String(key), minimumLength: 6)
-            }
-            if let previous, let stroke = strokes[previous] {
-                XCTAssertFalse(stroke.activated())
-                XCTAssertFalse(stroke.pressChanged(isDown: false, countsOnTouchDown: true))
-            }
+        var previous: KernelKeyTouchRecognizer?
+        for digit in "284917" {
+            let key = KernelKeyTouchRecognizer()
+            key.onDown = { submitted = entry.tap(String(digit), minimumLength: 6) }
+            key.down(at: .zero)
+            previous?.lift()
             previous = key
         }
         XCTAssertEqual(submitted, "284917")
+    }
+
+    /// Gardée enfoncée, la touche agit une fois ; levée ou quittée avant, elle n'agit pas.
+    @MainActor
+    func test_hold_actsOnlyWhenTheFingerStays() async {
+        let kept = KernelKeyTouchRecognizer(), lifted = KernelKeyTouchRecognizer(), left = KernelKeyTouchRecognizer()
+        var held: [String] = []
+        kept.onHold = { held.append("gardée") }
+        lifted.onHold = { held.append("levée") }
+        left.onHold = { held.append("quittée") }
+        [kept, lifted, left].forEach { $0.down(at: .zero) }
+        let waits = [kept, lifted, left].compactMap(\.hold)
+        lifted.lift()
+        left.move(to: CGPoint(x: 0, y: 90))
+        for wait in waits { await wait.value }
+        XCTAssertEqual(held, ["gardée"])
+    }
+
+    /// Un doigt qui tremble garde ⌫ enfoncée ; un doigt parti ailleurs ne demande plus rien.
+    func test_hold_survivesATremble_notASlide() {
+        XCTAssertFalse(KernelPinPadLook.leavesKey(CGSize(width: 6, height: -8)))
+        XCTAssertTrue(KernelPinPadLook.leavesKey(CGSize(width: 0, height: 60)))
+    }
+
+    /// Un toucher de ⌫ n'enlève que le dernier chiffre.
+    func test_delete_removesOnlyTheLastDigit() {
+        var entry = KernelPinEntry()
+        for key in ["2", "8", "4", "⌫"] { _ = entry.tap(key, minimumLength: 6) }
+        XCTAssertEqual(entry.code, "28")
     }
 
     /// Un défilement retient les touchers : il ne reste allumé que si le pavé déborde.
