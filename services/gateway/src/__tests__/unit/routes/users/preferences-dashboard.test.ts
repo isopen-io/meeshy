@@ -15,6 +15,7 @@ jest.mock('../../../../utils/logger', () => ({ logError: jest.fn() }));
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { getDashboardStats } from '../../../../routes/users/preferences';
+import { openCommunities } from '../../../../services/community-activity-reads';
 import { CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY } from '../../../../routes/conversations/core-selects';
 import { withoutCaptureNotices } from '../../../../services/messaging/captureNoticeVisibility';
 import { rowsReadOf, servingRowRelations } from '../../../helpers/row-relations-double';
@@ -62,6 +63,8 @@ async function buildApp(
     },
     community: {
       findMany: jest.fn().mockResolvedValue([mockCommunity]),
+      // #26931 — le compte des communautés OUVERTES, distinct des deux adhésions actives du double.
+      count: jest.fn().mockResolvedValue(1),
     },
     message: {
       count: jest.fn().mockResolvedValue(42),
@@ -142,10 +145,70 @@ describe('GET /users/me/dashboard-stats (authenticated)', () => {
     const body = res.json();
     expect(body.data.stats.totalConversations).toBe(1);
     expect(body.data.stats.activeConversations).toBe(1);
-    expect(body.data.stats.totalCommunities).toBe(2);
+    // #26931 — `count` des communautés ouvertes (1), pas le nombre d'adhésions actives (2).
+    expect(body.data.stats.totalCommunities).toBe(1);
     expect(body.data.stats.totalLinks).toBe(5);
     expect(body.data.recentConversations).toHaveLength(1);
     expect(body.data.recentCommunities).toHaveLength(1);
+  });
+});
+
+describe('GET /users/me/dashboard-stats (#26931 — communautés ouvertes seulement)', () => {
+  it('sert totalCommunities depuis community.count, pas depuis le nombre d’adhésions actives', async () => {
+    const app = await buildApp('authenticated', {
+      community: { findMany: jest.fn().mockResolvedValue([mockCommunity]), count: jest.fn().mockResolvedValue(7) },
+    });
+    const res = await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
+    expect(res.statusCode).toBe(200);
+    // Deux adhésions actives dans le double, une ligne servie : le 7 ne peut venir que de `count`.
+    expect(res.json().data.stats.totalCommunities).toBe(7);
+    expect(res.json().data.recentCommunities).toHaveLength(1);
+    await app.close();
+  });
+
+  it('filtre findMany et count par la loi openCommunities, bornés aux identifiants propres', async () => {
+    const findMany = jest.fn().mockResolvedValue([mockCommunity]);
+    const count = jest.fn().mockResolvedValue(1);
+    const app = await buildApp('authenticated', { community: { findMany, count } });
+    const res = await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
+    expect(res.statusCode).toBe(200);
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(count).toHaveBeenCalledTimes(1);
+    const findWhere = (findMany.mock.calls[0]?.[0] as { where: Record<string, unknown> }).where;
+    const countWhere = (count.mock.calls[0]?.[0] as { where: Record<string, unknown> }).where;
+    expect(findWhere).toEqual(expect.objectContaining({ id: { in: ['comm-1', 'comm-2'] }, ...openCommunities }));
+    expect(countWhere).toEqual(findWhere);
+    // Ni `deletedAt`, ni `isActive` écrits à la main : la date décide, par la seule source.
+    expect(Object.keys(findWhere)).not.toContain('deletedAt');
+    expect(Object.keys(findWhere)).not.toContain('isActive');
+    await app.close();
+  });
+
+  it('sans adhésion, sert [] et 0 bornés par l’identifiant sentinelle', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const count = jest.fn().mockResolvedValue(0);
+    const app = await buildApp('authenticated', {
+      communityMember: { findMany: jest.fn().mockResolvedValue([]) },
+      community: { findMany, count },
+    });
+    const res = await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.stats.totalCommunities).toBe(0);
+    expect(res.json().data.recentCommunities).toEqual([]);
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(count).toHaveBeenCalledTimes(1);
+    const findWhere = (findMany.mock.calls[0]?.[0] as { where: Record<string, unknown> }).where;
+    expect(findWhere).toEqual(expect.objectContaining({ id: { in: ['0'.repeat(24)] }, ...openCommunities }));
+    await app.close();
+  });
+
+  it('propague l’erreur de community.count en 500, sans la rattraper', async () => {
+    const app = await buildApp('authenticated', {
+      community: { findMany: jest.fn().mockResolvedValue([mockCommunity]), count: jest.fn().mockRejectedValue(new Error('DB error')) },
+    });
+    const res = await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
+    expect(res.statusCode).toBe(500);
+    await app.close();
   });
 });
 
@@ -153,7 +216,7 @@ describe('GET /users/me/dashboard-stats (communauté nommée avant #16786)', () 
   let app: FastifyInstance;
   beforeAll(async () => {
     app = await buildApp('authenticated', {
-      community: { findMany: jest.fn().mockResolvedValue([{ ...mockCommunity, name: 'Tom &amp; Jerry &lt;3', description: '3 &gt; 2' }]) },
+      community: { findMany: jest.fn().mockResolvedValue([{ ...mockCommunity, name: 'Tom &amp; Jerry &lt;3', description: '3 &gt; 2' }]), count: jest.fn().mockResolvedValue(1) },
     });
   });
   afterAll(async () => { await app.close(); });
