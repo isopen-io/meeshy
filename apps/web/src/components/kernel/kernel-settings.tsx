@@ -1,31 +1,28 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useStore } from 'zustand/react';
 
 import { GlyphSvg } from '@/components/glyph';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { PasswordInput } from '@/components/password-input';
-import { codeRejection } from '@/lib/kernel/kernel-code-rules';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { KERNEL_SHELVES } from '@/lib/kernel/kernel-kept';
 import { separateOf } from '@/lib/kernel/kernel-separate-shelves';
 import { mayDestroy } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
-import { KERNEL_FOLDER_ORDER, type KernelCodeFolder, type KernelCodeKind } from '@/lib/kernel/kernel-wire';
+import { KERNEL_FOLDER_ORDER, type KernelCodeFolder } from '@/lib/kernel/kernel-wire';
 import { ActionButton, LinkAlert } from '@/routes/link-page-parts';
 
 import { KernelAlertPosition } from './kernel-alert-position';
-import { CodeEntry, CodeTitle, SwitchableCodeEntry } from './kernel-code-entry';
+import { NewCode } from './kernel-choose-code';
 import { KernelCodeOnAdd } from './kernel-deposit-parts';
-import { KernelFolderDoor } from './kernel-gate';
+import { KernelFolderDoor, KernelFolderReset } from './kernel-folder-door';
 import { KernelIntro } from './kernel-intro';
 import { KernelJournal } from './kernel-journal';
-import { NewCodeField } from './kernel-new-code';
-import { CARD, FOCUS, folderName, INK, INK_2, problemText, TAB_NAMES, TextButton, useKeepsMessages, useKernelText } from './kernel-parts';
+import { CARD, FOCUS, folderName, INK, INK_2, problemText, TAB_NAMES, useKeepsMessages, useKernelText } from './kernel-parts';
 import { useForgetWhenHidden } from './use-forget-when-hidden';
-import { REJECTIONS } from './kernel-setup';
 
-export type SettingsPage = { readonly kind: 'home' } | { readonly kind: 'code'; readonly category: KernelCodeFolder | null } | { readonly kind: 'return'; readonly category: KernelCodeFolder } | { readonly kind: 'journal' } | { readonly kind: 'intro' } | { readonly kind: 'destroy' };
+export type SettingsPage = { readonly kind: 'home' } | { readonly kind: 'code'; readonly category: KernelCodeFolder | null } | { readonly kind: 'return'; readonly category: KernelCodeFolder } | { readonly kind: 'forgot'; readonly category: KernelCodeFolder } | { readonly kind: 'journal' } | { readonly kind: 'intro' } | { readonly kind: 'destroy' };
 
 const ROW = `flex w-full items-center justify-between gap-3 px-4 text-start text-body ${FOCUS}`;
 
@@ -100,7 +97,7 @@ function SettingsHome({ vault, onPage }: { readonly vault: KernelVault; readonly
 }
 
 /** Rendre un dossier fermé au code du Kernel : son code d'abord, puis il se vide et le rend. */
-function ReturnOwnCode({ vault, category, onDone }: { readonly vault: KernelVault; readonly category: KernelCodeFolder; readonly onDone: () => void }) {
+function ReturnOwnCode({ vault, category, onForgot, onDone }: { readonly vault: KernelVault; readonly category: KernelCodeFolder; readonly onForgot: () => void; readonly onDone: () => void }) {
   const text = useKernelText();
   const [stage, setStage] = useState<'door' | 'returning' | KernelProblem>('door');
   const isReadable = useStore(vault.store, ({ readable }) => readable.includes(category));
@@ -110,58 +107,9 @@ function ReturnOwnCode({ vault, category, onDone }: { readonly vault: KernelVaul
     setStage('returning');
     void vault.removeOwnCode(category).then((problem) => (problem === null ? onDone() : setStage(problem)));
   }, [vault, category, stage, isReadable, isWorking, onDone]);
-  if (stage === 'door' && !isReadable) return <KernelFolderDoor vault={vault} category={category} />;
+  if (stage === 'door' && !isReadable) return <KernelFolderDoor vault={vault} category={category} onForgot={onForgot} />;
   if (stage === 'door' || stage === 'returning') return <MeeshyProgressRing label={text.say(folderName(category))} diameter={40} tint={{ solid: 'var(--color-ios-brand)' }} />;
   return <LinkAlert>{problemText(text, stage)}</LinkAlert>;
-}
-
-/** Un nouveau code se tape deux fois ; le coffre l'essaie avant de le poser, et un échec laisse l'ancien. */
-function NewCode({ vault, category, names, onDone }: { readonly vault: KernelVault; readonly category: KernelCodeFolder | null; readonly names: readonly string[]; readonly onDone: () => void }) {
-  const text = useKernelText();
-  const alertId = useId();
-  const isWorking = useStore(vault.store, (state) => state.isWorking);
-  const served = useStore(vault.store, (state) => state.status?.codeKind ?? null);
-  const [kind, setKind] = useState<KernelCodeKind>(category === null ? (served ?? 'alphanumeric') : 'digits');
-  const [first, setFirst] = useState<string | null>(null);
-  const [alert, setAlert] = useState<string | null>(null);
-  const [refusals, setRefusals] = useState(0);
-  const refuse = (why: string): void => {
-    setFirst(null);
-    setAlert(why);
-    setRefusals((count) => count + 1);
-  };
-  const choose = (code: string, chosen: KernelCodeKind): void => {
-    const rejection = codeRejection(code);
-    if (rejection !== null) return refuse(text.say(REJECTIONS[rejection]));
-    setKind(chosen);
-    setAlert(null);
-    setFirst(code);
-  };
-  const confirm = async (code: string): Promise<void> => {
-    if (code !== first) return refuse(text.say('kernel.create.mismatch'));
-    const problem = category === null ? await vault.changeVaultCode(code, kind) : await vault.setOwnCode(code, category);
-    if (problem === null) return onDone();
-    refuse(problemText(text, problem));
-  };
-  const title = first !== null ? text.say('kernel.setup.confirm.title') : category === null ? text.say('kernel.settings.newCode') : text.say('kernel.settings.categoryCode', text.say(folderName(category)));
-  const next = text.say('kernel.setup.continue');
-  return (
-    <div className="mx-auto grid w-full max-w-md gap-4" data-kernel-new-code={first === null ? 'choose' : 'confirm'}>
-      <CodeTitle title={title} detail={first === null && category !== null ? text.say('kernel.setup.categoryCode.hint') : undefined} alert={alert} alertId={alertId} />
-      {first !== null ? (
-        <CodeEntry key="confirm" kind={kind} busy={isWorking} label={title} describedBy={alertId} onSubmit={(code) => void confirm(code)} />
-      ) : category !== null ? (
-        <SwitchableCodeEntry initial={kind} refusals={refusals} label={title} describedBy={alertId} submitLabel={next} onSubmit={choose} />
-      ) : (
-        <>
-          <NewCodeField key={kind} kind={kind} names={names} submitLabel={next} onSubmit={(code) => choose(code, kind)} />
-          <TextButton data="code-kind" onClick={() => setKind(kind === 'digits' ? 'alphanumeric' : 'digits')}>
-            {text.say(kind === 'digits' ? 'kernel.pin.useAlphanumeric' : 'kernel.pin.useDigits')}
-          </TextButton>
-        </>
-      )}
-    </div>
-  );
 }
 
 /** Un compte sans mot de passe le dit dès l'ouverture, et de nouveau au retour du courriel qui en crée un. `null` : inconnu, la passerelle tranche. */
@@ -261,12 +209,13 @@ export function KernelDestroyForm({ vault, sendPasswordLink, onDone }: { readonl
 export function KernelSettings({ vault, names, page, onPage, sendPasswordLink }: { readonly vault: KernelVault; readonly names: readonly string[]; readonly page: SettingsPage; readonly onPage: (page: SettingsPage) => void; readonly sendPasswordLink: () => Promise<boolean> }) {
   const text = useKernelText();
   const [introPage, setIntroPage] = useState(0);
-  const home = (): void => onPage({ kind: 'home' });
+  const home = useCallback((): void => onPage({ kind: 'home' }), [onPage]);
   return (
     <div className="mx-auto w-full max-w-xl py-4" data-kernel-settings={page.kind}>
       {page.kind === 'home' ? <SettingsHome vault={vault} onPage={onPage} /> : null}
       {page.kind === 'code' ? <NewCode vault={vault} category={page.category} names={names} onDone={home} /> : null}
-      {page.kind === 'return' ? <ReturnOwnCode vault={vault} category={page.category} onDone={home} /> : null}
+      {page.kind === 'return' ? <ReturnOwnCode vault={vault} category={page.category} onForgot={() => onPage({ kind: 'forgot', category: page.category })} onDone={home} /> : null}
+      {page.kind === 'forgot' ? <KernelFolderReset vault={vault} category={page.category} onDone={home} onCancel={home} /> : null}
       {page.kind === 'journal' ? <KernelJournal vault={vault} /> : null}
       {page.kind === 'intro' ? <KernelIntro page={introPage} onPage={setIntroPage} doneLabel={text.say('kernel.intro.done')} onDone={home} /> : null}
       {page.kind === 'destroy' ? <KernelDestroyForm vault={vault} sendPasswordLink={sendPasswordLink} onDone={home} /> : null}

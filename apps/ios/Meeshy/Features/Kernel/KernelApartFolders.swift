@@ -24,6 +24,25 @@ nonisolated enum KernelFolderDoor: Hashable, Sendable, Identifiable {
     var category: KernelCategory? { if case .media(let category) = self { category } else { nil } }
     var kept: KernelSeparateFolder? { if case .kept(let folder) = self { folder } else { nil } }
 
+    @MainActor func isOpen(in model: KernelVaultModel) -> Bool {
+        switch self {
+        case .media(let category): model.openedCategories.contains(category)
+        case .kept(let folder): model.apart.isOpen(folder)
+        }
+    }
+
+    /// Sa clé, que son propre code vient d'ouvrir ; `nil` : cette ouverture n'est pas la sienne.
+    func key(in grant: KernelSessionGrant, exportKey: Data, masterKey: SymmetricKey) throws -> SymmetricKey? {
+        switch self {
+        case .kept(let folder):
+            return try KernelKeptFolder.separateKey(of: folder, in: grant, exportKey: exportKey, masterKey: masterKey)
+        case .media(let category):
+            guard let wrapped = grant.categories?.first(where: { $0.category == category })?.wrappedKey else { return nil }
+            let wrapping = KernelCrypto.ownCategoryWrappingKey(masterKey: masterKey, categoryExportKey: exportKey, category: category.rawValue)
+            return try KernelCrypto.unwrapCategoryKey(wrapped, with: wrapping, category: category.rawValue)
+        }
+    }
+
     @MainActor var title: String {
         switch self {
         case .media(let category): KernelCategoryLabel.title(category)
@@ -82,6 +101,10 @@ final class KernelApartFolders {
     private var shown: Set<KernelSeparateFolder> = []
     private var willChange: @MainActor () -> Void = {}
     private weak var model: KernelVaultModel?
+    /// Le dossier au code oublié dont la clé attend un choix (#26902).
+    weak var recovery: KernelFolderRecovery?
+    /// Rouvert par le code du Kernel pour rendre le sien : rien ne s'en montre avant la fin.
+    private var returning: KernelSeparateFolder?
 
     func attach(to model: KernelVaultModel) {
         self.model = model
@@ -106,6 +129,7 @@ final class KernelApartFolders {
     func forget() {
         closing.values.forEach { $0.cancel() }
         closing = [:]
+        recovery?.forget()
         if !rooms.isEmpty { rooms = [:] }
     }
 
@@ -133,7 +157,7 @@ final class KernelApartFolders {
 
     /// Ce que montre la puce de ce genre ; `nil` : il est fermé.
     func shelf(of folder: KernelSeparateFolder) -> KernelKeptShelf? {
-        guard let room = rooms[folder] else { return nil }
+        guard folder != returning, let room = rooms[folder] else { return nil }
         var shelf = room.shelf
         shelf.entries = shelf.entries.map { $0 + room.strays }
         shelf.holdsOneKind = true
@@ -372,5 +396,18 @@ final class KernelApartFolders {
         }
         closeSoon(folder)
         return .refused(model.lastError ?? KernelVaultModel.message(for: KernelServiceError.unavailable))
+    }
+
+    /// Le même retour, quand son code est oublié (#26902) : `key` vient de la copie que le code du Kernel ouvre. Refusé, il se referme.
+    func removeForgottenCode(of folder: KernelSeparateFolder, key: SymmetricKey) async -> KernelOwnCodeRemoval {
+        returning = folder
+        defer {
+            willChange()
+            returning = nil
+        }
+        open(folder, key: key)
+        let removal = await removeCode(of: folder)
+        if removal != .removed { close(folder) }
+        return removal
     }
 }

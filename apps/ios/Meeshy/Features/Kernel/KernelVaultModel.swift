@@ -35,6 +35,8 @@ nonisolated struct KernelLockInfo: Equatable {
     var nextConsequenceIsDestroy: Bool
     var nextPause: TimeInterval
     var nextFailureDestroys: Bool
+
+    static let uncounted = KernelLockInfo(failures: 0, attemptsBeforeNextConsequence: 0, nextConsequenceIsDestroy: false, nextPause: 0, nextFailureDestroys: false)
 }
 
 /// Ce que le pavé dit d'un essai retenu ici, ou refusé par la passerelle.
@@ -284,8 +286,8 @@ final class KernelVaultModel: ObservableObject {
 
     func isReadable(_ category: KernelCategory) -> Bool { categoryKeys[category] != nil }
 
-    /// Le compteur du COFFRE (L2) : le code d'une catégorie le partage.
-    var lockInfo: KernelLockInfo { status.map(Self.lockInfo(for:)) ?? KernelLockInfo(failures: 0, attemptsBeforeNextConsequence: 0, nextConsequenceIsDestroy: false, nextPause: 0, nextFailureDestroys: false) }
+    /// Le compteur du COFFRE (L2) : le code d'un dossier n'y touche pas (#26902).
+    var lockInfo: KernelLockInfo { status.map { KernelLockInfo($0) } ?? .uncounted }
 
     // MARK: - État
 
@@ -323,8 +325,6 @@ final class KernelVaultModel: ObservableObject {
     }
 
     static func phase(for status: KernelStatus, isOpen: Bool, now: Date = Date()) -> KernelPhase { .of(status, isOpen: isOpen, now: now) }
-
-    static func lockInfo(for status: KernelStatus) -> KernelLockInfo { KernelLockInfo(status) }
 
     // MARK: - Création (N1)
 
@@ -382,11 +382,12 @@ final class KernelVaultModel: ObservableObject {
     /// dire ouvert — le pavé ondule pendant ce temps, et l'accueil paraît rempli ; il lit le reste ensuite.
     /// `forKeeping` : le code ne sert qu'à garder. `accepted` : appelé quand la porte s'entrouvre. `lastTryAccepted` :
     /// l'avertissement du dernier essai vient d'être accepté ; sans lui, cet essai-là ne part pas (`.lastTry`).
+    /// `recovery` : le code du COFFRE, redemandé pour un dossier au code oublié (#26902).
     func unlock(code: String, category: KernelCategory? = nil, kept: KernelSeparateFolder? = nil, warmsRecents: Bool = false, forKeeping: Bool = false,
-                lastTryAccepted: Bool = false, accepted: () -> Void = {}) async -> UnlockOutcome {
+                lastTryAccepted: Bool = false, recovery: KernelFolderRecovery? = nil, accepted: () -> Void = {}) async -> UnlockOutcome {
         guard let opaque else { return .error(Self.message(for: KernelServiceError.unavailable)) }
         let folder = KernelFolderDoor(category: category, kept: kept)
-        guard !isAway, folder == nil || !isReduced else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
+        guard !isAway, folder == nil || !isReduced, recovery == nil || masterKey != nil else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
         isWorking = true
         doorTarget = folder
         door = .checking
@@ -397,10 +398,10 @@ final class KernelVaultModel: ObservableObject {
         }
         let startedAt = epoch
         let owner = account()
-        let session = folder == nil ? nil : sessionToken
+        let session = folder == nil && recovery == nil ? nil : sessionToken
         do {
             // L'état se relit pendant le calcul du code : une lecture par ouverture, et rien n'est parti avant sa réponse.
-            async let refusal = heldBack(lastTryAccepted: lastTryAccepted)
+            async let refusal = heldBack(folder, lastTryAccepted: lastTryAccepted)
             let login = try await opaque.startLogin(code: code)
             let held = await refusal
             guard epoch == startedAt, account() == owner else {
@@ -409,17 +410,22 @@ final class KernelVaultModel: ObservableObject {
                 return .error(Self.message(for: KernelServiceError.sessionRequired))
             }
             if let held { return held }
-            let (grant, opened) = try await verify(code, login, target: folder?.target ?? "VAULT", session: session, with: opaque)
+            let (grant, opened) = try await verify(code, login, target: folder?.target ?? "VAULT", session: session, recover: recovery?.folder.target, with: opaque)
             guard epoch == startedAt, !isAway else {
                 KernelTrace.note(.unlockDropped(startedAt: startedAt), epoch: epoch)
                 await closer.closeLeftBehind(grant.sessionToken, heldNow: sessionToken)
                 await refresh()
                 return .error(Self.message(for: KernelServiceError.sessionRequired))
             }
+            if let recovery {
+                (sessionExpiresAt, status) = (grant.expiresAt, status?.afterRightCode())
+                try await recovery.receive(grant, orCloseWith: closer, heldNow: sessionToken)
+                return .opened
+            }
             guard let exportKey = Data(base64URLKernel: opened) else { return .error("") }
             try open(grant: grant, exportKey: exportKey, folder: folder, announces: !warmsRecents)
             convertDeposits(forKeeping: forKeeping)
-            let holdsTheKey = folder.map(holdsKey(of:)) ?? (masterKey != nil)
+            let holdsTheKey = folder?.isOpen(in: self) ?? (masterKey != nil)
             if holdsTheKey {
                 door = .ajar
                 accepted()
@@ -431,9 +437,9 @@ final class KernelVaultModel: ObservableObject {
                 }
                 guard epoch == startedAt else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
             }
-            // Les clés sont là et ce qui devait se lire est lu. Un code juste a remis les essais à zéro : rien à relire.
+            // Les clés sont là et ce qui devait se lire est lu. Le code juste du Kernel a remis les essais à zéro : rien à relire.
             if holdsTheKey { door = .opening(1) }
-            status = status?.afterRightCode()
+            if status?.countsCode(of: folder?.target) == true { status = status?.afterRightCode() }
             if masterKey != nil, case .locked = phase { phase = .open }
             isOpened = holdsTheKey && masterKey != nil
             return .opened
@@ -445,19 +451,19 @@ final class KernelVaultModel: ObservableObject {
     }
 
     /// L'état se relit avant tout envoi de code, du coffre comme d'un dossier : un autre appareil a pu épuiser les essais.
-    private func heldBack(lastTryAccepted: Bool) async -> UnlockOutcome? {
+    private func heldBack(_ folder: KernelFolderDoor?, lastTryAccepted: Bool) async -> UnlockOutcome? {
         let silence = await unanswered.declareWrongCode(to: service, for: account(), position: { alertPosition.position(for: status) })
         if let silence { return KernelUnlockVerdict.outcome(of: silence) }
         let isRead = await refresh()
-        return KernelUnlockVerdict.heldBack(in: phase, lockInfo, isRead: isRead, lastTryAccepted: lastTryAccepted)
+        return KernelUnlockVerdict.heldBack(in: phase, lockInfo, isRead: isRead, lastTryAccepted: lastTryAccepted || status?.countsCode(of: folder?.target) == false)
     }
 
     /// L'essai part et va jusqu'au bout ; l'appelant décide ensuite s'il reste quelque chose à ouvrir.
-    private func verify(_ code: String, _ login: (state: String, request: String), target: String, session: String?,
+    private func verify(_ code: String, _ login: (state: String, request: String), target: String, session: String?, recover: String?,
                         with opaque: KernelOpaqueClient) async throws -> KernelCodeCheck.Passed {
         let startedAt = epoch
         let check = KernelCodeCheck(service: service, opaque: opaque, backgroundTasks: backgroundTasks, owner: account(), target: target,
-                                    session: session, isWanted: { self.epoch == startedAt }, position: { self.alertPosition.position(for: self.status) },
+                                    session: session, recover: recover, isWanted: { self.epoch == startedAt }, position: { self.alertPosition.position(for: self.status) },
                                     unanswered: unanswered)
             .start(code, login)
         if session != nil { verification = Task { _ = await check.result } }
@@ -471,31 +477,25 @@ final class KernelVaultModel: ObservableObject {
         return KernelUnlockVerdict.outcome(of: error)
     }
 
-    private func holdsKey(of folder: KernelFolderDoor) -> Bool {
-        switch folder {
-        case .media(let category): openedCategories.contains(category)
-        case .kept(let folder): apart.isOpen(folder)
-        }
-    }
-
     private func open(grant: KernelSessionGrant, exportKey: Data, folder: KernelFolderDoor?, announces: Bool = true) throws {
-        if case .kept(let folder) = folder {
-            guard let mk = masterKey, let key = try KernelKeptFolder.separateKey(of: folder, in: grant, exportKey: exportKey, masterKey: mk) else { return }
+        if let folder {
+            guard let mk = masterKey, let key = try folder.key(in: grant, exportKey: exportKey, masterKey: mk) else { return }
             sessionExpiresAt = grant.expiresAt
-            return apart.open(folder, key: key)
-        }
-        if case .media(let category) = folder {
-            guard let mk = masterKey, let wrapped = grant.categories?.first(where: { $0.category == category })?.wrappedKey else { return }
-            let wrapping = KernelCrypto.ownCategoryWrappingKey(masterKey: mk, categoryExportKey: exportKey, category: category.rawValue)
-            categoryKeys[category] = try KernelCrypto.unwrapCategoryKey(wrapped, with: wrapping, category: category.rawValue)
-            openedCategories.insert(category)
-            sessionExpiresAt = grant.expiresAt
-            if let sessionToken { deposits.opened(grant, session: sessionToken, account: sessionAccount, opensVault: false) }
-            return
+            hold(key, of: folder, from: grant)
+            return KernelFolderRecovery.keepCopy(of: key, folder: folder.target, from: grant, in: self)
         }
         guard let wrappedMk = grant.wrappedMasterKey else { return }
         let mk = try KernelCrypto.unwrapMasterKey(wrappedMk, kek: KernelCrypto.kek(exportKey: exportKey, target: "VAULT"))
         adopt(grant: grant, masterKey: mk, categoryKeys: try grant.inheritedKeys(under: mk), announces: announces)
+    }
+
+    /// Un dossier à code propre s'ouvre : sa clé, et la paire de dépôt que cette ouverture a rendue avec elle.
+    func hold(_ key: SymmetricKey, of folder: KernelFolderDoor, from grant: KernelSessionGrant) {
+        if case .kept(let folder) = folder { apart.open(folder, key: key) }
+        guard let category = folder.category else { return }
+        categoryKeys[category] = key
+        openedCategories.insert(category)
+        if let sessionToken { deposits.opened(grant, session: sessionToken, account: sessionAccount, opensVault: false) }
     }
 
     /// `announces: false` garde la phase : l'appelant dit le coffre ouvert une fois son préchargement fait.

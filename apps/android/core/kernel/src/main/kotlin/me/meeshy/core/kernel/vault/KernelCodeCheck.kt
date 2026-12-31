@@ -13,21 +13,30 @@ internal class KernelCodeCheck(
     private val opaque: KernelOpaqueClient,
     private val code: String,
     private val target: String,
-    /** La session du coffre, quand le code est celui d'un dossier. */
+    /** La session du coffre, quand le code est celui d'un dossier, ou celui du Kernel pour un dossier au code oublié. */
     private val session: String?,
+    /** Ce dossier au code oublié (#26902). */
+    private val recover: String?,
     private val position: KernelAlertPosition?,
 ) {
     class Passed(val grant: KernelSessionGrant, val exportKey: String)
+
+    /** L'essai est parti avec la panne : une ouverture entière se refait, une seule fois. `null` : on est sorti entre-temps. */
+    suspend fun passed(login: KernelOpaqueStarted, isInside: () -> Boolean): Passed? {
+        opened(login)?.let { return it }
+        if (!isInside()) return null
+        return opened(opaque.startLogin(code)) ?: throw KernelServiceError.ServerSilent(retryAfterMs = null)
+    }
 
     /**
      * `null` : le code est juste, mais son essai est parti avec une panne (#26665) ; un autre peut partir. Un code faux lève
      * toujours le refus servi, même sans réponse : son échec a pu être compté, il ne se déclare pas une seconde fois.
      */
-    suspend fun opened(login: KernelOpaqueStarted): Passed? {
+    private suspend fun opened(login: KernelOpaqueStarted): Passed? {
         val started = service.unlockStart(target, login.request, session)
         val done = opaque.finishLogin(code, login.state, started.loginResponse) ?: throw service.unlockAbort(started.loginId, position)
         return try {
-            Passed(service.unlockFinish(started.loginId, done.finishRequest, session, position), done.exportKey)
+            Passed(service.unlockFinish(started.loginId, done.finishRequest, session, position, recover), done.exportKey)
         } catch (silent: KernelServiceError.ServerSilent) {
             if (silent.retryAfterMs != null) throw silent
             null

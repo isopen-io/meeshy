@@ -60,7 +60,7 @@ struct KernelSettingsView: View {
             } footer: {
                 // Un pied de section ne pose que sa première vue.
                 VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                    Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Un second code, même identique. Les échecs comptent pour tout le Kernel."))
+                    Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Un second code, même identique. Celui du Kernel peut le remplacer ou l’enlever."))
                     if model.servesMessages, !model.isApart(.conversations) { Text(KernelKeptCopy.opensWithKernelCode) }
                     if KernelSeparateFolder.allCases.contains(where: { model.status?.separates($0) == true }) { Text(KernelKeptCopy.apartNotice) }
                 }
@@ -77,7 +77,7 @@ struct KernelSettingsView: View {
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } } }
         .sheet(isPresented: $changingCode) { KernelNewCodeSheet(title: String(localized: "kernel.settings.newCode", defaultValue: "Nouveau code")) { await model.changeVaultCode(to: $0, kind: $1) } }
         .sheet(item: $ownCodeFor) { folder in
-            KernelNewCodeSheet(title: String(localized: "kernel.settings.categoryCode", defaultValue: "Code de \(folder.title)")) { code, _ in
+            KernelNewCodeSheet(title: KernelNewCodeSheet.title(of: folder)) { code, _ in
                 switch folder {
                 case .media(let category): await model.setOwnCode(code, for: category)
                 case .kept(let folder): await model.apart.setCode(code, for: folder)
@@ -88,6 +88,10 @@ struct KernelSettingsView: View {
             NavigationStack {
                 KernelUnlockView(model: model, info: model.lockInfo, category: folder.category, kept: folder.kept, onCancel: { removal.asked = nil }, onOpened: {
                     if !removal.opened(folder) { left(folder) }
+                }, onReset: {
+                    // Déjà changé ou enlevé avec le code du Kernel : il n'y a plus rien à retirer.
+                    removal.asked = nil
+                    left(folder)
                 })
                 .environment(\.kernelUnlockIsAbandoned) { removal.asked != folder }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(KernelHomeCopy.cancel) { removal.asked = nil } } }
@@ -182,6 +186,10 @@ struct KernelNewCodeSheet: View {
     @State private var working = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.kernelCodeHaptic) private var haptic
+
+    static func title(of folder: KernelFolderDoor) -> String {
+        String(localized: "kernel.settings.categoryCode", defaultValue: "Code de \(folder.title)")
+    }
 
     var body: some View {
         NavigationStack {

@@ -82,8 +82,10 @@ struct KernelCodeCheck {
     let backgroundTasks: any BackgroundTaskScheduling
     let owner: String?
     let target: String
-    /// La session du coffre, quand le code est celui d'un dossier.
+    /// La session du coffre, quand le code est celui d'un dossier, ou celui du Kernel pour un dossier au code oublié.
     let session: String?
+    /// Ce dossier au code oublié (#26902).
+    let recover: String?
     /// `false` : le Kernel a été quitté avant que l'essai ne commence. Rien n'est encore parti, aucun essai ne se compte.
     let isWanted: @MainActor () -> Bool
     let position: @MainActor () -> KernelAlertPosition?
@@ -126,7 +128,7 @@ struct KernelCodeCheck {
             throw refusal
         }
         do {
-            let grant = try await service.unlockFinish(loginId: loginId, finishLoginRequest: done.finishRequest, session: session, position: position())
+            let grant = try await service.unlockFinish(loginId: loginId, finishLoginRequest: done.finishRequest, session: session, position: position(), recover: recover)
             unanswered.settle(attempt, with: nil)
             return (grant, done.exportKey)
         } catch {
@@ -200,6 +202,8 @@ enum KernelErrorWords {
             return String(localized: "kernel.error.password", defaultValue: "Mot de passe du compte incorrect.")
         case is KernelCodeNotProven:
             return String(localized: "kernel.error.codeNotProven", defaultValue: "Ce code n'a pas pu être vérifié. Rien n'a changé : réessaie.")
+        case is KernelFolderNotRecoverable:
+            return String(localized: "kernel.forgot.unavailable", defaultValue: "Ouvre ce dossier une fois avec son code : celui du Kernel pourra le remplacer.")
         case is KernelCategoryClosed:
             return String(localized: "kernel.error.categoryClosed", defaultValue: "Cette catégorie a son propre code.")
         case KernelServiceError.tooManyPasswordAttempts(let retryAfter?) where retryAfter > 0:

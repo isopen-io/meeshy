@@ -17,6 +17,7 @@ public sealed interface KernelSettingsPage {
     /** Le code propre d'un genre gardé (#26896). */
     public data class KeptCode(val folder: KernelSeparateFolder) : KernelSettingsPage
     /** Son dossier est refermé : son code se demande avant de le retirer. Revenir y renonce. */
+    public data class CategoryCodeRemoval(val category: KernelCategory) : KernelSettingsPage
     public data class KeptCodeRemoval(val folder: KernelSeparateFolder) : KernelSettingsPage
     /** N13 — le journal des tentatives. */
     public data object Journal : KernelSettingsPage
@@ -27,6 +28,8 @@ public sealed interface KernelSettingsPage {
 /** Ce que l'interrupteur « code propre » d'un dossier déclenche. */
 public sealed interface KernelOwnCodeToggle {
     public data class AskCode(val category: KernelCategory) : KernelOwnCodeToggle
+    /** Le dossier est fermé : son code d'abord, ou celui du Kernel (#26902). */
+    public data class AskItsCode(val category: KernelCategory) : KernelOwnCodeToggle
     public data class Remove(val category: KernelCategory) : KernelOwnCodeToggle
 }
 
@@ -38,9 +41,12 @@ public object KernelSettingsLaw {
     /** Le sens de la transition : on s'enfonce quand le retour depuis [to] ramènerait à [from], on remonte sinon. */
     public fun deepens(from: KernelSettingsPage, to: KernelSettingsPage): Boolean = back(to) == from
 
-    /** Activer le code propre d'un dossier demande ce code ; le retirer part tout de suite. */
-    public fun ownCodeToggled(category: KernelCategory, enabled: Boolean): KernelOwnCodeToggle =
-        if (enabled) KernelOwnCodeToggle.AskCode(category) else KernelOwnCodeToggle.Remove(category)
+    /** Activer le code propre d'un dossier demande ce code ; le retirer d'un dossier ouvert part tout de suite. */
+    public fun ownCodeToggled(category: KernelCategory, enabled: Boolean, isReadable: Boolean = true): KernelOwnCodeToggle = when {
+        enabled -> KernelOwnCodeToggle.AskCode(category)
+        isReadable -> KernelOwnCodeToggle.Remove(category)
+        else -> KernelOwnCodeToggle.AskItsCode(category)
+    }
 }
 
 /**

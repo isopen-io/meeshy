@@ -12,7 +12,7 @@ import me.meeshy.core.crypto.primitives.SecureRandomSource
  * code ──OPAQUE──▶ export_key ──HKDF──▶ KEK(cible)
  * KEK(VAULT) ──AES-256-GCM──▶ MK (clé maîtresse, 256 bits, tirée ici)
  * MK ──▶ CK(catégorie)  héritée : CK scellée par MK
- *                       code propre : CK scellée par HKDF(MK ‖ export_key(catégorie))
+ *                       code propre : CK scellée par HKDF(MK ‖ export_key(catégorie)), et une copie sous MK seule (#26902)
  * CK ──▶ DEK (une par élément) ──▶ manifeste + segments de 1 Mio
  * ```
  *
@@ -46,7 +46,7 @@ public object KernelCrypto {
     public fun kek(exportKey: ByteArray, target: String): ByteArray =
         HkdfSha256.derive(exportKey, salt, "kek:$target".encodeToByteArray(), KEY_SIZE)
 
-    /** La clé qui scelle une clé de catégorie à code propre : il faut MK ET le code de la catégorie. */
+    /** La clé qui scelle celle d'un dossier à code propre : il faut MK ET le code du dossier. Une copie sous MK seule l'accompagne ([sealRecoveryKey]). */
     public fun ownCategoryWrappingKey(masterKey: ByteArray, categoryExportKey: ByteArray, category: String): ByteArray {
         val ikm = masterKey + categoryExportKey
         try {
@@ -74,6 +74,33 @@ public object KernelCrypto {
 
     public fun unwrapItemKey(wrapped: String, categoryKey: ByteArray, clientItemId: String): ByteArray =
         open(decode(wrapped), categoryKey, "dek:$clientItemId:v$VERSION")
+
+    // Code de dossier oublié (#26902)
+
+    /** La clé qui scelle la copie de la clé d'un dossier : MK seule, donc le code du Kernel suffit à le rouvrir (RFC 5869). */
+    public fun recoveryWrappingKey(masterKey: ByteArray, folder: String): ByteArray =
+        HkdfSha256.derive(live(masterKey), salt, "ck-recovery:$folder".encodeToByteArray(), KEY_SIZE)
+
+    /** Liée au dossier et à l'époque du coffre : elle ne se rejoue ni pour un autre dossier, ni dans un coffre recréé. */
+    public fun sealRecoveryKey(categoryKey: ByteArray, masterKey: ByteArray, folder: String, epoch: Int): String {
+        val wrapping = recoveryWrappingKey(masterKey, folder)
+        try {
+            return sealBound(categoryKey, wrapping, recoveryAad(folder, epoch))
+        } finally {
+            wrapping.fill(0)
+        }
+    }
+
+    public fun openRecoveryKey(sealed: String, masterKey: ByteArray, folder: String, epoch: Int): ByteArray {
+        val wrapping = recoveryWrappingKey(masterKey, folder)
+        try {
+            return openBound(sealed, wrapping, recoveryAad(folder, epoch))
+        } finally {
+            wrapping.fill(0)
+        }
+    }
+
+    private fun recoveryAad(folder: String, epoch: Int): String = "ck-recovery:$folder:$epoch:v$VERSION"
 
     // Ajout sans code (#25158)
 

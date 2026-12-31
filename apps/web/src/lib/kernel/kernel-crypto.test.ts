@@ -12,7 +12,10 @@ import {
   newClientItemId,
   openManifest,
   openPart,
+  openRecoveryKey,
   ownCategoryWrappingKey,
+  recoveryWrappingKey,
+  sealRecoveryKey,
   partCount,
   randomKey,
   sealManifest,
@@ -41,6 +44,17 @@ describe('KernelCrypto — vecteurs croisés', () => {
   test("la clé d'un dossier à code propre est celle des autres clients", async () => {
     const v = vectors.ownCategoryWrappingKey;
     expect(toHex(await ownCategoryWrappingKey(fromHex(v.masterKeyHex), fromHex(v.categoryExportKeyHex), v.category))).toBe(v.keyHex);
+  });
+
+  test('la copie d’une clé de dossier s’ouvre avec la clé maîtresse seule, pour CE dossier et CETTE époque', async () => {
+    const v = vectors.recoveryKey;
+    const masterKey = fromHex(v.masterKeyHex);
+    expect(toHex(await recoveryWrappingKey(masterKey, v.folder))).toBe(v.wrappingKeyHex);
+    expect(toHex(await openRecoveryKey(v.sealed, masterKey, v.folder, v.epoch))).toBe(v.categoryKeyHex);
+    const mine = await sealRecoveryKey(fromHex(v.categoryKeyHex), masterKey, v.folder, v.epoch);
+    expect([mine.length, toHex(await openRecoveryKey(mine, masterKey, v.folder, v.epoch))]).toEqual([80, v.categoryKeyHex]);
+    const refused = [openRecoveryKey(v.sealed, masterKey, 'IMAGE', v.epoch), openRecoveryKey(v.sealed, masterKey, v.folder, v.epoch + 1), openRecoveryKey(v.sealed, fromHex('33'.repeat(32)), v.folder, v.epoch), unwrapCategoryKey(v.sealed, masterKey, v.folder)];
+    expect((await Promise.allSettled(refused)).map(({ status }) => status)).toEqual(refused.map(() => 'rejected'));
   });
 
   test("les clés scellées ailleurs s'ouvrent ici", async () => {

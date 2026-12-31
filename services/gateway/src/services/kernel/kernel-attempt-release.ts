@@ -60,7 +60,7 @@ export function attemptRead<T>(read: () => Promise<T>): Promise<T> {
   return withinReach(read).catch((error: unknown) => { throw refusalOrRetry(error); });
 }
 
-/** Quand la place se libère toute seule. `counting` : la réponse est partie, cette ouverture perdue s'ajoutera à ces interruptions, avec sa pause. */
+/** Quand la place se libère toute seule. `counting` : la réponse est partie pour la porte du Kernel, cette ouverture perdue s'ajoutera à ces interruptions, avec sa pause. */
 type Held = { readonly expiresAt: Date; readonly counting?: KernelInterruptions };
 
 function heldUntil({ expiresAt, counting }: Held): KernelServiceError {

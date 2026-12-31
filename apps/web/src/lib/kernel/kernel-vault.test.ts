@@ -221,7 +221,7 @@ describe('les codes', () => {
     await other.unlock(CODE);
     expect(other.isReadable('IMAGE')).toBe(true);
     expect(other.isReadable('DOCUMENT')).toBe(false);
-    expect(await other.unlock('mauvais-code-1', 'DOCUMENT')).toMatchObject({ kind: 'wrong', info: { failures: 1, attemptsBeforeNextConsequence: 2 } });
+    expect(await other.unlock('mauvais-code-1', 'DOCUMENT')).toMatchObject({ kind: 'wrong', info: { failures: 0 } });
     expect(phase(other)).toBe('open');
     expect((await other.unlock(FOLDER_CODE, 'DOCUMENT')).kind).toBe('opened');
     await other.library.loadEntries('DOCUMENT');

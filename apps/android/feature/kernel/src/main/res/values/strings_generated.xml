@@ -73,6 +73,9 @@
     <string name="kernel_final_cancel">Cancel</string>
     <string name="kernel_final_continue">Enter my code</string>
     <string name="kernel_final_title">One more failure will permanently destroy your Kernel</string>
+    <string name="kernel_forgot_action">Forgot code</string>
+    <string name="kernel_forgot_none">Open with the Kernel code</string>
+    <string name="kernel_forgot_unavailable">Open this folder once with its own code. The Kernel code can then replace it.</string>
     <string name="kernel_home_chips">Kernel folders</string>
     <string name="kernel_home_exit">Leave</string>
     <string name="kernel_home_recents">Recent</string>

@@ -97,6 +97,7 @@ public object ApiRoutesMe {
     public const val KERNEL_DESTROY: String = "me/kernel/destroy"
     public const val KERNEL_DESTROY_CONFIRM: String = "me/kernel/destroy/confirm"
     public const val KERNEL_FOLDERS: String = "me/kernel/folders"
+    public const val KERNEL_FOLDERS_RECOVERY: String = "me/kernel/folders/recovery"
     public const val KERNEL_ITEMS: String = "me/kernel/items"
     public const val KERNEL_ITEMS_BY_ID: String = "me/kernel/items/{id}"
     public const val KERNEL_ITEMS_BY_ID_COMMIT: String = "me/kernel/items/{id}/commit"

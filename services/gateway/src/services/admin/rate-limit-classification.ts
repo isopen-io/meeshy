@@ -25,6 +25,7 @@ const ATTEMPTS: readonly string[] = [
   'auth:verify-email',
   'phone-reset:identity',
   'kernel:destroy-password',
+  'kernel:folder-try',
   // La fin d'un SOS et ses réglages demandent le code d'annulation.
   'me:hs9:e',
   'me:hs9:s',
