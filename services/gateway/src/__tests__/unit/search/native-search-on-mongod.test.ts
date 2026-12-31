@@ -132,6 +132,16 @@ describeWithMongod('les lectures natives d’une recherche', () => {
     expect(untold.map(nativeFilterOf)).toEqual(untold.map(() => null));
   });
 
+  it('ne lit pas « tout » dans un OU dont une branche ne dit rien : Prisma, lui, n’en rend rien', async () => {
+    const thread = id(2, 92);
+    await write(92, thread, [{}, {}]);
+    const silent: readonly Prisma.MessageWhereInput[] = [{}, { AND: [] }, { NOT: [] }, { isViewOnce: undefined }, { AND: [{}] }, { AND: [{ AND: [] }, { NOT: [] }] }];
+    const scopes = silent.map((branch): Prisma.MessageWhereInput => ({ conversationId: thread, OR: [branch] }));
+    expect(await Promise.all(scopes.map((where) => prisma.message.count({ where })))).toEqual(silent.map(() => 0));
+    expect(scopes.map(nativeFilterOf)).toEqual(silent.map(() => null));
+    expect(nativeFilterOf({ OR: [{ conversationId: thread }, {}] })).toBeNull();
+  });
+
   it('un message protégé qui porte le mot ne change ni la page, ni son curseur, ni ce qui est lu, dans le fil comme depuis la liste', async () => {
     const protections = [
       { isViewOnce: true }, { effectFlags: VIEW_ONCE }, { ephemeralDuration: 30 }, { expiresAt: at(1) }, { effectFlags: EPHEMERAL }, { effectFlags: EPHEMERAL_AFTER_READ | BLURRED },

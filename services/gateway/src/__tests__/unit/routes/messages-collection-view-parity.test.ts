@@ -700,6 +700,15 @@ describe('#8098 — `view=media&kinds=` : l\'index couvre TOUT ce qui s\'est éc
     expect(String(corps.error)).toMatch(/\bq\b/);
   });
 
+  it.each(['view=media&kinds=document', 'view=search'])('`q` de plus de cent caractères refuse en 400 INVALID_VIEW sur %s, et cent passent, espaces du bord non comptés', async (vue) => {
+    const demande = (q: string) => lire(`/conversations/${CONV_ID}/messages?${vue}&q=${encodeURIComponent(q)}`);
+    const trop = await demande('a'.repeat(101));
+    expect(trop.statut).toBe(400);
+    expect(trop.corps.code).toBe('INVALID_VIEW');
+    expect(trop.corps.error).toContain('q');
+    expect((await demande(` ${'a'.repeat(100)} `)).statut).toBe(200);
+  });
+
   it('`q` sur `view=search` garde son sens : le terme cherché, sans genre', async () => {
     const { corps } = await lire(`/conversations/${CONV_ID}/messages?view=search&q=protocole`, { jeu: JEU_INDEX });
     expect(ids(corps)).toEqual([M.faussePiste]);
@@ -932,6 +941,14 @@ describe('#4340 critère 3 — aucune route retirée, aucune route changée', ()
     const { statut, corps } = await lire(`/conversations/${CONV_ID}/messages/search?q=cible`);
     expect(statut).toBe(200);
     expect(Object.keys(corps)).toEqual(['success', 'data', 'cursorPagination']);
+  });
+
+  it('`GET .../messages/search` refuse un terme de plus de cent caractères comme la recherche globale', async () => {
+    const demande = (q: string) => lire(`/conversations/${CONV_ID}/messages/search?q=${encodeURIComponent(q)}`);
+    const trop = await demande('a'.repeat(101));
+    expect(trop.statut).toBe(400);
+    expect(trop.corps).toMatchObject({ success: false, error: 'Invalid query parameters', code: 'VALIDATION_ERROR' });
+    expect((await demande(` ${'a'.repeat(100)} `)).statut).toBe(200);
   });
 
   it('`GET .../pinned-messages` répond toujours, avec son enveloppe historique', async () => {

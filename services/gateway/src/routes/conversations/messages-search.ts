@@ -26,6 +26,7 @@ import {
 } from '../../services/personalHistoryFilter';
 import { MESSAGE_PROTECTION_SELECT, mapMessageProtectionFields } from './messages-list-query';
 import { messagesWithTranslatedTerm } from './messages-list-translated-term';
+import { termeDemesure } from './messages-list-views';
 import { messagesAtRestWithTerm } from './messages-list-at-rest-term';
 import { messageKeysetWindow, totalMessageOrderBy, withKeysetWindow } from './messages-cursor-window';
 import { isAtOrNewerThan } from '../../utils/keyset-cursor';
@@ -40,7 +41,7 @@ import {
 import type { MessagesDeRefusDAcces } from './utils/access-control';
 import { ouvrirConversationLisible } from './utils/conversation-read-gate';
 import type { ConversationParams } from './types';
-import { sendInternalError } from '../../utils/response.js';
+import { sendBadRequest, sendInternalError } from '../../utils/response.js';
 import { getPresenceVisibilityService } from '../../services/PresenceVisibilityService';
 import { presenceMissingEntryPolicy, viewerFromRequest } from '../users/presence-gate';
 import { applyPresenceVisibilityAsOffline } from '@meeshy/shared/utils/presence-visibility';
@@ -114,7 +115,7 @@ export function registerMessageSearchRoute(
         type: 'object',
         required: ['q'],
         properties: {
-          q: { type: 'string', description: 'Search query', minLength: 2 },
+          q: { type: 'string', description: 'Search query (2 to 100 characters)', minLength: 2 },
           limit: { type: 'string', description: 'Max results (default 20)' },
           cursor: { type: 'string', description: 'Message ID cursor for pagination' }
         }
@@ -135,6 +136,7 @@ export function registerMessageSearchRoute(
             }
           }
         },
+        400: errorResponseSchema,
         401: errorResponseSchema,
         403: errorResponseSchema,
         // #4856 — un identifiant qui ne résout à AUCUNE conversation est un
@@ -151,6 +153,7 @@ export function registerMessageSearchRoute(
     try {
       const { id } = request.params;
       const { q, limit: limitStr = '20', cursor } = request.query;
+      if (termeDemesure(q)) return sendBadRequest(reply, 'Invalid query parameters', { code: 'VALIDATION_ERROR' });
       const authRequest = request as UnifiedAuthRequest;
       const userId = authRequest.authContext.userId;
 

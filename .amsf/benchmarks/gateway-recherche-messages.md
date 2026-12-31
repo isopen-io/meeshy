@@ -49,7 +49,37 @@ Serveur à 8 cœurs, 11 296 messages, une conversation de 2 106 scellés. Les de
 
 D'une série à l'autre, la médiane globale varie de 241 à 276 ms.
 
+## Mémoire, cinq recherches globales à la fois
+
+6 000 messages scellés de 4 000 caractères, trois traductions scellées, mot absent. Un processus neuf par passage, cinq passages en alternance. « Lots de 1 500 » : `34305a2c105`, la première version de ce lot.
+
+```bash
+export DATABASE_URL='mongodb://127.0.0.1:27017/banc-memoire?replicaSet=rs0&directConnection=true' LOG_LEVEL=error
+(cd packages/shared && npx prisma db push --skip-generate --schema prisma/schema.prisma)
+cd services/gateway && npx tsx ../../.amsf/benchmarks/gateway-recherche-messages/memoire.ts remplir   # une fois
+npx tsx ../../.amsf/benchmarks/gateway-recherche-messages/memoire.ts
+```
+
+| version | mémoire résidente maximale (Mo) | blocage le plus long (ms) | durée des cinq (ms) |
+|---|---|---|---|
+| avant (`4e43f42f20d`) | 1 503 à 1 547 | 163 à 188 | 2 232 à 2 946 |
+| lots de 1 500 (série précédente, même poste) | 2 447 à 2 572 | 205 à 268 | 1 906 à 2 127 |
+| **places, puis textes par 250** | **957 à 1 151** | **70 à 126** | **1 564 à 1 876** |
+
+Le même changement, sur les données du premier tableau (p50 / p95 en ms, 20 passages en alternance dans un même processus, mêmes pages) :
+
+| recherche, 2 100 scellés | lots de 1 500, 0 trad. | places puis textes, 0 trad. | lots de 1 500, 3 trad. | places puis textes, 3 trad. |
+|---|---|---|---|---|
+| globale, mot absent | 47 / 49 | 53 / 57 | 89 / 96 | 80 / 87 |
+| fil, mot absent | 40 / 41 | 47 / 50 | 84 / 85 | 75 / 77 |
+| globale, mot fréquent | 27 / 30 | 31 / 33 | 36 / 38 | 37 / 41 |
+| fil, mot fréquent | 17 / 19 | 22 / 24 | 27 / 28 | 27 / 27 |
+
+Les lignes « traduits en clair » ne bougent pas.
+
 ## Essayé, non retenu
+
+- **De simples lots de 250, texte compris** : même mémoire, mais la recherche globale d'un mot absent passe de 45 à 85 ms. Plusieurs conversations ne se suivent pas dans un index : à chaque lot, la base triait tout ce qui restait.
 
 - **Des tours de 3 000 messages traduits au lieu de 1 000** : 145 → 133 ms. Trop peu pour changer une borne.
 - **Une borne `createdAt` de plus à côté du curseur** : `explain` lit déjà autant de clés sans elle.
