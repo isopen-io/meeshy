@@ -17,7 +17,7 @@ import type { KernelPrisma } from './kernel-writes';
 
 export type KernelFolderKey = { readonly folder: KernelKeptFolder; readonly wrappedKey: string };
 /** La clé d'un dossier telle qu'elle sort. `mode` : présent sur un dossier à part seulement ; à code propre, sa clé ne sort qu'à SON ouverture. */
-export type KernelServedFolderKey = { readonly folder: KernelKeptFolder; readonly wrappedKey: string | null; readonly mode?: 'INHERITED' | 'OWN_CODE' };
+export type KernelServedFolderKey = { readonly folder: KernelKeptFolder; readonly wrappedKey: string | null; readonly mode?: 'INHERITED' | 'OWN_CODE'; readonly recoverable?: boolean };
 
 const SEALED_KEY = /^[A-Za-z0-9_-]{80}$/;
 /** Une clé de 32 octets scellée (nonce 12 + tag 16), base64url sans bourrage : la seule forme que scellent les clients. Tout le reste se refuse à l'entrée. */
@@ -44,7 +44,7 @@ export function readKeptFolderKey(folders: ReadonlyArray<{ folder: string; wrapp
 export const readFolderKey = ({ folder, wrappedKey }: { folder: string; wrappedKey: string }): KernelFolderKey | null =>
   isKernelKeptFolder(folder) && isSealedKey(wrappedKey) ? { folder, wrappedKey } : null;
 
-type KeyRow = { readonly category: string; readonly wrappedKey: string; readonly epoch: number; readonly mode?: string };
+type KeyRow = { readonly category: string; readonly wrappedKey: string; readonly epoch: number; readonly mode?: string; readonly recoveryKey?: string | null };
 
 /** Les clés de dossier de l'époque en cours : une clé d'un coffre détruit n'ouvre plus rien. */
 export const keptFolderKeys = (keys: readonly KeyRow[], epoch: number): KernelServedFolderKey[] =>
@@ -58,7 +58,10 @@ export const keptFolderKeys = (keys: readonly KeyRow[], epoch: number): KernelSe
 export const folderStates = (keys: readonly KeyRow[], epoch: number, itemCountOf: (folder: KernelFolder) => number) => {
   const served = keptFolderKeys(keys, epoch);
   const kept = { folder: KERNEL_KEPT_FOLDER, ready: served.some(({ folder }) => folder === KERNEL_KEPT_FOLDER), itemCount: itemCountOf(KERNEL_KEPT_FOLDER) };
-  const apart = served.flatMap(({ folder, mode }) => (mode ? [{ folder, ready: true, itemCount: itemCountOf(folder), mode }] : []));
+  const apart = served.flatMap(({ folder, mode }) => (mode ? [{
+    folder, ready: true, itemCount: itemCountOf(folder), mode,
+    ...(mode === 'OWN_CODE' ? { recoverable: keys.some((key) => key.category === folder && key.epoch === epoch && Boolean(key.recoveryKey)) } : {}),
+  }] : []));
   return [kept, ...apart];
 };
 

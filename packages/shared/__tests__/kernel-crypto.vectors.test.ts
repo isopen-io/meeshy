@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createCipheriv, createDecipheriv, createHash } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, hkdfSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +15,7 @@ type Sealed = { readonly dekHex: string; readonly sealed: string };
 
 const path = (relative: string): string => fileURLToPath(new URL(relative, import.meta.url));
 const vectors: {
+  readonly recoveryKey: { readonly masterKeyHex: string; readonly folder: string; readonly epoch: number; readonly wrappingKeyHex: string; readonly categoryKeyHex: string; readonly sealed: string };
   readonly manifest: Sealed;
   readonly singleSegmentPart: Sealed;
   readonly emptyPart: Sealed;
@@ -97,5 +98,33 @@ describe('kernel-crypto.vectors.json — un contenu de plusieurs segments', () =
     expect(() => open(whole.subarray(0, -1))).toThrow();
     expect(() => open(Buffer.concat([first, second, ...rest].slice(0, -1)))).toThrow();
     expect(() => open(Buffer.concat([second, first, ...rest]))).toThrow();
+  });
+});
+
+/** La copie que le code du Kernel suffit à rouvrir (#26902) : HKDF-SHA256 (RFC 5869) puis AES-256-GCM (SP 800-38D). */
+describe('kernel-crypto.vectors.json — la copie de la clé d’un dossier', () => {
+  const { masterKeyHex, folder, epoch, wrappingKeyHex, categoryKeyHex, sealed } = vectors.recoveryKey;
+  const derived = (info: string): Buffer => Buffer.from(hkdfSync('sha256', Buffer.from(masterKeyHex, 'hex'), Buffer.from('meeshy-kernel/v1'), Buffer.from(info), 32));
+  const openCopy = (key: Buffer, associated: string): string => {
+    const bytes = Buffer.from(sealed, 'base64url');
+    const decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12), { authTagLength: 16 });
+    decipher.setAAD(Buffer.from(associated));
+    decipher.setAuthTag(bytes.subarray(-16));
+    return Buffer.concat([decipher.update(bytes.subarray(12, -16)), decipher.final()]).toString('hex');
+  };
+
+  it('s’ouvre avec la clé maîtresse seule, pour CE dossier et CETTE époque', () => {
+    const key = derived(`ck-recovery:${folder}`);
+    expect(key.toString('hex')).toBe(wrappingKeyHex);
+    expect(openCopy(key, `ck-recovery:${folder}:${epoch}:v1`)).toBe(categoryKeyHex);
+    expect(sealed).toHaveLength(80);
+  });
+
+  it('ne passe ni à un autre dossier, ni à une autre époque, ni pour la clé en place', () => {
+    const key = derived(`ck-recovery:${folder}`);
+    expect(() => openCopy(derived('ck-recovery:IMAGE'), `ck-recovery:IMAGE:${epoch}:v1`)).toThrow();
+    expect(() => openCopy(key, `ck-recovery:IMAGE:${epoch}:v1`)).toThrow();
+    expect(() => openCopy(key, `ck-recovery:${folder}:${epoch + 1}:v1`)).toThrow();
+    expect(() => openCopy(Buffer.from(masterKeyHex, 'hex'), `ck:${folder}:v1`)).toThrow();
   });
 });

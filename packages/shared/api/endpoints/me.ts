@@ -268,6 +268,9 @@ export const kernelDestroyConfirm = '/api/v1/me/kernel/destroy/confirm';
 /** POST /api/v1/me/kernel/folders */
 export const kernelFolders = '/api/v1/me/kernel/folders';
 
+/** POST /api/v1/me/kernel/folders/recovery */
+export const kernelFoldersRecovery = '/api/v1/me/kernel/folders/recovery';
+
 /** GET · POST /api/v1/me/kernel/items */
 export const kernelItems = '/api/v1/me/kernel/items';
 
