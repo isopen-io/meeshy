@@ -44,7 +44,6 @@ import me.meeshy.sdk.session.SessionEndingHooks
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.session.SessionTeardown
 import me.meeshy.sdk.sync.SyncSeqTracker
-import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -648,9 +647,8 @@ class AuthRepository @Inject constructor(
     }
 
     private fun writeSession(session: AuthSession, origin: SessionOrigin) {
-        // #20764 : les héritiers des anciens codes communs se comptent avant que ce compte n'existe ici. Un comptage
-        // raté ne retient pas la connexion : ce compte est alors retenu comme arrivé après.
-        runCatching { locks?.countHeirs(session.user.id) }.onFailure { Timber.w(it, "Shared conversation codes: heirs not counted") }
+        // #20764 : les héritiers des anciens codes communs se comptent avant que ce compte n'existe ici.
+        locks?.countHeirs(session.user.id)
         // #13558 : un compte posé par-dessus un autre, sans purge, retire d'abord les envois en vol du compte remplacé —
         // leur prochaine requête partirait sinon sous les jetons du compte adopté.
         // #13567 : les jetons de B ne s'écrivent jamais sous l'identité de A — ni dans l'emplacement de coffre de A, ni

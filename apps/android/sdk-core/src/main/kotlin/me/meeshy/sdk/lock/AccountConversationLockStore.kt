@@ -14,6 +14,7 @@ import me.meeshy.sdk.model.lock.ConversationShelter
 import me.meeshy.sdk.model.lock.PinAttemptOutcome
 import me.meeshy.sdk.model.security.SecureStore
 import me.meeshy.sdk.model.security.VaultCondition
+import timber.log.Timber
 
 /**
  * Chaque compte a son espace de codes, et ils ne partagent rien (#20764) : ce magasin n'en garde aucun, il désigne celui du
@@ -52,9 +53,12 @@ class AccountConversationLockStore(
 
     /**
      * Retient quels comptes hériteront des codes communs d'avant #20764. Avant d'ouvrir une session, toujours : le compte
-     * [arriving] n'en est pas, même quand le comptage échoue. Sans effet une fois fait.
+     * [arriving] n'en est pas, même quand le comptage échoue. Sans effet une fois fait. Une panne ne retient jamais la connexion.
      */
-    fun countHeirs(arriving: String) = shared.countHeirs(arriving)
+    fun countHeirs(arriving: String) {
+        runCatching { shared.countHeirs(arriving) }
+            .onFailure { Timber.w(it, "Shared conversation codes: heirs not counted") }
+    }
 
     /**
      * Remet à chaque héritier sa copie des codes communs d'avant #20764. Lent (il écrit) : jamais sur le fil principal. `false` :

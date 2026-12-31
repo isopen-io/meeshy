@@ -47,7 +47,7 @@ class ChatLockGateViewModelTest {
 
     @Test
     fun `an unreadable lock keeps its thread closed, and only its own`() = runTest {
-        val sut = gate(reopened(InMemorySecureStore(unlistable = true, unreadableKeys = setOf("lock_a"))))
+        val sut = gate(reopened(InMemorySecureStore(unlistable = true, unreadableKeys = setOf("me.lock_a"))))
 
         assertThat(sut.isAdmitted("a")).isFalse()
         assertThat(sut.admitted("a").first()).isFalse()

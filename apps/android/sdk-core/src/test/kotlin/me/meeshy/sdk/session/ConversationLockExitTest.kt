@@ -22,6 +22,7 @@ import me.meeshy.sdk.lock.ConversationUnlockSessionStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.lock.KernelConversations
 import me.meeshy.sdk.lock.KernelDoor
+import me.meeshy.sdk.lock.KnownAccounts
 import me.meeshy.sdk.lock.OpenAccount
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.auth.SavedAccount
@@ -60,7 +61,11 @@ class ConversationLockExitTest {
         override val ids: Flow<String?> = flowOf(null)
     }
     private val passes = ConversationUnlockSessionStore(openAccount)
-    private val locks = InMemoryConversationLockStore(kernelServed = MutableStateFlow(true), account = openAccount)
+    private val locks = InMemoryConversationLockStore(
+        kernelServed = MutableStateFlow(true),
+        account = openAccount,
+        known = KnownAccounts { accounts.accounts.value.mapTo(mutableSetOf()) { it.id } },
+    )
     private val api = mockk<AuthApi>().also { coEvery { it.logout(any(), any()) } returns ApiResponse(success = true) }
 
     private lateinit var teardown: DefaultSessionTeardown

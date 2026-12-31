@@ -164,11 +164,12 @@ class InMemoryConversationLockStore(
     kernelServed: StateFlow<Boolean> = MutableStateFlow(false),
     vault: SecureStore = InMemorySecureStore(),
     account: OpenAccount = InMemoryOpenAccount("me"),
+    known: KnownAccounts = KnownAccounts { emptySet() },
 ) : ConversationLockStore by AccountConversationLockStore(
     vault,
     kernelServed,
     account,
-    known = { emptySet() },
+    known,
     heirs = InMemoryLockHeirs(),
     iterations = 1,
 )
