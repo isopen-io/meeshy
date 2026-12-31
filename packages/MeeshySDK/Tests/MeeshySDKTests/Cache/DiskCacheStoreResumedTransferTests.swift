@@ -4,7 +4,7 @@ import XCTest
 /// Un serveur de fichiers qui coupe : il honore `Range` et `If-Range` comme la
 /// passerelle (`streamStoredFile`), et ferme la connexion après `cutsAfter`
 /// octets servis.
-private final class CuttingFileServer: URLProtocol {
+private final class CuttingFileServer: URLProtocol, @unchecked Sendable {
     struct File {
         var body: Data
         var etag: String? = "\"v1\""
@@ -79,17 +79,22 @@ private final class CuttingFileServer: URLProtocol {
         }
         if cut > 0 { client?.urlProtocol(self, didLoad: served.prefix(cut)) }
         guard !file.hangs else { return }
-        waitUntilWritten(start + cut)
-        client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+        Thread.detachNewThread { [self] in
+            waitUntilWritten(start + cut)
+            guard !stop.withLock({ isStopped }) else { return }
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+        }
     }
 
     /// Une panne annoncée dans la foulée fait jeter au système les octets qu'on
     /// vient de lui remettre : le réseau ne tombe qu'une fois ceux-ci écrits.
+    /// L'attente vit HORS du fil de `startLoading`, qui rend la main d'abord :
+    /// bloqué, il peut retenir la remise des octets qu'elle guette (#26937).
     private nonisolated func waitUntilWritten(_ count: Int) {
         guard let folder = Self.lock.withLock({ Self.landing }) else { return }
-        let deadline = Date().addingTimeInterval(1)
+        let deadline = Date().addingTimeInterval(30)
         while Date() < deadline, !Self.holdsAFile(of: count, under: folder) {
-            if let task, task.state != .running { return }
+            if stop.withLock({ isStopped }) { return }
             Thread.sleep(forTimeInterval: 0.001)
         }
     }
@@ -102,7 +107,10 @@ private final class CuttingFileServer: URLProtocol {
         }
     }
 
-    override nonisolated func stopLoading() {}
+    override nonisolated func stopLoading() { stop.withLock { isStopped = true } }
+
+    private nonisolated let stop = NSLock()
+    nonisolated(unsafe) private var isStopped = false
 }
 
 private final class WrittenBytes: @unchecked Sendable {

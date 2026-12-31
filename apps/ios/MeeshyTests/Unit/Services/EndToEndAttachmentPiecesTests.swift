@@ -907,7 +907,10 @@ nonisolated final class CuttingBlobProtocol: URLProtocol, @unchecked Sendable {
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() {}
+    override func stopLoading() { stop.withLock { isStopped = true } }
+
+    private let stop = NSLock()
+    private var isStopped = false
 
     override func startLoading() {
         let range = request.value(forHTTPHeaderField: "Range")
@@ -930,20 +933,25 @@ nonisolated final class CuttingBlobProtocol: URLProtocol, @unchecked Sendable {
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(served.prefix(current.cutAfter ?? served.count)))
         if let cut = current.cutAfter {
-            waitUntilWritten(start + min(cut, served.count))
-            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            Thread.detachNewThread { [self] in
+                waitUntilWritten(start + min(cut, served.count))
+                guard !stop.withLock({ isStopped }) else { return }
+                client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            }
             return
         }
         client?.urlProtocolDidFinishLoading(self)
     }
 
     /// Une panne annoncée dans la foulée fait jeter au système les octets qu'on
-    /// vient de lui remettre : elle attend qu'ils soient écrits.
+    /// vient de lui remettre : elle attend qu'ils soient écrits. Elle attend HORS
+    /// du fil de `startLoading`, qui rend la main d'abord : bloqué, il peut
+    /// retenir la remise des octets qu'elle guette (#26937).
     private func waitUntilWritten(_ count: Int) {
         guard let folder = Self.lock.withLock({ Self.landing }) else { return }
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(30)
         while Date() < deadline {
-            if let task, task.state != .running { return }
+            if stop.withLock({ isStopped }) { return }
             let sizes = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).map { name in
                 let file = folder.appendingPathComponent(name)
                 return ((try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.intValue ?? 0
