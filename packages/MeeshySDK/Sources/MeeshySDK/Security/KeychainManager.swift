@@ -127,6 +127,9 @@ public final class KeychainManager: KeychainStoring, @unchecked Sendable {
         return value
     }
 
+    /// La réponse du trousseau telle quelle : « rien sous ce nom » et « ne répond pas » ne se confondent pas, ce que `load` ne dit pas.
+    func answer(forKey key: String) -> KeychainRead { Self.read(key, service: service) }
+
     // MARK: - Delete
 
     /// Deletes the value for `key`, optionally scoped to `account` (a userId).

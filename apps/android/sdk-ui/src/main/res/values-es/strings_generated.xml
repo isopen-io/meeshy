@@ -382,7 +382,6 @@
     <string name="location_fullscreen_directions">Indicaciones</string>
     <string name="location_fullscreen_mapStyle">Estilo de mapa</string>
     <string name="location_fullscreen_sharedPosition">Posición compartida</string>
-    <string name="lock_pin_kept_by_another_account">Otra cuenta la guarda en su Kernel: su código se mantiene.</string>
     <string name="lock_pin_wait">Demasiados intentos. Vuelve a intentarlo en %1$s</string>
     <string name="media_audio_open_fullscreen">Abrir a pantalla completa, reproducción %1$d%%</string>
     <string name="media_audio_open_fullscreen_hint">Muestra la vista a pantalla completa con las opciones de guardado</string>

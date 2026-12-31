@@ -83,14 +83,6 @@ class ConversationLockPinSheetTest {
     }
 
     @Test
-    fun `a code another account still needs says why it stays`() {
-        val mode = LockPinMode.UNLOCK_CONVERSATION
-        show(mode, name = "", LockPinState(mode, "a", error = LockPinError.KEPT_BY_ANOTHER_ACCOUNT))
-
-        compose.onNodeWithText(context.getString(UiR.string.lock_pin_kept_by_another_account)).assertExists()
-    }
-
-    @Test
     fun `a sentence that names nobody stays`() {
         show(LockPinMode.UNLOCK_ALL, name = "")
 

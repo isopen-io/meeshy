@@ -419,7 +419,7 @@ export class PushNotificationService {
           } else if (tokenRecord.type === 'apns') {
             result = await this.sendViaAPNS(tokenRecord, withRecipient(tokenPayload, userId), false);
           } else if (tokenRecord.type === 'voip') {
-            result = await this.sendViaAPNS(tokenRecord, tokenPayload, true);
+            result = await this.sendViaAPNS(tokenRecord, withRecipient(tokenPayload, userId), true);
           } else if (tokenRecord.type === 'pushtotalk') {
             result = await sendViaPushToTalk(this.apnsTransport('sendViaPushToTalk'), tokenRecord, tokenPayload);
           } else {

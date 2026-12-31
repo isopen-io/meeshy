@@ -218,8 +218,8 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertTrue(overlay.contains("\"bubble.reactions.pill.count\""))
         XCTAssertTrue(overlay.contains("\"bubble.reactions.pill.includes_me\""))
         XCTAssertFalse(overlay.contains("vous avez reagi"))
-        let row = try source(Self.views + "ConversationView+MessageRow.swift")
-        XCTAssertTrue(row.contains("String.localizedStringWithFormat(String(localized: \"conversation.view.search.results_count\""),
+        let banner = try source(Self.views + "ConversationSearchBanner.swift")
+        XCTAssertTrue(banner.contains("String.localizedStringWithFormat(String(localized: \"conversation.view.search.results_count\""),
                       "le compte de résultats suit le pluriel du catalogue, plus « 1 résultat(s) »")
     }
 

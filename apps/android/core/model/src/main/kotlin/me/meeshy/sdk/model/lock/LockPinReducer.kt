@@ -111,9 +111,6 @@ public enum class LockPinError {
 
     /** Le coffre n'a pas gardé le code : rien n'a changé (iOS `conversation.lock.error.codeNotSaved`). */
     CODE_NOT_SAVED,
-
-    /** Le code est juste, mais un autre compte de l'appareil range ce chat dans son Kernel (iOS `conversation.lock.error.keptByAnotherAccount`). */
-    KEPT_BY_ANOTHER_ACCOUNT,
 }
 
 /**
@@ -182,10 +179,6 @@ public fun LockPinState.notSaved(): LockPinState = copy(
     confirmPin = "",
     error = LockPinError.CODE_NOT_SAVED,
 )
-
-/** Le code était le bon, et rien n'a bougé : la feuille reste ouverte et dit pourquoi. */
-public fun LockPinState.keptByAnotherAccount(): LockPinState =
-    copy(pin = "", confirmPin = "", error = LockPinError.KEPT_BY_ANOTHER_ACCOUNT)
 
 /** Les essais que juge le magasin des verrous, lentement et en les comptant ([PinAttemptOutcome]). */
 public interface LockPinOracle {

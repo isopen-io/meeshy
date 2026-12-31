@@ -37,7 +37,7 @@ class MessageActionsEnricher @Inject constructor(
     override suspend fun enrich(builder: NotificationCompat.Builder, request: EnrichmentRequest) {
         val payload = request.push.payload
         val conversationId = payload.conversationId
-        val locked = conversationId != null && lockStore.sealsContentOf(conversationId)
+        val locked = conversationId != null && lockStore.forAccount(payload.recipientUserId).sealsContentOf(conversationId)
         val offer = PushNotificationActions.offer(payload, conversationLocked = locked)
         if (offer.comment) {
             builder.addAction(

@@ -1,6 +1,8 @@
 # Les codes des chats suivent l'appareil, pas le compte ouvert (2026-12-30, #20761)
 
 > **Remplacée sur un point par [#26829](2026-12-30-aucune-deconnexion-ne-leve-les-codes-des-chats-26829.md)** : même la dernière déconnexion garde les codes. `ConversationLockExitRule` et `SessionTeardown.keptSessionClosed` n'existent plus. Ce qui compte comme un compte gardé, et ce qui se referme à chaque sortie, tiennent toujours.
+>
+> **Remplacée sur un autre point par [#20764](2026-12-31-chaque-compte-a-ses-codes-de-chats-20764.md)** : les codes suivent le compte, plus l'appareil. Chacun a les siens, et une sortie n'en efface toujours aucun.
 
 **Le défaut.** « Changer de compte » vidait tout ce que l'appareil range, codes des chats compris, alors que la session du compte quitté restait gardée. Un toucher sur ce compte le rouvrait sans mot de passe, et ses chats protégés s'ouvraient sans code.
 

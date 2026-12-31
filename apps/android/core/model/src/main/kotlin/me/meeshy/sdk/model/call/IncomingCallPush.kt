@@ -41,6 +41,8 @@ data class IncomingCallPush(
     val invitedBy: String? = null,
     /** Le titre de la conversation, servi pour un groupe titré seulement — absent d'une passerelle antérieure (#23798). */
     val conversationTitle: String? = null,
+    /** Le compte appelé : la sonnerie se juge avec ses codes de chats (#20764). Absent d'une passerelle antérieure. */
+    val recipientUserId: String? = null,
 ) {
     /** Un appel qui réunit plus de deux personnes — iOS `CallOfferData.isGroupCall`. */
     val isGroupCall: Boolean
@@ -108,6 +110,7 @@ object IncomingCallPushParser {
             isGroup = data["isGroup"].equals("true", ignoreCase = true),
             invitedBy = data["invitedBy"]?.takeIf { it.isNotBlank() },
             conversationTitle = data["conversationTitle"]?.takeIf { it.isNotBlank() },
+            recipientUserId = data["recipientUserId"]?.takeIf { it.isNotBlank() },
         )
     }
 

@@ -23,6 +23,12 @@ import me.meeshy.sdk.model.security.SecureStore
  * essayer un code est LENT, donc se fait dans [derivation] ([deriving], [oracle]).
  */
 interface ConversationLockStore {
+    /**
+     * Les codes d'UN compte de l'appareil, ouvert ou non (#20764) : ce qui nomme son compte (un push, sa bannière, son geste) se
+     * juge chez lui. `null` : on ne sait pas chez qui, donc un chat verrouillé par un seul compte est verrouillé.
+     */
+    fun forAccount(accountId: String?): ConversationLockStore = this
+
     val lockedConversationIds: Set<String>
 
     /**
@@ -55,7 +61,10 @@ interface ConversationLockStore {
     /** Reactive count of locked conversations — always `lockedConversationIdsFlow.value.size`. */
     val lockCount: StateFlow<Int>
 
-    /** Cet appareil porte-t-il un code de chat, quel qu'il soit ? Un code illisible compte comme posé. */
+    /**
+     * Cet appareil porte-t-il un code de chat, quel qu'il soit et quel que soit le compte à qui il est, ouvert ou non ? Un code
+     * illisible compte comme posé.
+     */
     val holdsCodes: Boolean
         get() = hasMasterPin() || lockedConversationIds.isNotEmpty() || asksProtectedCode.value
 
@@ -108,14 +117,11 @@ interface ConversationLockStore {
     fun attemptLock(conversationId: String, pin: String): PinAttemptOutcome
     fun verifyLock(conversationId: String, pin: String): Boolean = attemptLock(conversationId, pin) == PinAttemptOutcome.Granted
 
-    /**
-     * Sans verrou, le chat quitte aussi le Kernel. `false` : un autre compte que l'appareil rouvre sans mot de passe le range
-     * dans le sien, et l'aurait retrouvé sans aucun code ; rien n'a bougé.
-     */
-    fun removeLock(conversationId: String): Boolean
+    /** Sans verrou, le chat quitte aussi le Kernel. */
+    fun removeLock(conversationId: String)
     fun removeAllLocks()
 
-    /** « Déverrouiller tout » ne déverrouille aucun chat rangé dans un Kernel, quel que soit le compte qui l'a rangé. */
+    /** « Déverrouiller tout » ne déverrouille aucun chat rangé dans le Kernel. */
     fun removeLocksOutsideKernel()
 
     /**
@@ -127,10 +133,10 @@ interface ConversationLockStore {
     /** Seul un chat protégé s'y range, et seulement si ce serveur sert le Kernel. `false` : rien n'a changé. */
     fun moveToKernel(conversationId: String): Boolean
 
-    /** Il redevient protégé, avec son code. Sans effet sur un chat qu'un autre compte de l'appareil a rangé. */
+    /** Il redevient protégé, avec son code. */
     fun removeFromKernel(conversationId: String)
 
-    /** Le Kernel du compte ouvert n'existe plus : ce que CE compte y rangeait redevient protégé. */
+    /** Le Kernel n'existe plus : ce qu'il rangeait redevient protégé. */
     fun releaseKernelConversations()
 
     /** Changer ou retirer le code demande alors d'abord le code PIN principal. */
@@ -153,9 +159,17 @@ fun ConversationLockStore.oracle(): LockPinOracle = object : LockPinOracle {
     override suspend fun attemptLock(conversationId: String, pin: String) = deriving { attemptLock(conversationId, pin) }
 }
 
-/** Volatile lock store — for tests and previews : la logique du vrai, sur un coffre en mémoire. */
+/** Volatile lock store — for tests and previews : la logique du vrai, sur un coffre en mémoire et un seul compte par défaut. */
 class InMemoryConversationLockStore(
     kernelServed: StateFlow<Boolean> = MutableStateFlow(false),
     vault: SecureStore = InMemorySecureStore(),
-    account: OpenAccount = InMemoryOpenAccount(),
-) : ConversationLockStore by EncryptedConversationLockStore(vault, kernelServed, account, iterations = 1)
+    account: OpenAccount = InMemoryOpenAccount("me"),
+    known: KnownAccounts = KnownAccounts { emptySet() },
+) : ConversationLockStore by AccountConversationLockStore(
+    vault,
+    kernelServed,
+    account,
+    known,
+    heirs = InMemoryLockHeirs(),
+    iterations = 1,
+)

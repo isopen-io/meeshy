@@ -16,7 +16,6 @@
         { "catalog": "app", "iosKey": "conversation.lock.error.codeMismatch", "androidName": "protected_chats_code_mismatch", "status": "adopted" },
         { "catalog": "app", "iosKey": "conversation.lock.error.codeNotSaved", "androidName": "protected_chats_code_not_saved", "status": "adopted" },
         { "catalog": "app", "iosKey": "conversation.lock.error.throttled", "androidName": "lock_pin_wait", "status": "adopted" },
-        { "catalog": "app", "iosKey": "conversation.lock.error.keptByAnotherAccount", "androidName": "lock_pin_kept_by_another_account", "status": "adopted" },
         { "catalog": "app", "iosKey": "common.confirm", "androidName": "protected_chats_code_confirm", "status": "adopted" }
       ]
     }

@@ -250,7 +250,8 @@ final class NotificationActionLockedConversationTests: XCTestCase {
             biometrics: StubBiometricUnlocker(),
             iterations: 1_000,
             isProtectedDataAvailable: { false },
-            notificationCenter: NotificationCenter()
+            notificationCenter: NotificationCenter(),
+            knownAccounts: { ["alice"] }, account: { "alice" }
         )
         let sut = makeSUT(lockedConversationIds: [], locks: locks)
 
@@ -265,7 +266,7 @@ final class NotificationActionLockedConversationTests: XCTestCase {
         XCTAssertEqual(sut.ledger.refusedReplies, ["inconnue"])
     }
 
-    /// Mise à jour depuis une version sans fichier miroir, liste lue ABSENTE
+    /// Mise à jour depuis une version aux codes communs et sans fichier miroir, liste lue ABSENTE
     /// (F1) : le gestionnaire reconstruit ses verrous depuis le trousseau. Le
     /// geste se refuse, et l'ouverture qu'il déclenche (`openNotification`,
     /// puis la porte du routeur) demande le PIN.
@@ -285,9 +286,10 @@ final class NotificationActionLockedConversationTests: XCTestCase {
             defaults: standard,
             biometrics: StubBiometricUnlocker(),
             iterations: 1_000,
-            contentLockMirrorFile: NSELockedConversationMirror.fileURL(inContainer: container),
+            mirror: ConversationLockMirror(container: container, sharedDefaults: nil),
             isProtectedDataAvailable: { true },
-            notificationCenter: NotificationCenter()
+            notificationCenter: NotificationCenter(),
+            knownAccounts: { ["alice"] }, account: { "alice" }
         )
         let sut = makeSUT(lockedConversationIds: [], locks: locks)
 

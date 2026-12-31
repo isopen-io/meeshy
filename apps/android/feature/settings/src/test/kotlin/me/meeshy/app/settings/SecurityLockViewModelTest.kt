@@ -181,27 +181,30 @@ class SecurityLockViewModelTest {
     }
 
     @Test
-    fun `tout deverrouiller laisse son code au chat qu un autre compte a range`() = runTest {
+    fun `tout deverrouiller et supprimer son code principal ne touchent pas l autre compte`() = runTest {
         val account = InMemoryOpenAccount("ada")
-        val s = InMemoryConversationLockStore(MutableStateFlow(true), account = account).apply {
-            setMasterPin("123456")
-            setLock("c1", "1234")
-            setLock("c2", "1234")
-            moveToKernel("c2")
+        val s = InMemoryConversationLockStore(MutableStateFlow(true), account = account)
+        listOf("ada" to "123456", "bob" to "654321").forEach { (id, pin) ->
+            account.id = id
+            s.setMasterPin(pin)
+            s.setLock("c1", "1234")
         }
-        account.id = "bob"
         val sut = SecurityLockViewModel(s)
         sut.state.test {
             awaitItem()
-            sut.openWith("123456")
+            sut.openWith("654321")
             assertThat(expectMostRecentItem().protections?.protectedCount).isEqualTo(1)
 
             sut.onEvent(SecurityLockUiEvent.UnlockAll)
-
             assertThat(expectMostRecentItem().protections?.protectedCount).isEqualTo(0)
+            sut.onEvent(SecurityLockUiEvent.RemoveMasterPin)
+            cancelAndIgnoreRemainingEvents()
         }
         assertThat(s.isLocked("c1")).isFalse()
-        assertThat(s.verifyLock("c2", "1234")).isTrue()
+        assertThat(s.hasMasterPin()).isFalse()
+        account.id = "ada"
+        assertThat(s.verifyLock("c1", "1234")).isTrue()
+        assertThat(s.verifyMasterPin("123456")).isTrue()
     }
 
     @Test

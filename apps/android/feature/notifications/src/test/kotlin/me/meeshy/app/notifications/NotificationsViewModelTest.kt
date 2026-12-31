@@ -585,7 +585,7 @@ class NotificationsViewModelTest {
 
     @Test
     fun `a code that cannot be read keeps the row silent`() = runTest {
-        val damaged = InMemoryConversationLockStore(vault = InMemorySecureStore(unreadableKeys = setOf("lock_a")))
+        val damaged = InMemoryConversationLockStore(vault = InMemorySecureStore(unreadableKeys = setOf("me.lock_a")))
         val vm = NotificationsViewModel(repository(), performer(), events, damaged)
 
         assertThat(vm.silence.value.covers(about("a"))).isTrue()

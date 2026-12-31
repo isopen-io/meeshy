@@ -1623,6 +1623,7 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 - [Un chat protégé ne se nomme plus hors de lui (2026-12-30, #26800, #26785)](decisions/2026-12-30-un-chat-protege-ne-se-nomme-plus-hors-de-lui-26800.md)
 - [Les codes des chats suivent l'appareil, pas le compte ouvert (2026-12-30, #20761)](decisions/2026-12-30-les-codes-des-chats-suivent-l-appareil-pas-le-compte-ouvert-20761.md)
 - [Un chat rangé dans le Kernel est à qui l'a rangé (2026-12-30, #20761)](decisions/2026-12-30-un-chat-range-dans-le-kernel-est-a-qui-l-a-range-20761.md)
+- [Chaque compte a ses codes de chats, et ne partage rien (2026-12-31, #20764)](decisions/2026-12-31-chaque-compte-a-ses-codes-de-chats-20764.md)
 - [Un code faux fait attendre, et aucun code ne se garde plus en hachage nu (2026-12-30, #15076)](decisions/2026-12-30-un-code-faux-fait-attendre-et-ne-se-garde-plus-en-hachage-nu-15076.md)
 - [Ranger un chat dans le Kernel demande d'abord son code (2026-12-30, #26897)](decisions/2026-12-30-ranger-un-chat-dans-le-kernel-demande-son-code-26897.md)
 - [Une réinstallation redemande la connexion si le téléphone portait des codes de chats (2026-12-30, #26891)](decisions/2026-12-30-une-reinstallation-redemande-la-connexion-si-le-telephone-portait-des-codes-26891.md)

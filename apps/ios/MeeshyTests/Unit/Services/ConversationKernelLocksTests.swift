@@ -11,24 +11,28 @@ final class ConversationKernelLocksTests: XCTestCase {
 
     private final class Capability {
         var hasKernel = true
-        var account: String?
-        var keptAccounts: Set<String> = ["alice", "bob"]
+        var account: String? = "alice"
     }
 
     /// Un miroir ABSENT, comme à la première installation : la liste des codes est alors connue, vide. Sans fichier du tout,
     /// elle serait illisible, et tout chat se tiendrait pour protégé.
     private func makeSUT(vault: InMemoryConversationLockVault = InMemoryConversationLockVault(), defaults: UserDefaults? = nil,
                          capability: Capability? = nil, purge: @escaping @MainActor (String) -> Void = { _ in },
-                         isProtectedDataAvailable: Bool = true, mirror: UserDefaults? = nil) -> ConversationLockManager {
+                         isProtectedDataAvailable: Bool = true, container: URL? = nil) -> ConversationLockManager {
         let capability = capability ?? Capability()
-        let mirrorFile = FileManager.default.temporaryDirectory.appendingPathComponent("kernel-locks-\(UUID().uuidString).json")
-        addTeardownBlock { try? FileManager.default.removeItem(at: mirrorFile) }
+        let mirror = ConversationLockMirror(container: container ?? makeContainer(), sharedDefaults: nil)
         return ConversationLockManager(vault: vault, defaults: defaults ?? UserDefaults(suiteName: "kernel-locks-\(UUID().uuidString)")!,
-                                       biometrics: StubBiometricUnlocker(), iterations: 1_000, contentLockMirror: mirror,
-                                       contentLockMirrorFile: mirrorFile, purgeDeliveredBanners: purge,
+                                       biometrics: StubBiometricUnlocker(), iterations: 1_000, mirror: mirror, purgeDeliveredBanners: purge,
                                        isProtectedDataAvailable: { isProtectedDataAvailable }, hasKernel: { capability.hasKernel },
-                                       notificationCenter: NotificationCenter(), keptAccountIds: { capability.keptAccounts },
+                                       notificationCenter: NotificationCenter(), knownAccounts: { ["alice", "bob"] },
                                        account: { capability.account })
+    }
+
+    private func makeContainer() -> URL {
+        let container = FileManager.default.temporaryDirectory.appendingPathComponent("kernel-locks-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: container) }
+        return container
     }
 
     private func protect(_ ids: String..., in sut: ConversationLockManager) {
@@ -198,128 +202,44 @@ final class ConversationKernelLocksTests: XCTestCase {
         XCTAssertEqual(sut.kernelConversationIds, [chat])
     }
 
-    // MARK: - Deux comptes sur le même appareil (#20761)
+    // MARK: - Deux comptes sur le même appareil (#20764)
 
-    /// Un second compte, sans Kernel, ouvre « My Kernel » : ce que le premier y a rangé l'attend.
-    func test_releaseKernelConversations_underAnotherAccount_leavesTheKeptChats() {
-        let capability = Capability()
-        capability.account = "alice"
-        let sut = makeSUT(capability: capability)
-        protect(chat, in: sut)
-        sut.moveToKernel(chat)
-
-        capability.account = "bob"
-        sut.releaseKernelConversations()
-        capability.account = "alice"
-
-        XCTAssertEqual(sut.kernelConversationIds, [chat])
-    }
-
-    /// Le Kernel de ce compte n'ouvrirait pas ce chat : il y est protégé par son code, et ne s'en retire pas.
-    func test_aChatKeptByAnotherAccount_isAProtectedOne_andStaysWhereItIs() {
-        let capability = Capability()
-        capability.account = "alice"
-        let sut = makeSUT(capability: capability)
-        protect(chat, other, in: sut)
-        sut.moveToKernel(chat)
-
-        capability.account = "bob"
-        XCTAssertEqual(sut.protectedConversationIds, [chat, other])
-        XCTAssertFalse(sut.opensThroughKernel(chat))
-        XCTAssertFalse(sut.removeFromKernel(chat))
-        sut.removeLocksOutsideKernel()
-        XCTAssertTrue(sut.isLocked(chat), "« Déverrouiller tout » n'ouvre aucun Kernel")
-        XCTAssertFalse(sut.isLocked(other))
-
-        capability.account = "alice"
-        XCTAssertEqual(sut.kernelConversationIds, [chat])
-    }
-
-    func test_eachAccountReleasesItsOwnChats() {
-        let capability = Capability()
-        let sut = makeSUT(capability: capability)
-        protect(chat, other, in: sut)
-        capability.account = "alice"
-        sut.moveToKernel(chat)
-        capability.account = "bob"
-        sut.moveToKernel(other)
-
-        sut.releaseKernelConversations()
-
-        XCTAssertTrue(sut.kernelConversationIds.isEmpty)
-        capability.account = "alice"
-        XCTAssertEqual(sut.kernelConversationIds, [chat])
-    }
-
-    /// Un groupe que les deux comptes ont rangé : chacun n'en retire que son rangement.
-    func test_aChatKeptByTwoAccounts_staysKeptForTheOther() {
+    /// Un groupe que les deux comptes ont protégé et rangé : ce que Bob en fait ne change rien chez Alice.
+    func test_whatBobDoesWithItsKernel_neverMovesWhatAliceKeeps() {
         let capability = Capability()
         let sut = makeSUT(capability: capability)
         protect(chat, in: sut)
-        capability.account = "alice"
         XCTAssertTrue(sut.moveToKernel(chat))
+        let chat = self.chat
 
-        for leaves in [{ _ = sut.removeFromKernel(self.chat) }, { sut.releaseKernelConversations() }] {
+        let gestures: [(ConversationLockManager) -> Void] = [
+            { $0.removeFromKernel(chat) }, { $0.releaseKernelConversations() }, { $0.removeLock(conversationId: chat) },
+            { $0.removeLocksOutsideKernel() }, { $0.removeAllLocks() },
+        ]
+        for gesture in gestures {
             capability.account = "bob"
+            protect(chat, in: sut)
             XCTAssertTrue(sut.moveToKernel(chat))
-            XCTAssertTrue(sut.isInKernel(chat))
-            leaves()
-            XCTAssertFalse(sut.isInKernel(chat))
+            gesture(sut)
             capability.account = "alice"
             XCTAssertTrue(sut.isInKernel(chat))
+            XCTAssertTrue(sut.isLocked(chat))
         }
-    }
-
-    /// Son code retiré sous un autre compte, le premier l'aurait retrouvé sans aucun code.
-    func test_removeLock_whileAnotherAccountKeepsTheChat_changesNothing() {
-        let capability = Capability()
-        capability.account = "alice"
-        let sut = makeSUT(capability: capability)
-        protect(chat, in: sut)
-        sut.moveToKernel(chat)
-
-        capability.account = "bob"
-        XCTAssertFalse(sut.removeLock(conversationId: chat))
-        XCTAssertTrue(sut.isLocked(chat))
-
-        capability.account = "alice"
-        XCTAssertTrue(sut.isInKernel(chat))
-        XCTAssertTrue(sut.removeLock(conversationId: chat))
-        XCTAssertFalse(sut.isLocked(chat))
-    }
-
-    /// Retiré de l'appareil, il n'y rouvre plus rien sans mot de passe : son rangement bloquerait le code pour toujours.
-    func test_anAccountRemovedFromTheDevice_holdsNoCodeAnymore() {
-        let capability = Capability()
-        capability.account = "alice"
-        let sut = makeSUT(capability: capability)
-        protect(chat, other, in: sut)
-        sut.moveToKernel(chat)
-        capability.account = "bob"
-        XCTAssertEqual(sut.removableLockIds, [other])
-
-        capability.keptAccounts = ["bob"]
-
-        XCTAssertEqual(sut.removableLockIds, [chat, other])
-        XCTAssertTrue(sut.removeLock(conversationId: chat))
-        XCTAssertFalse(sut.isLocked(chat))
     }
 
     /// Le serveur du second compte ne connaît pas le Kernel : celui du premier n'en perd rien.
     func test_removeLocksOutsideKernel_onAServerWithoutKernel_leavesWhatAnotherAccountKeeps() {
         let capability = Capability()
-        capability.account = "alice"
         let sut = makeSUT(capability: capability)
-        protect(chat, other, in: sut)
+        protect(chat, in: sut)
         sut.moveToKernel(chat)
 
         capability.account = "bob"
         capability.hasKernel = false
-        XCTAssertEqual(sut.removableLockIds, [other], "« Déverrouiller tout » ne compte que ce qu'il lève")
+        protect(chat, other, in: sut)
         sut.removeLocksOutsideKernel()
+        XCTAssertTrue(sut.contentLockedConversationIds.isEmpty)
 
-        XCTAssertTrue(sut.isLocked(chat))
-        XCTAssertFalse(sut.isLocked(other))
         capability.account = "alice"
         capability.hasKernel = true
         XCTAssertTrue(sut.isInKernel(chat))
@@ -327,7 +247,6 @@ final class ConversationKernelLocksTests: XCTestCase {
 
     func test_whileNobodyIsConnected_everyKeptChatStaysKept() {
         let capability = Capability()
-        capability.account = "alice"
         let sut = makeSUT(capability: capability)
         protect(chat, in: sut)
         sut.moveToKernel(chat)
@@ -337,40 +256,19 @@ final class ConversationKernelLocksTests: XCTestCase {
         XCTAssertTrue(sut.mayBeInKernel(chat))
     }
 
-    /// La liste écrite avant les propriétaires revient au premier compte ouvert depuis, et le reste après une relance.
-    func test_aListWithoutOwners_belongsToTheOpenedAccount() {
-        let vault = InMemoryConversationLockVault(), capability = Capability()
-        let defaults = UserDefaults(suiteName: "kernel-locks-\(UUID().uuidString)")!
-        capability.account = "alice"
-        vault.write("[\"\(chat)\"]", for: "meeshy_kernel_conversations")
-        let sut = makeSUT(vault: vault, defaults: defaults, capability: capability)
-        protect(chat, in: sut)
-        XCTAssertEqual(sut.kernelConversationIds, [chat])
-
-        capability.account = "bob"
-        let relaunched = makeSUT(vault: vault, defaults: defaults, capability: capability)
-        XCTAssertEqual(relaunched.protectedConversationIds, [chat])
-        relaunched.releaseKernelConversations()
-
-        capability.account = "alice"
-        XCTAssertEqual(relaunched.kernelConversationIds, [chat])
-        relaunched.releaseKernelConversations()
-        XCTAssertEqual(relaunched.protectedConversationIds, [chat])
-    }
-
     // MARK: - Ce qu'un autre écran a le droit de nommer (#26800)
 
     /// Le partage et le widget écrivent des noms hors de l'app : la liste des codes connue par son miroir, le trousseau
     /// scellé, tout chat à code en est tenu dehors.
     func test_possibleKernelConversationIds_whileTheVaultIsSealed_isEveryProtectedChat() {
-        let vault = InMemoryConversationLockVault(), mirror = UserDefaults(suiteName: "kernel-locks-\(UUID().uuidString)")!
-        let first = makeSUT(vault: vault, mirror: mirror)
+        let vault = InMemoryConversationLockVault(), container = makeContainer()
+        let first = makeSUT(vault: vault, container: container)
         protect(chat, other, in: first)
         first.moveToKernel(chat)
         XCTAssertEqual(first.possibleKernelConversationIds, [chat])
 
         vault.sealed = true
-        XCTAssertEqual(makeSUT(vault: vault, isProtectedDataAvailable: false, mirror: mirror).possibleKernelConversationIds, [chat, other])
+        XCTAssertEqual(makeSUT(vault: vault, isProtectedDataAvailable: false, container: container).possibleKernelConversationIds, [chat, other])
     }
 
     func test_mayBeInKernel_isTrueForAKeptChat_andOnlyForIt() {
@@ -415,9 +313,7 @@ final class ConversationKernelLocksTests: XCTestCase {
     /// #26829 — la dernière déconnexion ne rend pas un chat rangé : il attend le compte qui l'a rangé.
     func test_loggingOut_leavesTheKeptChatsInTheKernel() {
         let vault = InMemoryConversationLockVault()
-        let capability = Capability()
-        capability.keptAccounts = []
-        let sut = makeSUT(vault: vault, capability: capability)
+        let sut = makeSUT(vault: vault)
         protect(chat, in: sut)
         sut.moveToKernel(chat)
 

@@ -79,8 +79,9 @@ class KernelConversationsTest {
     @Test
     fun `le Kernel d'un compte n'ouvre pas le chat qu'un autre compte a range`() {
         val account = InMemoryOpenAccount("ada")
-        val shared = InMemoryConversationLockStore(served, account = account).apply { setLock("c1", "1111") }
-        val sut = KernelConversations(shared, session)
+        val spaces = InMemoryConversationLockStore(served, account = account).apply { setLock("c1", "1111") }
+        val session = ConversationUnlockSessionStore(account)
+        val sut = KernelConversations(spaces, session)
         assertThat(sut.moveIn("c1")).isTrue()
 
         account.id = "bob"
@@ -89,7 +90,29 @@ class KernelConversationsTest {
 
         assertThat(session.admits("c1", isLocked = true)).isFalse()
         account.id = "ada"
-        assertThat(shared.shelter.kernelIds).containsExactly("c1")
+        assertThat(spaces.shelter.kernelIds).containsExactly("c1")
+    }
+
+    @Test
+    fun `ce que le Kernel d'un compte a ouvert reste ferme a l'autre, qui l'a range aussi, et se referme chez le premier`() = runTest {
+        val account = InMemoryOpenAccount("ada")
+        val spaces = InMemoryConversationLockStore(served, account = account)
+        val session = ConversationUnlockSessionStore(account)
+        val sut = KernelConversations(spaces, session)
+        listOf("bob", "ada").forEach {
+            account.id = it
+            spaces.setLock("c1", "1111")
+            sut.moveIn("c1")
+        }
+        sut.admit("c1")
+
+        account.id = "bob"
+        assertThat(session.admits("c1", isLocked = true)).isFalse()
+        sut.closed("c1")
+        sut.clear()
+
+        account.id = "ada"
+        assertThat(session.admits("c1", isLocked = true)).isFalse()
     }
 
     @Test
