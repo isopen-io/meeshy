@@ -184,6 +184,41 @@ final class KernelSealedPartsTests: XCTestCase {
         XCTAssertEqual(held, ["a", "c"], "« a » vient de servir : « b » s'en va")
     }
 
+    // MARK: - Tout y tient (#26945)
+
+    func test_whatWasInTheCaches_movesIn_andLeavesNothingBehind() async throws {
+        let former = root(), home = root()
+        await store(former).shelf(for: account).keep(Data([4]), as: 0, of: "a")
+        let parts = KernelSealedParts(root: home, former: former, room: { _ in .max })
+        let part = await parts.shelf(for: account).part(0, of: "a")
+        XCTAssertEqual(part, Data([4]))
+        XCTAssertEqual(try URL(filePath: home.path).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: former.path))
+    }
+
+    /// Le compte sorti avant toute lecture : ce qui restait à l'ancienne adresse part aussi.
+    func test_erasingBeforeAnyReading_alsoErasesTheFormerPlace() async throws {
+        let former = root(), home = root()
+        await store(former).shelf(for: account).keep(Data([4]), as: 0, of: "a")
+        await KernelSealedParts(root: home, former: former, room: { _ in .max }).erase(account)
+        XCTAssertEqual(files(former) + files(home), [])
+    }
+
+    func test_noBackupTakesTheParts() async throws {
+        let root = root()
+        await store(root).shelf(for: account).keep(Data([1]), as: 0, of: "a")
+        XCTAssertEqual(try URL(filePath: root.path).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+    }
+
+    func test_withoutRoom_whatIsBroughtBack_chasesNobody() async throws {
+        let shelf = await store(root(), budget: 25).shelf(for: account)
+        await shelf.keep(Data(repeating: 1, count: 20), as: 0, of: "a")
+        let entered = await shelf.keep(Data(repeating: 1, count: 10), as: 0, of: "b", evicting: false)
+        let stays = await shelf.holds(0, of: "a")
+        XCTAssertFalse(entered)
+        XCTAssertTrue(stays)
+    }
+
     // MARK: - Lire à mesure
 
     func test_stream_opensOnlyTheEnds_beforePlaying() async throws {

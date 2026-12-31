@@ -178,7 +178,8 @@ public final class KernelService: KernelServiceProviding {
         depositToken: String? = nil,
         mayBeAbsent: Bool = false,
         patience: TimeInterval? = nil,
-        over line: URLSession? = nil
+        over line: URLSession? = nil,
+        watchedBy watch: (any URLSessionTaskDelegate)? = nil
     ) async throws -> Answer {
         guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
         let apiBaseURL = MeeshyConfig.shared.apiBaseURL
@@ -207,7 +208,7 @@ public final class KernelService: KernelServiceProviding {
         request.setValue("1", forHTTPHeaderField: "X-Kernel-Deposits")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
-        let (data, response) = try await answer(to: request, over: line ?? network)
+        let (data, response) = try await answer(to: request, over: line ?? network, watchedBy: watch)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let clockLead = KernelServerClock.lead(over: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Date"))
         // Avant l'observation : cette seule route manque, le Kernel n'est pas « absent » pour autant.
@@ -224,9 +225,10 @@ public final class KernelService: KernelServiceProviding {
     }
 
     /// Sans réponse, c'est souvent la connexion qui est morte sans le dire : gardée, elle rendrait muette la demande suivante aussi.
-    private func answer(to request: URLRequest, over network: URLSession) async throws -> (Data, URLResponse) {
+    private func answer(to request: URLRequest, over network: URLSession,
+                        watchedBy watch: (any URLSessionTaskDelegate)? = nil) async throws -> (Data, URLResponse) {
         do {
-            return try await network.data(for: request)
+            return try await network.data(for: request, delegate: watch)
         } catch let silence as URLError where silence.code == .timedOut {
             await network.flush()
             throw silence

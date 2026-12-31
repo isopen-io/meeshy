@@ -202,7 +202,9 @@ struct KernelGalleryView: View {
                 guard let entry else { return }
                 exporting = KernelExport([entry], from: model, data: openedData)
             }
-            Button(KernelHomeCopy.delete, systemImage: "trash", role: .destructive) { confirmsDelete = true }
+            if entry?.isUnderWay != true {
+                Button(KernelHomeCopy.delete, systemImage: "trash", role: .destructive) { confirmsDelete = true }
+            }
         }
     }
 
