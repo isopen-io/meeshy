@@ -429,6 +429,32 @@ final class ConversationLockSpacesTests: XCTestCase {
         XCTAssertNil(DeviceAccounts.known(kept: { nil }, defaults: phone.defaults), "un trousseau muet ne vaut pas « personne »")
     }
 
+    /// Bob supprime son compte : ses codes quittent l'appareil, ceux d'Alice restent.
+    func test_aDeletedAccount_takesItsCodesAway_andOnlyItsOwn() throws {
+        let phone = try makePhoneFromBefore()
+        let sut = phone.launch()
+        XCTAssertFalse(phone.hasSharedCodes())
+
+        XCTAssertTrue(sut.forgetDeletedAccount("bob"))
+
+        XCTAssertFalse(phone.vault.items.keys.contains { ConversationLockKey.account(of: $0) == "bob" })
+        XCTAssertEqual(phone.mirror(of: "bob"), .ids([]))
+        XCTAssertTrue(sut.isLocked(chat))
+        XCTAssertTrue(sut.verifyMasterPin("111111"))
+    }
+
+    /// Des codes communs restent à remettre : l'oubli attend, sans quoi le compte supprimé en recevrait encore une copie.
+    func test_aDeletedAccount_isForgottenOnlyOnceTheSharedCodesAreHandedOver() throws {
+        let phone = try makePhoneFromBefore()
+        phone.known = nil
+        let sut = phone.launch()
+
+        XCTAssertFalse(sut.forgetDeletedAccount("bob"))
+
+        XCTAssertTrue(phone.hasSharedCodes())
+        XCTAssertTrue(sut.isLocked(chat))
+    }
+
     /// App fermée, un lien de connexion ouvre Carol avant que la session du trousseau soit reprise : les héritiers étaient
     /// comptés dès le lancement, elle n'en est pas.
     func test_aSignInLinkOpenedFromCold_doesNotMakeTheNewcomerAnHeir() throws {

@@ -29,4 +29,5 @@ Aucun verrou ne tombe en route. Les codes communs ne s'effacent qu'une fois tous
 - Les héritiers se comptent au lancement du processus, avant qu'un lien de connexion puisse ouvrir un compte neuf, et seulement si le trousseau a répondu.
 - Le jeton rafraîchi en arrière-plan écrivait une liste de comptes réduite au compte ouvert. `SavedAccountsFormat.known` relit le trousseau d'abord : sans cela, la passation aurait oublié les autres.
 - Oublier son code PIN principal ne touche que son compte.
+- Un compte SUPPRIMÉ emporte ses codes (`forgetDeletedAccount`) ; une déconnexion ou un retrait du téléphone les gardent.
 - La même loi vaut sur Android.
