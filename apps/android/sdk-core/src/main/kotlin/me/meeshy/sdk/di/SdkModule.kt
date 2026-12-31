@@ -334,6 +334,12 @@ object SdkModule {
         derivation = Dispatchers.Default,
     )
 
+    /** Un compte supprimé quitte l'appareil : ses codes de chats aussi (#20764). */
+    @Provides
+    @dagger.multibindings.IntoSet
+    fun providesConversationLocksEraser(locks: AccountConversationLockStore): me.meeshy.sdk.session.AccountDeviceDataEraser =
+        me.meeshy.sdk.session.AccountDeviceDataEraser(locks::eraseAccount)
+
     @Provides
     fun providesConversationLockStore(locks: AccountConversationLockStore): ConversationLockStore = locks
 

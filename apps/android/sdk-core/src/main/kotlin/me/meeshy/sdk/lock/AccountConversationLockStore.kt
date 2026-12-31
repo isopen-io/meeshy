@@ -18,7 +18,7 @@ import me.meeshy.sdk.model.security.VaultCondition
 /**
  * Chaque compte a son espace de codes, et ils ne partagent rien (#20764) : ce magasin n'en garde aucun, il désigne celui du
  * compte OUVERT, relu à chaque appel, et tout ce qui se suit en direct change avec lui. Aucune déconnexion n'efface un espace :
- * un compte qui revient retrouve ses codes.
+ * un compte qui revient retrouve ses codes. Seul un compte supprimé perd le sien ([eraseAccount]).
  *
  * Personne de connecté, ou un invité : la lecture seule de tous les espaces ([EveryAccountLocks]). Un compte NOMMÉ se lit par
  * [forAccount], quel que soit le compte ouvert.
@@ -36,7 +36,7 @@ class AccountConversationLockStore(
     private val now: () -> Long = System::currentTimeMillis,
 ) : ConversationLockStore {
 
-    private val shared = SharedLockCodes(store, account, known, SharedLockHeirs(heirs, account, known, traces))
+    private val shared = SharedLockCodes(store, SharedLockHeirs(heirs, account, known, traces))
     private val spaces = ConcurrentHashMap<String, ConversationLockStore>()
     private val everyone = EveryAccountLocks(::everySpace, ::isUnreadable, kernelServed, ::acknowledgeForNobody)
 
@@ -51,10 +51,10 @@ class AccountConversationLockStore(
     private fun space(vault: SecureStore) = EncryptedConversationLockStore(vault, kernelServed, derivation, iterations, now)
 
     /**
-     * Retient quels comptes hériteront des codes communs d'avant #20764. Avant d'ouvrir une session, toujours : le compte qui
-     * arrive n'en est pas. Sans effet une fois fait.
+     * Retient quels comptes hériteront des codes communs d'avant #20764. Avant d'ouvrir une session, toujours : le compte
+     * [arriving] n'en est pas, même quand le comptage échoue. Sans effet une fois fait.
      */
-    fun countHeirs() = shared.countHeirs()
+    fun countHeirs(arriving: String) = shared.countHeirs(arriving)
 
     /**
      * Remet à chaque héritier sa copie des codes communs d'avant #20764. Lent (il écrit) : jamais sur le fil principal. `false` :
@@ -62,9 +62,22 @@ class AccountConversationLockStore(
      */
     fun handOverSharedCodes(): Boolean = shared.handOver()
 
-    /** Des codes communs que personne n'a reçus se lisent nus. */
-    private fun everySpace(): List<ConversationLockStore> =
-        everyAccount().map(::spaceOf) + listOfNotNull(if (shared.keys()?.isEmpty() == true) null else space(store))
+    /** Un compte SUPPRIMÉ ne reviendra pas : ses codes partent, ceux des autres restent. `true` : il n'en reste rien. */
+    fun eraseAccount(accountId: String): Boolean {
+        shared.handOver()
+        shared.writing { store.clearAccount(accountId) }
+        spaces.remove(accountId)
+        return store.accounts()?.contains(accountId) == false
+    }
+
+    /**
+     * Des codes communs que personne n'a reçus se lisent nus, et AVANT d'énumérer les comptes : partagé entre les deux, un code
+     * se lit deux fois, jamais zéro.
+     */
+    private fun everySpace(): Sequence<ConversationLockStore> = sequence {
+        if (shared.keys()?.isEmpty() != true) yield(space(store))
+        yieldAll((everyAccount() + shared.countedHeirs()).map(::spaceOf))
+    }
 
     private fun everyAccount(): Set<String> = known.ids().orEmpty() + store.accounts().orEmpty()
 
@@ -95,10 +108,12 @@ class AccountConversationLockStore(
     override val lockCount: StateFlow<Int> get() = followed { lockCount }
     override val shelterFlow: Flow<ConversationShelter> get() = following { shelterFlow }
 
-    /** Tous comptes confondus, ouverts ou non : l'appareil porte un code tant qu'UN compte en a un. */
+    /** Le compte ouvert et ceux de l'appareil, ouverts ou non ; un compte retiré ne compte plus. Dans le doute, oui. */
     override val holdsCodes: Boolean
-        get() = current.holdsCodes || shared.keys()?.isEmpty() != true ||
-            store.accounts()?.any { spaceOf(it).holdsCodes } ?: true
+        get() {
+            val accounts = known.ids()?.takeIf { store.accounts() != null } ?: return true
+            return shared.isAwaited() || (accounts + listOfNotNull(account.id)).any { spaceOf(it).holdsCodes }
+        }
 
     /** Seul le compte ouvert pose ou retire un code. */
     override val holdsCodesFlow: Flow<Boolean>

@@ -233,8 +233,6 @@ class AccountConversationLockStoreTest {
             assertThat(awaitItem()).isTrue()
             account.id = "bob"
             assertThat(sut.holdsCodes).isTrue()
-            known = setOf("bob")
-            assertThat(relaunched().holdsCodes).isTrue()
             account.id = null
             assertThat(sut.holdsCodes).isTrue()
             expectNoEvents()
@@ -243,6 +241,25 @@ class AccountConversationLockStoreTest {
             assertThat(awaitItem()).isFalse()
         }
         assertThat(sut.holdsCodes).isFalse()
+    }
+
+    @Test
+    fun `an account that left the device keeps its codes, and they no longer count`() {
+        sut.setLock("c1", "1111")
+        account.id = "bob"
+        known = setOf("bob")
+
+        assertThat(sut.holdsCodes).isFalse()
+        account.id = null
+        assertThat(sut.holdsCodes).isFalse()
+        assertThat(sut.isLocked("c1")).isTrue()
+
+        known = null
+        assertThat(sut.holdsCodes).isTrue()
+
+        known = setOf("ada", "bob")
+        assertThat(sut.forAccount("ada").verifyLock("c1", "1111")).isTrue()
+        assertThat(sut.holdsCodes).isTrue()
     }
 
     @Test

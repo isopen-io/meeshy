@@ -146,8 +146,9 @@ class SharedLockCodesTest {
         assertHoldsNothing(locks(vault))
         assertThat(vault.keys()).isEqualTo(before)
         assertThat(vault.accounts()).isEmpty()
-        assertThat(sut.holdsCodes).isTrue()
+        assertThat(sut.holdsCodes).isFalse()
         account.id = null
+        assertThat(sut.holdsCodes).isFalse()
         assertThat(sut.isLocked("c1")).isTrue()
     }
 
@@ -260,7 +261,8 @@ class SharedLockCodesTest {
         val behind = legacy("c1" to "gone")
         val vault = FailingVault(behind)
         vault.refuses = { key, _ -> key == "lock_c2" }
-        locks(vault).countHeirs()
+        locks(vault).countHeirs("eve")
+        assertThat(locks(vault).holdsCodes).isTrue()
         assertHoldsEveryCode(locks(vault).forAccount("gone"))
         assertThat(locks(vault).handOverSharedCodes()).isFalse()
         assertThat(behind.keys()).containsExactly("lock_c2")
@@ -371,6 +373,84 @@ class SharedLockCodesTest {
         assertThat(sut.verifyMasterPin("654321")).isTrue()
         assertHoldsEveryCode(sut.forAccount("bob"))
         assertThat(sut.forAccount("bob").shelter.kernelIds).containsExactly("c2")
+    }
+
+    @Test
+    fun `shared out while nobody is signed in, a chat never looks open`() {
+        account.id = null
+        known = emptySet()
+        traces = setOf("gone")
+        val behind = legacy()
+        var handOver = {}
+        val sut = locks(
+            object : SecureStore by behind {
+                override fun get(key: String, account: String?): String? {
+                    if (account == null) handOver.also { handOver = {} }()
+                    return behind.get(key, account)
+                }
+            },
+        )
+
+        handOver = { sut.handOverSharedCodes() }
+        assertThat(sut.isLocked("c1")).isTrue()
+        assertThat(behind.keys()).isEmpty()
+        assertThat(sut.isLocked("c1")).isTrue()
+    }
+
+    /** Comme les préférences de l'appareil : ce que le disque refuse se relit quand même, jusqu'au prochain lancement. */
+    private class RefusingMemory(private val behind: LockHeirsMemory) : LockHeirsMemory by behind {
+        var refuses = true
+        override fun keep(heirs: LockHeirs): Boolean = behind.keep(heirs) && !refuses
+    }
+
+    @Test
+    fun `heirs that could not be written down receive nothing yet, and a newcomer never becomes one`() {
+        val memory = RefusingMemory(heirs)
+        val vault = legacy()
+        val sut = AccountConversationLockStore(vault, served, account, { known }, memory, iterations = 1, now = { clock })
+
+        assertThat(sut.handOverSharedCodes()).isFalse()
+        assertThat(sut.handOverSharedCodes()).isFalse()
+        assertThat(vault.accounts()).isEmpty()
+        assertHoldsEveryCode(sut)
+
+        sut.countHeirs("eve")
+        account.id = "eve"
+        known = setOf("ada", "bob", "eve")
+        assertHoldsNothing(sut)
+
+        memory.refuses = false
+        assertThat(sut.handOverSharedCodes()).isTrue()
+        assertThat(vault.accounts()).containsExactly("ada", "bob")
+    }
+
+    @Test
+    fun `the open account that signs in again while the list cannot be read was there before`() {
+        known = null
+        val vault = legacy()
+        val sut = locks(vault)
+
+        sut.countHeirs("ada")
+        assertHoldsEveryCode(sut)
+        known = emptySet()
+
+        assertThat(sut.handOverSharedCodes()).isTrue()
+        assertHoldsEveryCode(locks(vault))
+    }
+
+    @Test
+    fun `a chat kept in the Kernel without a name never goes to a newcomer`() {
+        account.id = null
+        known = null
+        val vault = legacy("c1" to LockKeys.KEPT)
+        locks(vault).countHeirs("eve")
+        account.id = "eve"
+        known = setOf("ada", "eve")
+
+        assertThat(locks(vault).handOverSharedCodes()).isTrue()
+
+        assertThat(locks(vault).forAccount("ada").shelter.kernelIds).containsExactly("c1")
+        assertHoldsNothing(locks(vault))
     }
 
     // Refus, reprise

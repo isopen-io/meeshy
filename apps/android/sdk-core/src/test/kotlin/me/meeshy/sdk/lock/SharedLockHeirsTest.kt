@@ -28,7 +28,7 @@ import org.junit.Test
 class SharedLockHeirsTest {
 
     private val device = DevicePreferences()
-    private val tokens = InMemorySecureStore()
+    private var tokens = InMemorySecureStore()
     private val codes = InMemorySecureStore().apply {
         EncryptedConversationLockStore(this, MutableStateFlow(true), iterations = 1).run {
             setMasterPin("123456")
@@ -49,7 +49,7 @@ class SharedLockHeirsTest {
             open,
             DeviceKnownAccounts(tokenStore, saved),
             SharedPrefsLockHeirs(device.context),
-            DeviceAccountTraces(onboarding, regimes),
+            DeviceAccountTraces(onboarding, regimes, saved),
             iterations = 1,
         )
         private val auth = AuthRepository(
@@ -146,7 +146,7 @@ class SharedLockHeirsTest {
             remember("ada")
             remember("bob")
         }
-        Launch().locks.countHeirs()
+        Launch().locks.countHeirs("eve")
 
         Launch().run {
             saved.remove("bob")
@@ -169,6 +169,120 @@ class SharedLockHeirsTest {
         later.signIn("eve")
 
         assertThat(file.all).isEmpty()
+    }
+
+    // Le comptage échoue quand un compte s'ouvre
+
+    private fun damageTheList() = device.file("meeshy_saved_accounts").edit().putString("items", "[damaged").apply()
+
+    @Test
+    fun `a newcomer that opens while the token vault is lost never becomes an heir`() = runTest {
+        Launch().remember("ada")
+        tokens = InMemorySecureStore(allUnreadable = true)
+
+        val broken = Launch()
+        assertThat(broken.locks.handOverSharedCodes()).isFalse()
+        broken.signIn("eve")
+        assertThat(broken.locks.holdsNothing()).isTrue()
+
+        assertThat(broken.locks.handOverSharedCodes()).isTrue()
+        assertThat(broken.locks.holdsNothing()).isTrue()
+        assertThat(codes.accounts()).containsExactly("ada")
+    }
+
+    @Test
+    fun `an account the list still names keeps its codes in the same breakdown`() = runTest {
+        Launch().remember("ada")
+        tokens = InMemorySecureStore(allUnreadable = true)
+
+        val broken = Launch()
+        broken.signIn("ada")
+
+        assertThat(broken.locks.holdsEverything()).isTrue()
+        assertThat(broken.locks.handOverSharedCodes()).isTrue()
+        assertThat(broken.locks.holdsEverything()).isTrue()
+    }
+
+    @Test
+    fun `a newcomer that opens over a damaged list is still a newcomer at the next launch`() = runTest {
+        Launch().run {
+            remember("ada")
+            onboarding.markSettled("ada")
+        }
+        damageTheList()
+
+        Launch().run {
+            signIn("eve")
+            onboarding.markSettled("eve")
+            assertThat(locks.holdsNothing()).isTrue()
+        }
+
+        val next = Launch()
+        assertThat(next.locks.handOverSharedCodes()).isTrue()
+        assertThat(next.locks.holdsNothing()).isTrue()
+        assertThat(codes.accounts()).containsExactly("ada")
+    }
+
+    @Test
+    fun `an old account that signs in again over a damaged list is known by its trace`() = runTest {
+        Launch().onboarding.markSettled("ada")
+        damageTheList()
+
+        val broken = Launch()
+        broken.signIn("ada")
+        assertThat(broken.locks.holdsEverything()).isTrue()
+
+        assertThat(Launch().locks.handOverSharedCodes()).isTrue()
+        assertThat(Launch().locks.holdsEverything()).isTrue()
+    }
+
+    @Test
+    fun `an old account that signs in again over a damaged list is known by the Kernel`() = runTest {
+        codes.put("kernel_c1", "ada")
+        damageTheList()
+
+        val broken = Launch()
+        broken.signIn("ada")
+        assertThat(broken.locks.holdsEverything()).isTrue()
+
+        assertThat(Launch().locks.handOverSharedCodes()).isTrue()
+        assertThat(Launch().locks.holdsEverything()).isTrue()
+    }
+
+    // Ce que perd un compte qui s'en va
+
+    @Test
+    fun `signing out and leaving the phone keep the codes, only a deleted account loses its own`() = runTest {
+        Launch().run {
+            remember("ada")
+            remember("bob")
+        }
+        val sut = Launch()
+        assertThat(sut.locks.handOverSharedCodes()).isTrue()
+
+        sut.signIn("ada")
+        sut.retire("ada")
+        assertThat(sut.locks.forAccount("ada").holdsEverything()).isTrue()
+
+        assertThat(sut.locks.eraseAccount("ada")).isTrue()
+        assertThat(sut.locks.forAccount("ada").holdsNothing()).isTrue()
+        assertThat(Launch().locks.forAccount("ada").holdsNothing()).isTrue()
+        assertThat(sut.locks.forAccount("bob").holdsEverything()).isTrue()
+    }
+
+    @Test
+    fun `an account deleted before the codes were shared out leaves theirs to the others`() = runTest {
+        Launch().run {
+            remember("ada")
+            remember("bob")
+        }
+        val sut = Launch()
+
+        assertThat(sut.locks.eraseAccount("ada")).isTrue()
+
+        assertThat(sut.locks.forAccount("ada").holdsNothing()).isTrue()
+        assertThat(sut.locks.forAccount("bob").holdsEverything()).isTrue()
+        assertThat(codes.accounts()).containsExactly("bob")
     }
 
     // La liste des comptes

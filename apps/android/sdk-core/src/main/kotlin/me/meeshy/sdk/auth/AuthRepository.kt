@@ -649,8 +649,8 @@ class AuthRepository @Inject constructor(
 
     private fun writeSession(session: AuthSession, origin: SessionOrigin) {
         // #20764 : les héritiers des anciens codes communs se comptent avant que ce compte n'existe ici. Un comptage
-        // raté ne retient pas la connexion : chacun lit alors encore les codes communs.
-        runCatching { locks?.countHeirs() }.onFailure { Timber.w(it, "Shared conversation codes: heirs not counted") }
+        // raté ne retient pas la connexion : ce compte est alors retenu comme arrivé après.
+        runCatching { locks?.countHeirs(session.user.id) }.onFailure { Timber.w(it, "Shared conversation codes: heirs not counted") }
         // #13558 : un compte posé par-dessus un autre, sans purge, retire d'abord les envois en vol du compte remplacé —
         // leur prochaine requête partirait sinon sous les jetons du compte adopté.
         // #13567 : les jetons de B ne s'écrivent jamais sous l'identité de A — ni dans l'emplacement de coffre de A, ni

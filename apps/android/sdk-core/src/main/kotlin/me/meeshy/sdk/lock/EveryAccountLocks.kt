@@ -13,7 +13,7 @@ import me.meeshy.sdk.model.lock.PinAttemptOutcome
  * ne s'essaie ni ne se retire sans savoir chez qui.
  */
 internal class EveryAccountLocks(
-    private val spaces: () -> List<ConversationLockStore>,
+    private val spaces: () -> Sequence<ConversationLockStore>,
     private val isUnreadable: () -> Boolean,
     private val kernelServed: StateFlow<Boolean>,
     private val acknowledgeForNobody: () -> Boolean,
@@ -38,7 +38,7 @@ internal class EveryAccountLocks(
 
     /** Rangé par un seul compte, un chat ne se nomme pas. */
     private fun union(read: ConversationLockStore.() -> ConversationShelter): ConversationShelter {
-        val shelters = spaces().map(read)
+        val shelters = spaces().map(read).toList()
         val kept = shelters.flatMapTo(mutableSetOf()) { it.kernelIds }
         return ConversationShelter(protectedIds = shelters.flatMapTo(mutableSetOf()) { it.protectedIds } - kept, kernelIds = kept)
     }

@@ -15,8 +15,6 @@ import me.meeshy.sdk.model.security.VaultCondition
  */
 internal class SharedLockCodes(
     private val store: SecureStore,
-    private val account: OpenAccount,
-    private val known: KnownAccounts,
     private val heirs: SharedLockHeirs,
 ) {
     private val moving = Any()
@@ -45,13 +43,21 @@ internal class SharedLockCodes(
         else -> held(key, null)
     }
 
-    /** Pas encore comptés, chacun hérite : mieux vaut un verrou de trop. */
+    /** Pas encore comptés, chacun hérite, sauf un compte qu'on sait arrivé après : mieux vaut un verrou de trop. */
     private fun inherits(accountId: String): Boolean =
-        heirs.counted()?.let { accountId in it.accounts || accountId in kernelNames() } ?: true
+        heirs.counted()?.let { accountId in it.accounts } ?: !heirs.isLate(accountId) || accountId in kernelNames()
 
-    /** À appeler avant d'ouvrir une session : le compte qui arrive ne doit pas en être. */
-    fun countHeirs() {
-        if (!isGone) heirs.count()
+    /** À appeler avant d'ouvrir une session : [arriving] ne doit pas en être. */
+    fun countHeirs(arriving: String) {
+        if (!isGone && heirs.count() == null) heirs.turnAway(arriving)
+    }
+
+    fun countedHeirs(): Set<String> = heirs.counted()?.accounts.orEmpty()
+
+    /** Reste-t-il un code commun que quelqu'un attend ? Sans aucun héritier, plus personne ne l'attend ; dans le doute, oui. */
+    fun isAwaited(): Boolean {
+        val left = keys() ?: return true
+        return left.isNotEmpty() && (heirs.counted()?.accounts?.isEmpty() != true || kernelNames().isNotEmpty())
     }
 
     /** Écrire chez un compte et lui remettre une copie : jamais entrelacés. */
@@ -103,17 +109,12 @@ internal class SharedLockCodes(
      */
     private fun keepersOf(kernelKey: String): Set<String> {
         if (held(kernelKey, null) !is SecureRead.Present) return emptySet()
-        return namesOn(kernelKey).ifEmpty { setOfNotNull(unnamedKeeper()) }
+        return namesOn(kernelKey).ifEmpty { setOfNotNull(heirs.kernelOwner()) }
     }
 
     private fun namesOn(kernelKey: String): Set<String> =
         (held(kernelKey, null) as? SecureRead.Present)?.value.orEmpty().split(KEEPER_SEPARATOR)
             .filterTo(mutableSetOf()) { it.isNotBlank() && it != LockKeys.KEPT }
-
-    private fun unnamedKeeper(): String? {
-        val counted = heirs.counted() ?: return account.id ?: known.ids()?.singleOrNull()
-        return counted.kernelOwner
-    }
 
     /** Dans un coffre recréé, ce qu'on lit a été écrit depuis. */
     private fun held(key: String, accountId: String?): SecureRead =

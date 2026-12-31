@@ -8,14 +8,15 @@
 - **Personne de connecté, ou un invité** : lecture seule de tous les espaces (`EveryAccountLocks`). Un chat verrouillé par un seul compte reste fermé ; aucun code ne se pose, ne s'essaie ni ne se retire.
 - **Un push** se juge avec les codes du compte à qui il va (`forAccount`) : bannière, boutons, réponse, préchargement, sonnerie. S'il ne le dit pas, tous les comptes comptent. Une bannière posée retient son compte, et seul un code de ce compte la retire.
 - **Un code accepté** sous un compte n'ouvre rien sous un autre (`ConversationUnlockSessionStore`, `KernelConversations`).
-- **`holdsCodes`** reste vrai dès qu'UN compte de l'appareil a un code, connecté ou non : il protège la sauvegarde des jetons (#26891).
-- **Aucune déconnexion n'efface un espace** (#26829) : le compte qui revient retrouve ses codes.
+- **`holdsCodes`** protège la sauvegarde des jetons (#26891). Il est vrai quand le compte ouvert ou un compte enregistré a un code, ou quand il reste des codes communs que quelqu'un attend. Les codes d'un compte retiré n'y comptent plus, ni des codes communs sans aucun héritier. Dans le doute (liste ou coffre illisible), il est vrai.
+- **Ni une déconnexion ni un retrait n'efface un espace** (#26829) : le compte qui revient retrouve ses codes. Seul un compte SUPPRIMÉ perd le sien (`eraseAccount`, appelé par `SessionRefusalCenter` comme les autres effacements de ce compte) ; ce qui était encore commun est d'abord remis aux autres.
 
 **Les codes communs d'avant** (`SharedLockCodes`, `SharedLockHeirs`, lancés par `SharedLockCodesInitializer`, hors du fil principal).
 
 - **Les héritiers se comptent une fois**, puis se retiennent (préférence `meeshy_shared_lock_heirs`, effacée quand tout est remis). Ce sont : les comptes enregistrés, le compte ouvert à ce moment-là, ceux que nomme le Kernel d'avant, et les comptes retirés depuis dont le téléphone garde une trace.
 - **Le comptage se fait avant toute connexion** : au démarrage, ou, si une session s'ouvre plus tôt, dans `AuthRepository`, avant l'écriture de ses jetons. Un compte arrivé ensuite ne lit et ne reçoit aucun code commun, même si la passation n'est pas finie. La liste des comptes peut alors changer : elle n'est plus relue.
-- **Tant que la liste ne se lit pas**, personne n'est compté et le compte ouvert lit encore les codes communs : mieux vaut un verrou de trop.
+- **Tant que la liste ne se lit pas, ou que les héritiers ne s'écrivent pas**, personne n'est compté et rien ne se partage. Le compte déjà ouvert lit encore les codes communs : mieux vaut un verrou de trop.
+- **Un compte qui se connecte pendant ce temps** est retenu comme « arrivé après » (même préférence, `latecomers`), sauf si quelque chose dit qu'il était là : ce qui se lit encore de la liste, une trace, le Kernel, ou sa session déjà ouverte. Il ne lit aucun code commun et le comptage suivant l'exclut. Si rien ne le nomme, il est traité en inconnu : un ancien compte sans trace perd alors ses codes communs, plutôt que de les donner à un nouveau venu.
 - **Les traces** (`DeviceAccountTraces`) : l'accueil déjà réglé (`onboarding.settled.<compte>`) et le registre des modes de chiffrement (`sealed.`, `clear.`, `reread.<compte>`), écrit dès que la liste des chats se charge. Ni une déconnexion ni un retrait ne les efface.
 - **Aucun héritier** : les codes restent où ils sont, à personne. Le premier venu ne les reçoit pas.
 - Chaque héritier reçoit une copie entière. Le chat rangé dans le Kernel ne l'est que chez qui l'avait rangé ; chez les autres il garde son code. Rangé sans nom, il va au compte ouvert au moment du comptage.
@@ -36,8 +37,10 @@
 **Limites.**
 
 - Un compte retiré sans laisser de trace (jamais connecté depuis que ces deux registres existent) revient sans code, sauf si le Kernel le nomme.
-- Des codes sans héritier restent là pour toujours. Ils ferment les chats quand personne n'est connecté, et `holdsCodes` reste vrai : aucune session n'est sauvegardée hors de l'app sur ce téléphone.
-- Un compte qui se connecte alors que la liste ne se lit pas encore compte ensuite parmi les héritiers. Une liste abîmée finit réécrite, au plus tard à la connexion suivante : au lancement d'après, les comptes qu'elle a perdus ne sont plus nommés que par leurs traces.
+- Des codes sans héritier restent là pour toujours. Ils ferment les chats quand personne n'est connecté, sans retenir la sauvegarde des sessions.
+- Une liste abîmée finit réécrite, au plus tard à la connexion suivante : au lancement d'après, les comptes qu'elle a perdus ne sont plus nommés que par leurs traces.
+- Un compte supprimé pendant que le coffre refuse d'écrire peut recevoir une copie plus tard. Personne ne la lit : ce compte n'existe plus.
+- Le coffre des codes perdu en entier, chaque compte en est prévenu une fois, même un compte jamais venu. Rien ne distingue sûrement ce dernier d'un ancien compte sans trace, à qui cacher la perte rouvrirait ses chats sans rien dire.
 - Si le coffre a une entrée abîmée, il ne s'énumère plus : le code de chaque chat reste commun aux héritiers, en lecture, jusqu'à ce qu'on y touche. Un compte neuf n'en lit rien.
 
 **Preuve.** `SharedLockCodesTest`, `SharedLockHeirsTest` (les vrais registres, un lancement après l'autre), `AccountConversationLockStoreTest`, `KnownAccountsTest`, `ConversationLockExitTest`, `KernelConversationsTest` (`:sdk-core`) ; `LockedConversationBannerTest`, `ProtectedBannerClearerTest`, `SharedLockCodesInitializerTest` (`:app`) ; `ConversationListLockCoordinatorTest` (`:feature:conversations`) ; `SecurityLockViewModelTest` (`:feature:settings`).
