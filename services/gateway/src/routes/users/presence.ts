@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { sendSuccess, sendBadRequest, sendInternalError } from '../../utils/response';
-import { decoderIds, servirPresence, presenceResponseSchema, MAX_IDS_PAR_REQUETE } from '../directory/presence';
+import { decoderIds, servirPresence, presenceResponseSchema, presenceRateLimiter, MAX_IDS_PAR_REQUETE } from '../directory/presence';
+import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { logError } from '../../utils/logger.js';
 
 /**
@@ -15,12 +16,14 @@ import { logError } from '../../utils/logger.js';
  * Il ne décide plus rien : la lecture, la loi et le repli vivent dans
  * `servirPresence`. L'adresse reste servie pour les versions déjà installées.
  *
- * Limites, inchangées : {@link MAX_IDS_PAR_REQUETE} ids par requête, auth
- * requise, `lastActiveAt` best-effort.
+ * Limites : {@link MAX_IDS_PAR_REQUETE} ids par requête, auth requise,
+ * `lastActiveAt` best-effort, et la même borne 120/min par appelant que
+ * l'adresse canonique (#14479).
  */
 export async function getUsersPresence(fastify: FastifyInstance) {
   fastify.get<{ Querystring: { ids?: string } }>('/users/presence', {
     onRequest: [fastify.authenticate],
+    preHandler: [presenceRateLimiter(fastify).middleware()],
     schema: {
       description: 'Get runtime presence status for a list of userIds/participantIds',
       tags: ['users'],
@@ -33,7 +36,8 @@ export async function getUsersPresence(fastify: FastifyInstance) {
         required: ['ids']
       },
       response: {
-        200: presenceResponseSchema
+        200: presenceResponseSchema,
+        429: errorResponseSchema
       }
     }
   }, async (request: FastifyRequest<{ Querystring: { ids?: string } }>, reply: FastifyReply) => {
