@@ -12,6 +12,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { matchesMongoWhere, type MongoDocument } from '../../../__tests__/helpers/mongo-where';
 import type { TypingDeviceIO } from '../../typingDeviceRegistry';
 import { CONV_ID, SOCKET_ID, USER_ID, makeConnectedUsers, makeHandler, makePrisma, makePrivacyService, makeSocket } from './status-handler-fixtures';
+import { TypingDeniedCache } from '../typingDeniedCache';
 
 const id = (digit: string): string => digit.repeat(24);
 const FRIEND = id('a');
@@ -71,26 +72,35 @@ function scene(over: Partial<World> = {}, options: { showsTyping?: boolean } = {
       except: (rooms: string[]) => ({ emit: (event: string) => { sent.push({ event, except: rooms }); } }),
     })),
   });
-  const handler = makeHandler({ prisma, io, connectedUsers: makeConnectedUsers(), privacyPreferencesService: makePrivacyService(options.showsTyping ?? true) });
+  // #14478 — verdict par paire en cache (TTL 30 s) : `advanceClock` fait
+  // expirer le verdict du début avant la fin, pour que la re-jugée du `stop`
+  // soit atteignable sans exiger la fraîcheur immédiate que le cache retire.
+  let now = 1_000_000;
+  const handler = makeHandler({
+    prisma, io, connectedUsers: makeConnectedUsers(), privacyPreferencesService: makePrivacyService(options.showsTyping ?? true),
+    deniedCache: new TypingDeniedCache(prisma as never, { now: () => now }),
+  });
   const receives = (index: number, key: string): boolean => state.occupants.includes(key) && !sent[index].except.includes(ROOMS.user(key));
   return {
     state, reads, sent, handler, socket, prisma, receives,
     start: () => handler.handleTypingStart(socket, { conversationId: CONV_ID }),
     stop: () => handler.handleTypingStop(socket, { conversationId: CONV_ID }),
     forgetReads: () => { reads.participants = 0; reads.judged.clear(); },
+    advanceClock: () => { now += 30_001; },
   };
 }
 
 describe('la fin de frappe réutilise l’audience du début', () => {
-  it('ne relit ni la participation ni les refusés, et atteint ceux qui ont vu le début, invité compris', async () => {
+  it('ne relit ni la participation ni les refusés, et atteint ceux qui ont vu le début (l\'invité, lui, est exclu par #14478)', async () => {
     const s = scene();
     await s.start();
     expect(s.reads).toEqual({ participants: 1, judged: new Set([FRIEND, STRANGER]) });
     s.forgetReads();
+    s.advanceClock();
     await s.stop();
 
     expect(s.sent.map((one) => one.event)).toEqual([SERVER_EVENTS.TYPING_START, SERVER_EVENTS.TYPING_STOP]);
-    expect([0, 1].map((n) => [FRIEND, GUEST, STRANGER].map((key) => s.receives(n, key)))).toEqual([[true, true, false], [true, true, false]]);
+    expect([0, 1].map((n) => [FRIEND, GUEST, STRANGER].map((key) => s.receives(n, key)))).toEqual([[true, false, false], [true, false, false]]);
     expect(s.reads).toEqual({ participants: 0, judged: new Set([FRIEND]) });
   });
 
@@ -102,6 +112,7 @@ describe('la fin de frappe réutilise l’audience du début', () => {
     const s = scene();
     await s.start();
     Object.assign(s.state, change);
+    s.advanceClock();
     await s.stop();
     expect([s.receives(0, FRIEND), s.receives(1, FRIEND)]).toEqual([true, false]);
   });
@@ -118,6 +129,7 @@ describe('la fin de frappe réutilise l’audience du début', () => {
   it.each(['user', 'userRelation', 'friendRequest'] as const)('une lecture de %s en panne tait la fin : jamais une diffusion non jugée', async (model) => {
     const s = scene();
     await s.start();
+    s.advanceClock();
     (s.prisma as any)[model].findMany.mockRejectedValue(new Error('mongo down'));
     await s.stop();
     expect(s.sent.map((one) => one.event)).toEqual([SERVER_EVENTS.TYPING_START]);
@@ -128,11 +140,12 @@ describe('la fin de frappe réutilise l’audience du début', () => {
     await s.start();
     s.state.occupants.push(LATECOMER);
     s.forgetReads();
+    s.advanceClock();
     const broadcast = jest.fn();
     await s.handler.handleSocketDisconnecting(SOCKET_ID, broadcast);
 
     expect(broadcast).toHaveBeenCalledTimes(1);
-    expect([...(broadcast.mock.calls[0][3] as string[])].sort()).toEqual([ROOMS.user(LATECOMER), ROOMS.user(STRANGER)].sort());
+    expect([...(broadcast.mock.calls[0][3] as string[])].sort()).toEqual([ROOMS.user(LATECOMER), ROOMS.user(STRANGER), ROOMS.user(GUEST)].sort());
     expect(s.reads).toEqual({ participants: 0, judged: new Set([FRIEND]) });
   });
 

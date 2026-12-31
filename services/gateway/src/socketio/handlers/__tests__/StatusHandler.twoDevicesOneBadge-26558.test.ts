@@ -100,7 +100,8 @@ describe('deux appareils d’une même personne n’ont qu’une pastille', () =
     later(500);
     await s.start(LAPTOP);
     await s[how](PHONE);
-    expect([FRIEND, OTHER, GUEST, STRANGER].map(s.sees)).toEqual([true, true, true, false]);
+    // #14478 : l'invité-lecteur ne reçoit jamais la frappe d'un inscrit.
+    expect([FRIEND, OTHER, GUEST, STRANGER].map(s.sees)).toEqual([true, true, false, false]);
     await s.stop(LAPTOP);
     expect([FRIEND, OTHER, GUEST, STRANGER].map(s.sees)).toEqual([false, false, false, false]);
   });
@@ -148,6 +149,9 @@ describe('deux appareils d’une même personne n’ont qu’une pastille', () =
     s.returns(FRIEND);
     s.returns(OTHER);
     s.state.blockers = [FRIEND];
+    // #14478 : le verdict par paire est en cache (TTL 30 s) — il faut passer
+    // le TTL pour que la dernière fin repose la loi et coupe le blocage.
+    later(31_000);
     await s.stop(LAPTOP);
     expect(s.heardBy(FRIEND)).toEqual([SERVER_EVENTS.TYPING_START]);
     expect(s.heardBy(OTHER)).toEqual([]);
@@ -170,7 +174,8 @@ describe('deux appareils d’une même personne n’ont qu’une pastille', () =
       await s.start(LAPTOP);
       await s.stop(first);
       s.returns(OTHER);
-      expect([FRIEND, GUEST].map(s.sees)).toEqual([true, true]);
+      // #14478 : l'invité ne voit jamais la frappe d'un inscrit.
+      expect([FRIEND, GUEST].map(s.sees)).toEqual([true, false]);
       await s.stop(last);
       expect([FRIEND, GUEST].map(s.sees)).toEqual([false, false]);
       expect([OTHER, STRANGER].flatMap(s.heardBy)).toEqual([]);
@@ -186,7 +191,8 @@ describe('deux appareils d’une même personne n’ont qu’une pastille', () =
       await s.start(PHONE);
       await s.stop(first);
       s.returns(OTHER);
-      expect([FRIEND, GUEST].map(s.sees)).toEqual([true, true]);
+      // #14478 : l'invité ne voit jamais la frappe d'un inscrit.
+      expect([FRIEND, GUEST].map(s.sees)).toEqual([true, false]);
       await s.stop(last);
       expect([FRIEND, GUEST].map(s.sees)).toEqual([false, false]);
       expect([OTHER, STRANGER].flatMap(s.heardBy)).toEqual([]);
@@ -223,7 +229,8 @@ describe('deux appareils d’une même personne n’ont qu’une pastille', () =
     await s.start(PHONE);
     s.returns(FRIEND);
     await s.stop(PHONE);
-    expect(s.heardBy(GUEST)).toEqual([SERVER_EVENTS.TYPING_START, SERVER_EVENTS.TYPING_STOP]);
+    // #14478 : l'invité seul au début ne reçoit ni le début ni la fin.
+    expect(s.heardBy(GUEST)).toEqual([]);
     expect(s.heardBy(FRIEND)).toEqual([]);
   });
 });

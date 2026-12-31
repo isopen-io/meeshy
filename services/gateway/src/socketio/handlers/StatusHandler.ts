@@ -23,7 +23,6 @@ import { SocketTypingSchema } from '../../validation/socket-event-schemas.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import { getBlockedUserIdsAmong } from '../../utils/blocking';
-import { pairAccessAmong } from '../../services/relations/pairAccess';
 import { scanActiveParticipants } from '../conversationAudienceRooms';
 import {
   conversationRoomOccupantKeys,
@@ -46,6 +45,7 @@ import { createEndToEndRegimeReader } from '../../services/e2ee/e2ee-signal-chan
 import { TypingAnnounceThrottle } from './typingAnnounceThrottle';
 import { TypingVerbQueue } from './typingVerbQueue';
 import { TypingIdentityCache } from './typingIdentityCache';
+import { TypingDeniedCache } from './typingDeniedCache';
 import { burstOfAnotherDevice, rememberShown, roomsLeftOutOfRetraction, shownBy, shownToBlood, type ActiveTyper, type ShownAudience } from './typingRetraction';
 import { expireConversationRooms } from '../conversationRooms';
 import { socketStillAlive } from '../utils/socketStillAlive';
@@ -184,6 +184,8 @@ export interface StatusHandlerDependencies {
    * mêmes réponses — et la rétention ne se verrait nulle part.
    */
   identityCache?: TypingIdentityCache;
+  /** Le verdict par paire de la frappe (#14478). Facultatif — le handler en construit un sur son `prisma` — et injectable comme l'identité. */
+  deniedCache?: TypingDeniedCache;
 }
 
 type BroadcastVerdict = Extract<TypingAudienceVerdict, { kind: 'broadcast' }>;
@@ -208,6 +210,8 @@ export class StatusHandler {
   private userSockets: Map<string, Set<string>>;
   /** Le nom sous lequel s'affiche un frappeur (#24542) — doctrine : `typingIdentityCache.ts`. */
   private readonly identityCache: TypingIdentityCache;
+  /** Le verdict par paire de la frappe (#14478) — doctrine : `typingDeniedCache.ts`. */
+  private readonly deniedCache: TypingDeniedCache;
   /** L'ordre d'application des verbes de frappe (#23990) — doctrine : `typingVerbQueue.ts`. */
   private readonly verbQueue = new TypingVerbQueue();
   /** L'étranglement de l'annonce (#23991) — doctrine et clé : `typingAnnounceThrottle.ts`. */
@@ -263,6 +267,7 @@ export class StatusHandler {
     this.userSockets = deps.userSockets ?? new Map();
     this.isEndToEnd = createEndToEndRegimeReader(this.prisma);
     this.identityCache = deps.identityCache ?? new TypingIdentityCache(this.prisma);
+    this.deniedCache = deps.deniedCache ?? new TypingDeniedCache(this.prisma);
     this.typingThrottleCleanupTimer = guardedInterval({ name: 'typing-throttle-eviction', everyMs: 30_000, logger, run: () => this._evictStale() });
     if (this.typingThrottleCleanupTimer.unref) this.typingThrottleCleanupTimer.unref();
   }
@@ -277,6 +282,7 @@ export class StatusHandler {
   private _evictStale(): void {
     this.throttle.evictStale();
     this.identityCache.evictExpired();
+    this.deniedCache.evictExpired();
   }
 
   invalidateIdentityCache(userId: string): void {
@@ -489,8 +495,10 @@ export class StatusHandler {
    *   direct conversation as in a group — a group unlocks nothing (RG-22).
    *
    * Anonymous participants (no `userId`) have no circle and can't block/be
-   * blocked: an anonymous typer keeps the blocking rule alone, an anonymous
-   * viewer is never in this list.
+   * blocked: an anonymous typer keeps the blocking rule alone. For a
+   * registered typer, an anonymous viewer is always excluded (#14478): the
+   * `dm.typing` threshold is ACQUAINTANCE and no level is reachable without
+   * an account — like a PUBLIC registered viewer, by `ROOMS.user(Participant.id)`.
    *
    * **PORTÉE : la grappe ENTIÈRE depuis #21081, et les deux moitiés ont dû
    * bouger ensemble.** Elles lisaient des cartes de PROCESSUS — l'énumération
@@ -560,7 +568,7 @@ export class StatusHandler {
       conversationId,
       { id: true, userId: true },
       {
-        narrowing: [{ OR: [{ userId: { in: boundedKeys } }, { id: userId }] }],
+        narrowing: [{ OR: [{ userId: { in: boundedKeys } }, { id: userId }, { id: { in: boundedKeys } }] }],
         // `boundedScan` n'a AUCUN journal propre : sans `onError`, l'objet
         // d'erreur disparaît du dépôt et il ne reste que « frappe tue, audience
         // non prouvée » — en astreinte, des frappes qui s'évanouissent sans
@@ -604,12 +612,25 @@ export class StatusHandler {
     // ici, le pire cas d'une pastille retenue étant borné à quinze secondes par
     // le filet local des trois clients (voir `TypingAudienceVerdict`).
     const linkGuest = typerParticipationOf(participants, userId) === 'link-guest';
-    if (viewerUserIds.length === 0) return { kind: 'broadcast', exceptRooms: [], admittedUserIds: [], shown: linkGuest ? undefined : shownBy(occupants.keys, [], new Set()) };
-    const hiddenUserIds = linkGuest
-      ? await getBlockedUserIdsAmong(this.prisma, userId, viewerUserIds)
-      : await this._typingDeniedAmong(userId, viewerUserIds);
+    // #14478 — les invités-lecteurs : ligne sans compte, clé d'occupant.
+    // `userId` d'abord : une ligne inscrite dont `id` égale son `userId`
+    // reste inscrite (son `userId` est posé), jamais rétrogradée en invité.
+    const guestViewerKeys = new Set(
+      participants.filter((p) => !p.userId && p.id !== userId && occupants.keys.includes(p.id)).map((p) => p.id),
+    );
+    if (linkGuest) {
+      if (viewerUserIds.length === 0) return { kind: 'broadcast', exceptRooms: [], admittedUserIds: [], shown: undefined };
+      const hiddenUserIds = await getBlockedUserIdsAmong(this.prisma, userId, viewerUserIds);
+      const admittedUserIds = viewerUserIds.filter((id) => !hiddenUserIds.has(id));
+      if (hiddenUserIds.size === 0) return { kind: 'broadcast', exceptRooms: [], admittedUserIds, shown: undefined };
+      return { kind: 'broadcast', exceptRooms: [...hiddenUserIds].map((id) => ROOMS.user(id)), admittedUserIds, shown: undefined };
+    }
+    const hiddenUserIds = new Set([
+      ...(viewerUserIds.length === 0 ? [] : [...(await this._typingDeniedAmong(userId, viewerUserIds))]),
+      ...guestViewerKeys,
+    ]);
     const admittedUserIds = viewerUserIds.filter((id) => !hiddenUserIds.has(id));
-    const shown = linkGuest ? undefined : shownBy(occupants.keys, admittedUserIds, hiddenUserIds);
+    const shown = shownBy(occupants.keys, admittedUserIds, hiddenUserIds);
     if (hiddenUserIds.size === 0) return { kind: 'broadcast', exceptRooms: [], admittedUserIds, shown };
 
     // L'EXCLUSION, node-indépendante : la ROOM PERSONNELLE du refusé, et non
@@ -647,15 +668,9 @@ export class StatusHandler {
     });
   }
 
-  /** The members the law refuses `dm.typing` from `typerId` — blocking included. */
+  /** The members the law refuses `dm.typing` from `typerId` — blocking included (#14478 : verdict par paire mis en cache). */
   private async _typingDeniedAmong(typerId: string, viewerIds: readonly string[]): Promise<Set<string>> {
-    const verdicts = await pairAccessAmong(this.prisma, {
-      feature: 'dm.typing',
-      subjectId: typerId,
-      otherIds: viewerIds,
-      subjectIs: 'target',
-    });
-    return new Set(viewerIds.filter((id) => verdicts.get(id)?.allowed !== true));
+    return this.deniedCache.deniedAmong(typerId, viewerIds);
   }
 
   private _untrackTyping(socket: TypingCarrier, conversationId: string): void {

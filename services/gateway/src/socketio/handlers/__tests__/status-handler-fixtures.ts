@@ -259,6 +259,7 @@ export type MakeHandlerOptions = {
   readonly socketToUser?: Map<string, string>;
   readonly userSockets?: Map<string, Set<string>>;
   readonly io?: TypingDeviceIO;
+  readonly deniedCache?: import('../typingDeniedCache').TypingDeniedCache;
 };
 
 export function makeHandler({
@@ -269,6 +270,7 @@ export function makeHandler({
   socketToUser = new Map([[SOCKET_ID, USER_ID]]),
   userSockets = new Map<string, Set<string>>(),
   io,
+  deniedCache,
 }: MakeHandlerOptions = {}) {
   return new StatusHandler({
     // La TOPOLOGIE par défaut de ces fabriques : UN nœud, et tout connecté
@@ -283,5 +285,6 @@ export function makeHandler({
     connectedUsers,
     socketToUser,
     userSockets,
+    deniedCache,
   });
 }
