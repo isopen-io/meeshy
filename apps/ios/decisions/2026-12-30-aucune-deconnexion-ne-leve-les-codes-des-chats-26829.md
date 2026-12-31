@@ -1,5 +1,7 @@
 ## 2026-12-30 : aucune déconnexion ne lève les codes des chats (#26829)
 
+> **Précisée par [#20764](2026-12-31-chaque-compte-a-ses-codes-de-chats-20764.md)** : les codes gardés attendent LEUR compte ; ceux du compte suivant sont à lui.
+
 ### Contexte
 Depuis #20761, les verrous restaient tant que l'appareil gardait la session d'un compte. La DERNIÈRE déconnexion les effaçait encore : quelqu'un qui tient le téléphone déverrouillé se déconnectait, se reconnectait par un code reçu par e-mail, et lisait les chats protégés sans leur code. Le porteur a tranché le 2026-12-30 : les codes survivent à la dernière déconnexion.
 

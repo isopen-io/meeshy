@@ -160,21 +160,30 @@ class NotificationService: UNNotificationServiceExtension {
         }
     }
 
-    /// La conversation est-elle verrouillée par PIN sur cet appareil ? Le
-    /// fichier miroir que l'app dépose dans le groupe d'apps fait foi (#11387),
+    /// La conversation est-elle verrouillée par PIN pour le compte que le push vise ? Le
+    /// fichier miroir que l'app dépose dans le groupe d'apps fait foi (#11387), un par compte (#20764),
     /// lu en UNE fois : s'ouvrir est son signal, son contenu la donnée
-    /// (#12655). Le cliché `conversation_snapshots` et la clé de renfort ne
-    /// peuvent qu'ajouter un verrou.
+    /// (#12655). Le cliché `conversation_snapshots`, celui du compte actif, ne peut qu'ajouter un verrou.
+    /// Sans destinataire ni compte actif, rien ne se lit : le verrou reste inconnu.
     private static func conversationLock(_ userInfo: [AnyHashable: Any]) -> NSEConversationLock {
         let suiteName = "group.me.meeshy.apps"
         let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suiteName)
+        let active = NSEDataSync.activeUserId()
+        let account = NSEPushAddressee.recipient(of: userInfo) ?? active
         return NSELockedConversationMirror.conversationLock(
             conversationId: userInfo["conversationId"] as? String,
-            readFile: { NSELockedConversationMirror.readFile(at: NSELockedConversationMirror.fileURL(inContainer: container)) },
-            readLegacyKey: {
+            readFile: {
+                guard let account else { return .unreadable }
+                return NSELockedConversationMirror.readFile(
+                    at: NSELockedConversationMirror.fileURL(inContainer: container, account: account))
+            },
+            readSharedFile: {
+                NSELockedConversationMirror.readFile(at: NSELockedConversationMirror.sharedFileURL(inContainer: container))
+            },
+            readSharedKey: {
                 UserDefaults(suiteName: suiteName)?.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey)
             },
-            snapshotDeclaresLock: { NSEDataSync.conversationDetails(forId: $0)?.isLocked ?? false }
+            snapshotDeclaresLock: { account == active && NSEDataSync.conversationDetails(forId: $0)?.isLocked == true }
         )
     }
 

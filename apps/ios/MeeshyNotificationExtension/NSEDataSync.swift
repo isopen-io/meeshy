@@ -306,7 +306,7 @@ enum NSEDataSync {
         return readToken(forUserId: userId)
     }
 
-    private static func activeUserId() -> String? {
+    static func activeUserId() -> String? {
         UserDefaults(suiteName: appGroupId)?.string(forKey: "meeshy_active_user_id")
     }
 

@@ -40,12 +40,11 @@ final class ConversationListAvatarRoutingTests: XCTestCase {
     // MARK: - Le verrou et le blocage réels
 
     func test_aConversationLockedByPin_routesThroughThePin() {
-        let locks = ConversationLockManager.shared
+        let locks = ConversationLockManager.openedByAlice()
         let conversation = direct(peer: "u2")
         locks.setLock(conversationId: conversation.id, pin: "1234")
-        defer { locks.removeLock(conversationId: conversation.id) }
 
-        XCTAssertEqual(ConversationOpenRoute.avatarRoute(for: conversation), .unlockThenInfo)
+        XCTAssertEqual(ConversationOpenRoute.avatarRoute(for: conversation, locks: locks), .unlockThenInfo)
     }
 
     func test_aBlockedPeer_routesToTheDetails() {

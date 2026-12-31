@@ -94,12 +94,15 @@ final class ReinstalledSessionGateTests: XCTestCase {
     func test_everyKindOfCode_counts() {
         for key in ["meeshy_master_pin", "meeshy_lock_c1", "meeshy_protected_chats_code"] {
             XCTAssertEqual(InMemoryConversationLockVault(items: [key: "x"]).holdsCodes(), true, key)
+            XCTAssertEqual(InMemoryConversationLockVault(items: ["alice/\(key)": "x"]).holdsCodes(), true, "rangé sous un compte : \(key)")
         }
     }
 
     func test_whatOnlyAccompaniesACode_doesNot() {
         let vault = InMemoryConversationLockVault(items: [
             "meeshy_lock_biometric_state": "x", "meeshy_lock_c1.attempts": "x", "meeshy_kernel_conversations": "{}",
+            "alice/meeshy_lock_biometric_state": "x", "alice/meeshy_lock_c1.attempts": "x", "alice/meeshy_kernel_conversations": "[]",
+            "alice/meeshy_own_space": "1",
         ])
 
         XCTAssertEqual(vault.holdsCodes(), false)

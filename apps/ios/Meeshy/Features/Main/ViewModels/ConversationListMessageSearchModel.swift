@@ -59,7 +59,8 @@ final class ConversationListMessageSearchModel: ObservableObject {
         now: @escaping () -> Date = Date.init,
         contentLocks: @escaping () -> Set<String> = { ConversationLockManager.shared.contentLockedConversationIds },
         holdsServer: @escaping () -> Bool = { ConversationLockManager.shared.asksProtectedCode },
-        locksChanged: AnyPublisher<Void, Never> = ConversationLockManager.shared.$lockedConversationIds
+        locksChanged: AnyPublisher<Void, Never> = NotificationCenter.default
+            .publisher(for: .conversationContentLocksDidChange)
             .map { _ in () }
             .receive(on: DispatchQueue.main)
             .eraseToAnyPublisher()

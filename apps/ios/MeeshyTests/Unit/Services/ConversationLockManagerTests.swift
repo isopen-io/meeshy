@@ -9,14 +9,10 @@ final class ConversationLockManagerTests: XCTestCase {
     private var manager: ConversationLockManager!
 
     override func setUp() async throws {
-        manager = ConversationLockManager.shared
-        manager.removeAllLocks()
-        if manager.hasMasterPin() { manager.forceRemoveMasterPin() }
+        manager = .openedByAlice()
     }
 
     override func tearDown() async throws {
-        manager.removeAllLocks()
-        if manager.hasMasterPin() { manager.forceRemoveMasterPin() }
         manager = nil
     }
 
@@ -133,42 +129,42 @@ final class ConversationLockManagerTests: XCTestCase {
     /// liste (actions de balayage) : sa lecture du trousseau y était un XPC
     /// synchrone du fil principal, pour une valeur qui ne sert qu'au geste.
     func test_init_doesNotReadTheKeychain() {
-        let secrets = CountingLockSecrets(["meeshy_master_pin": "hash"])
+        let vault = CountingLockVault(["alice/meeshy_master_pin": "hash"])
 
-        _ = ConversationLockManager(secrets: secrets.store)
+        _ = makeLazyManager(vault)
 
-        XCTAssertEqual(secrets.reads, 0)
+        XCTAssertEqual(vault.reads, 0)
     }
 
     func test_masterPinConfigured_isReadOnce_atFirstNeed() {
-        let secrets = CountingLockSecrets(["meeshy_master_pin": "hash"])
-        let sut = ConversationLockManager(secrets: secrets.store)
+        let vault = CountingLockVault(["alice/meeshy_master_pin": "hash"])
+        let sut = makeLazyManager(vault)
 
         XCTAssertTrue(sut.masterPinConfigured)
         XCTAssertTrue(sut.masterPinConfigured)
 
-        XCTAssertEqual(secrets.reads, 1)
+        XCTAssertEqual(vault.reads, 1)
     }
 
     func test_masterPinConfigured_noPin_isFalse() {
-        let sut = ConversationLockManager(secrets: CountingLockSecrets([:]).store)
+        let sut = makeLazyManager(CountingLockVault([:]))
 
         XCTAssertFalse(sut.masterPinConfigured)
     }
 
     func test_setMasterPin_beforeAnyRead_isConfigured_withoutReading() {
-        let secrets = CountingLockSecrets([:])
-        let sut = ConversationLockManager(secrets: secrets.store)
+        let vault = CountingLockVault([:])
+        let sut = makeLazyManager(vault)
 
         sut.setMasterPin("123456")
 
         XCTAssertTrue(sut.masterPinConfigured)
-        XCTAssertEqual(secrets.reads, 0)
+        XCTAssertEqual(vault.reads, 0)
     }
 
     func test_forceRemoveMasterPin_afterARead_isNotConfigured() {
-        let secrets = CountingLockSecrets(["meeshy_master_pin": "hash"])
-        let sut = ConversationLockManager(secrets: secrets.store)
+        let vault = CountingLockVault(["alice/meeshy_master_pin": "hash"])
+        let sut = makeLazyManager(vault)
         _ = sut.masterPinConfigured
 
         sut.forceRemoveMasterPin()
@@ -176,9 +172,21 @@ final class ConversationLockManagerTests: XCTestCase {
         XCTAssertFalse(sut.masterPinConfigured)
     }
 
+    /// Un compte déjà chez lui, dont la liste se lit aux préférences.
+    private func makeLazyManager(_ vault: CountingLockVault) -> ConversationLockManager {
+        let defaults = UserDefaults(suiteName: "pin-lazy-\(UUID().uuidString)")!
+        defaults.set(true, forKey: SharedLockInheritance.settledKey)
+        defaults.set([String](), forKey: lockedIdsKey)
+        return ConversationLockManager(
+            vault: vault, defaults: defaults, biometrics: StubBiometricUnlocker(), iterations: 1_000,
+            isProtectedDataAvailable: { true }, notificationCenter: NotificationCenter(),
+            knownAccounts: { ["alice"] }, account: { "alice" }
+        )
+    }
+
     // MARK: - #12655 : un processus lancé avant le premier déverrouillage
 
-    private let lockedIdsKey = "meeshy.lockedConversationIds"
+    private let lockedIdsKey = ConversationLockDevice.lockedIdsKey("alice")
 
     @MainActor
     private final class ProtectedData {
@@ -189,7 +197,7 @@ final class ConversationLockManagerTests: XCTestCase {
 
     private struct LaunchFixture {
         let standard: UserDefaults
-        let mirror: UserDefaults
+        let container: URL
         let mirrorFile: URL
         let center: NotificationCenter
     }
@@ -198,17 +206,16 @@ final class ConversationLockManagerTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let standardSuite = "pin-standard-\(UUID().uuidString)"
-        let mirrorSuite = "pin-mirror-\(UUID().uuidString)"
         let fixture = LaunchFixture(
             standard: try XCTUnwrap(UserDefaults(suiteName: standardSuite)),
-            mirror: try XCTUnwrap(UserDefaults(suiteName: mirrorSuite)),
-            mirrorFile: try XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: directory)),
+            container: directory,
+            mirrorFile: try XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: directory, account: "alice")),
             center: NotificationCenter()
         )
+        fixture.standard.set(true, forKey: SharedLockInheritance.settledKey)
         addTeardownBlock {
             try? FileManager.default.removeItem(at: directory)
             UserDefaults().removePersistentDomain(forName: standardSuite)
-            UserDefaults().removePersistentDomain(forName: mirrorSuite)
         }
         return fixture
     }
@@ -223,10 +230,11 @@ final class ConversationLockManagerTests: XCTestCase {
             defaults: fixture.standard,
             biometrics: StubBiometricUnlocker(),
             iterations: 1_000,
-            contentLockMirror: fixture.mirror,
-            contentLockMirrorFile: fixture.mirrorFile,
+            mirror: ConversationLockMirror(container: fixture.container, sharedDefaults: nil),
             isProtectedDataAvailable: { protectedData.available },
-            notificationCenter: fixture.center
+            notificationCenter: fixture.center,
+            knownAccounts: { ["alice"] },
+            account: { "alice" }
         )
     }
 
@@ -253,12 +261,11 @@ final class ConversationLockManagerTests: XCTestCase {
     /// l'extension, désormais autoritaire sur une liste vide.
     func test_aLaunchWithoutProtectedData_writesNeitherTheListNorTheMirror() throws {
         let fixture = try makeLaunchFixture()
-        NSELockedConversationMirror.mirror(["coffre"], toFile: fixture.mirrorFile, defaults: fixture.mirror)
+        NSELockedConversationMirror.mirror(["coffre"], toFile: fixture.mirrorFile)
 
         _ = makeLaunchedManager(fixture, protectedData: ProtectedData(available: false))
 
         XCTAssertNil(fixture.standard.stringArray(forKey: lockedIdsKey), "aucune liste lue, aucune liste écrite")
-        XCTAssertEqual(fixture.mirror.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey), ["coffre"])
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: fixture.mirrorFile), .ids(["coffre"]))
     }
 
@@ -266,7 +273,7 @@ final class ConversationLockManagerTests: XCTestCase {
     /// mémoire, le gestionnaire reprend le miroir de fichier quand il se lit.
     func test_aLaunchWithoutProtectedData_keepsTheMirroredLocksInMemory() throws {
         let fixture = try makeLaunchFixture()
-        NSELockedConversationMirror.mirror(["coffre"], toFile: fixture.mirrorFile, defaults: nil)
+        NSELockedConversationMirror.mirror(["coffre"], toFile: fixture.mirrorFile)
 
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: false))
 
@@ -284,7 +291,6 @@ final class ConversationLockManagerTests: XCTestCase {
         sut.removeLock(conversationId: "autre")
 
         XCTAssertEqual(Set(fixture.standard.stringArray(forKey: lockedIdsKey) ?? []), ["coffre", "autre"])
-        XCTAssertNil(fixture.mirror.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey))
     }
 
     /// Les données protégées deviennent disponibles : la liste se relit et le
@@ -296,16 +302,15 @@ final class ConversationLockManagerTests: XCTestCase {
         let sut = makeLaunchedManager(fixture, protectedData: protectedData)
         XCTAssertFalse(sut.isLocked("coffre"))
 
-        let reloaded = expectation(description: "la liste se relit")
-        let subscription = sut.$lockedConversationIds.first { $0.contains("coffre") }.sink { _ in reloaded.fulfill() }
+        let reloaded = expectation(
+            forNotification: .conversationContentLocksDidChange, object: nil, notificationCenter: fixture.center
+        )
         protectedData.available = true
         fixture.center.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
         wait(for: [reloaded], timeout: 2)
-        subscription.cancel()
 
         XCTAssertTrue(sut.isLocked("coffre"))
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: fixture.mirrorFile), .ids(["coffre"]))
-        XCTAssertEqual(fixture.mirror.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey), ["coffre"])
     }
 
     /// Une fois écrite, la liste l'est toujours, vide comprise : une clé
@@ -314,7 +319,7 @@ final class ConversationLockManagerTests: XCTestCase {
     /// déverrouillage). Le miroir de fichier fait alors foi, et ne se réécrit pas.
     func test_aListThatReadsAbsent_withProtectedData_keepsTheMirroredLocks() throws {
         let fixture = try makeLaunchFixture()
-        NSELockedConversationMirror.mirror(["coffre"], toFile: fixture.mirrorFile, defaults: fixture.mirror)
+        NSELockedConversationMirror.mirror(["coffre"], toFile: fixture.mirrorFile)
 
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: true))
 
@@ -337,7 +342,7 @@ final class ConversationLockManagerTests: XCTestCase {
     /// fermer, le miroir de fichier non. Il suffit à savoir.
     func test_onceTheMirrorIsRead_onlyItsConversationsMayBeLocked() throws {
         let fixture = try makeLaunchFixture()
-        NSELockedConversationMirror.mirror(["coffre"], toFile: fixture.mirrorFile, defaults: nil)
+        NSELockedConversationMirror.mirror(["coffre"], toFile: fixture.mirrorFile)
 
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: false))
 
@@ -376,7 +381,7 @@ final class ConversationLockManagerTests: XCTestCase {
         let fixture = try makeLaunchFixture()
         try Data("abîmé".utf8).write(to: fixture.mirrorFile)
         let vault = InMemoryConversationLockVault()
-        vault.write("code", for: "meeshy_lock_coffre")
+        vault.write("code", for: "alice/meeshy_lock_coffre")
 
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: true), vault: vault)
 
@@ -391,7 +396,7 @@ final class ConversationLockManagerTests: XCTestCase {
     func test_beforeTheListIsRead_aConversationWithAPin_hidesItsContent_andAdmitsNoOpening() throws {
         let fixture = try makeLaunchFixture()
         let vault = InMemoryConversationLockVault()
-        vault.write("code", for: "meeshy_lock_coffre")
+        vault.write("code", for: "alice/meeshy_lock_coffre")
 
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: false), vault: vault)
 
@@ -405,7 +410,7 @@ final class ConversationLockManagerTests: XCTestCase {
         let fixture = try makeLaunchFixture()
         fixture.standard.set([String](), forKey: lockedIdsKey)
         let vault = InMemoryConversationLockVault()
-        vault.write("code", for: "meeshy_lock_orpheline")
+        vault.write("code", for: "alice/meeshy_lock_orpheline")
 
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: true), vault: vault)
 
@@ -419,8 +424,8 @@ final class ConversationLockManagerTests: XCTestCase {
     func test_beforeTheListIsRead_theContentLockSet_includesTheConversationsWithAPin() throws {
         let fixture = try makeLaunchFixture()
         let vault = InMemoryConversationLockVault()
-        vault.write("code", for: "meeshy_lock_coffre")
-        vault.write("{}", for: "meeshy_lock_coffre.attempts")
+        vault.write("code", for: "alice/meeshy_lock_coffre")
+        vault.write("{}", for: "alice/meeshy_lock_coffre.attempts")
 
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: false), vault: vault)
 
@@ -438,7 +443,7 @@ final class ConversationLockManagerTests: XCTestCase {
     /// Avant le premier déverrouillage, ni la liste ni le trousseau ne répondent : « je ne sais pas », jamais « aucun verrou ».
     func test_beforeTheFirstUnlock_whatLeavesTheApp_isToldTheLocksAreUnknown() throws {
         let fixture = try makeLaunchFixture()
-        let vault = InMemoryConversationLockVault(items: ["meeshy_lock_coffre": "code"])
+        let vault = InMemoryConversationLockVault(items: ["alice/meeshy_lock_coffre": "code"])
         vault.sealed = true
         let protectedData = ProtectedData(available: false)
         let sut = makeLaunchedManager(fixture, protectedData: protectedData, vault: vault)
@@ -456,7 +461,7 @@ final class ConversationLockManagerTests: XCTestCase {
         let fixture = try makeLaunchFixture()
         fixture.standard.set(["coffre"], forKey: lockedIdsKey)
         let vault = InMemoryConversationLockVault()
-        vault.write("code", for: "meeshy_lock_orpheline")
+        vault.write("code", for: "alice/meeshy_lock_orpheline")
 
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: true), vault: vault)
 
@@ -496,8 +501,8 @@ final class ConversationLockManagerTests: XCTestCase {
     func test_anUpgradeWhoseListReadsAbsent_withoutMirror_butWithPins_doesNotDeclareNoLock() throws {
         let fixture = try makeLaunchFixture()
         let vault = InMemoryConversationLockVault()
-        vault.write("pin-maître", for: "meeshy_master_pin")
-        vault.write("code", for: "meeshy_lock_coffre")
+        vault.write("pin-maître", for: "alice/meeshy_master_pin")
+        vault.write("code", for: "alice/meeshy_lock_coffre")
 
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: true), vault: vault)
 
@@ -512,11 +517,11 @@ final class ConversationLockManagerTests: XCTestCase {
     func test_anUpgradeWhoseListReadsAbsent_withoutMirror_rebuildsTheLocksFromTheirPins() throws {
         let fixture = try makeLaunchFixture()
         let vault = InMemoryConversationLockVault()
-        vault.write("pin-maître", for: "meeshy_master_pin")
-        vault.write("{}", for: "meeshy_master_pin.attempts")
-        vault.write("enrôlement", for: "meeshy_lock_biometric_state")
-        vault.write("code", for: "meeshy_lock_coffre")
-        vault.write("{}", for: "meeshy_lock_coffre.attempts")
+        vault.write("pin-maître", for: "alice/meeshy_master_pin")
+        vault.write("{}", for: "alice/meeshy_master_pin.attempts")
+        vault.write("enrôlement", for: "alice/meeshy_lock_biometric_state")
+        vault.write("code", for: "alice/meeshy_lock_coffre")
+        vault.write("{}", for: "alice/meeshy_lock_coffre.attempts")
 
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: true), vault: vault)
 
@@ -530,7 +535,7 @@ final class ConversationLockManagerTests: XCTestCase {
     func test_aMasterPinAlone_withoutMirror_knowsThereIsNoLock() throws {
         let fixture = try makeLaunchFixture()
         let vault = InMemoryConversationLockVault()
-        vault.write("pin-maître", for: "meeshy_master_pin")
+        vault.write("pin-maître", for: "alice/meeshy_master_pin")
 
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: true), vault: vault)
 
@@ -549,7 +554,6 @@ final class ConversationLockManagerTests: XCTestCase {
 
         XCTAssertTrue(sut.mayBeLocked("ouverte"))
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: fixture.mirrorFile), .absent)
-        XCTAssertNil(fixture.mirror.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey))
     }
 
     /// Restée inconnue, la liste se relit au prochain retour au premier plan.
@@ -560,11 +564,11 @@ final class ConversationLockManagerTests: XCTestCase {
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: true), vault: vault)
         fixture.standard.set(["coffre"], forKey: lockedIdsKey)
 
-        let reloaded = expectation(description: "la liste se relit")
-        let subscription = sut.$lockedConversationIds.first { $0.contains("coffre") }.sink { _ in reloaded.fulfill() }
+        let reloaded = expectation(
+            forNotification: .conversationContentLocksDidChange, object: nil, notificationCenter: fixture.center
+        )
         fixture.center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
         wait(for: [reloaded], timeout: 2)
-        subscription.cancel()
 
         XCTAssertFalse(sut.mayBeLocked("ouverte"))
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: fixture.mirrorFile), .ids(["coffre"]))
@@ -586,7 +590,7 @@ final class ConversationLockManagerTests: XCTestCase {
     /// reconstruit avec le code dès que les données protégées le deviennent.
     func test_sessionDidExit_beforeTheListIsRead_keepsTheCode_andTheRebuildFindsIt() throws {
         let fixture = try makeLaunchFixture()
-        let vault = InMemoryConversationLockVault(items: ["meeshy_master_pin": "pin-maître", "meeshy_lock_coffre": "code"])
+        let vault = InMemoryConversationLockVault(items: ["alice/meeshy_master_pin": "pin-maître", "alice/meeshy_lock_coffre": "code"])
         vault.sealed = true
         let protectedData = ProtectedData(available: false)
         let sut = makeLaunchedManager(fixture, protectedData: protectedData, vault: vault)
@@ -692,12 +696,12 @@ final class ConversationLockManagerTests: XCTestCase {
     func test_theKeychainVault_rewritesACodeInPlace_neverDeletingItFirst() {
         let vault = makeKeychainVault()
         defer { vault.accounts()?.forEach(vault.delete) }
-        let item = keychainItem(vault, "meeshy_lock_coffre")
-        XCTAssertTrue(vault.write("ancien", for: "meeshy_lock_coffre"))
+        let item = keychainItem(vault, "alice/meeshy_lock_coffre")
+        XCTAssertTrue(vault.write("ancien", for: "alice/meeshy_lock_coffre"))
         let mark: [String: Any] = [kSecAttrLabel as String: "marque"]
         XCTAssertEqual(SecItemUpdate(item as CFDictionary, mark as CFDictionary), errSecSuccess)
 
-        XCTAssertTrue(vault.write("nouveau", for: "meeshy_lock_coffre"))
+        XCTAssertTrue(vault.write("nouveau", for: "alice/meeshy_lock_coffre"))
 
         var found: AnyObject?
         let query = item.merging([
@@ -706,7 +710,7 @@ final class ConversationLockManagerTests: XCTestCase {
         let status = SecItemCopyMatching(query as CFDictionary, &found)
         XCTAssertEqual(status, errSecSuccess)
         XCTAssertEqual((found as? [String: Any])?[kSecAttrLabel as String] as? String, "marque", "l'élément a été recréé")
-        XCTAssertEqual(vault.read("meeshy_lock_coffre"), "nouveau")
+        XCTAssertEqual(vault.read("alice/meeshy_lock_coffre"), "nouveau")
     }
 
     /// Les versions antérieures posaient le PIN maître et les codes en
@@ -716,7 +720,7 @@ final class ConversationLockManagerTests: XCTestCase {
     func test_theKeychainVault_rewritingALegacyCode_movesItToAfterFirstUnlock() {
         let vault = makeKeychainVault()
         defer { vault.accounts()?.forEach(vault.delete) }
-        let item = keychainItem(vault, "meeshy_lock_coffre")
+        let item = keychainItem(vault, "alice/meeshy_lock_coffre")
         let legacy = item.merging([
             kSecValueData as String: Data("ancien".utf8),
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
@@ -724,7 +728,7 @@ final class ConversationLockManagerTests: XCTestCase {
         let added = SecItemAdd(legacy as CFDictionary, nil)
         XCTAssertEqual(added, errSecSuccess)
 
-        XCTAssertTrue(vault.write("nouveau", for: "meeshy_lock_coffre"))
+        XCTAssertTrue(vault.write("nouveau", for: "alice/meeshy_lock_coffre"))
 
         var found: AnyObject?
         let query = item.merging([
@@ -736,7 +740,7 @@ final class ConversationLockManagerTests: XCTestCase {
             (found as? [String: Any])?[kSecAttrAccessible as String] as? String,
             kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
         )
-        XCTAssertEqual(vault.read("meeshy_lock_coffre"), "nouveau")
+        XCTAssertEqual(vault.read("alice/meeshy_lock_coffre"), "nouveau")
     }
 
     // MARK: - #12655 : les Réglages ne lisent pas une liste inconnue comme « aucun verrou »
@@ -744,7 +748,7 @@ final class ConversationLockManagerTests: XCTestCase {
     func test_beforeTheListIsRead_theMasterPinCannotBeRemoved() throws {
         let fixture = try makeLaunchFixture()
         let vault = InMemoryConversationLockVault()
-        vault.write("code", for: "meeshy_lock_coffre")
+        vault.write("code", for: "alice/meeshy_lock_coffre")
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: false), vault: vault)
         sut.setMasterPin("123456")
 
@@ -862,7 +866,7 @@ final class ConversationLockManagerTests: XCTestCase {
     func test_aListRebuiltFromTheVault_announcesTheContentLockChange() throws {
         let fixture = try makeLaunchFixture()
         let vault = InMemoryConversationLockVault()
-        vault.write("code", for: "meeshy_lock_coffre")
+        vault.write("code", for: "alice/meeshy_lock_coffre")
         let announced = expectation(
             forNotification: .conversationContentLocksDidChange, object: nil, notificationCenter: fixture.center
         )
@@ -875,23 +879,30 @@ final class ConversationLockManagerTests: XCTestCase {
 }
 
 @MainActor
-private final class CountingLockSecrets {
-    private var entries: [String: String]
+private final class CountingLockVault: ConversationLockVault {
+    nonisolated deinit {}
+
+    private var items: [String: String]
+    /// Un nom énuméré compte autant qu'une valeur lue : c'est le même aller-retour au trousseau.
     private(set) var reads = 0
 
-    init(_ entries: [String: String]) { self.entries = entries }
+    init(_ items: [String: String]) { self.items = items }
 
-    var store: ConversationLockSecrets {
-        ConversationLockSecrets(
-            read: { [self] key in
-                reads += 1
-                return entries[key]
-            },
-            save: { [self] key, value in
-                entries[key] = value
-                return true
-            },
-            delete: { [self] key in entries[key] = nil }
-        )
+    func read(_ key: String) -> String? {
+        reads += 1
+        return items[key]
+    }
+
+    @discardableResult
+    func write(_ value: String, for key: String) -> Bool {
+        items[key] = value
+        return true
+    }
+
+    func delete(_ key: String) { items[key] = nil }
+
+    func accounts() -> [String]? {
+        reads += 1
+        return Array(items.keys)
     }
 }

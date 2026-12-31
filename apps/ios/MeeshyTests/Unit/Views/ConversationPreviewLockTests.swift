@@ -169,7 +169,8 @@ final class ConversationPreviewLockTests: XCTestCase {
             vault: InMemoryConversationLockVault(),
             defaults: UserDefaults(suiteName: "pin-content-\(UUID().uuidString)")!,
             biometrics: StubBiometricUnlocker(),
-            iterations: 1_000
+            iterations: 1_000,
+            knownAccounts: { ["alice"] }, account: { "alice" }
         )
         XCTAssertFalse(sut.hidesContent(of: conversationId))
 
@@ -188,7 +189,8 @@ final class ConversationPreviewLockTests: XCTestCase {
             vault: InMemoryConversationLockVault(),
             defaults: UserDefaults(suiteName: "pin-content-\(UUID().uuidString)")!,
             biometrics: StubBiometricUnlocker(),
-            iterations: 1_000
+            iterations: 1_000,
+            knownAccounts: { ["alice"] }, account: { "alice" }
         )
         let locked = expectation(forNotification: .conversationContentLocksDidChange, object: nil)
         sut.setLock(conversationId: conversationId, pin: "1234")
@@ -208,8 +210,7 @@ final class ConversationPreviewLockTests: XCTestCase {
     }
 
     private func makeMirroredLockManager(
-        mirror: UserDefaults,
-        file: URL? = nil,
+        container: URL? = nil,
         purged: PurgedBanners
     ) -> ConversationLockManager {
         ConversationLockManager(
@@ -217,69 +218,61 @@ final class ConversationPreviewLockTests: XCTestCase {
             defaults: UserDefaults(suiteName: "pin-content-\(UUID().uuidString)")!,
             biometrics: StubBiometricUnlocker(),
             iterations: 1_000,
-            contentLockMirror: mirror,
-            contentLockMirrorFile: file,
-            purgeDeliveredBanners: { purged.conversationIds.append($0) }
+            mirror: ConversationLockMirror(container: container, sharedDefaults: nil),
+            purgeDeliveredBanners: { purged.conversationIds.append($0) },
+            knownAccounts: { ["alice"] }, account: { "alice" }
         )
     }
 
-    private func makeMirror() throws -> UserDefaults {
-        let suite = "pin-mirror-\(UUID().uuidString)"
-        let mirror = try XCTUnwrap(UserDefaults(suiteName: suite))
-        mirror.removePersistentDomain(forName: suite)
-        return mirror
-    }
-
-    private func makeMirrorFile() throws -> URL {
+    private func makeContainer() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        return try XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: directory))
+        return directory
     }
 
     /// Une conversation verrouillée hors de la liste chargée (un « coffre »
     /// ancien) n'a pas de cliché : le miroir porte le jeu COMPLET, et
     /// l'extension la voit verrouillée — au fichier qu'elle lit d'abord (#12655).
     func test_setLock_mirrorsTheFullLockedSet_soTheExtensionSeesAConversationAbsentFromTheList() throws {
-        let mirror = try makeMirror()
-        let file = try makeMirrorFile()
-        let sut = makeMirroredLockManager(mirror: mirror, file: file, purged: PurgedBanners())
+        let container = try makeContainer()
+        let file = NSELockedConversationMirror.fileURL(inContainer: container, account: "alice")
+        let sut = makeMirroredLockManager(container: container, purged: PurgedBanners())
 
         sut.setLock(conversationId: "coffre-hors-liste", pin: "1234")
 
         let lock = NSELockedConversationMirror.conversationLock(
             conversationId: "coffre-hors-liste",
             readFile: { NSELockedConversationMirror.readFile(at: file) },
-            readLegacyKey: { nil },
+            readSharedFile: { .absent },
+            readSharedKey: { nil },
             snapshotDeclaresLock: { _ in false }
         )
         XCTAssertEqual(lock, .locked)
     }
 
     func test_removeLock_clearsTheMirror_andASessionExitLeavesIt() throws {
-        let mirror = try makeMirror()
-        let file = try makeMirrorFile()
-        let sut = makeMirroredLockManager(mirror: mirror, file: file, purged: PurgedBanners())
+        let container = try makeContainer()
+        let file = NSELockedConversationMirror.fileURL(inContainer: container, account: "alice")
+        let sut = makeMirroredLockManager(container: container, purged: PurgedBanners())
         sut.setLock(conversationId: "a", pin: "1234")
         sut.setLock(conversationId: "b", pin: "1234")
 
         sut.removeLock(conversationId: "a")
-        XCTAssertEqual(mirror.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey), ["b"])
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: file), .ids(["b"]))
 
         sut.sessionDidExit()
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: file), .ids(["b"]), "les bannières restent masquées")
 
         sut.removeLock(conversationId: "b")
-        XCTAssertEqual(mirror.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey), [])
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: file), .ids([]), "« aucun verrou » est un savoir")
     }
 
     /// Les bannières déjà délivrées montraient le contenu : verrouiller les
     /// retire du Centre de notifications. Déverrouiller ne retire rien.
-    func test_setLock_purgesTheDeliveredBannersOfThatConversationOnly() throws {
+    func test_setLock_purgesTheDeliveredBannersOfThatConversationOnly() {
         let purged = PurgedBanners()
-        let sut = makeMirroredLockManager(mirror: try makeMirror(), purged: purged)
+        let sut = makeMirroredLockManager(purged: purged)
 
         sut.setLock(conversationId: conversationId, pin: "1234")
         sut.removeLock(conversationId: conversationId)

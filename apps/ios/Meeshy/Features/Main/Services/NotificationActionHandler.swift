@@ -490,7 +490,8 @@ final class NotificationActionHandler: NotificationActionHandling {
         userInfo: [AnyHashable: Any]
     ) -> Bool {
         guard Self.pinGuardedActions.contains(actionIdentifier) else { return false }
-        let locked = payload.conversationId.map { conversationLocks.mayBeLocked($0) } ?? false
+        let recipient = PushTapAccountRoute.recipient(of: userInfo)
+        let locked = payload.conversationId.map { conversationLocks.mayBeLocked($0, for: recipient) } ?? false
         guard locked || NSEAttachmentPolicy.isSealedForLockedConversation(userInfo) else { return false }
         logger.info("notification action refused: conversation locked by PIN")
         if actionIdentifier == MeeshyNotificationAction.reply.rawValue {

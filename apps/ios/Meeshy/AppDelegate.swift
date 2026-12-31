@@ -573,7 +573,9 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
             activeConversationId: conversationId.flatMap {
                 NotificationToastManager.shared.isConversationOpen($0) ? $0 : nil
             } ?? MessageSocketManager.shared.activeConversationId,
-            isConversationProtected: conversationId.map { ConversationLockManager.shared.mayBeLocked($0) } ?? false
+            isConversationProtected: conversationId.map {
+                ConversationLockManager.shared.mayBeLocked($0, for: PushTapAccountRoute.recipient(of: userInfo))
+            } ?? false
         )
     }
 

@@ -133,7 +133,7 @@ final class AuthAccountSwitchingTests: XCTestCase {
         XCTAssertEqual(auth.currentUser?.id, Self.alice.id, "un refus laisse le compte actuel en place")
     }
 
-    // MARK: - Les codes des conversations (#20761)
+    // MARK: - Les codes des conversations (#20761, #20764)
 
     private static let chat = "0000000000000000000000d1"
 
@@ -155,22 +155,25 @@ final class AuthAccountSwitchingTests: XCTestCase {
         await fulfillment(of: [exit], timeout: 5)
     }
 
-    func test_switchAccount_andBack_keepsTheCodes_andWhatTheKernelHolds() async {
+    /// #20764 — chez Bob, rien de ce qu'Alice a protégé ; au retour, tout est là.
+    func test_switchAccount_andBack_keepsTheCodesOfEachAccount_apart() async {
         await signIn(Self.alice, token: "tA")
         let center = NotificationCenter(), locks = makeLocks(center)
         XCTAssertTrue(locks.moveToKernel(Self.chat))
 
         await suspendAndWaitForTheExit(center)
-        let reread = XCTNSNotificationExpectation(name: .conversationContentLocksDidChange, object: nil, notificationCenter: center)
+        XCTAssertTrue(locks.isLocked(Self.chat), "personne n'est connecté : rien ne se découvre")
         await signIn(Self.bob, token: "tB")
-        await fulfillment(of: [reread], timeout: 5)
-        locks.releaseKernelConversations()
-        XCTAssertTrue(locks.isLocked(Self.chat))
-        XCTAssertFalse(locks.isInKernel(Self.chat), "le Kernel de Bob n'ouvrirait pas le chat d'Alice")
+        XCTAssertFalse(locks.isLocked(Self.chat))
+        XCTAssertFalse(locks.mayBeInKernel(Self.chat))
+        XCTAssertFalse(locks.verifyLock(conversationId: Self.chat, pin: "1234"))
+        XCTAssertTrue(locks.setLock(conversationId: Self.chat, pin: "9999"))
+        locks.removeAllLocks()
         _ = await auth.switchAccount(to: Self.alice.id)
 
         XCTAssertTrue(locks.isLocked(Self.chat))
         XCTAssertTrue(locks.isInKernel(Self.chat))
+        XCTAssertTrue(locks.verifyLock(conversationId: Self.chat, pin: "1234"))
     }
 
     /// #26829 — ni retirer le dernier compte gardé, ni fermer la dernière session : à la reconnexion, le chat redemande
