@@ -2023,9 +2023,7 @@ describe('GET /conversations/:id/messages/search', () => {
       },
     };
     // content matches
-    prisma.message.findMany
-      .mockResolvedValueOnce([matchMsg]) // content search
-      .mockResolvedValueOnce([]); // translation candidates
+    foundInTranslations(prisma, { byContent: [matchMsg], translated: [] });
     const reply = makeReply();
     await getHandler_()(makeSearchReq('hello'), reply);
     const body = reply._body;
@@ -2060,9 +2058,7 @@ describe('GET /conversations/:id/messages/search', () => {
         user: { id: USER_ID, username: 'alice', displayName: 'Alice', avatar: null, isOnline: true },
       },
     };
-    prisma.message.findMany
-      .mockResolvedValueOnce([matchMsg])
-      .mockResolvedValueOnce([]);
+    foundInTranslations(prisma, { byContent: [matchMsg], translated: [] });
     const reply = makeReply();
     await getHandler_()(makeSearchReq('hello'), reply);
     expect(reply._body.data[0].sender.isOnline).toBe(false);
@@ -2153,9 +2149,7 @@ describe('GET /conversations/:id/messages/search', () => {
       senderId: PART_ID,
       sender: { id: PART_ID, userId: USER_ID, displayName: 'Alice', avatar: null, type: 'member', user: null },
     }));
-    prisma.message.findMany
-      .mockResolvedValueOnce(msgs) // content search returns limit+1
-      .mockResolvedValueOnce([]); // no translation candidates
+    foundInTranslations(prisma, { byContent: msgs, translated: [] });
     const reply = makeReply();
     await getHandler_()(makeSearchReq('hello', { limit: String(limit) }), reply);
     const body = reply._body;
@@ -2187,12 +2181,13 @@ describe('GET /conversations/:id/messages/search', () => {
     const reply = makeReply();
     await getHandler_()(makeSearchReq('hello', { limit: '999' }), reply);
     // Content search reads one extra row (limit + 1) to measure hasMore.
-    expect(prisma.message.findMany.mock.calls[0][0].take).toBe(8);
+    const limits = prisma.message.aggregateRaw.mock.calls.flatMap(([{ pipeline }]: any) => pipeline.flatMap((stage: any) => stage.$limit ?? []));
+    expect(limits).toContain(8);
     expect(reply._body.cursorPagination.limit).toBe(7);
   });
 
   it('error path → 500', async () => {
-    prisma.message.findMany.mockRejectedValue(new Error('DB error'));
+    prisma.message.aggregateRaw.mockRejectedValue(new Error('DB error'));
     const reply = makeReply();
     await getHandler_()(makeSearchReq(), reply);
     expect(mockSendInternalError).toHaveBeenCalled();
@@ -2221,9 +2216,7 @@ describe('GET /conversations/:id/messages/search', () => {
         user: { id: USER_ID, username: 'alice', displayName: 'Alice', avatar: null, isOnline: true },
       },
     };
-    prisma.message.findMany
-      .mockResolvedValueOnce([geoMatch]) // content matches
-      .mockResolvedValueOnce([]); // translation candidates
+    foundInTranslations(prisma, { byContent: [geoMatch], translated: [] });
     const reply = makeReply();
     await getHandler_()(makeSearchReq('hello'), reply);
     expect(reply._body.data[0].location).toMatchObject({ latitude: 48.8566, name: 'Tour Eiffel' });
@@ -3828,7 +3821,7 @@ describe('GET /conversations/:id/messages/search — extra branch coverage', () 
       originalLanguage: 'fr', messageType: 'text', translations: null,
       createdAt: new Date(), senderId: PART_ID, sender: null,
     };
-    prisma.message.findMany.mockResolvedValueOnce([msg]).mockResolvedValueOnce([]);
+    foundInTranslations(prisma, { byContent: [msg], translated: [] });
     const reply = makeReply();
     await getHandler()(makeSearchReq('hello'), reply);
     expect(reply._body.data[0].sender).toBeNull();
@@ -4270,9 +4263,7 @@ describe('GET /conversations/:id/messages/search — présence de l’expéditeu
     messageType: 'text', translations: null, createdAt: new Date(), senderId: sender.id, sender,
   });
   const serve = async (sender: any, authContext: any) => {
-    prisma.message.findMany
-      .mockResolvedValueOnce([matchOf(sender)])
-      .mockResolvedValueOnce([]);
+    foundInTranslations(prisma, { byContent: [matchOf(sender)], translated: [] });
     const reply = makeReply();
     await handler()(makeRequest({ authContext, query: { q: 'hello' } }), reply);
     return reply._body.data[0].sender;

@@ -3,32 +3,40 @@
  * projeter, trier, borner, et passer des messages à ce qu'ils portent (`carriedBy`). En langage Mongo un champ ABSENT vaut `null`, et `$not` le garde ; un `_id` revient en `$oid`.
  * Une étape ou un opérateur que rien ne simule LÈVE.
  */
+import { evaluate, projectedBy } from './raw-expressions';
+
 type Row = Readonly<Record<string, unknown>>;
 type Filter = Readonly<Record<string, unknown>>;
 
-const read = (row: Row, field: string): unknown => (field === '_id' ? row.id : row[field]);
+const read = (row: Row, field: string): unknown => (field === '_id' && !('_id' in row) ? row.id : row[field]);
 
 const plain = (value: unknown): unknown => {
   if (value instanceof Date) return value.getTime();
   if (typeof value !== 'object' || value === null) return value ?? null;
   if ('$oid' in value) return value.$oid;
   if ('$date' in value) return new Date(value.$date as string).getTime();
-  throw new Error(`valeur non simulée : ${JSON.stringify(value)}`);
+  return value;
 };
 
 const OPERATORS: Readonly<Record<string, (value: unknown, operand: unknown) => boolean>> = {
   $in: (value, operand) => (operand as unknown[]).map(plain).includes(plain(value)),
   $eq: (value, operand) => plain(value) === plain(operand),
+  $ne: (value, operand) => plain(value) !== plain(operand),
+  $nin: (value, operand) => !(operand as unknown[]).map(plain).includes(plain(value)),
+  $bitsAnySet: (value, operand) => typeof value === 'number' && (value & (operand as number)) !== 0,
+  $options: () => true,
   $exists: (value, operand) => (value !== undefined) === operand,
   $gte: (value, operand) => value != null && (plain(value) as number | string) >= (plain(operand) as number | string),
   $lt: (value, operand) => value != null && (plain(value) as number | string) < (plain(operand) as number | string),
-  $regex: (value, operand) => typeof value === 'string' && new RegExp(operand as string).test(value),
+  $gt: (value, operand) => value != null && (plain(value) as number | string) > (plain(operand) as number | string),
+  $lte: (value, operand) => value != null && (plain(value) as number | string) <= (plain(operand) as number | string),
   $not: (value, operand) => !matchesCondition(value, operand),
 };
 
 function matchesCondition(value: unknown, condition: unknown): boolean {
   if (typeof condition !== 'object' || condition === null || '$oid' in condition || '$date' in condition) return plain(value) === plain(condition);
   return Object.entries(condition).every(([name, operand]) => {
+    if (name === '$regex') return typeof value === 'string' && new RegExp(operand as string, (condition as { readonly $options?: string }).$options ?? '').test(value);
     const operator = OPERATORS[name];
     if (!operator) throw new Error(`opérateur non simulé : ${name}`);
     return operator(value, operand);
@@ -39,6 +47,8 @@ export const matchesRawFilter = (row: Row, filter: Filter): boolean =>
   Object.entries(filter).every(([field, condition]) => {
     if (field === '$or') return (condition as readonly Filter[]).some((branch) => matchesRawFilter(row, branch));
     if (field === '$and') return (condition as readonly Filter[]).every((branch) => matchesRawFilter(row, branch));
+    if (field === '$nor') return !(condition as readonly Filter[]).some((branch) => matchesRawFilter(row, branch));
+    if (field === '$expr') return Boolean(evaluate(condition, row));
     return matchesCondition(read(row, field), condition);
   });
 
@@ -66,9 +76,10 @@ const STAGES: Readonly<Record<string, (rows: readonly Row[], operand: never, col
   $match: (rows, filter: Filter) => rows.filter((row) => matchesRawFilter(row, filter)),
   $sort: sorted,
   $limit: (rows, limit: number) => rows.slice(0, limit),
-  $project: (rows) => rows,
-  $group: (rows, { _id, ids }: { readonly _id: { readonly $dateTrunc: { readonly unit: string } }; readonly ids: { readonly $push: string } }) => {
-    if (_id.$dateTrunc.unit !== 'month' || ids.$push !== '$_id') throw new Error('regroupement non simulé');
+  $project: (rows, shape: Row) => rows.map((row) => projectedBy(shape, row)),
+  $group: (rows, { _id, ids }: { readonly _id: string | { readonly $dateTrunc: { readonly unit: string } }; readonly ids?: { readonly $push: string } }) => {
+    if (typeof _id === 'string') return [...new Set(rows.map((row) => row[pathOf(_id)]))].map((value) => ({ _id: value }));
+    if (!ids || _id.$dateTrunc.unit !== 'month' || ids.$push !== '$_id') throw new Error('regroupement non simulé');
     const months = [...new Set(rows.map((row) => (row.createdAt as Date).toISOString().slice(0, 7)))];
     return months.map((month) => ({ ids: rows.filter((row) => (row.createdAt as Date).toISOString().startsWith(month)).map((row) => row.id) }));
   },
@@ -87,8 +98,34 @@ function run(rows: readonly Row[], pipeline: Pipeline, collections: Collections)
     }, rows);
 }
 
+const IDENTIFIERS: ReadonlySet<string> = new Set(['_id', 'conversationId', 'messageId']);
+
+/** Une ligne telle que `aggregateRaw` la rend : ses identifiants en `$oid`, ses dates en `$date`. */
+const extended = (row: Row): Row => Object.fromEntries(Object.entries('_id' in row || row.id === undefined ? row : { _id: row.id, ...row }).flatMap(([key, value]) => {
+  if (key === 'id' || value === undefined) return [];
+  if (value instanceof Date) return [[key, { $date: value.toISOString() }]];
+  return [[key, IDENTIFIERS.has(key) && typeof value === 'string' ? { $oid: value } : value]];
+}));
+
+const piecesOf = (messages: readonly Row[]): readonly Row[] =>
+  messages.flatMap((message) => ((message.attachments ?? []) as readonly Row[]).map((piece, n) => ({ id: `${message.id}-${n}`, ...piece, messageId: message.id })));
+
+type RawArgs = { readonly pipeline: Pipeline };
+
+/**
+ * Les lectures natives d'une recherche sur des messages en mémoire (#26911) :
+ * le pipeline écrit par la production est ÉVALUÉ, portée et motif compris.
+ */
+export const nativeSearchReads = (messages: () => readonly Row[]) => {
+  const pieces = () => piecesOf(messages());
+  return {
+    messages: async ({ pipeline }: RawArgs) => run(messages(), pipeline, { MessageAttachment: pieces }).map(extended),
+    pieces: async ({ pipeline }: RawArgs) => run(pieces(), pipeline, {}).map(extended),
+  };
+};
+
 export const aggregateRawIn = (rows: () => readonly Row[], collections: Collections = {}) => async ({ pipeline }: { readonly pipeline: Pipeline }) =>
   run(rows(), pipeline, collections).map((row) => ({
-    _id: { $oid: row.id },
+    _id: { $oid: read(row, '_id') },
     ...(row.createdAt instanceof Date ? { createdAt: { $date: row.createdAt.toISOString() } } : {}),
   }));

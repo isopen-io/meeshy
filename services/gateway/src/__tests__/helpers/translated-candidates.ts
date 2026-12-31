@@ -37,6 +37,19 @@ export const translatedCandidates = (rows: readonly Row[]) =>
       .map((row) => ({ _id: { $oid: String(row.id) }, at: time(row) }));
   };
 
+/**
+ * `message.aggregateRaw` quand le MOT est trouvé dans le contenu (#26911) : la
+ * lecture qui le cherche désigne ces lignes, sans juger leur portée. La relecture
+ * gardée de la route décide donc seule. Ni traduction, ni pièce, ni scellé.
+ */
+export const designating = (rows: () => readonly Row[]) =>
+  async ({ pipeline }: { readonly pipeline: ReadonlyArray<Readonly<Record<string, unknown>>> }) => {
+    const [{ $match }, second] = pipeline;
+    if (!JSON.stringify($match).includes('"content"') || !second.$sort) return [];
+    const after = /"_id":\{"\$lt":\{"\$oid":"([^"]+)"/.exec(JSON.stringify($match))?.[1];
+    return after ? [] : rows().map((row) => ({ _id: { $oid: String(row.id) }, createdAt: { $date: new Date(row.createdAt as Date).toISOString() } }));
+  };
+
 type Where = { readonly AND?: ReadonlyArray<{ readonly id?: { readonly in?: readonly string[] } }>; readonly id?: { readonly in?: readonly string[] } };
 type MessageDouble = Record<'findFirst' | 'findMany' | 'aggregateRaw', unknown>;
 
@@ -47,10 +60,11 @@ export const foundInTranslations = (
 ): void => {
   Object.assign(prisma.message, {
     findFirst: async () => ({ createdAt: new Date() }),
-    aggregateRaw: translatedCandidates(translated),
+    aggregateRaw: async (args: { readonly pipeline: ReadonlyArray<Readonly<Record<string, unknown>>> }) =>
+      '$expr' in ((args.pipeline[2]?.$match ?? {}) as object) || 'effectFlags' in (args.pipeline[0].$match as object) ? translatedCandidates(translated)(args) : designating(() => byContent)(args),
     findMany: async ({ where }: { readonly where: Where }) => {
       const ids = where.id?.in ?? where.AND?.find((clause) => clause.id?.in)?.id?.in;
-      return ids ? translated.filter((row) => ids.includes(String(row.id))) : byContent;
+      return [...new Map([...byContent, ...translated].map((row) => [row.id, row])).values()].filter((row) => ids?.includes(String(row.id)));
     },
   });
 };

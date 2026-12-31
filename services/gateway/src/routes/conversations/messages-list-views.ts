@@ -65,10 +65,10 @@ import { applyPersonalHistoryHiding } from '../../services/personalHistoryFilter
 import { GENRES_DE_MEDIA, lireGenres, ouvertureDeMedia, predicatDeMedia, type OuvertureDeMedia } from './messages-media-kinds';
 import { onlyDiscoverable, vanishingFlagsUnlisted } from '../../services/messaging/searchExitLaw';
 import { newestPlace, readVisibleRows } from '../../services/messaging/searchVisibleRows';
-import { withSearchTerm } from '../../services/messaging/searchTermMatch';
+import { messagesSaying, readDesignated, searchedScope } from '../../services/messaging/designatedMessages';
 import { FOUND_ROW_SELECT, messagesWithTranslatedTerm, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
 import { messagesAtRestWithTerm } from './messages-list-at-rest-term';
-import { isAtOrNewerThan, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
+import { isAtOrNewerThan, type CursorData } from '../../utils/keyset-cursor';
 
 /** Les cinq sous-collections que `?view=` sait désigner. */
 export type CollectionView = 'timeline' | 'thread' | 'pinned' | 'search' | 'media';
@@ -338,15 +338,15 @@ export async function resolveSearchMessageIds(
 ): Promise<{ readonly ids: string[]; readonly stoppedAt: CursorData | null }> {
   const params = { ...demande, base: onlyDiscoverable(demande.base) };
   const { base, hiding, term, wanted, served } = params;
-  // Le terme NU : le client Prisma l'échappe (`utils/prisma-literal-text.ts`), l'échapper ici le ferait deux fois.
-  const portantLeTerme = applyPersonalHistoryHiding(withSearchTerm(base, term), hiding);
+  const readable = applyPersonalHistoryHiding(base, hiding);
+  const scope = searchedScope(readable);
   const enClair = Promise.all([
-    readVisibleRows<LigneTrouvee>(wanted, async (after, take) => (await prisma.message.findMany({
-      where: after ? { AND: [portantLeTerme, keysetBeforeClause(after)] } : portantLeTerme,
+    readVisibleRows<LigneTrouvee>(wanted, readDesignated(messagesSaying(prisma, scope, term, { pieceNames: true }), async (ids) => (await prisma.message.findMany({
+      where: { AND: [readable, { id: { in: ids } }] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take,
+      take: ids.length,
       select: FOUND_ROW_SELECT,
-    })) as unknown as LigneTrouvee[], served),
+    })) as unknown as LigneTrouvee[]), served),
     messagesWithTranslatedTerm(prisma, params),
   ]).then(([parContenu, parTraduction]) => ({ rows: [...parContenu.rows, ...parTraduction], arret: parContenu.rows.length < wanted ? parContenu.bound : null }));
   const [{ rows: trouvesEnClair, arret }, auRepos] = await Promise.all([enClair, messagesAtRestWithTerm(prisma, params, enClair)]);

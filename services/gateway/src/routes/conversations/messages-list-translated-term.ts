@@ -7,9 +7,9 @@
  * plancher d'historique, masquage personnel, curseur et loi de sortie décident
  * seuls de ce que le lecteur trouve. Rien de ce que rend l'agrégation n'est servi.
  */
-import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { applyPersonalHistoryHiding, type PersonalHistoryHiding } from '../../services/personalHistoryFilter';
-import { literal } from '../../utils/prisma-literal-text';
+import { contentSays, someTranslationSays } from '../../services/messaging/designatedMessages';
 import { appearsInSearch, DISCOVERABLE_RAW, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
 import type { ServedRows } from '../../services/messaging/searchVisibleRows';
 import type { ContentExitProjection } from '@meeshy/shared/utils/content-exit-law';
@@ -33,42 +33,10 @@ export type LigneTrouvee = ContentExitProjection & { readonly id: string; readon
 
 export const FOUND_ROW_SELECT = { id: true, createdAt: true, replyToId: true, ...SEARCH_EXIT_LAW_SELECT } as const;
 
-type Expression = Prisma.InputJsonObject;
-
 type Candidate = { readonly id: string; readonly at: number };
 
 /** Identifiants relus à la fois : au-delà, une liste `in` coûte comme son carré. */
 const CANDIDATES_READ = 100;
-
-const matches = (input: Expression, pattern: string): Expression => ({ $regexMatch: { input, regex: { $literal: pattern }, options: 'i' } });
-
-const asString = (value: string): Expression => ({ $cond: [{ $eq: [{ $type: value }, 'string'] }, value, ''] });
-
-/** Les traductions du message, qu'elles soient rangées en carte ou en liste ; toute autre forme n'en porte aucune. */
-const translationEntries: Expression = {
-  $switch: {
-    branches: [
-      { case: { $eq: [{ $type: '$translations' }, 'object'] }, then: { $objectToArray: '$translations' } },
-      { case: { $isArray: '$translations' }, then: { $map: { input: '$translations', in: { v: '$$this' } } } },
-    ],
-    default: [],
-  },
-};
-
-/** Une traduction porte son texte sous `text` ou `content`, ou EST le texte. Chiffrée au repos, elle ne se cherche pas (#12822). */
-const someTranslationMatches = (pattern: string): Expression => ({
-  $anyElementTrue: {
-    $map: {
-      input: translationEntries,
-      in: {
-        $and: [
-          { $ne: ['$$this.v.isEncrypted', true] },
-          { $or: ['$$this.v', '$$this.v.text', '$$this.v.content'].map((value) => matches(asString(value), pattern)) },
-        ],
-      },
-    },
-  },
-});
 
 /** Les messages suivants, du plus récent au plus ancien, dont une traduction porte le mot et dont le contenu ne le porte pas. */
 async function candidatesFrom(
@@ -76,8 +44,6 @@ async function candidatesFrom(
   scope: { readonly conversationId: string; readonly term: string; readonly since: Date | null },
   from: { readonly at: number; readonly seen: readonly string[] },
 ): Promise<Candidate[]> {
-  // Un pipeline BRUT n'est pas échappé par le client Prisma : un signe (« C++ », « :) ») s'y cherche à la lettre.
-  const pattern = literal(scope.term);
   const rows = (await prisma.message.aggregateRaw({
     pipeline: [
       {
@@ -93,7 +59,7 @@ async function candidatesFrom(
         },
       },
       { $sort: { createdAt: -1 } },
-      { $match: { $expr: { $and: [someTranslationMatches(pattern), { $not: matches(asString('$content'), pattern) }] } } },
+      { $match: { $expr: { $and: [someTranslationSays(scope.term), { $not: contentSays(scope.term) }] } } },
       { $limit: CANDIDATES_READ },
       { $project: { _id: 1, at: { $toDouble: '$createdAt' } } },
     ],
@@ -143,7 +109,7 @@ export async function messagesWithTranslatedTerm(
   return collect({ at: newest.createdAt.getTime(), seen: [] }, []);
 }
 
-/** Le second contrôle, sur la ligne relue. Même loi que `someTranslationMatches`. */
+/** Le second contrôle, sur la ligne relue. Même loi que `someTranslationSays`. */
 export function traductionContient(translations: unknown, term: string): boolean {
   if (!translations || typeof translations !== 'object') return false;
   return Object.values(translations as Record<string, unknown>).some((valeur) => {

@@ -20,10 +20,12 @@
  * plancher, masquage, curseur), et `read` relit ce qui répond par la requête
  * gardée de l'appelant, loi de sortie comprise.
  */
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { gatewayKeyring } from './atRestTranslationSource';
+import { nativeFilterOf, type NativeFilter } from './nativeMessageFilter';
 import { AT_REST_MESSAGE_SELECT, isSealedAtRest, isServerAtRestMode, revealAtRest, ServerAtRestUnreadableError, type AtRestKeyring, type AtRestReadableRow } from './serverAtRest';
 
 const logger = enhancedLogger.child({ module: 'atRestSearch' });
@@ -34,7 +36,11 @@ export const AT_REST_SCAN_LIMIT = 2000;
 /** Messages ouverts, au plus, tant que la page est VIDE : un client livré ne demande pas la suite d'une page sans résultat. */
 export const AT_REST_EMPTY_SCAN_LIMIT = 10_000;
 
-const OPENED_TOGETHER = 500;
+/** Le premier lot suffit souvent à une page ; les suivants, plus grands, épargnent des allers-retours. */
+const FIRST_LOT = 500;
+const NEXT_LOT = 1500;
+/** Messages ouverts d'affilée : entre deux, la passerelle répond aux autres. */
+const OPENED_TOGETHER = 250;
 /** Identifiants relus à la fois : au-delà, une liste `in` coûte comme son carré. */
 const READ_TOGETHER = 100;
 
@@ -49,6 +55,29 @@ const SEARCHED_BY_OPENING: Prisma.MessageWhereInput = {
 const SEALED_TEXT: Prisma.MessageWhereInput = { encryptionMode: { in: AT_REST_MODES }, isEncrypted: true };
 
 const TEXT_SELECT = { id: true, createdAt: true, content: true, ...AT_REST_MESSAGE_SELECT } as const;
+
+const SEALED_FIELDS = ['text', 'content', 'isEncrypted', 'encryptionKeyId', 'encryptionIv', 'encryptionAuthTag'] as const;
+
+/** Une traduction réduite à ce qui l'ouvre et se compare : son modèle, son score et ses dates ne se cherchent pas. */
+const SEARCHED_TRANSLATIONS: NativeFilter = {
+  $cond: [
+    { $eq: [{ $type: '$translations' }, 'object'] },
+    { $arrayToObject: { $map: { input: { $objectToArray: '$translations' }, in: {
+      k: '$$this.k',
+      v: { $cond: [{ $eq: [{ $type: '$$this.v' }, 'object'] }, Object.fromEntries(SEALED_FIELDS.map((field) => [field, `$$this.v.${field}`])), '$$this.v'] },
+    } } } },
+    '$translations',
+  ],
+};
+
+const SEARCHED_TEXT: NativeFilter = {
+  createdAt: 1, content: 1, conversationId: 1, isEncrypted: 1, encryptionMode: 1, encryptedContent: 1,
+  encryptionMetadata: Object.fromEntries(['keyId', 'iv', 'authTag', 'aad'].map((field) => [field, `$encryptionMetadata.${field}`])),
+};
+
+type RawOpened = Omit<OpenedMessage, 'id' | 'createdAt' | 'conversationId'> & {
+  readonly _id: { readonly $oid: string }; readonly createdAt: { readonly $date: string }; readonly conversationId: { readonly $oid: string };
+};
 
 type Placed = { readonly id: string; readonly createdAt: Date };
 
@@ -102,9 +131,33 @@ export async function openForSearch<T extends AtRestReadableRow>(rows: readonly 
   return opened;
 }
 
+/** Un lot, du plus récent au plus ancien. Par Prisma quand la portée ne se dit pas en langage MongoDB (l'index des médias). */
+async function readLot(
+  prisma: Pick<PrismaClient, 'message'>,
+  { where, also, translationsToo, take }: { readonly where: Prisma.MessageWhereInput; readonly also: NativeFilter; readonly translationsToo: boolean; readonly take: number },
+): Promise<readonly OpenedMessage[]> {
+  const native = nativeFilterOf(where);
+  if (native === null) {
+    return (await prisma.message.findMany({
+      where, select: { ...TEXT_SELECT, translations: translationsToo }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take,
+    })) as unknown as OpenedMessage[];
+  }
+  const rows = (await prisma.message.aggregateRaw({
+    pipeline: [
+      { $match: { $and: [native, also] } },
+      { $sort: { createdAt: -1, _id: -1 } },
+      { $limit: take },
+      { $project: { ...SEARCHED_TEXT, ...(translationsToo ? { translations: SEARCHED_TRANSLATIONS } : {}) } },
+    ],
+  })) as unknown as readonly RawOpened[];
+  return rows.map(({ _id, createdAt, conversationId, ...row }) => ({ ...row, id: _id.$oid, createdAt: new Date(createdAt.$date), conversationId: conversationId.$oid }));
+}
+
 export type AtRestScanParams<T extends Placed> = {
   /** La portée du lecteur : tout ce que ce `where` laisse passer peut être ouvert. */
   readonly where: Prisma.MessageWhereInput;
+  /** Ce que Prisma ne sait pas dire de cette portée, en langage MongoDB : il ne fait que la restreindre. */
+  readonly also?: NativeFilter;
   readonly keyring: AtRestKeyring;
   readonly answers: (message: OpenedMessage) => boolean;
   /** Relit, du plus récent au plus ancien, ceux de ces messages que le lecteur peut trouver. */
@@ -119,6 +172,14 @@ export type AtRestScanParams<T extends Placed> = {
   readonly mayGoLong?: () => Promise<boolean>;
   /** Faux : seul le texte compte, les traductions ne sont ni lues ni ouvertes. */
   readonly translationsToo?: boolean;
+  /**
+   * L'instant sous lequel l'appelant n'a pas besoin de lire, dès qu'il le sait.
+   * Le premier lot part sans l'attendre et se coupe après : lui se lit toujours,
+   * et ce qui en reste est ce qu'une lecture bornée aurait rendu.
+   */
+  readonly downTo?: Promise<Date | null>;
+  /** Faux : le premier lot attend `downTo`. Sans borne, une portée où rien n'est scellé se parcourt en entier pour rien. */
+  readonly ahead?: boolean;
   /** Demandé avant d'ouvrir chaque lot ; faux : la recherche n'en rend aucun. */
   readonly mayOpen?: () => Promise<boolean>;
 };
@@ -126,8 +187,8 @@ export type AtRestScanParams<T extends Placed> = {
 export async function scanAtRest<T extends Placed>(
   prisma: Pick<PrismaClient, 'message'>,
   {
-    where, keyring, answers, read, wanted, budget = AT_REST_SCAN_LIMIT, emptyBudget = AT_REST_EMPTY_SCAN_LIMIT,
-    answeredDownTo = async () => false, mayGoLong = async () => true, translationsToo = true, mayOpen = async () => true,
+    where, also = {}, keyring, answers, read, wanted, budget = AT_REST_SCAN_LIMIT, emptyBudget = AT_REST_EMPTY_SCAN_LIMIT,
+    answeredDownTo = async () => false, mayGoLong = async () => true, translationsToo = true, downTo = Promise.resolve(null), ahead = true, mayOpen = async () => true,
   }: AtRestScanParams<T>,
 ): Promise<AtRestScan<T>> {
   const readable = async (ids: readonly string[], found: readonly T[]): Promise<readonly T[]> =>
@@ -138,18 +199,28 @@ export async function scanAtRest<T extends Placed>(
   const goesOn = async (reached: CursorData, found: readonly T[], before: number, scanned: number): Promise<boolean> =>
     found.length === 0 && scanned < emptyBudget && !(await answeredDownTo(reached)) && (before >= budget || (await mayGoLong()));
 
+  const answeringOf = async (rows: readonly OpenedMessage[], found: readonly string[] = []): Promise<readonly string[]> => {
+    if (rows.length === 0) return found;
+    const opened = await openForSearch(rows.slice(0, OPENED_TOGETHER), keyring);
+    const answering = [...found, ...opened.filter(answers).map(({ id }) => id)];
+    await nextTurn();
+    return answeringOf(rows.slice(OPENED_TOGETHER), answering);
+  };
+
   const from = async (cursor: CursorData | null, gathered: readonly T[], before: number): Promise<AtRestScan<T>> => {
-    const take = Math.min(OPENED_TOGETHER, (before < budget ? budget : emptyBudget) - before);
-    const rows = (await prisma.message.findMany({
-      where: { AND: [where, translationsToo ? SEARCHED_BY_OPENING : SEALED_TEXT, ...(cursor ? [keysetBeforeClause(cursor)] : [])] },
-      select: { ...TEXT_SELECT, translations: translationsToo },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take,
-    })) as unknown as OpenedMessage[];
+    const take = Math.min(cursor === null ? FIRST_LOT : NEXT_LOT, (before < budget ? budget : emptyBudget) - before);
+    const known = cursor === null && ahead ? null : await downTo;
+    const [lot, floor] = await Promise.all([
+      readLot(prisma, {
+        where: { AND: [where, translationsToo ? SEARCHED_BY_OPENING : SEALED_TEXT, ...(cursor ? [keysetBeforeClause(cursor)] : []), ...(known ? [{ createdAt: { gte: known } }] : [])] },
+        also, translationsToo, take,
+      }),
+      downTo,
+    ]);
+    const rows = floor ? lot.filter(({ createdAt }) => createdAt >= floor) : lot;
     const atRest = rows.filter((row) => isServerAtRestMode(row.encryptionMode));
     if (atRest.length > 0 && !(await mayOpen())) return { found: [], stoppedAt: null, scanned: rows.length };
-    const answering = (await openForSearch(atRest, keyring)).filter(answers).map(({ id }) => id);
-    const found = await readable(answering, gathered);
+    const found = await readable(await answeringOf(atRest), gathered);
     const scanned = before + rows.length;
 
     if (found.length > wanted) {
