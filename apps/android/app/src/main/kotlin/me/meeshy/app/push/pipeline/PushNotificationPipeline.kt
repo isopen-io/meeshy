@@ -89,7 +89,8 @@ class PushNotificationPipeline @Inject constructor(
     suspend fun renderNow(received: IncomingPush, addressee: BannerAddressee? = null): Boolean {
         // A data push with nothing to show is a silent sync : the observers handle it.
         if ((received.notificationTitle ?: received.payload.title) == null && (received.notificationBody ?: received.payload.body) == null) return false
-        val isLocked = received.payload.conversationId?.let(lockStore::sealsContentOf) ?: false
+        val locks = lockStore.forAccount(addressee?.accountId ?: received.payload.recipientUserId)
+        val isLocked = received.payload.conversationId?.let(locks::sealsContentOf) ?: false
         val incoming = if (isLocked) sealed(received) else received
         val payload = incoming.payload
         if (displayGates.any { gate -> !runCatching { gate.allows(incoming) }.getOrDefault(true) }) return false
@@ -149,13 +150,14 @@ class PushNotificationPipeline @Inject constructor(
             // « Sons » coupé, livraison passive ou correction d'un message déjà vu ⇒ ni son ni vibration.
             .setSilent(!playSound || correction)
             .setOnlyAlertOnce(correction)
-        builder.addExtras(traces(payload, forActiveAccount = addressee == null))
+        builder.addExtras(traces(payload, addressee))
 
         val request = EnrichmentRequest(push, preferences, channelId, groupKey, badge, passive, deadline, notificationId)
         enrich(builder, request)
         addressee?.let { addressTo(builder, it) }
 
-        if (!posts(builder, notificationId, manager, payload, wasSealed = isLocked)) return false
+        val isProtectedSince = { !isLocked && payload.conversationId?.let(locks::sealsContentOf) == true }
+        if (!posts(builder, notificationId, manager, payload, isProtectedSince)) return false
         interactions.emit(PushInteraction.Displayed(payload.notificationId))
         groupKey?.let { summaryNotifier.post(it, channelId) }
         return true
@@ -167,9 +169,8 @@ class PushNotificationPipeline @Inject constructor(
         notificationId: Int,
         manager: NotificationManager,
         payload: PushPayload,
-        wasSealed: Boolean,
+        isProtectedSince: () -> Boolean,
     ): Boolean {
-        fun isProtectedSince() = !wasSealed && payload.conversationId?.let(lockStore::sealsContentOf) == true
         if (isProtectedSince()) return false
         payload.replacesNotificationId?.let { manager.cancel(MessageNotificationId.forNotification(it)) }
         manager.notify(notificationId, builder.build())
@@ -178,12 +179,13 @@ class PushNotificationPipeline @Inject constructor(
         return false
     }
 
-    /** Ce qui retrouve cette bannière plus tard : le fil qu'elle annonce, et le chat dont elle parle quel que soit son type. */
-    private fun traces(payload: PushPayload, forActiveAccount: Boolean): Bundle = Bundle().apply {
+    /** Ce qui retrouve cette bannière plus tard : le fil qu'elle annonce, le chat dont elle parle, et le compte à qui elle est. */
+    private fun traces(payload: PushPayload, addressee: BannerAddressee?): Bundle = Bundle().apply {
         ConversationBannerExtra.of(payload.type, payload.conversationId)
-            ?.takeIf { forActiveAccount }
+            ?.takeIf { addressee == null }
             ?.let { putString(ConversationBannerExtra.KEY, it) }
         payload.conversationId?.takeIf { it.isNotBlank() }?.let { putString(ConversationBannerExtra.ABOUT_KEY, it) }
+        (addressee?.accountId ?: payload.recipientUserId)?.let { putString(ConversationBannerExtra.ACCOUNT_KEY, it) }
         putBoolean(ConversationBannerExtra.SEALED_KEY, PushConversationLockSeal.isSealed(payload))
     }
 

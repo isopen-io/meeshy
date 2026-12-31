@@ -230,4 +230,13 @@ class IncomingCallPushParserTest {
         assertThat(push.iceServers).isEmpty()
         assertThat(push.callId).isEqualTo("call-1")
     }
+
+    @Test
+    fun `the called account is read when the push names it`() {
+        val ring = mapOf("type" to "call", "callId" to "call-1")
+
+        assertThat(IncomingCallPushParser.parse(ring + ("recipientUserId" to "ada"))?.recipientUserId).isEqualTo("ada")
+        assertThat(IncomingCallPushParser.parse(ring + ("recipientUserId" to " "))?.recipientUserId).isNull()
+        assertThat(IncomingCallPushParser.parse(ring)?.recipientUserId).isNull()
+    }
 }

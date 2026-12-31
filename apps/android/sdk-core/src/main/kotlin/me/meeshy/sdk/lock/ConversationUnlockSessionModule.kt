@@ -11,6 +11,9 @@ import me.meeshy.sdk.session.PerAccountCache
 @InstallIn(SingletonComponent::class)
 internal abstract class ConversationUnlockSessionModule {
     @Binds
+    abstract fun bindOpenAccount(account: SessionOpenAccount): OpenAccount
+
+    @Binds
     @IntoSet
     abstract fun bindUnlockSession(store: ConversationUnlockSessionStore): PerAccountCache
 

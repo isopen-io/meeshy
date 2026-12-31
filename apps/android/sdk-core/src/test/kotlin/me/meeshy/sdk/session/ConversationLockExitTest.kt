@@ -45,7 +45,8 @@ import org.robolectric.RobolectricTestRunner
 /**
  * #20761, #26829 — quitter un compte n'ouvre jamais ses chats protégés : « Changer de compte », la dernière déconnexion, le
  * dernier compte retiré de l'appareil. À son retour, chaque chat redemande son code. De bout en bout : le vrai
- * [AuthRepository], le vrai [DefaultSessionTeardown] et tout ce qu'il vide des verrous, les vrais coffres en mémoire.
+ * [AuthRepository], le vrai [DefaultSessionTeardown] et tout ce qu'il vide des verrous, les vrais coffres en mémoire. Et ce
+ * que le compte suivant trouve est vide : chaque compte a ses codes (#20764).
  */
 @RunWith(RobolectricTestRunner::class)
 class ConversationLockExitTest {
@@ -54,11 +55,11 @@ class ConversationLockExitTest {
 
     private val tokens = InMemoryTokenStore()
     private val accounts = InMemorySavedAccountsStore()
-    private val passes = ConversationUnlockSessionStore()
     private val openAccount = object : OpenAccount {
         override val id: String? get() = tokens.userId
         override val ids: Flow<String?> = flowOf(null)
     }
+    private val passes = ConversationUnlockSessionStore(openAccount)
     private val locks = InMemoryConversationLockStore(kernelServed = MutableStateFlow(true), account = openAccount)
     private val api = mockk<AuthApi>().also { coEvery { it.logout(any(), any()) } returns ApiResponse(success = true) }
 
@@ -169,8 +170,7 @@ class ConversationLockExitTest {
 
         sessions.leaveActive()
         signIn("bob")
-        assertThat(locks.shelter.isInKernel(KERNEL_CHAT)).isFalse()
-        assertThat(locks.verifyLock(KERNEL_CHAT, CODE)).isTrue()
+        assertThat(locks.shelter).isEqualTo(ConversationShelter())
         KernelConversations(locks, passes).release()
         sessions.leaveActive()
         reopen("ada")
@@ -240,20 +240,43 @@ class ConversationLockExitTest {
         assertEveryCodeIsStillAsked()
     }
 
-    /** Le compte suivant ne lit pas un chat du premier : il n'en a pas le code, et ne lève rien sans le code PIN principal. */
     @Test
-    fun `the next account to sign in inherits the codes, not an open door`() = runTest {
+    fun `the next account to sign in finds no code, sets its own for the same chat, and the first one keeps its own`() = runTest {
         signIn("ada")
         protectChats()
 
         auth.logout()
         signIn("bob")
 
+        assertThat(locks.hasMasterPin()).isFalse()
+        assertThat(locks.lockedConversationIds).isEmpty()
+        assertThat(locks.isProtectedCode(SEARCH_CODE)).isFalse()
+        locks.setMasterPin("654321")
+        locks.setLock(SIMPLE_CHAT, "2222")
+        passes.unlock(SIMPLE_CHAT)
+        locks.removeAllLocks()
+        locks.forceRemoveMasterPin()
+
+        auth.logout()
+        signIn("ada")
+
+        assertEveryCodeIsStillAsked()
+    }
+
+    /** Déconnecté, l'appareil porte encore les codes : la sauvegarde des jetons le voit (#26829). */
+    @Test
+    fun `with nobody signed in every locked chat stays shut and the device still holds codes`() = runTest {
+        signIn("ada")
+        protectChats()
+        auth.logout()
+        tokens.userId = null
+
         assertThat(locks.isLocked(SIMPLE_CHAT)).isTrue()
-        assertThat(locks.isLocked(KERNEL_CHAT)).isTrue()
-        assertThat(locks.shelter.isInKernel(KERNEL_CHAT)).isFalse()
-        assertThat(locks.verifyMasterPin("000000")).isFalse()
-        assertThat(locks.verifyMasterPin(PIN)).isTrue()
+        assertThat(locks.shelter.isInKernel(KERNEL_CHAT)).isTrue()
+        assertThat(locks.verifyLock(SIMPLE_CHAT, CODE)).isFalse()
+        assertThat(locks.setLock("other", CODE)).isFalse()
+        assertThat(locks.isLocked("other")).isFalse()
+        assertThat(locks.holdsCodes).isTrue()
     }
 
     @Test

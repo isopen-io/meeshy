@@ -100,7 +100,7 @@ class PushNotificationActionHandler @Inject constructor(
         val user = signedInUser() ?: return Outcome.NOT_SIGNED_IN
         val gesture = fence?.ticket()
         if (!isAddressedTo(user, accountId, gesture)) return Outcome.ACCOUNT_CHANGED
-        if (lockStore.sealsContentOf(conversationId)) return Outcome.LOCKED
+        if (lockStore.forAccount(user.id).sealsContentOf(conversationId)) return Outcome.LOCKED
         return guarded(gesture) {
             when (boundedVerdict(conversationId)) {
                 OutboxAdmissionVerdict.ADMIT -> Unit
@@ -188,7 +188,7 @@ class PushNotificationActionHandler @Inject constructor(
         val user = signedInUser() ?: return Outcome.NOT_SIGNED_IN
         val gesture = fence?.ticket()
         if (!isAddressedTo(user, accountId, gesture)) return Outcome.ACCOUNT_CHANGED
-        if (lockStore.sealsContentOf(conversationId)) return Outcome.LOCKED
+        if (lockStore.forAccount(user.id).sealsContentOf(conversationId)) return Outcome.LOCKED
         return guarded(gesture) {
             conversationRepository.markReadOptimistic(conversationId)
             WorkManager.getInstance(context).enqueue(OutboxFlushWorker.buildRequest())

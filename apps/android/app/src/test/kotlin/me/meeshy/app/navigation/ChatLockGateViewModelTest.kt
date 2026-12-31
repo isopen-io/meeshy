@@ -78,21 +78,27 @@ class ChatLockGateViewModelTest {
     }
 
     @Test
-    fun `a chat another account keeps in its Kernel asks for its own code here, never for this account's Kernel`() = runTest {
+    fun `a chat another account keeps in its Kernel asks for this account's own code, never for a Kernel nor the other's code`() = runTest {
         val account = InMemoryOpenAccount("ada")
         val locks = InMemoryConversationLockStore(served, account = account).apply {
             setLock("a", "1234")
             moveToKernel("a")
         }
         account.id = "bob"
-        val sut = gate(locks)
+        val sut = gate(locks, ConversationUnlockSessionStore(account))
+        assertThat(sut.isAdmitted("a")).isTrue()
 
+        locks.setLock("a", "9999")
         assertThat(sut.isAdmitted("a")).isFalse()
         assertThat(sut.isKeptInKernel("a")).isFalse()
         assertThat(sut.keptInKernel("a").first()).isFalse()
         "1234".forEach { sut.onDigit("a", it.digitToInt()) }
-
+        assertThat(sut.isAdmitted("a")).isFalse()
+        "9999".forEach { sut.onDigit("a", it.digitToInt()) }
         assertThat(sut.isAdmitted("a")).isTrue()
+
+        account.id = "ada"
+        assertThat(sut.isAdmitted("a")).isFalse()
     }
 
     @Test

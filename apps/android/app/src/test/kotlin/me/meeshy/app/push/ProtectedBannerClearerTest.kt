@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.app.R
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.InMemoryOpenAccount
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,13 +33,14 @@ class ProtectedBannerClearerTest {
         manager.cancelAll()
     }
 
-    private fun post(id: Int, about: String, tag: String? = null, isSealed: Boolean = false) {
+    private fun post(id: Int, about: String, tag: String? = null, isSealed: Boolean = false, to: String? = null) {
         val banner: Notification = NotificationCompat.Builder(context, "meeshy_messages_v2")
             .setSmallIcon(R.drawable.ic_stat_meeshy)
             .addExtras(
                 Bundle().apply {
                     putString(ConversationBannerExtra.ABOUT_KEY, about)
                     putBoolean(ConversationBannerExtra.SEALED_KEY, isSealed)
+                    to?.let { putString(ConversationBannerExtra.ACCOUNT_KEY, it) }
                 },
             )
             .build()
@@ -72,6 +74,21 @@ class ProtectedBannerClearerTest {
 
         assertThat(remaining()).containsExactly(1)
     }
+
+    @Test
+    fun `le code d'un compte ne retire que ses bannieres a lui, et celles qui ne disent pas a qui elles sont`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val account = InMemoryOpenAccount("ada")
+            val locks = InMemoryConversationLockStore(account = account).apply { setMasterPin("123456") }
+            post(id = 1, about = "c1", to = "ada")
+            post(id = 2, about = "c1", to = "bob")
+            post(id = 3, about = "c1")
+            ProtectedBannerClearer(locks, context).start(backgroundScope)
+
+            locks.setLock("c1", "1234")
+
+            assertThat(remaining()).containsExactly(2)
+        }
 
     private fun postBeforeTheUpdate(id: Int, tag: String? = null, group: String? = null, isSummary: Boolean = false) = manager.notify(
         tag,

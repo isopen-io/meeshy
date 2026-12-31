@@ -51,8 +51,8 @@ import me.meeshy.sdk.post.StatusComposerDraftStore
 import me.meeshy.sdk.story.StoryComposerDraftStore
 import me.meeshy.sdk.reaction.EmojiUsageStore
 import me.meeshy.sdk.reaction.SharedPrefsEmojiUsageStore
+import me.meeshy.sdk.lock.AccountConversationLockStore
 import me.meeshy.sdk.lock.ConversationLockStore
-import me.meeshy.sdk.lock.EncryptedConversationLockStore
 import me.meeshy.sdk.session.AnonymousSessionStore
 import me.meeshy.sdk.session.DataStoreAnonymousSessionStore
 import me.meeshy.sdk.session.SecureAnonymousSessionStore
@@ -317,18 +317,25 @@ object SdkModule {
 
     @Provides
     @Singleton
-    fun providesConversationLockStore(
+    fun providesAccountConversationLockStore(
         @ConversationLockVault store: SecureStore,
         kernel: me.meeshy.sdk.net.ServedKernelMemory,
-        account: me.meeshy.sdk.lock.SessionOpenAccount,
-        keptSessions: dagger.Lazy<me.meeshy.sdk.session.DeviceKeptAccountSessions>,
-    ): ConversationLockStore = EncryptedConversationLockStore(
+        account: me.meeshy.sdk.lock.OpenAccount,
+        known: dagger.Lazy<me.meeshy.sdk.lock.DeviceKnownAccounts>,
+        heirs: me.meeshy.sdk.lock.SharedPrefsLockHeirs,
+        traces: dagger.Lazy<me.meeshy.sdk.lock.DeviceAccountTraces>,
+    ): AccountConversationLockStore = AccountConversationLockStore(
         store,
         kernel.served,
         account,
+        known = { known.get().ids() },
+        heirs = heirs,
+        traces = { traces.get().ids() },
         derivation = Dispatchers.Default,
-        keptSessions = { keptSessions.get().ids() },
     )
+
+    @Provides
+    fun providesConversationLockStore(locks: AccountConversationLockStore): ConversationLockStore = locks
 
     @Provides
     @Singleton
