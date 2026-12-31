@@ -8,7 +8,10 @@ extension KernelVaultModel {
         return await parts.shelf(for: account)
     }
 
-    func stream(of entry: KernelEntry) async throws -> KernelStreamedContent { try await KernelEntryStreaming(model: self, entry: entry).open() }
+    func stream(of entry: KernelEntry) async throws -> KernelStreamedContent {
+        guard !entry.isUnderWay else { return try await KernelUnderWayReading(model: self, entry: entry).stream() }
+        return try await KernelEntryStreaming(model: self, entry: entry).open()
+    }
 }
 
 /// Ce que l'iPhone garde suit ce que le Kernel tient encore.
@@ -39,6 +42,8 @@ final class KernelOpenStreams {
         weak var content: KernelStreamedContent?
     }
     private var open: [Open] = []
+    /// Une vidéo se regarde : le réseau est à elle.
+    var isBusy: Bool { open.contains { $0.content != nil } }
 
     func add(_ content: KernelStreamedContent, in category: KernelCategory) {
         open = open.filter { $0.content != nil } + [Open(category: category, content: content)]
@@ -66,13 +71,16 @@ struct KernelEntryStreaming {
         let content = KernelStreamedContent(plainSize: entry.manifest.plainSize, mimeType: entry.manifest.mimeType,
                                      isKept: { await shelf?.holds($0, of: entry.id) ?? false }, open: { [weak model] index in
             guard let model else { throw KernelLeftDuringOperation() }
-            let transfer = try await KernelEntryStreaming(model: model, entry: entry).transfer(since: startedAt, on: shelf)
-            let plain = try await transfer.openedPart(index, tries: 3)
-            guard await model.epoch == startedAt else { throw KernelLeftDuringOperation() }
-            return plain
+            return try await KernelEntryStreaming(model: model, entry: entry).part(index, since: startedAt, on: shelf)
         })
         model.streams.add(content, in: entry.row.category)
         return content
+    }
+
+    func part(_ index: Int, since startedAt: Int, on shelf: KernelSealedParts.Shelf?) async throws -> Data {
+        let plain = try await transfer(since: startedAt, on: shelf).openedPart(index, tries: 3)
+        try model.stillInside(since: startedAt)
+        return plain
     }
 
     private func transfer(since startedAt: Int, on shelf: KernelSealedParts.Shelf?) throws -> KernelItemTransfer {

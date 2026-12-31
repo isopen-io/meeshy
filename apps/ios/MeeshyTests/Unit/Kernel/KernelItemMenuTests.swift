@@ -42,6 +42,11 @@ final class KernelItemMenuTests: XCTestCase {
         XCTAssertEqual(KernelItemMenuLaw.arranged(picking: true, mimeType: "image/jpeg").head, [.place, .edit, .select])
     }
 
+    /// Encore en route (#26945) : il se modifie, s'envoie et s'exporte ; il ne se coche ni ne se supprime.
+    func test_anItemStillOnItsWay_isNeitherSelectedNorDeleted() {
+        XCTAssertEqual(KernelItemMenuLaw.actions(picking: false, mimeType: "image/jpeg", isUnderWay: true), [.edit, .send, .scene, .savePhotos, .export])
+    }
+
     func test_place_saysWhereItGoes() {
         let said = [ComposerAddPanelSeed.Destination.conversation, .comment, .scene, .publication].map { KernelItemCopy.label(.place, place: $0) }
         XCTAssertEqual(Set(said).count, 4)

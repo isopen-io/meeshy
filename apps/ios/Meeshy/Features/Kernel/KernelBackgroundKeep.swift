@@ -188,7 +188,8 @@ final class KernelBackgroundKeep {
         model.lastError = nil
         let account = owner()
         runs[key] = Run(model: model, owner: account, items: items)
-        let wrapped = wrappedKeys(of: items, under: model)
+        let wrapped = wrappedKeys(of: items, under: model), underWay = KernelAddsUnderWay.shared
+        underWay.begin(Array(items.dropFirst(kept)), for: account)
         let lease = queue.map { _ in BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.queue") }
         let task = Task { [weak self, queue] in
             let holding = await Self.holding(Array(items.dropFirst(kept)), wrapped: wrapped, in: queue, for: account) { lease?.end() }
@@ -200,13 +201,19 @@ final class KernelBackgroundKeep {
                 guard let item = try? await item.identified() else { return false }
                 if await lookup.holds(item) {
                     already.insert(item.id)
+                    underWay.withdraw([item.clientItemId])
                 } else {
-                    guard !Task.isCancelled, await model.add(item, relists: false, remembering: Self.sentParts(of: item, in: queue, for: account)) else { return false }
+                    guard !Task.isCancelled, await underWay.following(item.clientItemId, plainSize: item.data.count, { meter in
+                        await model.add(item, relists: false,
+                                        remembering: Self.sentParts(of: item, in: queue, for: account).followed { meter.received($0) })
+                    }) else { return false }
                     lookup.learn(item)
+                    underWay.settle(item.clientItemId)
                 }
                 self?.released(item)
                 return true
             }
+            underWay.stop(items.map(\.clientItemId))
             for hold in holding.values { await hold.value }
             var rest = Array(items.dropFirst(done))
             if let cut = rest.first, model.commits.uncertain.contains(cut.id) { rest[0].mayBeKept = true }
@@ -235,7 +242,10 @@ final class KernelBackgroundKeep {
             let before = previous
             let task = Task {
                 await before?.value
-                await queue.hold([item], wrapped: wrapped, for: account, since: erasure)
+                let id = item.clientItemId, underWay = KernelAddsUnderWay.shared
+                underWay.move(id, to: .sealing(0))
+                await queue.hold([item], wrapped: wrapped, for: account, since: erasure) { underWay.move(id, to: .sealing($0)) }
+                underWay.move(id, to: .waiting)
             }
             tasks[item.id] = task
             previous = task
@@ -310,6 +320,7 @@ final class KernelBackgroundKeep {
         forgetWaiting(saysDoubts: false)
         for (key, run) in runs where run.owner != account { stopSilently(key) }
         stopDeposits { $0.owner != account }
+        KernelAddsUnderWay.shared.keepOnly(account)
     }
 
     /// Le compte sort : ce qui attendait un nouvel essai s'oublie sans un mot, et son toast ne se touche plus.

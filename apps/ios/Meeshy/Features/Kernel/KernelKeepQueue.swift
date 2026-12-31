@@ -99,7 +99,8 @@ actor KernelKeepQueue {
     /// `wrapped` : la DEK de chacun, déjà enveloppée ; la clé du dossier n'entre pas ici. L'app quittée n'arrête pas ce geste, qui est ce
     /// qui sauve le lot.
     /// `since` : l'effacement connu quand le geste a commencé ; un autre depuis, et rien ne s'écrit.
-    func hold(_ items: [KernelIncoming], wrapped: [String: String], for account: String, since erasure: Int? = nil) async {
+    func hold(_ items: [KernelIncoming], wrapped: [String: String], for account: String, since erasure: Int? = nil,
+              sealed tell: @escaping @MainActor @Sendable (Double) -> Void = { _ in }) async {
         let name = Self.name(of: account), startedAt = erasure ?? self.erasure(of: account)
         guard erasures[name, default: 0] == startedAt else { return }
         for incoming in items where fits(incoming.data.count) {
@@ -112,7 +113,7 @@ actor KernelKeepQueue {
             let size = incoming.data.count
             let item = KernelQueuedItem(clientItemId: incoming.clientItemId, category: incoming.category, encryptedManifest: sealed, wrappedDek: wrappedDek,
                                         cipherSize: KernelCrypto.cipherSize(plainSize: size), partCount: KernelCrypto.partCount(plainSize: size), queuedAt: Date())
-            try? await store(item, data: incoming.data, dek: incoming.itemKey, for: account)
+            try? await store(item, data: incoming.data, dek: incoming.itemKey, for: account, sealed: tell)
         }
     }
 
@@ -124,7 +125,8 @@ actor KernelKeepQueue {
     }
 
     /// Entre deux parts, la file répond aux autres : l'envoi de l'élément d'avant n'attend pas que celui-ci soit scellé (#26933).
-    func store(_ item: KernelQueuedItem, data: Data, dek: SymmetricKey, for account: String) async throws {
+    func store(_ item: KernelQueuedItem, data: Data, dek: SymmetricKey, for account: String,
+               sealed tell: @escaping @MainActor @Sendable (Double) -> Void = { _ in }) async throws {
         let sealed = "\(Self.name(of: account))/\(item.id)", erasure = erasure(of: account)
         guard sealing.insert(sealed).inserted else { return }
         defer {
@@ -140,7 +142,7 @@ actor KernelKeepQueue {
             guard room(root) > item.cipherSize + Self.sparedBytes else { throw Failure.noRoom }
             for part in 0..<item.partCount {
                 try autoreleasepool { try write(try KernelCrypto.sealPart(data, part: part, dek: dek), to: Self.part(part, in: draft)) }
-                await Task.yield()
+                await tell(Double(part + 1) / Double(item.partCount))
                 guard self.erasure(of: account) == erasure else { throw CancellationError() }
             }
             try write(try JSONEncoder().encode(item), to: Self.journal(in: draft))

@@ -49,6 +49,8 @@ export type KernelStatus = {
   readonly deposit: KernelDepositStatus | null;
   /** Les courriels d'alerte portent la position (#26500) ; `null` d'une passerelle plus ancienne. */
   readonly alertPosition: boolean | null;
+  /** Ce compte peut exporter hors du Kernel (#26949). Tu par une passerelle plus ancienne : non. */
+  readonly mayExport: boolean;
 };
 
 export type KernelWrappedCategory = { readonly category: KernelCategory; readonly wrappedKey: string };
@@ -229,6 +231,7 @@ export function decodeStatus(value: unknown): KernelStatus {
     vault: servedVaultOf(s),
     deposit: depositStatusOf(s.deposit),
     alertPosition: typeof s.alertPosition === 'boolean' ? s.alertPosition : null,
+    mayExport: s.mayExport === true,
   };
 }
 

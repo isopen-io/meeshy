@@ -13,7 +13,7 @@ import UIKit
 // et le message suivent les numéros des coches (#22931).
 
 /// Ce qui est annoncé et pas encore entré, dans l'ordre du choix. L'envoi n'avance pas au-delà de la plus ancienne
-/// lecture (`KernelVaultModel.sendWidth`) : une seule pièce lue attend ici par envoi.
+/// lecture (`KernelHandingOver.width`) : une seule pièce lue attend ici par envoi.
 nonisolated struct KernelArrivalQueue: Sendable {
     private var awaited: [String] = []
     private var read: [String: KernelPickedItem] = [:]

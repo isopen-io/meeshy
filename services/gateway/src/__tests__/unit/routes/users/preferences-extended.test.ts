@@ -51,7 +51,8 @@ async function buildApp(conversations: any[], communities: any[] = []): Promise<
     userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
     conversation: { findMany: jest.fn<any>().mockResolvedValue(conversations) },
     communityMember: { findMany: jest.fn<any>().mockResolvedValue(communities.map(({ id }) => ({ communityId: id }))) },
-    community: { findMany: jest.fn<any>().mockResolvedValue(communities) },
+    // #26931 — le compte des communautés ouvertes, lu par `community.count`.
+    community: { findMany: jest.fn<any>().mockResolvedValue(communities), count: jest.fn<any>().mockResolvedValue(communities.length) },
     message: { count: jest.fn<any>().mockResolvedValue(0), groupBy: jest.fn<any>().mockResolvedValue([]) },
     conversationShareLink: { count: jest.fn<any>().mockResolvedValue(0) },
   }));

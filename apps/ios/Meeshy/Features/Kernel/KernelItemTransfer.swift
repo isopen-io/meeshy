@@ -165,6 +165,27 @@ nonisolated struct KernelItemTransfer: Sendable {
         return plain
     }
 
+    /// Range ici ce qui manque de cet élément, scellé, une part à la fois : ouvert plus tard, il n'attendra pas le réseau (#26945). Une
+    /// part qui ne s'ouvre pas n'entre pas. `goOn` est consulté avant chacune, `isOpen` avant de l'ouvrir. `false` : l'iPhone n'en veut plus.
+    @concurrent func gather(goOn: @escaping @MainActor () async throws -> Void, isOpen: @escaping @MainActor () throws -> Void) async throws -> Bool {
+        guard let shelf else { return false }
+        for index in 0..<partCount where await !shelf.holds(index, of: itemId) {
+            try await goOn()
+            let sealed = try await downloaded(index, tries: 2)
+            try await isOpen()
+            _ = try opened(sealed, part: index)
+            guard await shelf.keep(sealed, as: index, of: itemId, whole: weight, evicting: false) else { return false }
+        }
+        return true
+    }
+
+    /// Tout est-il déjà ici ?
+    @concurrent func isHere() async -> Bool {
+        guard let shelf else { return false }
+        for index in 0..<partCount { guard await shelf.holds(index, of: itemId) else { return false } }
+        return true
+    }
+
     private func downloaded(_ index: Int, tries: Int) async throws -> Data {
         for attempt in 1..<max(tries, 1) {
             do {

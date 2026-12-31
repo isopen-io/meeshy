@@ -34,12 +34,35 @@ final class KernelPartLanes: Sendable {
     }
 }
 
+/// L'avancée des parts qu'on envoie, octet après octet (#26945) : une photo tient en une seule, et « 0 % » jusqu'à la fin ne dirait rien.
+/// Posé autour d'un envoi, il suit chacune de ses parts ; renvoyée, une part repart de zéro sous le même nom.
+public enum KernelPartProgress {
+    public typealias Report = @Sendable (_ part: String, _ sent: Int64) -> Void
+    @TaskLocal public static var report: Report?
+}
+
+private final class KernelUploadWatch: NSObject, URLSessionTaskDelegate {
+    private let part: String
+    private let report: KernelPartProgress.Report
+
+    init(part: String, report: @escaping KernelPartProgress.Report) {
+        self.part = part
+        self.report = report
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+                    totalBytesExpectedToSend: Int64) {
+        report(part, totalBytesSent)
+    }
+}
+
 extension KernelService {
     /// Une part, dans un sens ou dans l'autre, sur sa propre voie.
     func carryPart(_ endpoint: MeEndpoint, method: String, raw: Data? = nil, session: String? = nil, depositToken: String? = nil) async throws -> Data {
-        try await lanes.ride { [self] line in
+        let watch = raw == nil ? nil : KernelPartProgress.report.map { KernelUploadWatch(part: "\(endpoint)", report: $0) }
+        return try await lanes.ride { [self] line in
             try await exchange(endpoint, method: method, raw: raw, session: session, depositToken: depositToken,
-                               patience: KernelPartLanes.patience(sending: raw != nil), over: line).data
+                               patience: KernelPartLanes.patience(sending: raw != nil), over: line, watchedBy: watch).data
         }
     }
 }

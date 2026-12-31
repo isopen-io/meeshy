@@ -82,7 +82,9 @@ struct KernelHomeView: View {
         .task(id: decodeKey) {
             await model.decodeEverything()
             KernelQueueRunner.shared.resume(with: model)
+            model.gathering?.start(with: model)
         }
+        .modifier(KernelUnderWayFollower(model: model, adds: .shared))
         .adaptiveOnChange(of: opensOn) { _, _ in shown = nil }
         .adaptiveOnChange(of: cap) { _, now in selection.cap = now }
         .adaptiveOnChange(of: selection.ids) { _, now in model.reunion?.spare(now) }
@@ -172,11 +174,11 @@ struct KernelHomeView: View {
                                isBrowsing: deliver == nil, search: search, onBack: { show(.home) })
                 .id(current)
         } else if let folder = current.folder {
-            KernelCategoryView(model: model, category: folder, selection: selection, search: search,
+            KernelCategoryView(model: model, adds: .shared, category: folder, selection: selection, search: search,
                                onTouch: touch, onHold: hold, onBack: { show(.home) })
                 .id(folder)
         } else {
-            KernelRecentsFeed(model: model, selection: selection, search: search, onTouch: touch, onHold: hold)
+            KernelRecentsFeed(model: model, adds: .shared, selection: selection, search: search, onTouch: touch, onHold: hold)
         }
     }
 
@@ -201,7 +203,7 @@ struct KernelHomeView: View {
 
     private func touch(_ entry: KernelEntry) {
         switch KernelEntryTouch.resolve(picking: deliver != nil, selecting: selection.isActive) {
-        case .toggle: if !selection.toggle(entry.id) { HapticFeedback.warning() }
+        case .toggle: if entry.isUnderWay || !selection.toggle(entry.id) { HapticFeedback.warning() }
         case .view, .previewToSend:
             gallery = KernelGalleryOpening(from: entry, in: model, words: search?.words)
             if gallery == nil { viewing = entry }
@@ -220,6 +222,7 @@ struct KernelHomeView: View {
     }
 
     private func hold(_ entry: KernelEntry) {
+        guard !entry.isUnderWay else { return HapticFeedback.warning() }
         selection.cap = cap
         let entered = meeshyWithMotion(.morph, reduceMotion: reduceMotion) { selection.begin(with: entry.id) }
         entered ? HapticFeedback.medium() : HapticFeedback.warning()
@@ -283,6 +286,7 @@ struct KernelHomeView: View {
 /// plus ancien, servies par pages quand la dernière tuile paraît. Le contenu est déjà déchiffré : rien n'attend.
 struct KernelRecentsFeed: View {
     @ObservedObject var model: KernelVaultModel
+    @ObservedObject var adds: KernelAddsUnderWay
     let selection: KernelSelection
     var search: KernelSearch?
     let onTouch: (KernelEntry) -> Void
@@ -294,7 +298,7 @@ struct KernelRecentsFeed: View {
     }
 
     var body: some View {
-        let entries = KernelFeed.merged(folders.map { model.entries[$0] ?? [] }) { $0.row.createdAt }
+        let entries = KernelFeed.merged(folders.map { adds.entries(in: $0, of: model) + (model.entries[$0] ?? []) }) { $0.row.createdAt }
         let waiting = folders.contains { model.entries[$0] == nil || model.listing.contains($0) }
         if let search {
             let found = KernelSearch.found(entries, words: search.words)
@@ -321,6 +325,7 @@ struct KernelRecentsFeed: View {
 /// son code en place ; il reste ouvert une minute après qu'on en est sorti (K3).
 struct KernelCategoryView: View {
     @ObservedObject var model: KernelVaultModel
+    @ObservedObject var adds: KernelAddsUnderWay
     let category: KernelCategory
     let selection: KernelSelection
     var search: KernelSearch?
@@ -347,7 +352,7 @@ struct KernelCategoryView: View {
     }
 
     @ViewBuilder private var folder: some View {
-        let all = model.entries[category] ?? []
+        let all = adds.entries(in: category, of: model) + (model.entries[category] ?? [])
         let entries = search.map { KernelSearch.found(all, words: $0.words) } ?? all
         if let search, entries.isEmpty {
             search.nothing

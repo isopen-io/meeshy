@@ -14,7 +14,7 @@ type Json = Readonly<Record<string, unknown>>;
 type Door = { readonly record: string; readonly wrappedKey: string; readonly recoveryKey?: string | undefined };
 type Item = FakeKernelItem;
 
-export type FakeKernelGatewayOptions = { readonly knowsTrial?: boolean; readonly now?: () => number; readonly served?: boolean; /** L'ajout sans code : fermé par défaut, comme en service. */ readonly deposits?: boolean; /** « Position dans les alertes » ; absente : une passerelle plus ancienne. */ readonly alertPosition?: boolean; /** Le dossier des éléments gardés ; faux : une passerelle plus ancienne. */ readonly kept?: boolean; /** Messages, publications et communautés peuvent avoir leur propre code (#26896) ; absente : une passerelle plus ancienne. */ readonly separates?: boolean; /** Une passerelle d'avant #26902 : elle compte les codes de dossier, et ne garde aucune copie. */ readonly recovers?: boolean };
+export type FakeKernelGatewayOptions = { readonly knowsTrial?: boolean; readonly now?: () => number; readonly served?: boolean; /** L'ajout sans code : fermé par défaut, comme en service. */ readonly deposits?: boolean; /** « Position dans les alertes » ; absente : une passerelle plus ancienne. */ readonly alertPosition?: boolean; /** Le dossier des éléments gardés ; faux : une passerelle plus ancienne. */ readonly kept?: boolean; /** Messages, publications et communautés peuvent avoir leur propre code (#26896) ; absente : une passerelle plus ancienne. */ readonly separates?: boolean; /** Une passerelle d'avant #26902 : elle compte les codes de dossier, et ne garde aucune copie. */ readonly recovers?: boolean; /** Ce compte peut exporter (#26949) : oui par défaut. */ readonly mayExport?: boolean };
 
 const identifiers = { server: 'meeshy-kernel' };
 const CATEGORIES = ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'] as const;
@@ -93,6 +93,7 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
       vaultId: 'vault-1',
       epoch: 1,
       alertPosition,
+      mayExport: options.mayExport !== false,
       ...(state === 'DESTROYED' ? { destroyedAt: new Date(now()).toISOString(), reason: failures >= 10 ? 'FAILURES' : 'REQUEST' } : {}),
       categories: CATEGORIES.map((category) => ({
         category,

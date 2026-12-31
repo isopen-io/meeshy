@@ -12,7 +12,7 @@ import { ActionButton } from '@/routes/link-page-parts';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 import { KernelAddedWithoutCode } from './kernel-deposit-parts';
-import { HeaderButton, INK, KernelNoticeView, problemText, QUIET_FOCUS, useBlobUrl, useKernelText } from './kernel-parts';
+import { HeaderButton, INK, KernelNoticeView, problemText, QUIET_FOCUS, useBlobUrl, useKernelText, useMayExport } from './kernel-parts';
 
 type Content = { readonly kind: 'loading'; readonly fraction: number } | { readonly kind: 'ready'; readonly blob: Blob } | { readonly kind: 'failed'; readonly problem: KernelProblem };
 
@@ -51,7 +51,7 @@ function PlainText({ blob }: { readonly blob: Blob }) {
 
 type Preview = 'image' | 'video' | 'audio' | 'text';
 
-/** Ce que l'app sait montrer d'un contenu ; le reste se télécharge. */
+/** Ce que l'app sait montrer d'un contenu ; le reste se télécharge, pour qui peut exporter. */
 export const previewOf = (mimeType: string, blob: Blob): Preview | null => {
   const family = mimeType.split('/')[0];
   if (family === 'image' || family === 'video' || family === 'audio') return family;
@@ -79,11 +79,13 @@ type ShownProps = {
 
 export function Shown({ name, label = name, blob, url, preview, isPiece = false, onUnreadable: failed }: ShownProps) {
   const text = useKernelText();
+  const mayExport = useMayExport();
   const fitted = `max-w-full object-contain ${isPiece ? 'max-h-[60vh] rounded-field' : 'max-h-full'}`;
   if (preview === 'image') return <img src={url} alt={label} onError={failed} className={fitted} data-kernel-shown="image" />;
   if (preview === 'video') return <video src={url} controls autoPlay={!isPiece} playsInline disablePictureInPicture controlsList="nodownload noremoteplayback" aria-label={label} onError={failed} className={fitted} data-kernel-shown="video" />;
   if (preview === 'audio') return <audio src={url} controls controlsList="nodownload noremoteplayback" aria-label={label} onError={failed} className="w-full max-w-lg" data-kernel-shown="audio" />;
   if (preview === 'text') return <PlainText blob={blob} />;
+  if (!mayExport) return <KernelNoticeView glyph={KERNEL_GLYPHS.fileText} title={text.say('kernel.viewer.noPreview')} />;
   return (
     <KernelNoticeView glyph={KERNEL_GLYPHS.fileText} title={text.say('kernel.viewer.noPreview')} body={text.say('kernel.web.downloadNote')}>
       <a href={url} download={name} data-kernel-action="download" className="btn-press inline-flex items-center justify-center gap-2 rounded-field px-6 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2" style={{ minHeight: 52, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)', border: '1px solid currentColor' }}>
@@ -150,12 +152,13 @@ export function KernelViewer({ library, entry, onDelete, onClose }: { readonly l
   const url = useBlobUrl(blob);
   const [isUnreadable, setIsUnreadable] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
+  const mayExport = useMayExport();
   const preview = blob === null || isUnreadable ? null : previewOf(mimeType, blob);
   const download = (): void => {
     setIsAsking(false);
     if (url !== null) save(url, name);
   };
-  const actions = preview === null || url === null ? null : <HeaderButton glyph={GLYPHS.downloadSimple} label={text.say('kernel.web.download')} onClick={() => setIsAsking(true)} data="download-shown" />;
+  const actions = !mayExport || preview === null || url === null ? null : <HeaderButton glyph={GLYPHS.downloadSimple} label={text.say('kernel.web.download')} onClick={() => setIsAsking(true)} data="download-shown" />;
   return (
     <ViewerFrame entry={entry} title={name} actions={actions} onDelete={onDelete} onClose={onClose}>
       <div className="grid min-h-0 flex-1 place-items-center overflow-hidden px-4 pb-4">

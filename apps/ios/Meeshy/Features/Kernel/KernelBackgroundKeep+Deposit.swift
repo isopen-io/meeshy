@@ -62,6 +62,8 @@ extension KernelBackgroundKeep {
     @discardableResult
     func deposit(_ batch: KernelKeepBatch, under pin: KernelDepositPin, for account: String) -> Task<Void, Never> {
         depositRuns[batch.id] = DepositRun(batch: batch, owner: account)
+        let underWay = KernelAddsUnderWay.shared
+        underWay.begin(batch.items, for: account)
         let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.deposit")
         let task = Task { [weak self, depositor] in
             let ending: @MainActor (KernelBackgroundKeep) -> Void
@@ -73,7 +75,12 @@ extension KernelBackgroundKeep {
                     ending = { $0.stopped(batch, rest: [], by: error) }
                 }
             } else {
-                let end = await depositor.deposit(batch.items, under: pin, for: account) { self?.released($0) }
+                let end = await depositor.deposit(batch.items, under: pin, for: account) { item in
+                    self?.released(item)
+                    underWay.settle(item.clientItemId)
+                }
+                underWay.withdraw(batch.items.filter { end.twins.contains($0.id) }.map(\.clientItemId))
+                underWay.stop(batch.items.map(\.clientItemId))
                 var rest = Array(batch.items.dropFirst(end.kept))
                 if !rest.isEmpty { rest[0].mayBeKept = end.isUnsure }
                 ending = { keeper in

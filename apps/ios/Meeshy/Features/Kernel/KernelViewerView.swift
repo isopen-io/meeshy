@@ -64,8 +64,10 @@ struct KernelViewerView: View {
     @ViewBuilder private var actions: some View {
         Button(KernelExportCopy.export, systemImage: "square.and.arrow.up") { exporting = KernelExport([entry], from: model, data: data) }
         Spacer()
-        Button(KernelHomeCopy.delete, systemImage: "trash", role: .destructive) { confirmsDelete = true }
-            .tint(MeeshyColors.error)
+        if !entry.isUnderWay {
+            Button(KernelHomeCopy.delete, systemImage: "trash", role: .destructive) { confirmsDelete = true }
+                .tint(MeeshyColors.error)
+        }
     }
 
     /// Supprimé, la visionneuse se ferme ; refusé, elle reste et dit pourquoi.

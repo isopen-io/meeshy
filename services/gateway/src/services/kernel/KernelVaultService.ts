@@ -92,6 +92,7 @@ import { requireCodeTrial, startCodeTrial, type KernelCodeProof, type KernelCode
 import { readCodeKind, readSetupKeys, servedCodeKind, type KernelCodeInput, type KernelCodeKind, type KernelSetupInput } from './kernel-setup-input';
 import { KernelServiceError, orAskAgain, refusalOrRetry, type KernelError } from './kernel-errors';
 import { attemptLost, attemptRead, releaseAttempt } from './kernel-attempt-release';
+import type { KernelExportRight } from './kernel-export-right';
 import { attemptRecordHash, hashKernelToken, newKernelToken } from './kernel-tokens';
 import { kernelLine, kernelTurns } from './kernel-turns';
 import { unlockGrant } from './kernel-unlock-grant';
@@ -129,7 +130,11 @@ export const KERNEL_MAX_PART_BYTES = 8 * 1024 * 1024;
  */
 const SUPPORTED_FOLDERS: readonly KernelKeptFolder[] = KERNEL_KEPT_FOLDERS;
 
-export type KernelStatus = KernelVaultStatus & { readonly supportedFolders: readonly KernelKeptFolder[] };
+export type KernelStatus = KernelVaultStatus & {
+  readonly supportedFolders: readonly KernelKeptFolder[];
+  /** Ce compte peut exporter hors du Kernel (#26949). Absent d'une passerelle plus ancienne : l'app n'offre rien. */
+  readonly mayExport: boolean;
+};
 
 type KernelVaultStatus =
   | { readonly state: 'NONE' }
@@ -169,6 +174,8 @@ export interface KernelVaultServiceOptions {
   readonly destroyAt?: number;
   readonly now?: () => Date;
   readonly depositsEnabled?: () => boolean;
+  /** Sans lui, personne n'exporte. */
+  readonly mayExport?: KernelExportRight;
 }
 
 export interface KernelSessionGrant extends KernelSession {
@@ -203,6 +210,7 @@ export class KernelVaultService {
   readonly destroyAt: number;
   private readonly now: () => Date;
   private readonly depositsEnabled: () => boolean;
+  private readonly mayExport: KernelExportRight;
   private readonly line = kernelLine();
   private readonly turns = kernelTurns();
 
@@ -213,13 +221,15 @@ export class KernelVaultService {
     this.destroyAt = options.destroyAt ?? KERNEL_DESTROY_AT;
     this.now = options.now ?? (() => new Date());
     this.depositsEnabled = options.depositsEnabled ?? kernelDepositsEnabled;
+    this.mayExport = options.mayExport ?? (async () => false);
   }
 
   // ── Lecture ────────────────────────────────────────────────────────────────
 
   /** `deposits` : ce client sait lire un dépôt ; les comptes sont ceux des lignes qu'IL recevrait. */
   async status(userId: string, deposits = false): Promise<KernelStatus> {
-    return { ...(await this.vaultStatus(userId, deposits)), supportedFolders: SUPPORTED_FOLDERS };
+    const [vault, mayExport] = await Promise.all([this.vaultStatus(userId, deposits), this.mayExport(userId)]);
+    return { ...vault, supportedFolders: SUPPORTED_FOLDERS, mayExport };
   }
 
   private async vaultStatus(userId: string, deposits: boolean): Promise<KernelVaultStatus> {
