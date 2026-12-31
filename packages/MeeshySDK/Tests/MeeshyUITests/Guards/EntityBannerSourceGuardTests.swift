@@ -43,6 +43,8 @@ final class EntityBannerSourceGuardTests: XCTestCase {
             "bandeau de parrainage de l'affiche du Jeu (`GameReferralBannerView`) : un objet du Jeu, dans le rectangle de sa mise en page",
         "apps/ios/Meeshy/Features/Main/Views/ConversationLayers/ConversationBodyStage.swift":
             "`ConversationErrorBanner` : bandeau d'ERREUR du fil, un message, pas la bannière d'une entité",
+        "apps/ios/Meeshy/Features/Main/Views/ConversationView+MessageRow.swift":
+            "`ConversationSearchBanner` : bandeau du COMPTE de résultats d'une recherche dans le fil, un message, pas la bannière d'une entité",
         "packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet.swift":
             "`ProfileCacheFallbackBanner` : bandeau d'ÉTAT du cache de la fiche, un message, pas la bannière d'une entité",
     ]
