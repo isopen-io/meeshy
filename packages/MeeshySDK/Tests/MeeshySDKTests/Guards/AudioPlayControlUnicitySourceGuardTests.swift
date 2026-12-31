@@ -31,7 +31,7 @@ final class AudioPlayControlUnicitySourceGuardTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/ConversationMediaGalleryView+Presentation.swift": "vidéo de la galerie",
         "apps/ios/Meeshy/Features/Main/Views/ConversationMediaGalleryView+ScenePage.swift": "scène de la galerie",
         "apps/ios/Meeshy/Features/Main/Views/ConversationMediaFilmstrip.swift": "vignette vidéo du ruban",
-        "apps/ios/Meeshy/Features/Main/Components/MediaHub/ConversationMediaHubCells.swift": "vignette vidéo de la médiathèque",
+        "packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyMediaGridRecipe.swift": "vignette vidéo de la grille commune : reconnaît la pastille de durée, ne joue rien",
         "apps/ios/Meeshy/Features/Main/Components/RecentMediaInlinePlayer.swift": "vidéo de la pellicule",
         "apps/ios/Meeshy/Features/Main/Components/ContentCard/ContentLinkCardMedia.swift": "vignette vidéo d'une carte",
         "apps/ios/Meeshy/Features/Main/Views/PostSceneMosaic.swift": "vignette vidéo de la mosaïque",
@@ -43,7 +43,7 @@ final class AudioPlayControlUnicitySourceGuardTests: XCTestCase {
         "apps/ios/Meeshy/Features/Profile/Faces/ProfilePublicationsGrid.swift": "MeeshyMediaTileBadge (durée)",
         "apps/ios/Meeshy/Features/Profile/Faces/ProfilePublicationTiles.swift": "MeeshyMediaTileBadge (durée)",
         "packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileInCommonMedia.swift": "MeeshyMediaTileBadge (durée)",
-        "apps/ios/Meeshy/Features/Kernel/KernelBrowseViews.swift": "compteur de durée",
+        "packages/MeeshySDK/Sources/MeeshyUI/Media/MediaDurationReveal.swift": "pastille de durée vidéo commune (MediaDurationPill)",
         "packages/MeeshySDK/Sources/MeeshyUI/Story/Controls/SoundDetailView.swift": "compteurs de lectures",
         // Ce qui n'est pas une lecture d'audio.
         "apps/ios/Meeshy/Features/Main/Views/PostSceneSoundHeader.swift": "arrêt de la SCÈNE (image et son), pas une lecture audio",
