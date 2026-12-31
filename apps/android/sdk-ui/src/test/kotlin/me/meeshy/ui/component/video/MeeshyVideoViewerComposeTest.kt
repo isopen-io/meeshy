@@ -340,4 +340,5 @@ class MeeshyVideoViewerComposeTest {
     }
 }
 
-private const val ABSENT_CLIP_FAILURE_MILLIS = 10_000L
+/** À l'heure réelle du fil du lecteur : une machine de CI chargée a dépassé dix secondes. L'attente cesse dès l'échec reçu. */
+private const val ABSENT_CLIP_FAILURE_MILLIS = 60_000L
