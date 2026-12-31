@@ -17,8 +17,10 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -45,6 +47,7 @@ class KernelPinPadSurfaceTest {
 
     private lateinit var root: View
     private val heard = mutableListOf<String>()
+    private val sent = mutableListOf<String>()
     private val announcer = AccessibilityAnnouncer(isScreenReaderActive = { true }, sink = { text, _ -> heard += text })
 
     private fun show(surface: DpSize, fontScale: Float = 1f, host: @Composable (@Composable () -> Unit) -> Unit = { it() }) = compose.setContent {
@@ -53,7 +56,7 @@ class KernelPinPadSurfaceTest {
             MeeshyTheme {
                 host {
                     Box(Modifier.size(surface)) {
-                        KernelPinPad(title = "Code", onSubmit = { _, _ -> }, modifier = Modifier.fillMaxSize(), announcer = announcer)
+                        KernelPinPad(title = "Code", onSubmit = { code, _ -> sent += code }, modifier = Modifier.fillMaxSize(), announcer = announcer)
                     }
                 }
             }
@@ -77,6 +80,36 @@ class KernelPinPadSurfaceTest {
         tap("Delete")
 
         assertThat(heard).containsExactly("Digit entered")
+    }
+
+    @Test
+    fun `a digit counts as soon as the finger lands, and only once`() {
+        show(FULL_SCREEN)
+
+        key("7").performTouchInput { down(center) }
+        compose.waitForIdle()
+        assertThat(heard).containsExactly("Digit entered")
+
+        key("7").performTouchInput { up() }
+        compose.waitForIdle()
+        assertThat(heard).containsExactly("Digit entered")
+    }
+
+    @Test
+    fun `fingers that overlap lose no digit`() {
+        show(FULL_SCREEN)
+        val centres = CODE.associateWith { key(it.toString()).fetchSemanticsNode().boundsInRoot.center }
+
+        compose.onRoot().performTouchInput {
+            CODE.forEachIndexed { index, digit ->
+                down(index, centres.getValue(digit))
+                if (index > 0) up(index - 1)
+            }
+            up(CODE.lastIndex)
+        }
+        compose.waitUntil(5_000) { sent.isNotEmpty() }
+
+        assertThat(sent).containsExactly(CODE)
     }
 
     @Test
@@ -131,6 +164,7 @@ class KernelPinPadSurfaceTest {
         val PHONE = DpSize(360.dp, 600.dp)
         val SMALL_SHEET = DpSize(360.dp, 320.dp)
         const val DOT_CENTRE = 7
+        const val CODE = "284917"
         val HOST = Color(0xFF00875A)
     }
 }

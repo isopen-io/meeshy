@@ -1,8 +1,9 @@
 import XCTest
 @testable import MeeshyUI
 
-/// **Quatre voix haptiques** (#25178, #25289) : l'impact doux du code du Kernel pour tout, la vibration d'échec pour une
-/// erreur ou un refus, et deux voix propres à l'enregistrement vocal — son début et sa fin.
+/// **Cinq voix haptiques** (#25178, #25289, #26929) : l'impact doux du code du Kernel pour tout, la vibration d'échec pour une
+/// erreur ou un refus, et deux voix propres à l'enregistrement vocal — son début et sa fin ;
+/// la touche d'un code, plus faible que sa réponse.
 final class HapticSignatureTests: XCTestCase {
 
     private static let recordingIntents: Set<HapticSignature.Intent> = [.recordingStarted, .recordingEnded]
@@ -20,18 +21,24 @@ final class HapticSignatureTests: XCTestCase {
         XCTAssertEqual(HapticSignature.of(.recordingEnded), .recordingEnd)
     }
 
+    func test_of_keyTap_isWeakerThanTheAnswerToTheCode() {
+        XCTAssertEqual(HapticSignature.of(.keyTap), .key)
+        XCTAssertLessThan(HapticFeedback.keyIntensity, 1)
+        XCTAssertGreaterThan(HapticFeedback.keyIntensity, 0)
+    }
+
     func test_of_everyOtherIntent_playsTheSoftImpactOfTheKernelCode() {
         let others = HapticSignature.Intent.allCases.filter {
-            $0 != .error && $0 != .warning && !Self.recordingIntents.contains($0)
+            $0 != .error && $0 != .warning && $0 != .keyTap && !Self.recordingIntents.contains($0)
         }
         XCTAssertEqual(others.count, 6)
         XCTAssertTrue(others.allSatisfy { HapticSignature.of($0) == .soft },
                       "envoi, réception, appui long, seuil : l'impact doux")
     }
 
-    func test_of_thereAreExactlyFourVoices() {
+    func test_of_thereAreExactlyFiveVoices() {
         XCTAssertEqual(Set(HapticSignature.Intent.allCases.map { "\(HapticSignature.of($0))" }),
-                       ["soft", "failure", "recordingStart", "recordingEnd"])
+                       ["soft", "key", "failure", "recordingStart", "recordingEnd"])
     }
 
     func test_of_recordingVoices_differFromEachOtherAndFromTheSoftImpact() {
