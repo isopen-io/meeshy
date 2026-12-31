@@ -63,6 +63,9 @@ describeWithMongod('le tableau de bord d’une personne', () => {
     await messages([[SALON, 1, 1], [SALON, 2, 3], [DIRECT, 4, 30], [DIRECT, 3, 26], [QUIET, 5, 300], [LEFT, 6, 2], [SALON, 1, 4, { deletedAt: ago(3) }]]);
     await prisma.community.create({ data: { id: id('e', 1), identifier: 'mshy_club', name: 'Le club', createdBy: PEER, isPrivate: true } as never });
     await prisma.communityMember.createMany({ data: [VIEWER, PEER].map((userId) => ({ communityId: id('e', 1), userId, isActive: true })) as never });
+    // #26931 — une communauté fermée (`deletedAt` daté) dont le LECTEUR est membre actif : jamais montrée ni comptée.
+    await prisma.community.create({ data: { id: id('e', 2), identifier: 'mshy_fermee', name: 'Fermée', createdBy: PEER, isPrivate: true, deletedAt: ago(24) } as never });
+    await prisma.communityMember.create({ data: { communityId: id('e', 2), userId: VIEWER, isActive: true } as never });
 
     app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
     app.decorate('prisma', prisma as never);
