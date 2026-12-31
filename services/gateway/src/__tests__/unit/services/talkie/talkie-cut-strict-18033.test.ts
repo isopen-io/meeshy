@@ -70,6 +70,41 @@ describe('la coupure du talkie sur le vrai CacheStore (#18033)', () => {
     await store.close();
   });
 
+  it('lecture partagée en panne (requireShared) : la lecture LÈVE au lieu de servir la copie locale', async () => {
+    redisSet.mockRejectedValue(new Error('ECONNREFUSED'));
+    redisGet.mockRejectedValue(new Error('ECONNREFUSED'));
+    const store = new RedisCacheStore('redis://localhost:6379');
+    // L’écriture rejetée garde la copie mémoire (#21670) : sans `requireShared`, cette instance la verrait.
+    await expect(cutTalkiesOnBlock(depsOn(store), { blockerId: 'a', blockedId: 'b', scope: 'talkie' })).rejects.toThrow();
+
+    await expect(readTalkieCut(store, 'b', 'a', { requireShared: true })).rejects.toThrow();
+    await store.close();
+  });
+
+  it('requireShared sans copie locale : redisGet en échec ⇒ la lecture LÈVE, jamais null', async () => {
+    redisGet.mockRejectedValue(new Error('ECONNREFUSED'));
+    const store = new RedisCacheStore('redis://localhost:6379');
+
+    await expect(readTalkieCut(store, 'b', 'a', { requireShared: true })).rejects.toThrow();
+    await store.close();
+  });
+
+  it('requireShared et Redis répond : la coupure partagée est lue', async () => {
+    redisGet.mockResolvedValue(String(AT));
+    const store = new RedisCacheStore('redis://localhost:6379');
+
+    expect(await readTalkieCut(store, 'b', 'a', { requireShared: true })).toBe(AT);
+    await store.close();
+  });
+
+  it('sans requireShared, une lecture en panne retombe sur la mémoire comme avant', async () => {
+    redisGet.mockRejectedValue(new Error('ECONNREFUSED'));
+    const store = new RedisCacheStore('redis://localhost:6379');
+
+    expect(await readTalkieCut(store, 'b', 'a')).toBeNull();
+    await store.close();
+  });
+
   it('sans Redis configuré : la mémoire fait foi, la coupure ne rejette pas', async () => {
     const previous = process.env.REDIS_URL;
     delete process.env.REDIS_URL;
