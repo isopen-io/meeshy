@@ -13,15 +13,15 @@ actor KernelStreamedContent {
     nonisolated let plainSize: Int
     nonisolated let mimeType: String
     nonisolated var partCount: Int { KernelCrypto.partCount(plainSize: plainSize) }
-    private let open: @Sendable (Int) async throws -> Data
-    private let isKept: @Sendable (Int) async -> Bool
+    private let open: @Sendable @concurrent (Int) async throws -> Data
+    private let isKept: @Sendable @concurrent (Int) async -> Bool
     private var held: [(index: Int, plain: Data)] = []
     private var reading: [Int: Task<Data, any Error>] = [:]
     private(set) var isClosed = false
 
     /// `open` rend une part en clair ; `isKept` dit si elle est déjà sur l'iPhone, scellée.
-    init(plainSize: Int, mimeType: String, isKept: @escaping @Sendable (Int) async -> Bool = { _ in false },
-         open: @escaping @Sendable (Int) async throws -> Data) {
+    init(plainSize: Int, mimeType: String, isKept: @escaping @Sendable @concurrent (Int) async -> Bool = { _ in false },
+         open: @escaping @Sendable @concurrent (Int) async throws -> Data) {
         self.plainSize = plainSize
         self.mimeType = mimeType
         self.isKept = isKept
