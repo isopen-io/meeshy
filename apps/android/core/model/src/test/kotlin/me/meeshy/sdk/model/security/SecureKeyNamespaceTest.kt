@@ -29,4 +29,10 @@ class SecureKeyNamespaceTest {
         assertThat(SecureKeyNamespace.bareKey("u1.jwt", "u1")).isEqualTo("jwt")
         assertThat(SecureKeyNamespace.bareKey("u2.jwt", "u1")).isNull()
     }
+
+    @Test
+    fun `owner names the account of a raw key, and nobody for a bare one`() {
+        assertThat(SecureKeyNamespace.owner(SecureKeyNamespace.compose("ada", "lock_c1"))).isEqualTo("ada")
+        assertThat(SecureKeyNamespace.owner("lock_c1")).isNull()
+    }
 }

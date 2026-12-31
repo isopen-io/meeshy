@@ -227,6 +227,9 @@ public actor SessionManager {
 
     // MARK: - Keychain Namespace Migration
 
+    /// Suivi du compte : posé à sa première session sur l'appareil, jamais retiré (`DeviceAccounts` s'y fie).
+    nonisolated static let namespaceMigrationKeyPrefix = "meeshy.keychain.namespaceMigration."
+
     /// One-time migration of legacy un-namespaced session keys to the per-user namespace.
     ///
     /// Must be called after login once `AuthManager.shared.currentUser` is set.
@@ -238,7 +241,7 @@ public actor SessionManager {
     public func migrateKeychainIfNeeded() async {
         guard let userId = await currentUserId() else { return }
 
-        let flagKey = "meeshy.keychain.namespaceMigration.\(userId)"
+        let flagKey = Self.namespaceMigrationKeyPrefix + userId
         guard !UserDefaults.standard.bool(forKey: flagKey) else { return }
 
         let knownPeers = UserDefaults.standard.stringArray(forKey: peerListKey) ?? []

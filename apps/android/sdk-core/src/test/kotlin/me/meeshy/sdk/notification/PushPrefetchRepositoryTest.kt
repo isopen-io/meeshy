@@ -17,6 +17,7 @@ import me.meeshy.sdk.conversation.MessageIngestPipeline
 import me.meeshy.sdk.conversation.MinimalMessageIngest
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.InMemoryOpenAccount
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageSender
@@ -300,8 +301,25 @@ class PushPrefetchRepositoryTest {
     }
 
     @Test
+    fun `a code set by another account does not keep this one's message out`() = runTest {
+        val account = InMemoryOpenAccount("ada")
+        val locks = InMemoryConversationLockStore(account = account).apply { setLock("c1", "1234") }
+        account.id = "me"
+        val s = Setup(locks = locks).also { it.serve(message("mon code est 4471")) }
+
+        s.repository.prefetch(push("new_message"))
+        assertThat(s.database.messageDao().find("m1")).isNull()
+
+        s.repository.prefetch(push("new_message").copy(recipientUserId = "me"))
+        assertThat(s.database.messageDao().find("m1")).isNotNull()
+    }
+
+    @Test
     fun `an unreadable lock writes nothing rather than risk a locked message`() = runTest {
-        val broken = mockk<ConversationLockStore> { every { isLocked(any()) } throws IllegalStateException("keystore") }
+        val broken = mockk<ConversationLockStore> {
+            every { forAccount(any()) } answers { self as ConversationLockStore }
+            every { isLockedOrUnknown(any()) } throws IllegalStateException("keystore")
+        }
         val s = Setup(locks = broken).also { it.serve(message("mon code est 4471")) }
 
         s.repository.prefetch(push("new_message"))

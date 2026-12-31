@@ -98,8 +98,8 @@ class KernelKeepListHostTest {
         override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?) =
             this.target.unlockStart(target, startLoginRequest, session).also { started.incrementAndGet() }
 
-        override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) =
-            run { holdFinish?.await() }.let { target.unlockFinish(loginId, finishLoginRequest, session, position) }.also { settled.incrementAndGet() }
+        override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?, recover: String?) =
+            run { holdFinish?.await() }.let { target.unlockFinish(loginId, finishLoginRequest, session, position, recover) }.also { settled.incrementAndGet() }
     }
 
     private val inner = KeepGateway()

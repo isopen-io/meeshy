@@ -61,12 +61,12 @@ class CallNamePrivacyTest {
 
     @Test
     fun `un coffre illisible tait tout hors de l application, et une entree abimee tait son chat partout`() {
-        val sealed = InMemorySecureStore(unlistable = true, unreadableKeys = setOf("lock_ranged", "kernel_ranged"))
+        val sealed = InMemorySecureStore(unlistable = true, unreadableKeys = setOf("me.lock_ranged", "me.kernel_ranged"))
         val broken = callNames(InMemoryConversationLockStore(MutableStateFlow(true), sealed))
         assertThat(broken.onScreen(group).peerName).isEqualTo(NEUTRAL)
         assertThat(broken.outsideApp("Alice", "ranged")).isEqualTo(NEUTRAL)
 
-        val lost = InMemorySecureStore(unlistable = true, unreadableKeys = setOf("lock_", "lock_x"))
+        val lost = InMemorySecureStore(unlistable = true, unreadableKeys = setOf("me.lock_", "me.lock_x"))
         assertThat(callNames(InMemoryConversationLockStore(MutableStateFlow(true), lost)).outsideApp("Alice", "x")).isEqualTo(NEUTRAL)
     }
 }

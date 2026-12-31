@@ -9,6 +9,7 @@ extension MeeshyApp {
         prepareProcess()
         // De nouveau : un réveil avant le premier déverrouillage n'a pas pu lire les codes.
         ReinstalledSessionGate().settle()
+        SharedLockHeirs.countAtLaunch()
         await wireNotificationToasts()
         await bootCaches()
         let bootSession = dependencies.storeRouter.current
@@ -220,6 +221,8 @@ extension MeeshyApp {
         launchSplash.reach(.session)
         await AuthManager.shared.checkExistingSession()
         hasCheckedSession = true
+        // #20764 — les codes communs d'avant se partagent AVANT toute connexion : un nouveau compte n'en reçoit rien.
+        if !UserDefaults.standard.bool(forKey: SharedLockInheritance.settledKey) { _ = ConversationLockManager.shared }
         // #18942 — une déconnexion faite hors ligne (ou app tuée pendant la sortie) se rejoue ici et au retour du réseau.
         PendingSessionClosureReplay.start()
         UILanguageOverride.cache(from: AuthManager.shared.currentUser?.systemLanguage)

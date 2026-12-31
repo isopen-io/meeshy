@@ -106,6 +106,9 @@ public class KernelVault(
     /** Les genres gardés à part, sous leur propre code (#26896). Après [deposits], qu'ils lisent. */
     public val apart: KernelApartFolders = KernelApartFolders(this, keptService, keptReader, crypto)
 
+    /** Les dossiers au code oublié (#26902). */
+    public val forgotten: KernelForgottenCode = KernelForgottenCode(this, service, crypto)
+
     /** L'assistant de création (#23918) : il vit autant que le coffre, jamais sur le disque. */
     public val setup: KernelSetupAssistant = KernelSetupAssistant(this)
     internal val owed = KernelOwedWithdrawals(this, service, depositPins)
@@ -255,6 +258,7 @@ public class KernelVault(
      * `lastTryAccepted` : l'avertissement du dernier essai vient d'être accepté ; sans lui, cet essai-là ne part pas
      * ([KernelUnlockOutcome.LastTry]).
      * [kept] : le code d'un genre gardé à part (#26896), jamais avec [category].
+     * [recover] : le code du KERNEL, redemandé pour ce dossier au code oublié (#26902) ; jamais avec les deux précédents.
      */
     public suspend fun unlock(
         code: String,
@@ -262,37 +266,38 @@ public class KernelVault(
         warmsRecents: Boolean = false,
         lastTryAccepted: Boolean = false,
         kept: KernelSeparateFolder? = null,
+        recover: KernelCodedFolder? = null,
     ): KernelUnlockOutcome {
         val opaque = opaque ?: return KernelUnlockOutcome.Failed(KernelProblem.UNAVAILABLE)
         if (isAway) return KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
         return working {
-            val target = category?.name ?: kept?.folder ?: VAULT
+            val folder = KernelCodedFolder.of(category, kept)
             val startedAt = epoch
             if (openVaults.isClosing) return@working KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
-            val session = if (target == VAULT) null else ring.session(clock())
+            val session = if (folder == null && recover == null) null else ring.session(clock())
+            if (recover != null) {
+                if (session == null || !ring.hasMasterKey()) return@working KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
+                forgotten.ask(recover)
+            }
             var granted: String? = null
             var opened = false
             moveDoor(KernelVaultDoor.Checking, category, kept)
             try {
                 // L'état se relit pendant le calcul du code : une lecture par ouverture, et rien ne part avant sa réponse.
                 val (held, login) = coroutineScope {
-                    val reading = async(start = CoroutineStart.UNDISPATCHED) { heldBack(lastTryAccepted) }
+                    val reading = async(start = CoroutineStart.UNDISPATCHED) { heldBack(folder, lastTryAccepted) }
                     val login = opaque.startLogin(code)
                     reading.await() to login
                 }
                 val position = if (held == null) alertPosition() else null
                 if (epoch != startedAt || isAway || !depositPins.isCurrent) return@working KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
                 if (held != null) return@working held
-                val check = KernelCodeCheck(service, opaque, code, target, session, position)
-                var passed = check.opened(login)
-                if (passed == null) {
-                    // L'essai est parti avec la panne : une ouverture entière se refait, une seule fois.
-                    if (epoch != startedAt || isAway) return@working refused(granted = null)
-                    passed = check.opened(opaque.startLogin(code)) ?: throw KernelServiceError.ServerSilent(retryAfterMs = null)
-                }
+                val check = KernelCodeCheck(service, opaque, code, folder?.target ?: VAULT, session, recover?.target, position)
+                val passed = check.passed(login) { epoch == startedAt && !isAway } ?: return@working refused(granted = null)
                 val grant = passed.grant
                 granted = grant.sessionToken.takeIf { it != session }
                 if (epoch != startedAt || isAway) return@working refused(granted)
+                if (recover != null) return@working recovered(grant, recover, startedAt, granted)
                 val exportKey = KernelBase64Url.decode(passed.exportKey) ?: return@working refused(granted, KernelProblem.GENERIC)
                 if (!exportKey.use { open(startedAt, grant, it, category, kept, announces = !warmsRecents) }) return@working refused(granted)
                 granted = null
@@ -305,7 +310,7 @@ public class KernelVault(
                 }
                 opened = publishIfInside(startedAt) {
                     moveDoor(KernelVaultDoor.reading(1, 1), category, kept)
-                    mutable.update(::afterRightCode)
+                    if (state.value.status?.countsCode(folder?.target) == true) mutable.update(::afterRightCode)
                 }
                 KernelUnlockOutcome.Opened
             } catch (error: KernelServiceError) {
@@ -322,13 +327,29 @@ public class KernelVault(
         }
     }
 
-    /** L'état se relit avant tout envoi de code, du coffre comme d'un dossier : un autre appareil a pu épuiser les essais (#26547). */
-    private suspend fun heldBack(lastTryAccepted: Boolean): KernelUnlockOutcome? {
-        val isRead = reread()
-        return KernelPhases.heldBack(state.value, isRead, lastTryAccepted)
+    /**
+     * Le code du Kernel est juste, redonné pour un dossier au code oublié : la session et tout ce qu'elle a ouvert restent. Un jeton
+     * neuf vient d'une passerelle qui ne connaît pas cette demande : il ne sert à rien ici.
+     */
+    private suspend fun recovered(grant: KernelSessionGrant, folder: KernelCodedFolder, startedAt: Int, granted: String?): KernelUnlockOutcome {
+        if (granted != null) return refused(granted, KernelProblem.FOLDER_NOT_RECOVERABLE)
+        publishIfInside(startedAt) {
+            KernelPhases.epochMs(grant.expiresAt)?.let(ring::touch)
+            mutable.update(::afterRightCode)
+        }
+        return forgotten.receive(grant, folder, startedAt)?.let(KernelUnlockOutcome::Failed) ?: KernelUnlockOutcome.Opened
     }
 
-    /** Un code juste a remis les essais à zéro : l'état lu juste avant l'envoi vaut toujours, rien ne se relit. */
+    /**
+     * L'état se relit avant tout envoi de code, du coffre comme d'un dossier : un autre appareil a pu épuiser les essais (#26547).
+     * Le code d'un dossier ne se compte pas (#26902) : il n'est jamais le dernier essai, mais une pause du Kernel le retient.
+     */
+    private suspend fun heldBack(folder: KernelCodedFolder?, lastTryAccepted: Boolean): KernelUnlockOutcome? {
+        val isRead = reread()
+        return KernelPhases.heldBack(state.value, isRead, lastTryAccepted || state.value.status?.countsCode(folder?.target) == false)
+    }
+
+    /** Le code juste du Kernel a remis les essais à zéro : l'état lu juste avant l'envoi vaut toujours, rien ne se relit. */
     private fun afterRightCode(state: KernelVaultState): KernelVaultState {
         val status = state.status?.afterRightCode() ?: return state
         return state.copy(status = status, phase = KernelPhases.phase(status, ring.isOpen(), clock()))
@@ -417,12 +438,9 @@ public class KernelVault(
                     key to deposits.read(grant, mk, mapOf(category.name to key))
                 }
             }
-            val added = key.use { ring.addCategory(startedAt, category, it, expiresAt, found.proven.values) }
-            if (!added) {
-                found.erase()
-                return false
+            return key.use {
+                openedFolder(startedAt, category, it, expiresAt, found).also { isIn -> if (isIn) forgotten.keepCopy(category.name, key, grant, startedAt) }
             }
-            return opened(startedAt, found) { it.copy(openedCategories = ring.openedCategories()) }
         }
         val wrappedMasterKey = grant.wrappedMasterKey ?: return false
         val (opened, keptKey, found) = handOver<Triple<Pair<ByteArray, Map<KernelCategory, ByteArray>>, ByteArray?, KernelDepositOpening>>(
@@ -435,6 +453,15 @@ public class KernelVault(
         return adopt(startedAt, grant, opened.first, opened.second, announces, keptKey, found)
     }
 
+    /** La clé d'un dossier de médias entre dans l'anneau, avec ce que [found] prouve de son dépôt. */
+    internal fun openedFolder(startedAt: Int, category: KernelCategory, key: ByteArray, expiresAt: Long?, found: KernelDepositOpening): Boolean {
+        if (!ring.addCategory(startedAt, category, key, expiresAt, found.proven.values)) {
+            found.erase()
+            return false
+        }
+        return opened(startedAt, found) { it.copy(openedCategories = ring.openedCategories()) }
+    }
+
     /** Un genre gardé à part : sa clé seule, sous HKDF(MK ‖ export_key). Aucun ajout n'y va, donc aucune clé de dépôt. */
     private suspend fun openSeparate(startedAt: Int, grant: KernelSessionGrant, exportKey: ByteArray, folder: KernelSeparateFolder, expiresAt: Long?): Boolean {
         val wrapped = grant.folders?.firstOrNull { it.folder == folder.folder }?.wrappedKey ?: return false
@@ -444,7 +471,10 @@ public class KernelVault(
                 KernelCrypto.ownCategoryWrappingKey(mk, exportKey, folder.folder).use { KernelCrypto.unwrapCategoryKey(wrapped, it, folder.folder) }
             }
         }
-        return key.use { ring.addSeparate(startedAt, folder, it, expiresAt) } && apart.opened(startedAt, folder)
+        return key.use {
+            (ring.addSeparate(startedAt, folder, it, expiresAt) && apart.opened(startedAt, folder))
+                .also { isIn -> if (isIn) forgotten.keepCopy(folder.folder, it, grant, startedAt) }
+        }
     }
 
     private fun folders(keys: Map<KernelCategory, ByteArray>, keptKey: ByteArray?): Map<String, ByteArray> =
@@ -496,7 +526,7 @@ public class KernelVault(
             return false
         }
         // L'anneau vient de repartir de rien : les genres à part redemandent leur code.
-        publishIfInside(startedAt) { apart.forget() }
+        publishIfInside(startedAt) { apart.forget(); forgotten.forget() }
         adoption.previous?.let(::revoke)
         return opened(startedAt, deposits) {
             it.copy(
@@ -543,7 +573,7 @@ public class KernelVault(
 
     /** Ce que l'ouverture a donné, sans toucher à l'assistant : une recréation de l'activité le retrouve à son étape. */
     private fun forgetOpened(): String? {
-        val token = synchronized(ring) { ring.forget().also { library.forget(); kept.forget(); apart.forget() } }
+        val token = synchronized(ring) { ring.forget().also { library.forget(); kept.forget(); apart.forget(); forgotten.forget() } }
         deposits.closed()
         grace.reset()
         mutable.update {
@@ -630,6 +660,7 @@ public class KernelVault(
             library.drop(KernelCategory.entries.toSet() - to)
             if (!keepsKept) kept.forget()
             apart.forget()
+            forgotten.forget()
         }
         mutable.update { it.copy(openedCategories = ring.openedCategories()) }
     }
@@ -712,19 +743,17 @@ public class KernelVault(
 
     /** Active (ou change) le code propre d'une catégorie : sa clé est ré-enveloppée sous HKDF(MK ‖ export_key). */
     public suspend fun setOwnCode(code: String, category: KernelCategory): Boolean =
-        reRegister(code, CATEGORY_CODE_CHANGED, kind = null) { masterKey, pose -> categoryKey(category).use { pose(KernelCodeDoor.category(category, it, masterKey)) } }
+        reRegister(code, CATEGORY_CODE_CHANGED, kind = null) { masterKey, pose -> categoryKey(category).use { pose(KernelCodeDoor.folder(category.name, it, masterKey)) } }
 
-    /** Le code d'un genre gardé à part (#26896), sous la clé qu'il a déjà. */
-    internal suspend fun setSeparateCode(code: String, folder: KernelSeparateFolder, key: ByteArray): Boolean =
-        reRegister(code, CATEGORY_CODE_CHANGED, kind = null) { masterKey, pose -> pose(KernelCodeDoor.separate(folder, key, masterKey)) }
+    /** Le code d'un dossier dont l'appelant tient la clé : un genre gardé à part (#26896), ou un code oublié (#26902). */
+    internal suspend fun setFolderCode(code: String, folder: String, key: ByteArray): Boolean =
+        reRegister(code, CATEGORY_CODE_CHANGED, kind = null) { masterKey, pose -> pose(KernelCodeDoor.folder(folder, key, masterKey)) }
 
     /** Retire le code propre : la catégorie hérite de nouveau du code du Kernel. */
-    public suspend fun removeOwnCode(category: KernelCategory): Boolean = removeOwnCode(category.name) { categoryKey(category) }
-
-    internal suspend fun removeSeparateCode(folder: KernelSeparateFolder, key: ByteArray): Boolean = removeOwnCode(folder.folder) { key.copyOf() }
+    public suspend fun removeOwnCode(category: KernelCategory): Boolean = removeFolderCode(category.name) { categoryKey(category) }
 
     /** [key] : une copie, effacée ici. */
-    private suspend fun removeOwnCode(folder: String, key: () -> ByteArray): Boolean = toTheEnd {
+    internal suspend fun removeFolderCode(folder: String, key: () -> ByteArray): Boolean = toTheEnd {
         working {
             try {
                 val token = session()
@@ -810,12 +839,13 @@ public class KernelVault(
         val response = service.codeStart(door.target, registration.request, token)
         val finished = opaque.finishRegistration(code, registration.state, response)
         val wrapped = (KernelBase64Url.decode(finished.exportKey) ?: throw KernelCodeNotProven()).use { withContext(crypto) { door.wrap(it) } }
+        val recoveryKey = door.recoveryKey(state.value.status?.epoch)
         val login = opaque.startLogin(code)
-        val proof = service.codeTrial(door.target, door.mode, finished.record, wrapped, login.request, token)
+        val proof = service.codeTrial(door.target, door.mode, finished.record, wrapped, login.request, token, recoveryKey)
             ?.let { withContext(crypto) { door.prove(it, code, login.state, opaque) } }
         // Sortir du Kernel pendant l'essai l'arrête là : l'ancien code reste.
         if (ring.session(clock()) != token) throw KernelServiceError.SessionRequired
-        withOwnEcho(reason) { origin -> service.codeFinish(door.target, door.mode, finished.record, wrapped, token, origin, proof, kind) }
+        withOwnEcho(reason) { origin -> service.codeFinish(door.target, door.mode, finished.record, wrapped, token, origin, proof, kind, recoveryKey) }
     }
 
     /** L'origine est attendue AVANT l'envoi (l'événement peut précéder la réponse) et retirée si la requête échoue. */

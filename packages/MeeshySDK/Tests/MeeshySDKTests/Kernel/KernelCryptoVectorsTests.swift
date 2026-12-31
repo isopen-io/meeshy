@@ -9,6 +9,9 @@ struct KernelCryptoVectorsTests {
 
     private struct Kek: Decodable { let target: String; let keyHex: String }
     private struct OwnCategory: Decodable { let masterKeyHex: String; let categoryExportKeyHex: String; let category: String; let keyHex: String }
+    private struct Recovery: Decodable {
+        let masterKeyHex: String; let folder: String; let epoch: Int; let wrappingKeyHex: String; let categoryKeyHex: String; let sealed: String
+    }
     private struct WrappedMaster: Decodable { let masterKeyHex: String; let kekTarget: String; let sealed: String }
     private struct WrappedCategory: Decodable { let categoryKeyHex: String; let category: String; let wrappingKeyHex: String; let sealed: String }
     private struct WrappedItem: Decodable { let dekHex: String; let clientItemId: String; let categoryKeyHex: String; let sealed: String }
@@ -26,6 +29,7 @@ struct KernelCryptoVectorsTests {
         let exportKeyHex: String
         let kek: [Kek]
         let ownCategoryWrappingKey: OwnCategory
+        let recoveryKey: Recovery
         let wrappedMasterKey: WrappedMaster
         let wrappedCategoryKey: WrappedCategory
         let wrappedItemKey: WrappedItem
@@ -68,6 +72,22 @@ struct KernelCryptoVectorsTests {
         let v = try Self.load().ownCategoryWrappingKey
         let key = KernelCrypto.ownCategoryWrappingKey(masterKey: Self.key(v.masterKeyHex), categoryExportKey: Self.bytes(v.categoryExportKeyHex), category: v.category)
         #expect(Self.hex(key) == v.keyHex)
+    }
+
+    @Test func recoveryKey_matchesTheOtherClients_andOpensForItsFolderAndEpochOnly() throws {
+        let v = try Self.load().recoveryKey
+        let masterKey = Self.key(v.masterKeyHex)
+        #expect(Self.hex(try KernelCrypto.recoveryWrappingKey(masterKey: masterKey, folder: v.folder)) == v.wrappingKeyHex)
+        #expect(Self.hex(try KernelCrypto.openRecoveryKey(v.sealed, masterKey: masterKey, folder: v.folder, epoch: v.epoch)) == v.categoryKeyHex)
+
+        let mine = try KernelCrypto.sealRecoveryKey(Self.key(v.categoryKeyHex), masterKey: masterKey, folder: v.folder, epoch: v.epoch)
+        #expect(mine.count == 80)
+        #expect(Self.hex(try KernelCrypto.openRecoveryKey(mine, masterKey: masterKey, folder: v.folder, epoch: v.epoch)) == v.categoryKeyHex)
+
+        #expect(throws: KernelCrypto.Failure.authentication) { try KernelCrypto.openRecoveryKey(v.sealed, masterKey: masterKey, folder: "IMAGE", epoch: v.epoch) }
+        #expect(throws: KernelCrypto.Failure.authentication) { try KernelCrypto.openRecoveryKey(v.sealed, masterKey: masterKey, folder: v.folder, epoch: v.epoch + 1) }
+        #expect(throws: KernelCrypto.Failure.authentication) { try KernelCrypto.openRecoveryKey(v.sealed, masterKey: KernelCrypto.randomKey(), folder: v.folder, epoch: v.epoch) }
+        #expect(throws: KernelCrypto.Failure.authentication) { try KernelCrypto.unwrapCategoryKey(v.sealed, with: masterKey, category: v.folder) }
     }
 
     @Test func keysSealedElsewhere_openHere() throws {

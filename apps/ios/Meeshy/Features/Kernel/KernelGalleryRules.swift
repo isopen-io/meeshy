@@ -13,8 +13,8 @@ nonisolated enum KernelGalleryRule {
     /// Les natures qu'une page plein écran sait montrer ; un document garde sa visionneuse.
     static let kinds: [KernelCategory] = [.image, .video, .audio]
 
-    /// Une page voisine se prépare d'avance si elle est légère : une longue vidéo ne se télécharge pas parce qu'on a
-    /// ouvert la photo d'à côté.
+    /// Une page voisine se prépare d'avance si elle est légère à ouvrir : une longue vidéo ne se télécharge pas parce qu'on
+    /// a ouvert la photo d'à côté, mais ses deux bouts suffisent à la montrer prête (#26933).
     static let neighborLimit = 16 * 1_048_576
 
     static func shows(category: KernelCategory, mimeType: String) -> Bool {
@@ -29,8 +29,16 @@ nonisolated enum KernelGalleryRule {
         return kinds.filter { readable($0) && mode($0) == .inherited }
     }
 
-    static func loads(isActive: Bool, distance: Int, plainSize: Int) -> Bool {
-        isActive || (abs(distance) <= 1 && plainSize <= neighborLimit)
+    static func loads(isActive: Bool, distance: Int, openingSize: Int) -> Bool {
+        isActive || (abs(distance) <= 1 && openingSize <= neighborLimit)
+    }
+
+    /// Ce qu'il faut lire pour ouvrir la page : une vidéo se lit à mesure, le reste s'ouvre en entier.
+    static func openingSize(mimeType: String, plainSize: Int) -> Int {
+        guard mimeType.hasPrefix("video/") else { return plainSize }
+        return KernelStreamedContent.ends(plainSize: plainSize).reduce(0) { total, part in
+            total + min(KernelCrypto.partPlainSize, plainSize - part * KernelCrypto.partPlainSize)
+        }
     }
 
     /// Où l'on se retrouve quand la page courante quitte le lot : la suivante, sinon la précédente ; `nil`, plus rien.

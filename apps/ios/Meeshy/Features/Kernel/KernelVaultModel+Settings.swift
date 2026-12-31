@@ -33,8 +33,9 @@ extension KernelVaultModel {
     /// `door` : ce que ce code ouvre, sous la clé maîtresse en mémoire.
     func setCode(_ code: String, kind: KernelCodeKind? = nil, reason: String, door: (SymmetricKey) throws -> KernelCodeDoor) async -> Bool {
         guard let opaque else { return false }
+        let epoch = status?.epoch
         return await post(reason: reason) { mk, token in
-            try await .own(code, kind: kind, door: try door(mk), session: token, service: self.service, opaque: opaque)
+            try await .own(code, kind: kind, door: try door(mk), epoch: epoch, session: token, service: self.service, opaque: opaque)
         }
     }
 

@@ -137,7 +137,7 @@ describe('l’état servi', () => {
   test('la forme du code absente garde la bascule ; un dossier inconnu ne rend pas l’état illisible', () => {
     const status = decodeStatus({ state: 'ACTIVE', ready: true, categories: [{ category: 'IMAGE', mode: 'OWN_CODE', itemCount: 3 }, { category: 'HOLOGRAM' }] });
     expect(status.codeKind).toBeNull();
-    expect(status.categories).toEqual([{ category: 'IMAGE', mode: 'OWN_CODE', itemCount: 3 }]);
+    expect(status.categories).toEqual([{ category: 'IMAGE', mode: 'OWN_CODE', itemCount: 3, recoverable: null }]);
     expect(decodeStatus({ state: 'ACTIVE', codeKind: 'digits' }).codeKind).toBe('digits');
   });
 

@@ -3,6 +3,7 @@ package me.meeshy.core.kernel
 /**
  * Miroir Kotlin de la loi partagée `packages/shared/utils/kernel-attempt-policy.ts` (et de `KernelAttemptPolicy.swift`).
  * La passerelle APPLIQUE l'échelle (elle seule compte les essais) ; l'app ne fait que l'AFFICHER.
+ * Seul le code du Kernel se compte ; celui d'un dossier, faux ou juste, ne touche pas à l'échelle (#26902).
  * Vecteurs communs : `packages/shared/fixtures/kernel-attempt-policy.vectors.json`.
  */
 public object KernelAttemptPolicy {

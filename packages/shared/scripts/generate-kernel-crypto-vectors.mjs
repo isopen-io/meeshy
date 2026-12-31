@@ -33,6 +33,10 @@ const categoryKey = filled(0x22, 32);
 const dek = filled(0x33, 32);
 const categoryExportKey = filled(9, 64);
 const ownWrapping = hkdf(Buffer.concat([masterKey, categoryExportKey]), 'ck-own:DOCUMENT');
+// La copie de la clé d'un dossier à code propre, que le code du Kernel suffit à rouvrir (#26902) : une clé dérivée de MK
+// seule, et des données associées qui nomment le dossier et l'époque.
+const recoveryEpoch = 3;
+const recoveryWrapping = hkdf(masterKey, 'ck-recovery:DOCUMENT');
 
 // La forme que JSONEncoder() de Swift écrit : `addedAt` en secondes depuis le 2001-01-01,
 // `thumbnail` en base64 STANDARD, les absents omis.
@@ -69,6 +73,14 @@ const vectors = {
     categoryExportKeyHex: hex(categoryExportKey),
     category: 'DOCUMENT',
     keyHex: hex(ownWrapping),
+  },
+  recoveryKey: {
+    masterKeyHex: hex(masterKey),
+    folder: 'DOCUMENT',
+    epoch: recoveryEpoch,
+    wrappingKeyHex: hex(recoveryWrapping),
+    categoryKeyHex: hex(categoryKey),
+    sealed: b64url(seal(recoveryWrapping, categoryKey, `ck-recovery:DOCUMENT:${recoveryEpoch}:v1`, nonce(7))),
   },
   wrappedMasterKey: { masterKeyHex: hex(masterKey), kekTarget: 'VAULT', sealed: b64url(seal(kekVault, masterKey, 'mk:v1', nonce(1))) },
   wrappedCategoryKey: { categoryKeyHex: hex(categoryKey), category: 'IMAGE', wrappingKeyHex: hex(masterKey), sealed: b64url(seal(masterKey, categoryKey, 'ck:IMAGE:v1', nonce(2))) },

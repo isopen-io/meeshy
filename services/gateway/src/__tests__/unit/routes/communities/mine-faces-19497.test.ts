@@ -32,7 +32,7 @@ const membership = (id: string, role: string) => ({
   id: `m-${id}`,
   userId: VIEWER,
   role,
-  isActive: true,
+  leftAt: null,
   community: {
     id,
     name: `Communauté ${id}`,
@@ -40,7 +40,7 @@ const membership = (id: string, role: string) => ({
     avatar: null,
     isPrivate: false,
     joinLinkPausedAt: null,
-    isActive: true,
+    deletedAt: null,
     createdAt: CREATED_AT,
   },
 });

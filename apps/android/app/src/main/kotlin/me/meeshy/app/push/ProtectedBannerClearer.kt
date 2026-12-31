@@ -27,6 +27,9 @@ import timber.log.Timber
  * Un chat qui reçoit un code retire du tiroir les bannières posées avant lui (iOS `purgeDeliveredBanners`, #26800) : elles
  * portent encore le nom, le visage, le texte et leurs boutons. Une bannière neutre reste. Relu à chaque départ de l'app : le
  * code posé juste avant qu'elle ne meure s'applique aussi.
+ *
+ * Chaque bannière se juge chez le compte à qui elle est (#20764) : le code d'un compte ne retire pas celle d'un autre, pour le
+ * même chat. Une bannière qui ne nomme personne part dès qu'un compte a verrouillé son chat.
  */
 internal class ProtectedBannerClearer(
     private val locks: ConversationLockStore,
@@ -40,15 +43,20 @@ internal class ProtectedBannerClearer(
     fun start(scope: CoroutineScope): Job = scope.launch {
         flow { emitAll(locks.lockedConversationIdsFlow) }
             .catch { Timber.w(it, "Conversation locks unreadable, posted banners kept as they are") }
-            .collect { protectedIds -> if (protectedIds.isNotEmpty()) runCatching { clear(protectedIds) } }
+            .collect { runCatching(::clear) }
     }
 
-    private fun clear(protectedIds: Set<String>) {
+    private fun clear() {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.activeNotifications
             .filterNot { it.notification.extras.getBoolean(ConversationBannerExtra.SEALED_KEY) || it.isGroupSummary() }
-            .filter { conversationOf(it) in protectedIds }
+            .filter(::isProtected)
             .forEach { manager.cancel(it.tag, it.id) }
+    }
+
+    private fun isProtected(posted: StatusBarNotification): Boolean {
+        val account = posted.notification.extras.getString(ConversationBannerExtra.ACCOUNT_KEY)
+        return conversationOf(posted)?.let(locks.forAccount(account)::isLocked) ?: false
     }
 
     /**

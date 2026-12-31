@@ -86,7 +86,7 @@ final class GroupCallMeshCoordinator: ObservableObject, GroupCallMeshProviding {
         samplingInterval: Duration = .milliseconds(400),
         primaryVideoCeiling: @escaping @MainActor (CallVideoBudget?) -> Void = { CallManagerHost.shared.manager?.builtWebRTCService?.setGroupVideoCeiling($0) },
         systemCallName: @escaping @MainActor (String) -> Void = { name in CallManagerHost.shared.manager.map { CallKitCallName.report(name, on: $0) } },
-        isInKernel: @escaping @MainActor (String) -> Bool = { ConversationLockManager.shared.mayBeInKernel($0) }
+        isInKernel: @escaping @MainActor (String) -> Bool = { CallAddresseeLocks.shared.mayBeInKernel($0) }
     ) {
         self.linkFactory = linkFactory
         self.signaling = signaling

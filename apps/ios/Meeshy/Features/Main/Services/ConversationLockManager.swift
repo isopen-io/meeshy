@@ -1,15 +1,13 @@
 import Foundation
 import Combine
-import CommonCrypto
-import CryptoKit
 import Intents
-import LocalAuthentication
-import Security
 import UIKit
 import MeeshySDK
 
 // MARK: - Le gestionnaire
 
+/// **Les codes de chats du compte ouvert** (#20764). Chaque compte de l'appareil a son `ConversationLockSpace` ; celui que
+/// lisent les écrans est toujours celui du compte ouvert, sans que rien ait à le recharger.
 @MainActor
 final class ConversationLockManager: ObservableObject, ConversationLockGating, ConversationLockProbing, KernelConversationProbing {
     // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466, isolation MainActor par
@@ -18,11 +16,11 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     // Garde : MainActorDeinitSourceGuardTests / MeeshyUIDeinitSourceGuardTests.
     nonisolated deinit {}
     static let shared = ConversationLockManager(
-        contentLockMirror: UserDefaults(suiteName: UserPreferencesManager.appGroupSuiteName),
-        contentLockMirrorFile: NSELockedConversationMirror.fileURL(
-            inContainer: FileManager.default.containerURL(
+        mirror: ConversationLockMirror(
+            container: FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: UserPreferencesManager.appGroupSuiteName
-            )
+            ),
+            sharedDefaults: UserDefaults(suiteName: UserPreferencesManager.appGroupSuiteName)
         ),
         purgeDeliveredBanners: { conversationId in
             NotificationActionHandler.removeDeliveredBanners(forThreadOf: .conversation(id: conversationId))
@@ -34,57 +32,17 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// Durée de vie d'une ouverture autorisée et pas encore consommée.
     static let openingPassLifetime: TimeInterval = 60
 
-    @Published private(set) var lockedConversationIds: Set<String> = []
-    private var knownMasterPin: Bool?
-    private var knownBiometricUnlock: Bool?
-
-    private let vault: ConversationLockVault
-    private let defaults: UserDefaults
-    private let biometrics: BiometricUnlocking
-    private let iterations: Int
-    private let now: () -> Date
-    /// #11387 — le jeu COMPLET des conversations verrouillées, miroité dans
-    /// l'App Group pour l'extension de notification (le cliché de la liste
-    /// n'en couvre que les pages chargées). `nil` : aucun miroir (tests).
-    /// La clé `UserDefaults` est le renfort des versions antérieures ; le
-    /// FICHIER est ce que l'extension lit d'abord (#12655).
-    private let contentLockMirror: UserDefaults?
-    private let contentLockMirrorFile: URL?
-    /// #11387 — verrouiller retire du Centre de notifications les bannières
-    /// DÉJÀ délivrées de la conversation : elles montraient son contenu.
-    private let purgeDeliveredBanners: @MainActor (String) -> Void
-    /// #12655 — `.standard` ne se lit pas tant que les données protégées sont
-    /// indisponibles (lancement en arrière-plan avant le premier déverrouillage,
-    /// ou appareil verrouillé) : une liste lue alors est VIDE sans le dire.
-    private let isProtectedDataAvailable: @MainActor () -> Bool
-    /// La liste persistée a-t-elle été lue, données protégées disponibles ?
-    /// Tant que non, rien ne la réécrit.
-    private var hasLoadedLockedIds = false
-    /// La liste en mémoire vient-elle d'une LECTURE (liste persistée ou
-    /// miroir) ? Tant que non, toute conversation peut être sous PIN.
-    private var knowsLockedIds = false
-    /// Où s'annonce `.conversationContentLocksDidChange`.
-    private let notificationCenter: NotificationCenter
-    /// Les comptes que l'appareil peut rouvrir sans mot de passe.
-    private let keptAccountIds: @MainActor () -> Set<String>
+    private let device: ConversationLockDevice
+    private let inheritance: SharedLockInheritance
     /// Le compte ouvert, connu avant que son profil soit lu.
     private let account: @MainActor () -> String?
-
-    private let masterPinKey = ConversationLockKey.masterPin
-    private let lockKeyPrefix = ConversationLockKey.lockPrefix
-    private let throttleSuffix = ConversationLockKey.throttleSuffix
-    private let biometricStateKey = ConversationLockKey.biometricState
-    private let lockedIdsDefaultsKey = "meeshy.lockedConversationIds"
-    private let kernelIdsKey = ConversationLockKey.kernelIds
-    private let protectedCodeKey = ConversationLockKey.protectedCode
-    /// Premier niveau vide : pas encore lu.
-    private var knownProtectedCode: ConversationPinCredential??
-    /// Une app ou un serveur sans Kernel n'y tient aucun chat : ils restent protégés par leur code.
-    private let hasKernel: @MainActor () -> Bool
-    /// Le chat rangé, et les comptes qui l'ont rangé.
-    private var knownKernelOwners: KernelShelfOwnership.Owners?
-
-    private var openingPasses: [String: Date] = [:]
+    /// Où s'annonce `.conversationContentLocksDidChange`.
+    private let notificationCenter: NotificationCenter
+    /// Ce que les écrans observent : l'espace qu'ils lisent va changer.
+    @Published private var revision = 0
+    private var spaces: [String: ConversationLockSpace] = [:]
+    /// Ce qui se lit quand personne n'est connecté. Refait dès qu'un compte change quelque chose.
+    private var unclaimedSpace: ConversationLockSpace?
     private var cancellables = Set<AnyCancellable>()
 
     init(
@@ -93,66 +51,62 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         biometrics: BiometricUnlocking = DeviceBiometricUnlocker(),
         iterations: Int = ConversationPinCredential.defaultIterations,
         now: @escaping () -> Date = { Date() },
-        contentLockMirror: UserDefaults? = nil,
-        contentLockMirrorFile: URL? = nil,
+        mirror: ConversationLockMirror = ConversationLockMirror(container: nil, sharedDefaults: nil),
         purgeDeliveredBanners: @escaping @MainActor (String) -> Void = { _ in },
         isProtectedDataAvailable: @escaping @MainActor () -> Bool = { UIApplication.shared.isProtectedDataAvailable },
         hasKernel: @escaping @MainActor () -> Bool = { KernelEntryAvailability.known() != .absent },
         notificationCenter: NotificationCenter = .default,
-        keptAccountIds: @escaping @MainActor () -> Set<String> = {
-            Set(AuthManager.shared.savedAccounts.map(\.id).filter { AuthManager.shared.hasPreservedSession(for: $0) })
-        },
+        knownAccounts: @escaping @MainActor () -> Set<String>? = { DeviceAccounts.known() },
         account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId }
     ) {
-        self.vault = vault
-        self.hasKernel = hasKernel
-        self.defaults = defaults
-        self.biometrics = biometrics
-        self.iterations = iterations
-        self.now = now
-        self.contentLockMirror = contentLockMirror
-        self.contentLockMirrorFile = contentLockMirrorFile
-        self.purgeDeliveredBanners = purgeDeliveredBanners
-        self.isProtectedDataAvailable = isProtectedDataAvailable
+        device = ConversationLockDevice(
+            vault: vault, defaults: defaults, biometrics: biometrics, iterations: iterations, now: now, mirror: mirror,
+            purgeDeliveredBanners: purgeDeliveredBanners, isProtectedDataAvailable: isProtectedDataAvailable, hasKernel: hasKernel
+        )
+        inheritance = SharedLockInheritance(device: device, knownAccounts: knownAccounts, account: account)
         self.notificationCenter = notificationCenter
-        self.keptAccountIds = keptAccountIds
         self.account = account
-        loadLockedIds()
+        if space.knowsLockedIds { announceContentLocks() }
         wireProtectedDataReload(notificationCenter)
         wireAuthLogoutHook()
         wireOpenedAccountHook()
     }
 
-    convenience init(secrets: ConversationLockSecrets) {
-        self.init(vault: SecretsConversationLockVault(secrets: secrets))
+    // MARK: - L'espace de chaque compte
+
+    private var space: ConversationLockSpace { space(of: account()) }
+
+    private func space(of account: String?) -> ConversationLockSpace {
+        if let account, let known = spaces[account] { return known }
+        if account == nil, let unclaimedSpace, unclaimedSpace.knowsLockedIds { return unclaimedSpace }
+        inheritance.settle()
+        let opened = ConversationLockSpace(
+            account: account, device: device, inheritance: inheritance,
+            willChange: { [weak self] in self?.revision += 1 },
+            announce: { [weak self] in self?.announceContentLocks() }
+        )
+        if let account { spaces[account] = opened } else { unclaimedSpace = opened }
+        return opened
     }
 
-    /// Le PIN maître est-il posé ? Lu au trousseau au PREMIER besoin (#11558) :
-    /// le gestionnaire est construit pendant le rendu des premières lignes de
-    /// la liste, et la valeur ne sert qu'au geste de verrouillage et aux Réglages.
-    var masterPinConfigured: Bool {
-        if let knownMasterPin { return knownMasterPin }
-        let configured = vault.read(masterPinKey) != nil
-        knownMasterPin = configured
-        return configured
+    /// Ce compte n'existe plus : ses codes quittent l'appareil. Une déconnexion ou un retrait les gardent. `false` : ce n'est
+    /// pas fait, à reprendre. Héritier de codes communs qui restent à remettre, il en recevrait encore sa copie.
+    @discardableResult
+    func forgetDeletedAccount(_ deleted: String) -> Bool {
+        inheritance.settle()
+        guard !inheritance.mayStillServe(deleted), let keys = device.vault.accounts() else { return false }
+        keys.filter { ConversationLockKey.account(of: $0) == deleted }.forEach { device.vault.delete($0) }
+        device.defaults.removeObject(forKey: ConversationLockDevice.lockedIdsKey(deleted))
+        device.mirror.write([], for: deleted)
+        revision += 1
+        spaces[deleted] = nil
+        announceContentLocks()
+        return device.vault.accounts()?.contains { ConversationLockKey.account(of: $0) == deleted } == false
     }
 
-    /// La biométrie est-elle activée ? Même lecture paresseuse que le PIN maître.
-    var biometricUnlockEnabled: Bool {
-        if let knownBiometricUnlock { return knownBiometricUnlock }
-        let enabled = vault.read(biometricStateKey) != nil
-        knownBiometricUnlock = enabled
-        return enabled
-    }
-
-    private func noteMasterPin(_ configured: Bool) {
-        objectWillChange.send()
-        knownMasterPin = configured
-    }
-
-    private func noteBiometricUnlock(_ enabled: Bool) {
-        objectWillChange.send()
-        knownBiometricUnlock = enabled
+    private func announceContentLocks() {
+        unclaimedSpace = nil
+        notificationCenter.post(name: .conversationContentLocksDidChange, object: nil)
     }
 
     /// La liste se relit dès que les données protégées le deviennent : un
@@ -170,8 +124,9 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     }
 
     private func protectedDataMayBeAvailable() {
-        guard !hasLoadedLockedIds else { return }
-        loadLockedIds()
+        inheritance.settle()
+        spaces.values.forEach { $0.load() }
+        unclaimedSpace?.load()
     }
 
     /// P7-11 — pattern calqué sur `FeedbackToastManager.wireAuthLogoutHook` :
@@ -187,52 +142,50 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
             .store(in: &cancellables)
     }
 
-    /// Ce que le Kernel range se lit pour le compte ouvert : il change avec lui.
+    /// Un autre compte s'ouvre : ses codes sont les siens, et rien de ce que le précédent avait ouvert ne le reste.
     private func wireOpenedAccountHook() {
         KernelBackgroundKeep.activeAccounts()
             .dropFirst()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.announceContentLocks() }
+            .sink { [weak self] _ in self?.openedAccountDidChange() }
             .store(in: &cancellables)
+    }
+
+    private func openedAccountDidChange() {
+        revision += 1
+        inheritance.settle()
+        sessionDidExit()
+        announceContentLocks()
     }
 
     /// Une session vient de se fermer ou d'être quittée : la suivante ne trouve aucune ouverture déjà accordée. **Les
     /// verrous, eux, ne partent avec aucune session**, pas même la dernière que l'appareil garde (#26829) : se reconnecter
     /// par un code reçu par e-mail, téléphone en main, ne doit pas rendre les chats protégés sans leur code. Seul un code
-    /// les lève. Les ranger par compte est #20764.
+    /// les lève. Ils attendent leur compte dans son espace (#20764).
     func sessionDidExit() {
-        openingPasses.removeAll()
+        spaces.values.forEach { $0.closeOpenings() }
         notificationCenter.post(name: .conversationLockSessionDidExit, object: nil)
     }
 
-    // MARK: - Master PIN (6 digits)
+    // MARK: - Le PIN principal (6 chiffres)
 
-    func hasMasterPin() -> Bool {
-        vault.read(masterPinKey) != nil
-    }
+    /// Le PIN principal est-il posé ? Lu au trousseau au PREMIER besoin (#11558).
+    var masterPinConfigured: Bool { space.masterPinConfigured }
+
+    func hasMasterPin() -> Bool { space.hasMasterPin() }
 
     /// `false` : rien n'est écrit — aucun PIN maître à la création, l'ancien
     /// gardé au changement.
     @discardableResult
-    func setMasterPin(_ pin: String) -> Bool {
-        guard store(pin, under: masterPinKey) else { return false }
-        noteMasterPin(true)
-        return true
-    }
+    func setMasterPin(_ pin: String) -> Bool { space.setMasterPin(pin) }
 
-    func attemptMasterPin(_ pin: String) -> PinAttemptOutcome {
-        attempt(pin, against: masterPinKey)
-    }
+    func attemptMasterPin(_ pin: String) -> PinAttemptOutcome { space.attemptMasterPin(pin) }
 
-    func verifyMasterPin(_ pin: String) -> Bool {
-        attemptMasterPin(pin) == .granted
-    }
+    func verifyMasterPin(_ pin: String) -> Bool { attemptMasterPin(pin) == .granted }
 
     /// Le PIN maître peut-il partir ? Seulement quand la liste LUE ne tient
     /// aucun verrou : inconnue, elle ne dit pas qu'aucun code n'en dépend.
-    var offersMasterPinRemoval: Bool {
-        knowsLockedIds && lockedConversationIds.isEmpty
-    }
+    var offersMasterPinRemoval: Bool { space.offersMasterPinRemoval }
 
     /// Supprime le master PIN, si `offersMasterPinRemoval`. `false` : un
     /// verrou en dépend, ou la liste ne dit pas encore qu'aucun n'en dépend.
@@ -246,32 +199,35 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// Supprime le master PIN sans condition, une fois qu'aucun verrou n'en
     /// dépend (`removeMasterPin`). La biométrie, autorisée par lui, part avec
     /// lui, et le code de recherche, que lui seul sait retirer une fois oublié.
-    func forceRemoveMasterPin() {
-        erase(masterPinKey)
-        noteMasterPin(false)
-        removeProtectedCode()
-        disableBiometricUnlock()
-    }
+    func forceRemoveMasterPin() { space.forceRemoveMasterPin() }
 
-    // MARK: - Per-conversation PIN (4 digits)
+    // MARK: - Le code de chaque chat (4 chiffres)
 
-    /// La conversation est-elle sous PIN ? La liste LUE fait foi. Tant
-    /// qu'elle est inconnue (#12655), le code que le trousseau tient pour la
-    /// conversation la verrouille aussi : la rangée, l'aperçu, le balayage,
-    /// l'ouverture et la porte du routeur ne traitent jamais en ouverte une
-    /// conversation dont le PIN existe.
-    func isLocked(_ conversationId: String) -> Bool {
-        lockedConversationIds.contains(conversationId)
-            || (!knowsLockedIds && vault.read(lockKey(conversationId)) != nil)
-    }
+    /// La liste des chats protégés du compte ouvert, telle qu'elle est en mémoire.
+    var lockedConversationIds: Set<String> { space.lockedConversationIds }
+
+    /// La conversation est-elle sous PIN ? La rangée, l'aperçu, le balayage, l'ouverture et la porte du routeur ne traitent
+    /// jamais en ouverte une conversation dont le PIN existe.
+    func isLocked(_ conversationId: String) -> Bool { space.isLocked(conversationId) }
 
     /// **La conversation PEUT-elle être sous PIN ?** (#12655) Avant que la
     /// liste des verrous soit lue (données protégées indisponibles, miroir
     /// illisible ou absent), oui, toute conversation : ce qui écrit dans une
     /// conversation depuis l'écran verrouillé se refuse (fail-closed). Une fois
     /// lue, seules les conversations de la liste.
-    func mayBeLocked(_ conversationId: String) -> Bool {
-        !knowsLockedIds || isLocked(conversationId)
+    func mayBeLocked(_ conversationId: String) -> Bool { space.mayBeLocked(conversationId) }
+
+    /// Une notification nomme le compte qu'elle vise : c'est lui qui a protégé le chat, ou non. Sans destinataire, il
+    /// suffit qu'un compte de l'appareil le protège.
+    func mayBeLocked(_ conversationId: String, for recipient: String?) -> Bool {
+        spaces(for: recipient).contains { $0.mayBeLocked(conversationId) }
+    }
+
+    /// Sans destinataire, le trousseau de l'appareil ne suffit pas : téléphone verrouillé, il peut taire d'anciens codes. La
+    /// liste du compte ouvert se consulte aussi, et tant qu'elle n'est pas lue, tout chat peut être protégé.
+    private func spaces(for recipient: String?) -> [ConversationLockSpace] {
+        guard recipient == nil, let opened = account() else { return [space(of: recipient)] }
+        return [space(of: opened), space(of: nil)]
     }
 
     /// **LA décision « contenu masqué »** (#11387 : le verrou PIN protège le
@@ -287,113 +243,59 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         lockedConversationIds.contains(conversationId)
     }
 
-    func hidesContent(of conversationId: String) -> Bool {
-        isLocked(conversationId)
-    }
+    func hidesContent(of conversationId: String) -> Bool { isLocked(conversationId) }
 
     /// Le JEU que lisent les surfaces qui publient hors de l'app (widget) ou
     /// mettent en cache (préchargement) : la liste lue, et tant qu'elle est
     /// inconnue, les conversations dont le trousseau tient le code — même
     /// règle que `isLocked`.
-    var contentLockedConversationIds: Set<String> {
-        readContentLockedIds ?? lockedConversationIds
-    }
+    var contentLockedConversationIds: Set<String> { space.contentLockedConversationIds }
 
     /// Le même jeu, `nil` quand ni la liste ni le trousseau ne répondent (avant le premier déverrouillage) : ce qui écrit
     /// hors de l'app attend alors, une liste vide n'y voudrait pas dire « aucun verrou ».
-    var readContentLockedIds: Set<String>? {
-        knowsLockedIds ? lockedConversationIds : lockedIdsInVault().map { lockedConversationIds.union($0) }
-    }
+    var readContentLockedIds: Set<String>? { space.readContentLockedIds }
 
-    var contentLocks: ConversationContentLocks {
-        ConversationContentLocks(isKnown: knowsLockedIds, ids: contentLockedConversationIds)
-    }
+    var contentLocks: ConversationContentLocks { space.contentLocks }
 
-    /// La conversation n'entre dans la liste qu'une fois son code écrit : la
-    /// liste reste un sous-ensemble des codes du trousseau, ce que la
-    /// reconstruction suppose. `false` : rien n'est verrouillé, et un code
-    /// déjà posé reste le seul valable.
+    /// `false` : rien n'est verrouillé, et un code déjà posé reste le seul valable. Personne de connecté : rien ne se pose.
     @discardableResult
-    func setLock(conversationId: String, pin: String) -> Bool {
-        guard store(pin, under: lockKey(conversationId)) else { return false }
-        openingPasses[conversationId] = nil
-        lockedConversationIds.insert(conversationId)
-        saveLockedIds()
-        purgeDeliveredBanners(conversationId)
-        return true
-    }
+    func setLock(conversationId: String, pin: String) -> Bool { space.setLock(conversationId: conversationId, pin: pin) }
 
     /// Un essai sur le code d'une conversation. Accordé, il vaut UNE ouverture
     /// (`admitsOpening`), dans la minute.
     func attemptLock(conversationId: String, pin: String) -> PinAttemptOutcome {
-        let outcome = attempt(pin, against: lockKey(conversationId))
-        if outcome == .granted { openingPasses[conversationId] = now() }
-        return outcome
+        space.attemptLock(conversationId: conversationId, pin: pin)
     }
 
     func verifyLock(conversationId: String, pin: String) -> Bool {
         attemptLock(conversationId: conversationId, pin: pin) == .granted
     }
 
-    /// `false` : un autre compte gardé range ce chat dans son Kernel, et l'aurait retrouvé sans aucun code. Rien n'a bougé.
-    @discardableResult
-    func removeLock(conversationId: String) -> Bool {
-        guard !idsKeptByAnotherAccount.contains(conversationId) else { return false }
-        if storedKernelOwners[conversationId] != nil { saveKernelOwners(rangedOwners.filter { $0.key != conversationId }) }
-        erase(lockKey(conversationId))
-        openingPasses[conversationId] = nil
-        lockedConversationIds.remove(conversationId)
-        saveLockedIds()
-        return true
-    }
+    func removeLock(conversationId: String) { space.removeLock(conversationId: conversationId) }
 
-    /// La liste, et les codes que le trousseau tient hors d'elle : liste
-    /// inconnue, elle seule ne dit pas tout.
-    func removeAllLocks() {
-        lockedConversationIds.union(lockedIdsInVault() ?? []).forEach { erase(lockKey($0)) }
-        openingPasses.removeAll()
-        lockedConversationIds.removeAll()
-        vault.delete(kernelIdsKey)
-        knownKernelOwners = nil
-        saveLockedIds(wipingAll: true)
-    }
+    func removeAllLocks() { space.removeAllLocks() }
 
     // MARK: - Les chats rangés dans le Kernel (#26777)
 
-    /// Les chats protégés que le compte ouvert a rangés dans le Kernel de CET appareil. Rangé par un autre compte, un chat
-    /// est ici un chat protégé, derrière son code : ce Kernel-ci ne l'ouvrirait pas. La liste vit au trousseau, jamais dans
-    /// le miroir du groupe d'apps, qui se lit sans code, et part avec les verrous (`removeAllLocks`). Un chat
-    /// rangé garde son code : tout ce qui masque un contenu verrouillé le masque donc aussi. Lue au premier besoin.
-    var kernelConversationIds: Set<String> {
-        let locked = contentLockedConversationIds
-        guard !locked.isEmpty else { return [] }
-        let ranged = keptKernelIds.intersection(locked)
-        return ranged.isEmpty || !hasKernel() ? [] : ranged
-    }
+    /// Les chats protégés que le compte ouvert a rangés dans le Kernel de CET appareil. La liste vit au trousseau, jamais
+    /// dans le miroir du groupe d'apps, qui se lit sans code, et part avec les verrous (`removeAllLocks`). Un chat
+    /// rangé garde son code : tout ce qui masque un contenu verrouillé le masque donc aussi.
+    var kernelConversationIds: Set<String> { space.kernelConversationIds }
 
     /// Les mêmes, plus tout chat à code tant que le trousseau ne dit pas lesquels : ce qui écrit un nom hors de l'app.
-    var possibleKernelConversationIds: Set<String> {
-        contentLockedConversationIds.filter { mayBeInKernel($0) }
-    }
+    var possibleKernelConversationIds: Set<String> { contentLockedConversationIds.filter { mayBeInKernel($0) } }
 
     /// Les chats protégés que l'on retrouve hors du Kernel, chacun derrière son code.
-    var protectedConversationIds: Set<String> {
-        contentLockedConversationIds.subtracting(kernelConversationIds)
-    }
+    var protectedConversationIds: Set<String> { contentLockedConversationIds.subtracting(kernelConversationIds) }
 
-    func isInKernel(_ conversationId: String) -> Bool {
-        kernelConversationIds.contains(conversationId)
-    }
+    func isInKernel(_ conversationId: String) -> Bool { kernelConversationIds.contains(conversationId) }
 
-    func opensThroughKernel(_ conversationId: String) -> Bool {
-        isInKernel(conversationId)
-    }
+    func opensThroughKernel(_ conversationId: String) -> Bool { isInKernel(conversationId) }
 
-    /// Un trousseau scellé ne dit pas ce que le Kernel range : un chat protégé peut alors en être (#26800).
-    func mayBeInKernel(_ conversationId: String) -> Bool {
-        guard mayBeLocked(conversationId) else { return false }
-        let ranged = keptKernelIds
-        return (knownKernelOwners == nil || !knowsLockedIds || ranged.contains(conversationId)) && hasKernel()
+    func mayBeInKernel(_ conversationId: String) -> Bool { space.mayBeInKernel(conversationId) }
+
+    func mayBeInKernel(_ conversationId: String, for recipient: String?) -> Bool {
+        spaces(for: recipient).contains { $0.mayBeInKernel(conversationId) }
     }
 
     /// Le geste de ranger (#26897) : le code du chat vient d'être accepté (`attemptLock`), et vaut CE rangement. `false` :
@@ -404,334 +306,67 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
 
     /// `false` : rien n'a bougé. Seul un chat déjà protégé se range.
     @discardableResult
-    func moveToKernel(_ conversationId: String) -> Bool {
-        guard hasKernel(), isLocked(conversationId) else { return false }
-        let mine: KernelShelfOwnership.Owners = [conversationId: Set([account()].compactMap { $0 })]
-        guard saveKernelOwners(rangedOwners.merging(mine) { $0.union($1) }) else { return false }
-        openingPasses[conversationId] = nil
-        purgeDeliveredBanners(conversationId)
-        return true
-    }
+    func moveToKernel(_ conversationId: String) -> Bool { space.moveToKernel(conversationId) }
 
     /// Le chat redevient un chat protégé, avec le code qu'il avait.
     @discardableResult
-    func removeFromKernel(_ conversationId: String) -> Bool {
-        let owners = rangedOwners, released = KernelShelfOwnership.releasing(conversationId, from: owners, account: account())
-        guard isInKernel(conversationId), released != owners else { return false }
-        return saveKernelOwners(released)
-    }
+    func removeFromKernel(_ conversationId: String) -> Bool { space.removeFromKernel(conversationId) }
 
-    /// Le Kernel de ce compte n'existe plus : ce qu'il rangeait serait introuvable. Ses chats redeviennent protégés ; ceux
-    /// d'un autre compte gardé attendent leur Kernel.
-    func releaseKernelConversations() {
-        let owners = storedKernelOwners, mine = account()
-        let others = owners.keys.reduce(owners) { KernelShelfOwnership.releasing($1, from: $0, account: mine) }
-        guard others != owners else { return }
-        saveKernelOwners(others)
-    }
+    /// Le Kernel de ce compte n'existe plus : ce qu'il rangeait serait introuvable. Ses chats redeviennent protégés.
+    func releaseKernelConversations() { space.releaseKernelConversations() }
 
     /// Le Kernel ouvert vaut le code du chat, pour UNE ouverture.
-    func admitFromKernel(_ conversationId: String) {
-        guard isInKernel(conversationId) else { return }
-        openingPasses[conversationId] = now()
-    }
+    func admitFromKernel(_ conversationId: String) { space.admitFromKernel(conversationId) }
 
-    /// « Déverrouiller tout » (Réglages) : le code PIN principal ne sort rien d'aucun Kernel, qui a son propre code.
-    func removeLocksOutsideKernel() {
-        let removable = removableLockIds
-        guard removable != contentLockedConversationIds else { return removeAllLocks() }
-        removable.forEach { removeLock(conversationId: $0) }
-    }
+    /// « Déverrouiller tout » (Réglages) : le code PIN principal ne sort rien du Kernel, qui a son propre code.
+    func removeLocksOutsideKernel() { space.removeLocksOutsideKernel() }
 
-    /// Ce que « Déverrouiller tout » lève : ni les chats de ce Kernel, ni ceux qu'un autre compte range dans le sien, que
-    /// le serveur du compte ouvert connaisse le Kernel ou non.
-    var removableLockIds: Set<String> {
-        contentLockedConversationIds.subtracting(kernelConversationIds).subtracting(idsKeptByAnotherAccount)
-    }
-
-    /// Seul un compte que l'appareil rouvre sans mot de passe retient un code : retiré de l'appareil, il le bloquerait pour
-    /// toujours.
-    private var idsKeptByAnotherAccount: Set<String> {
-        let others = KernelShelfOwnership.excluding(account(), from: storedKernelOwners)
-        guard !others.isEmpty else { return [] }
-        let reopenable = keptAccountIds()
-        return Set(others.filter { !$0.value.isDisjoint(with: reopenable) }.keys)
-    }
-
-    /// Un chat rangé avant les propriétaires revient au premier compte ouvert depuis : l'ancienne version vidait la liste à
-    /// chaque sortie, c'est donc lui qui l'a rangé. Rien ne change pour lui, rien ne s'annonce.
-    private var storedKernelOwners: KernelShelfOwnership.Owners {
-        let owners = knownKernelOwners ?? readKernelOwners()
-        guard let mine = account(), owners.values.contains(where: \.isEmpty) else { return owners }
-        let adopted = owners.mapValues { $0.isEmpty ? [mine] : $0 }
-        if let stored = KernelShelfOwnership.encode(adopted), vault.write(stored, for: kernelIdsKey) { knownKernelOwners = adopted }
-        return adopted
-    }
-
-    /// Le trousseau scellé répond « rien » sans le savoir : cette lecture-là ne se retient pas.
-    private func readKernelOwners() -> KernelShelfOwnership.Owners {
-        let stored = vault.read(kernelIdsKey).flatMap(KernelShelfOwnership.decode)
-        if stored != nil || isProtectedDataAvailable() { knownKernelOwners = stored ?? [:] }
-        return stored ?? [:]
-    }
-
-    private var keptKernelIds: Set<String> {
-        let mine = account()
-        return Set(storedKernelOwners.filter { KernelShelfOwnership.isKept($0.value, account: mine) }.keys)
-    }
-
-    /// Ce que tous les comptes ont rangé, moins ce qui n'a plus de code.
-    private var rangedOwners: KernelShelfOwnership.Owners {
-        let locked = contentLockedConversationIds
-        return storedKernelOwners.filter { locked.contains($0.key) }
-    }
-
-    @discardableResult
-    private func saveKernelOwners(_ owners: KernelShelfOwnership.Owners) -> Bool {
-        guard let stored = KernelShelfOwnership.encode(owners), vault.write(stored, for: kernelIdsKey) else { return false }
-        objectWillChange.send()
-        knownKernelOwners = owners
-        announceContentLocks()
-        return true
-    }
+    /// Ce que « Déverrouiller tout » lève.
+    var removableLockIds: Set<String> { space.removableLockIds }
 
     // MARK: - Le code qui montre les chats protégés (#26798)
 
     /// Un code est posé : lui seul, tapé dans la recherche, montre « Chats protégés ».
-    var asksProtectedCode: Bool { protectedCode != nil }
+    var asksProtectedCode: Bool { space.protectedCode != nil }
 
     /// Le changer ou le retirer demande le code PIN principal : la liste laissée ouverte ne suffit pas.
     var guardsProtectedCode: Bool { asksProtectedCode && hasMasterPin() }
 
     func isProtectedCode(_ text: String) -> Bool {
-        guard ProtectedChatsCode.isLongEnough(text), let protectedCode else { return false }
+        guard ProtectedChatsCode.isLongEnough(text), let protectedCode = space.protectedCode else { return false }
         return ProtectedChatsCode.matches(text, protectedCode)
     }
 
     /// `false` : rien n'est écrit, un code déjà posé reste le seul valable.
     @discardableResult
-    func setProtectedCode(_ code: String) -> Bool {
-        guard let credential = ProtectedChatsCode.credential(for: code), vault.write(credential.encoded, for: protectedCodeKey) else { return false }
-        objectWillChange.send()
-        knownProtectedCode = .some(credential)
-        announceContentLocks()
-        return true
-    }
+    func setProtectedCode(_ code: String) -> Bool { space.setProtectedCode(code) }
 
-    func removeProtectedCode() {
-        erase(protectedCodeKey)
-        objectWillChange.send()
-        knownProtectedCode = .some(nil)
-    }
-
-    /// Lu au premier besoin, puis à chaque frappe de la recherche. Le trousseau scellé répond « rien » sans le savoir : cette
-    /// lecture-là ne se retient pas.
-    private var protectedCode: ConversationPinCredential? {
-        if let knownProtectedCode { return knownProtectedCode }
-        let stored = vault.read(protectedCodeKey).flatMap(ConversationPinCredential.decode)
-        if stored != nil || isProtectedDataAvailable() { knownProtectedCode = .some(stored) }
-        return stored
-    }
+    func removeProtectedCode() { space.removeProtectedCode() }
 
     // MARK: - La porte (#11386)
 
-    func admitsOpening(_ conversationId: String) -> Bool {
-        guard isLocked(conversationId) else { return true }
-        guard let grantedAt = openingPasses.removeValue(forKey: conversationId) else { return false }
-        let age = now().timeIntervalSince(grantedAt)
-        return age >= 0 && age < Self.openingPassLifetime
-    }
+    func admitsOpening(_ conversationId: String) -> Bool { space.admitsOpening(conversationId) }
 
     // MARK: - Biométrie (#11388)
 
+    var biometricUnlockEnabled: Bool { space.biometricUnlockEnabled }
+
     /// Le capteur de l'appareil, s'il est utilisable. `nil` : aucun, ou aucun
     /// visage / doigt enrôlé.
-    var biometricKind: BiometricKind? {
-        biometrics.availableKind()
-    }
+    var biometricKind: BiometricKind? { device.biometrics.availableKind() }
 
-    var offersBiometricUnlock: Bool {
-        biometricUnlockEnabled && biometrics.availableKind() != nil
-    }
+    var offersBiometricUnlock: Bool { biometricUnlockEnabled && biometricKind != nil }
 
-    /// L'activer exige le master PIN : un téléphone laissé déverrouillé ne
-    /// suffit pas à remplacer les codes par un visage. L'état d'enrôlement est
-    /// noté au même instant.
     func enableBiometricUnlock(authorizedBy masterPin: String) -> PinAttemptOutcome {
-        let outcome = attemptMasterPin(masterPin)
-        guard outcome == .granted, let enrollment = biometrics.enrollmentState() else { return outcome }
-        noteBiometricUnlock(vault.write(enrollment.base64EncodedString(), for: biometricStateKey))
-        return outcome
+        space.enableBiometricUnlock(authorizedBy: masterPin)
     }
 
-    func disableBiometricUnlock() {
-        vault.delete(biometricStateKey)
-        noteBiometricUnlock(false)
-    }
+    func disableBiometricUnlock() { space.disableBiometricUnlock() }
 
     /// Un visage ou un doigt ajouté depuis l'activation (il suffit de connaître
     /// le code de l'appareil) désactive la biométrie au lieu d'ouvrir : le PIN
     /// redevient la seule porte jusqu'à une nouvelle activation.
     func unlockWithBiometrics(conversationId: String, reason: String) async -> Bool {
-        guard isLocked(conversationId), let enrolled = vault.read(biometricStateKey) else { return false }
-        guard biometrics.enrollmentState()?.base64EncodedString() == enrolled else {
-            disableBiometricUnlock()
-            return false
-        }
-        guard await biometrics.authenticate(reason: reason) else { return false }
-        openingPasses[conversationId] = now()
-        return true
-    }
-
-    // MARK: - Private helpers
-
-    private func lockKey(_ conversationId: String) -> String {
-        lockKeyPrefix + conversationId
-    }
-
-    private func throttleKey(_ key: String) -> String {
-        key + throttleSuffix
-    }
-
-    /// Les conversations dont le coffre tient un code — ni le compte
-    /// biométrique, ni les compteurs d'échecs ; `nil` quand il ne s'énumère pas.
-    private func lockedIdsInVault() -> Set<String>? {
-        vault.accounts().map { accounts -> Set<String> in
-            Set(accounts.compactMap { (account: String) -> String? in
-                guard account.hasPrefix(lockKeyPrefix), account != biometricStateKey,
-                      !account.hasSuffix(throttleSuffix) else { return nil }
-                let conversationId = String(account.dropFirst(lockKeyPrefix.count))
-                return conversationId.isEmpty ? nil : conversationId
-            })
-        }
-    }
-
-    private func attempt(_ pin: String, against key: String) -> PinAttemptOutcome {
-        guard let stored = vault.read(key), let credential = ConversationPinCredential.decode(stored) else {
-            return .rejected(retryIn: 0)
-        }
-        let moment = now()
-        let recorded = throttle(for: key)
-        let current = recorded.anchored(at: moment)
-        if current != recorded { saveThrottle(current, for: key) }
-        let wait = current.retryDelay(at: moment)
-        guard wait <= 0 else { return .throttled(retryIn: wait) }
-        guard credential.matches(pin) else {
-            let failed = current.recordingFailure(at: moment)
-            saveThrottle(failed, for: key)
-            return .rejected(retryIn: failed.retryDelay(at: moment))
-        }
-        vault.delete(throttleKey(key))
-        if credential.needsUpgrade(toIterations: iterations) { store(pin, under: key) }
-        return .granted
-    }
-
-    @discardableResult
-    private func store(_ pin: String, under key: String) -> Bool {
-        guard let credential = ConversationPinCredential.derive(pin: pin, iterations: iterations),
-              vault.write(credential.encoded, for: key) else { return false }
-        vault.delete(throttleKey(key))
-        return true
-    }
-
-    private func erase(_ key: String) {
-        vault.delete(key)
-        vault.delete(throttleKey(key))
-    }
-
-    private func throttle(for key: String) -> ConversationPinThrottle {
-        guard let raw = vault.read(throttleKey(key)),
-              let recorded = try? JSONDecoder().decode(ConversationPinThrottle.self, from: Data(raw.utf8)) else {
-            return ConversationPinThrottle()
-        }
-        return recorded
-    }
-
-    private func saveThrottle(_ throttle: ConversationPinThrottle, for key: String) {
-        guard let data = try? JSONEncoder().encode(throttle) else { return }
-        vault.write(String(decoding: data, as: UTF8.self), for: throttleKey(key))
-    }
-
-    // MARK: - Persistence
-
-    /// Une liste qui n'a pas été LUE (données protégées indisponibles) ne se
-    /// réécrit pas : elle effacerait les verrous qu'elle ignore. Lever TOUS
-    /// les verrous est une intention, pas une lecture : elle s'écrit toujours.
-    private func saveLockedIds(wipingAll: Bool = false) {
-        defer { announceContentLocks() }
-        guard hasLoadedLockedIds || wipingAll else { return }
-        hasLoadedLockedIds = true
-        knowsLockedIds = true
-        defaults.set(Array(lockedConversationIds), forKey: lockedIdsDefaultsKey)
-        mirrorLockedIds()
-    }
-
-    /// Le miroir se réécrit aussi au lancement : un verrou posé avant que le
-    /// miroir existe (mise à jour de l'app) rejoint l'extension sans attendre
-    /// le prochain changement. Données protégées indisponibles : ni lecture
-    /// de `.standard`, ni écriture du miroir — la liste en mémoire reprend le
-    /// miroir s'il se lit, sans rien persister.
-    ///
-    /// Une liste écrite l'est toujours, vide comprise : une clé ABSENTE de
-    /// `.standard` ne dit donc pas « aucun verrou » mais « jamais écrite » ou
-    /// « illisible » (`CFPreferences` sert encore le domaine vide d'avant le
-    /// premier déverrouillage). Le miroir fait alors foi et ne se réécrit pas.
-    ///
-    /// Sans miroir non plus (mise à jour depuis une version qui ne l'écrivait
-    /// pas, ou première installation), le TROUSSEAU tranche : `setLock` y écrit
-    /// le code avant que la conversation entre dans la liste, donc ses comptes
-    /// `meeshy_lock_*` reconstruisent la liste — vide seulement s'il n'en tient
-    /// aucun. Un trousseau qui ne s'énumère pas laisse la liste inconnue, sans
-    /// rien écrire ; le retour au premier plan la relit.
-    private func loadLockedIds() {
-        let mirrored = mirroredLockedIds()
-        guard isProtectedDataAvailable() else {
-            if let mirrored { adopt(mirrored, persisting: false) }
-            return
-        }
-        if let stored = defaults.stringArray(forKey: lockedIdsDefaultsKey) {
-            adopt(Set(stored), persisting: true)
-            mirrorLockedIds()
-            return
-        }
-        if let mirrored {
-            adopt(mirrored, persisting: true)
-            return
-        }
-        guard NSELockedConversationMirror.readFile(at: contentLockMirrorFile) == .absent,
-              let inVault = lockedIdsInVault() else { return }
-        adopt(inVault, persisting: true)
-        mirrorLockedIds()
-    }
-
-    /// Une liste LUE : la mémoire la connaît ; `persisting` dit si elle a
-    /// aussi le droit d'être réécrite. Devenue connue, ou changée, elle
-    /// s'annonce : le widget masquait jusque-là un autre jeu.
-    private func adopt(_ ids: Set<String>, persisting: Bool) {
-        let changes = !knowsLockedIds || ids != lockedConversationIds
-        lockedConversationIds = ids
-        knowsLockedIds = true
-        if persisting { hasLoadedLockedIds = true }
-        if changes { announceContentLocks() }
-    }
-
-    private func announceContentLocks() {
-        notificationCenter.post(name: .conversationContentLocksDidChange, object: nil)
-    }
-
-    /// Ce que le miroir DIT des verrous — le fichier, et la clé de renfort qui
-    /// ne peut qu'en ajouter ; `nil` quand ni l'un ni l'autre ne se lit.
-    private func mirroredLockedIds() -> Set<String>? {
-        let legacy = contentLockMirror?.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey)
-        guard case .ids(let fromFile) = NSELockedConversationMirror.readFile(at: contentLockMirrorFile) else {
-            return legacy.map(Set.init)
-        }
-        return Set(fromFile).union(legacy ?? [])
-    }
-
-    private func mirrorLockedIds() {
-        NSELockedConversationMirror.mirror(
-            lockedConversationIds, toFile: contentLockMirrorFile, defaults: contentLockMirror
-        )
+        await space.unlockWithBiometrics(conversationId: conversationId, reason: reason)
     }
 }

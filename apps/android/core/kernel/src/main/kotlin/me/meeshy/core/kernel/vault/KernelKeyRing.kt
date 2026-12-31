@@ -53,13 +53,14 @@ internal class KernelKeyRing {
 
     /**
      * Ajoute la clé d'un dossier SI aucune sortie n'a eu lieu depuis [at] et que la clé maîtresse est encore là : une
-     * ouverture en vol pendant [narrow] ne rend pas une clé que l'on vient de retirer.
+     * ouverture en vol pendant [narrow] ne rend pas une clé que l'on vient de retirer. [expiresAt] : la session prolongée, si une
+     * ouverture vient de l'accorder.
      */
     @Synchronized
     fun addCategory(at: Int, category: KernelCategory, key: ByteArray, expiresAt: Long?, deposits: Collection<KernelDepositKey> = emptyList()): Boolean {
         if (epoch != at || token == null || masterKey == null) return false
         categoryKeys.put(category, key.copyOf())?.fill(0)
-        this.expiresAt = expiresAt
+        expiresAt?.let { this.expiresAt = it }
         deposits.forEach { addDeposit(at, it) }
         return true
     }

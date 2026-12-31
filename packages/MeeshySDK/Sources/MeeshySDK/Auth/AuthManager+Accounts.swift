@@ -394,7 +394,7 @@ extension AuthManager {
     /// `keepsSession` absent garde le choix déjà fait — `true` pour un compte neuf.
     func upsertSavedAccount(from user: MeeshyUser, keepsSession: Bool? = nil) {
         savedAccounts = SavedAccountsFormat.upserting(
-            user, keepsSession: keepsSession, serverOrigin: MeeshyConfig.shared.persistedServerOrigin, into: savedAccounts)
+            user, keepsSession: keepsSession, serverOrigin: MeeshyConfig.shared.persistedServerOrigin, into: savedAccountsFormat.known(savedAccounts))
         persistSavedAccounts()
     }
 

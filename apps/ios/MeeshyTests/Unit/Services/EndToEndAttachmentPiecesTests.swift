@@ -943,7 +943,8 @@ nonisolated final class CuttingBlobProtocol: URLProtocol, @unchecked Sendable {
         guard let folder = Self.lock.withLock({ Self.landing }) else { return }
         let deadline = Date().addingTimeInterval(10)
         while Date() < deadline {
-            if let task, task.state != .running { return }
+            // `.suspended` compris, elle attend : une tâche tout juste lancée ne se dit pas toujours `.running`.
+            if let task, task.state == .canceling || task.state == .completed { return }
             let sizes = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).map { name in
                 let file = folder.appendingPathComponent(name)
                 return ((try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.intValue ?? 0

@@ -11,10 +11,11 @@ final class ProtectedChatsCodeTests: XCTestCase {
                          center: NotificationCenter = NotificationCenter()) -> ConversationLockManager {
         let defaults = UserDefaults(suiteName: "protected-code-\(UUID().uuidString)")!
         // La liste des verrous est lue, et vide : inconnue, elle interdit de retirer le code PIN principal.
-        defaults.set([String](), forKey: "meeshy.lockedConversationIds")
+        defaults.set([String](), forKey: ConversationLockDevice.lockedIdsKey("alice"))
         return ConversationLockManager(vault: vault, defaults: defaults,
                                        biometrics: StubBiometricUnlocker(), iterations: 1_000,
-                                       isProtectedDataAvailable: isProtectedDataAvailable, notificationCenter: center)
+                                       isProtectedDataAvailable: isProtectedDataAvailable, notificationCenter: center,
+                                       knownAccounts: { ["alice"] }, account: { "alice" })
     }
 
     // MARK: - Les deux saisies

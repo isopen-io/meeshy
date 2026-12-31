@@ -255,9 +255,9 @@ class ConversationListLockCoordinatorTest {
         assertThat(h.store.isLocked("c1")).isFalse()
     }
 
-    /** Un groupe que deux comptes de l'appareil ont : l'un le range dans son Kernel, l'autre ne peut pas lever son code. */
-    private fun keptByAda(): InMemoryConversationLockStore {
-        val account = InMemoryOpenAccount("ada")
+    /** Un groupe que deux comptes de l'appareil ont : ada l'a verrouillé et rangé dans son Kernel, bob est ouvert (#20764). */
+    private fun keptByAda(account: InMemoryOpenAccount): InMemoryConversationLockStore {
+        account.id = "ada"
         return InMemoryConversationLockStore(MutableStateFlow(true), account = account).apply {
             setMasterPin("123456")
             setLock("c1", "4321")
@@ -267,23 +267,26 @@ class ConversationListLockCoordinatorTest {
     }
 
     @Test
-    fun `le code d'un chat qu'un autre compte range reste, et la feuille le dit apres le bon code`() {
-        val h = harness(keptByAda())
+    fun `un chat verrouille par un autre compte s'ouvre ici, et y recoit son propre code`() {
+        val account = InMemoryOpenAccount()
+        val h = harness(keptByAda(account))
+        h.coordinator.onConversationTap("c1")
+        assertThat(h.opened).containsExactly("c1")
+
         h.coordinator.onLockToggle("c1")
-        h.enter("0000")
-        assertThat(h.prompt?.error).isEqualTo(LockPinError.CODE_INCORRECT)
+        assertThat(h.prompt?.mode).isEqualTo(LockPinMode.SETUP_MASTER_PIN)
+        repeat(2) { h.enter("654321") }
+        repeat(2) { h.enter("9999") }
 
-        h.enter("4321")
-
-        assertThat(h.prompt?.mode).isEqualTo(LockPinMode.UNLOCK_CONVERSATION)
-        assertThat(h.prompt?.error).isEqualTo(LockPinError.KEPT_BY_ANOTHER_ACCOUNT)
-        assertThat(h.prompt?.pin).isEmpty()
+        assertThat(h.store.verifyLock("c1", "9999")).isTrue()
+        account.id = "ada"
         assertThat(h.store.verifyLock("c1", "4321")).isTrue()
+        assertThat(h.store.verifyMasterPin("123456")).isTrue()
     }
 
     @Test
-    fun `tout deverrouiller ne se propose pas quand il ne leverait rien`() {
-        val h = harness(keptByAda())
+    fun `tout deverrouiller ne se propose pas quand seul un autre compte a des codes`() {
+        val h = harness(keptByAda(InMemoryOpenAccount()))
 
         h.coordinator.onUnlockAll()
 

@@ -47,6 +47,9 @@ const SRC = path.resolve(__dirname, '../../..');
  * correctif.
  */
 const ROLES: Readonly<Record<string, string>> = {
+  // #26902 — pas un limiteur de socket : les essais de codes de dossier. Un dossier OUVERT n'était pas un essai
+  // raté, sa place se rend ; l'ouverture est consommée par le coffre et ne se rejoue pas.
+  'routes/me/kernel.ts': 'dossier-ouvert-par-son-code',
   // LE CŒUR, et le seul site autorisé à porter la mécanique bornée par une allocation.
   'socketio/utils/undoable-socket-budget.ts': 'le-coeur',
   // #23409 — un rendu DIRECT, sans allocation : le seau horaire des avis de

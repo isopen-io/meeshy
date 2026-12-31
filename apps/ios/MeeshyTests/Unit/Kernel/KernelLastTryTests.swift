@@ -67,8 +67,31 @@ final class KernelLastTryTests: XCTestCase {
         XCTAssertTrue(phone.gateway.isErased)
     }
 
-    func test_aFolderCode_followsTheSameRule_andLeavesTheKernelOpen() async throws {
+    /// Seul le code du Kernel se compte (#26902) : celui d'un dossier part sans accord, et ne change rien au compte.
+    func test_aFolderCode_isNeverTheLastTry_andLeavesTheCountAlone() async throws {
         let phone = KernelPhone(KernelGatewayDouble(ownCodes: [.video]))
+        let model = try await phone.openKernel()
+        phone.gateway.forgetTape()
+        phone.gateway.countFailures(9)
+
+        let refused = await model.unlock(code: Self.wrong, category: .video)
+        XCTAssertEqual(refused, .wrong(KernelLockInfo(failures: 0, attemptsBeforeNextConsequence: 3, nextConsequenceIsDestroy: false,
+                                                      nextPause: KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: 0).lockFor, nextFailureDestroys: false)))
+        XCTAssertNil(KernelUnlockView.failure(after: refused).flatMap { KernelUnlockView.remaining($0) }, "aucun essai restant ne se dit")
+        XCTAssertEqual(phone.gateway.failures, 9)
+        XCTAssertFalse(phone.gateway.isErased)
+        XCTAssertTrue(model.isOpen)
+
+        let opened = await model.unlock(code: KernelGatewayDouble.ownCode, category: .video)
+        XCTAssertEqual(opened, .opened)
+        XCTAssertTrue(model.isReadable(.video))
+        XCTAssertEqual(phone.gateway.failures, 9)
+        XCTAssertTrue(model.lockInfo.nextFailureDestroys, "le compte du Kernel n'a pas bougé")
+    }
+
+    /// Une passerelle plus ancienne compte encore les codes de dossier : l'accord s'y demande toujours.
+    func test_aFolderCode_onAnOlderGateway_stillAsksForTheAgreement() async throws {
+        let phone = KernelPhone(KernelGatewayDouble(ownCodes: [.video], recovers: false))
         let model = try await phone.openKernel()
         phone.gateway.forgetTape()
         phone.gateway.countFailures(9)

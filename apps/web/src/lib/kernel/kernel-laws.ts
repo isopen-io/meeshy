@@ -40,6 +40,8 @@ export type KernelProblem =
   | 'full'
   | 'too-large'
   | 'position-refused'
+  /** Le code du Kernel ne peut pas encore remplacer celui de ce dossier (#26902). */
+  | 'not-recoverable'
   | 'generic'
   | KernelFinalProblem;
 
@@ -98,6 +100,13 @@ export class KernelLeftDuringOperation extends Error {
   }
 }
 
+/** Ce dossier n'a pas de copie, ou elle ne s'ouvre pas (#26902) : seul son propre code l'ouvre. */
+export class KernelNotRecoverable extends Error {
+  constructor() {
+    super('kernel folder not recoverable');
+  }
+}
+
 export class KernelTooLarge extends Error {
   constructor() {
     super('kernel item too large');
@@ -142,6 +151,9 @@ export function phaseOf(status: KernelStatus, isOpen: boolean, now: number): Ker
 
 export const HOUR_MS = 3_600_000;
 
+/** Une passerelle qui compte rend au moins un échec. */
+export const isCounted = ({ consecutiveFailures }: { readonly consecutiveFailures: number }): boolean => consecutiveFailures > 0;
+
 /** L'état du coffre tel que la réponse d'un essai le dit ; `null` : elle n'en dit rien. */
 export function statusAfter(status: KernelStatus, refusal: KernelRefusal, now: number): KernelStatus | null {
   if (refusal.kind === 'locked') return { ...status, lockedUntil: refusal.until ?? now + HOUR_MS };
@@ -149,6 +161,8 @@ export function statusAfter(status: KernelStatus, refusal: KernelRefusal, now: n
   if (refusal.kind !== 'wrong-code') return null;
   const { consecutiveFailures, lockedUntil, destroyed, attemptsBeforeNextConsequence, nextFailureDestroys } = refusal.failure;
   if (destroyed) return { ...status, state: 'DESTROYED', consecutiveFailures, destroyedAt: now, destroyedByFailures: true };
+  // Le code d'un dossier ne se compte pas (#26902) : ce refus ne dit rien du compteur du Kernel.
+  if (!isCounted(refusal.failure)) return null;
   const { consequence, lockForMs } = kernelAttemptsBeforeNextConsequence(consecutiveFailures);
   return { ...status, consecutiveFailures, lockedUntil, attemptsBeforeNextConsequence, nextFailureDestroys, nextConsequence: consequence, nextPauseMs: lockForMs };
 }
@@ -157,6 +171,7 @@ export function problemOf(error: unknown): KernelProblem {
   if (error instanceof KernelCategoryClosed) return 'category-closed';
   if (error instanceof KernelApartNotEmptied) return 'apart-not-emptied';
   if (error instanceof KernelCodeNotProven) return 'code-not-proven';
+  if (error instanceof KernelNotRecoverable) return 'not-recoverable';
   if (error instanceof KernelTooLarge) return 'too-large';
   if (error instanceof KernelFileChanged) return 'file-changed';
   if (error instanceof KernelMessageRefused) return `kept:${error.reason}`;

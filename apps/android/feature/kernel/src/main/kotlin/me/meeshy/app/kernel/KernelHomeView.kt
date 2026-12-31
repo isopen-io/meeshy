@@ -38,13 +38,12 @@ import me.meeshy.core.kernel.screen.KernelEntryTouch
 import me.meeshy.core.kernel.screen.KernelHomeChip
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelApartState
-import me.meeshy.core.kernel.vault.KernelDoorState
+import me.meeshy.core.kernel.vault.KernelCodedFolder
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelFeed
 import me.meeshy.core.kernel.vault.KernelKeptEntry
 import me.meeshy.core.kernel.vault.KernelKeptState
 import me.meeshy.core.kernel.vault.KernelLibraryState
-import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelSelection
 import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
@@ -69,12 +68,11 @@ internal data class KernelHomeFacts(
     val readable: Set<KernelCategory>,
     val recentFolders: List<KernelCategory>,
     val decodeKey: String,
-    val lockInfo: KernelLockInfo,
+    /** Ce que le pavé d'un dossier fermé montre. */
+    val folderCode: KernelFolderFacts,
     val isWorking: Boolean,
-    val statusReads: Int,
     /** Les dossiers dont des ajouts illisibles peuvent se retirer (#25158). */
     val discardable: Set<KernelCategory> = emptySet(),
-    val door: KernelDoorState = KernelDoorState(),
     /** Les messages (#26055) et les liens (#26059) gardés ; `null` : la passerelle n'en garde pas, leurs puces n'existent pas. */
     val kept: KernelHomeKept? = null,
     /** La puce montrée tant que rien n'y est touché. */
@@ -113,6 +111,8 @@ internal class KernelHomeActions(
     /** Faux : le dossier n'a pas pu se relire ou le retrait a échoué, et rien de plus n'est parti. */
     val discardUnreadable: suspend (KernelCategory) -> Boolean = { true },
     val codePadShown: suspend () -> Unit = {},
+    /** Un code de dossier oublié (#26902). */
+    val forgotten: KernelForgottenActions = KernelForgottenActions(),
     val kept: KernelKeptActions = KernelKeptActions(),
     /** Ouvre la publication ou la communauté là où elle vit, le Kernel refermé d'abord. */
     val openLink: (KernelKeptLink.Target) -> Unit = {},
@@ -256,17 +256,13 @@ private fun KeptContent(
     }
     val shelf = kept.shelf(chip)
     when {
-        shelf == null && apart != null -> KernelUnlockGate(
-            info = facts.lockInfo,
-            statusReads = facts.statusReads,
-            isWorking = facts.isWorking,
-            createdWhileLeaving = false,
-            creationUnconfirmed = false,
+        shelf == null && apart != null -> KernelFolderGate(
+            folder = remember(apart) { KernelCodedFolder.Kept(apart) },
+            facts = facts.folderCode,
+            forgotten = actions.forgotten,
             onUnlock = { attempt -> actions.kept.apart.unlock(attempt, apart) },
             onCancel = onBack,
-            door = facts.door,
             onShown = actions.codePadShown,
-            kept = apart,
         )
         shelf == null -> Unit
         chip == KernelHomeChip.CONVERSATIONS -> KernelKeptConversations(shelf, actions.kept, kept.live.now, deletes = !picks, apart = apart, onOpen = onRead)
@@ -434,16 +430,12 @@ private fun CategoryContent(
         onDispose { actions.categoryLeft(category) }
     }
     if (category !in facts.readable) {
-        return KernelUnlockGate(
-            info = facts.lockInfo,
-            statusReads = facts.statusReads,
-            isWorking = facts.isWorking,
-            createdWhileLeaving = false,
-            creationUnconfirmed = false,
+        return KernelFolderGate(
+            folder = remember(category) { KernelCodedFolder.Media(category) },
+            facts = facts.folderCode,
+            forgotten = actions.forgotten,
             onUnlock = { attempt -> actions.unlockCategory(attempt, category) },
             onCancel = onBack,
-            door = facts.door,
-            category = category,
             onShown = actions.codePadShown,
         )
     }

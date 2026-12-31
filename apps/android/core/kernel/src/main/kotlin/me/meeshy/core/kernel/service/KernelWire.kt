@@ -61,6 +61,8 @@ public data class KernelStatus(
         val itemCount: Int,
         /** Un texte brut, comme le nom : [OWN_CODE], ou autre chose. */
         val mode: String? = null,
+        /** Voir [Category.recoverable]. */
+        val recoverable: Boolean? = null,
     ) {
         public companion object {
             public const val OWN_CODE: String = "OWN_CODE"
@@ -75,7 +77,20 @@ public data class KernelStatus(
     }
 
     @Serializable
-    public data class Category(val category: KernelCategory, val mode: KernelCategoryMode, val itemCount: Int)
+    public data class Category(
+        val category: KernelCategory,
+        val mode: KernelCategoryMode,
+        val itemCount: Int,
+        /** À code propre : le code du Kernel peut-il remplacer celui-ci (#26902) ? `null` : sans code propre, ou une passerelle qui compte encore les codes de dossier. */
+        val recoverable: Boolean? = null,
+    )
+
+    /** `null` : le code de ce dossier ne se remplace pas ici ; `false` : il faut d'abord l'ouvrir une fois avec le sien. */
+    public fun recoverable(target: String): Boolean? =
+        categories?.firstOrNull { it.category.name == target }?.recoverable ?: folders?.firstOrNull { it.folder == target }?.recoverable
+
+    /** Un code faux de [target] avance-t-il le compteur ? Celui du Kernel (`null`) toujours ; celui d'un dossier, sur une passerelle d'avant #26902 seulement. */
+    public fun countsCode(target: String?): Boolean = target == null || recoverable(target) == null
 
     /** Le même état une fois un code juste accepté : la passerelle vient de remettre les essais à zéro et de lever les pauses. */
     public fun afterRightCode(): KernelStatus {
@@ -103,12 +118,23 @@ public data class KernelSessionGrant(
     val categories: List<CategoryKey>? = null,
     val folders: List<FolderKey>? = null,
     val deposit: KernelDepositGrant? = null,
+    /** Le code du Kernel redonné pour un dossier au code oublié (#26902). */
+    val recovery: Recovery? = null,
 ) {
     @Serializable
-    public data class FolderKey(val folder: String, val wrappedKey: String? = null)
+    public data class FolderKey(val folder: String, val wrappedKey: String? = null, val recoverable: Boolean? = null)
 
     @Serializable
-    public data class CategoryKey(val category: KernelCategory, val mode: KernelCategoryMode, val wrappedKey: String? = null)
+    public data class CategoryKey(val category: KernelCategory, val mode: KernelCategoryMode, val wrappedKey: String? = null, val recoverable: Boolean? = null)
+
+    /** La clé du dossier, scellée sous la clé maîtresse. */
+    @Serializable
+    public data class Recovery(val folder: String, val recoveryKey: String)
+
+    /** La clé servie d'un dossier dont la passerelle n'a pas encore la copie ; `null` : rien à déposer. */
+    public fun wrappedKeyWithoutCopy(folder: String): String? =
+        categories?.firstOrNull { it.category.name == folder && it.recoverable == false }?.wrappedKey
+            ?: folders?.firstOrNull { it.folder == folder && it.recoverable == false }?.wrappedKey
 
     override fun toString(): String = "KernelSessionGrant(epoch=$epoch, target=$target)"
 }

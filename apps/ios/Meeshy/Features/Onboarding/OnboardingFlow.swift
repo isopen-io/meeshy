@@ -189,7 +189,8 @@ struct UserDefaultsOnboardingSettledStore: OnboardingSettledStoring, @unchecked 
         self.defaults = defaults
     }
 
-    private static func key(_ userId: String) -> String { "onboarding.settled.\(userId)" }
+    nonisolated static let keyPrefix = "onboarding.settled."
+    private static func key(_ userId: String) -> String { keyPrefix + userId }
 
     func isSettled(userId: String) -> Bool {
         defaults.bool(forKey: Self.key(userId))

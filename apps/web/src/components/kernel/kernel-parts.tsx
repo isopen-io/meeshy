@@ -85,6 +85,7 @@ const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   full: 'kernel.error.full',
   'too-large': 'kernel.keep.tooLarge',
   'position-refused': 'kernel.web.positionRefused',
+  'not-recoverable': 'kernel.forgot.unavailable',
   generic: 'kernel.error.generic',
   'kept:gone': 'kernel.kept.refusal.gone',
   'kept:protected': 'kernel.kept.refusal.protected',

@@ -10,6 +10,7 @@ import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_GROUP_TITLE
 import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_IS_GROUP_CONVERSATION
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.InMemoryOpenAccount
 import me.meeshy.sdk.model.call.IncomingCallPush
 import me.meeshy.sdk.model.call.IncomingCallPushParser
 import me.meeshy.sdk.model.security.InMemorySecureStore
@@ -87,6 +88,22 @@ class IncomingCallGroupTitleNotificationTest {
         assertCallerWithoutGroup(notification)
         assertThat(notification.actions.orEmpty().any { it.remoteInputs?.isNotEmpty() == true }).isFalse()
         assertThat(notification.actions.orEmpty().size).isEqualTo(open - 1)
+    }
+
+    @Test
+    fun `#20764 a code set by another account does not hide the group from the account being called`() {
+        val locks = InMemoryOpenAccount("ada").let { account ->
+            InMemoryConversationLockStore(account = account).apply {
+                setLock("g-1", "1234")
+                account.id = "me"
+            }
+        }
+        val named = arrayOf("conversationType" to "group", "conversationTitle" to "Design Team")
+
+        assertThat(posted(push(*named, "callId" to "call-me", "recipientUserId" to "me"), locks).text(Notification.EXTRA_SUB_TEXT))
+            .isEqualTo("Design Team")
+        assertCallerWithoutGroup(posted(push(*named, "callId" to "call-ada", "recipientUserId" to "ada"), locks))
+        assertCallerWithoutGroup(posted(push(*named, "callId" to "call-unnamed"), locks))
     }
 
     @Test

@@ -83,20 +83,21 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
         if (status.state != KernelStatus.State.ACTIVE) return status
         return status.copy(
             folders = listOf(KernelStatus.Folder(KernelKept.FOLDER, folderKey != null, shown().size)) +
-                apart.map { (folder, held) -> KernelStatus.Folder(folder, true, shown(folder).size, held.mode) },
+                apart.map { (folder, held) -> KernelStatus.Folder(folder, true, shown(folder).size, held.mode, base.recoverable(folder, held.mode == "OWN_CODE")) },
         )
     }
 
     override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted =
         base.unlockStart(target, startLoginRequest, session).also { logins[it.loginId] = target }
 
-    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?): KernelSessionGrant {
+    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?, recover: String?): KernelSessionGrant {
         apart[logins.getValue(loginId)]?.let { held ->
             held.openIn += session!!
             val target = logins.getValue(loginId)
-            return KernelSessionGrant(session, "2999-01-01T00:00:00Z", epoch = 1, target = target, folders = listOf(KernelSessionGrant.FolderKey(target, held.wrappedKey)))
+            return KernelSessionGrant(session, "2999-01-01T00:00:00Z", epoch = 1, target = target, folders = listOf(KernelSessionGrant.FolderKey(target, held.wrappedKey, base.recoverable(target, held.mode == "OWN_CODE"))))
         }
-        val grant = base.unlockFinish(loginId, finishLoginRequest, session, position)
+        val grant = base.unlockFinish(loginId, finishLoginRequest, session, position, recover)
+        if (recover != null) apart[recover]?.let { it.openIn += grant.sessionToken }
         return if (grant.target == "VAULT") grant.copy(folders = folderKey?.let { listOf(KernelSessionGrant.FolderKey(KernelKept.FOLDER, it)) }.orEmpty()) else grant
     }
 
@@ -109,10 +110,11 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
     override suspend fun ensureSeparateFolder(folder: String, wrappedKey: String, session: String): String? =
         apart.getOrPut(folder) { Apart(wrappedKey) }.takeIf { it.mode == "INHERITED" }?.wrappedKey
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?): KernelStatus {
-        val held = apart[target] ?: return base.codeFinish(target, mode, registrationRecord, wrappedKey, session, origin, proof, codeKind)
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?, recoveryKey: String?): KernelStatus {
+        val held = apart[target] ?: return base.codeFinish(target, mode, registrationRecord, wrappedKey, session, origin, proof, codeKind, recoveryKey)
         base.onCodeFinish()
         registrationRecord?.let { base.records[target] = it }
+        base.keepCopy(target, recoveryKey)
         held.wrappedKey = wrappedKey
         held.mode = mode.name
         held.openIn.clear()

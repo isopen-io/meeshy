@@ -21,7 +21,7 @@ struct KernelDepositSenderTests {
     }
 
     private func send(_ job: KernelDepositSender.Job, _ steps: KernelDepositSender.Steps = .init()) async throws -> KernelDepositSender.Outcome {
-        try await KernelDepositSender(service: route).send(job, steps)
+        try await KernelDepositSender(service: route, replayPause: { _ in }).send(job, steps)
     }
 
     @Test func oneItem_goesFromItsRowToItsValidation() async throws {
@@ -69,6 +69,31 @@ struct KernelDepositSenderTests {
         #expect(await route.rows.isEmpty)
     }
 
+    /// Chaque part reçue se dit une fois, avec les octets que la passerelle tient (#26933).
+    @Test func everySentPart_isToldWithItsSealedBytes() async throws {
+        let told = OSAllocatedUnfairLock(initialState: [Int: Data]())
+        let steps = KernelDepositSender.Steps(uploaded: { _, part, sealed in told.withLock { $0[part] = sealed } })
+        _ = try await send(job(parts: 5), steps)
+        #expect(told.withLock { $0 } == (0..<5).reduce(into: [:]) { $0[$1] = Data([UInt8($1)]) })
+        #expect(await route.kept.first?.parts.count == 5)
+    }
+
+    /// Un réseau qui coupe une part ne fait pas recommencer tout l'ajout (#26933).
+    @Test func aCutPart_isSentAgain_withoutStartingOver() async throws {
+        await route.fail(.part(1), with: URLError(.timedOut), times: 2)
+        #expect(try await send(job()) == .kept(id: "d0"))
+        let calls = await route.calls
+        #expect(calls.filter { $0 == .start }.count == 1 && calls.filter { $0 == .part(0) }.count == 1)
+        #expect(calls.filter { $0 == .part(1) }.count == 3)
+        #expect(await route.kept.first?.parts.count == 2)
+    }
+
+    @Test func aPartCutEveryTime_givesUp() async throws {
+        await route.fail(.part(1), with: URLError(.timedOut), times: 3)
+        await #expect(throws: URLError.self) { try await send(job()) }
+        #expect(await route.kept.isEmpty)
+    }
+
     /// Le compte a changé pendant l'envoi : plus un octet ne part, sous aucun compte.
     @Test func whatIsNoLongerToSend_stopsWithoutAnotherCall() async throws {
         let left = OSAllocatedUnfairLock(initialState: 2)
@@ -80,7 +105,8 @@ struct KernelDepositSenderTests {
             if !mayGo { throw CancellationError() }
         })
         await #expect(throws: CancellationError.self) { try await send(job(), steps) }
-        #expect(await route.calls == [.start, .part(0)])
+        let calls = await route.calls
+        #expect(calls.first == .start && calls.count <= 3 && !calls.contains(.commit))
     }
 
     @Test func aCancelledSend_abandonsWhatItStarted() async throws {

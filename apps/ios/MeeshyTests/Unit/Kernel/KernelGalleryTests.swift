@@ -1,4 +1,5 @@
 import AVFoundation
+import SwiftUI
 import XCTest
 @testable import Meeshy
 import MeeshySDK
@@ -36,10 +37,96 @@ final class KernelGalleryTests: XCTestCase {
 
     func test_loads_theShownPageAlways_aNeighborOnlyWhenLight() {
         let heavy = KernelGalleryRule.neighborLimit + 1
-        XCTAssertTrue(KernelGalleryRule.loads(isActive: true, distance: 0, plainSize: heavy))
-        XCTAssertFalse(KernelGalleryRule.loads(isActive: false, distance: 1, plainSize: heavy))
-        XCTAssertTrue(KernelGalleryRule.loads(isActive: false, distance: -1, plainSize: 1_000))
-        XCTAssertFalse(KernelGalleryRule.loads(isActive: false, distance: 2, plainSize: 1_000))
+        XCTAssertTrue(KernelGalleryRule.loads(isActive: true, distance: 0, openingSize: heavy))
+        XCTAssertFalse(KernelGalleryRule.loads(isActive: false, distance: 1, openingSize: heavy))
+        XCTAssertTrue(KernelGalleryRule.loads(isActive: false, distance: -1, openingSize: 1_000))
+        XCTAssertFalse(KernelGalleryRule.loads(isActive: false, distance: 2, openingSize: 1_000))
+    }
+
+    /// Une vidéo lue à mesure ne pèse que ses bouts : la voisine s'ouvre d'avance, et y revenir ne montre pas d'attente (#26933).
+    func test_openingSize_ofAVideoIsItsEnds_ofTheRestIsEverything() {
+        let long = 500_000_000
+        let video = KernelGalleryRule.openingSize(mimeType: "video/mp4", plainSize: long)
+        XCTAssertTrue(KernelGalleryRule.loads(isActive: false, distance: 1, openingSize: video))
+        XCTAssertEqual(KernelGalleryRule.openingSize(mimeType: "video/mp4", plainSize: 1_000), 1_000)
+        XCTAssertEqual(KernelGalleryRule.openingSize(mimeType: "image/jpeg", plainSize: long), long)
+    }
+
+    func test_openingSize_neverKeepsAnyVideoFromBeingReadAhead() {
+        let part = KernelCrypto.partPlainSize
+        for size in [part - 1, part, part + 1, 2 * part + 1, 9 * part + 1, 9 * part + KernelCrypto.segmentSize - 1, 10 * part] {
+            let opening = KernelGalleryRule.openingSize(mimeType: "video/mp4", plainSize: size)
+            XCTAssertLessThanOrEqual(opening, KernelGalleryRule.neighborLimit, "\(size)")
+            XCTAssertLessThanOrEqual(opening, size)
+        }
+    }
+
+    func test_resumePoint_startsOverWhenBarelyBegunOrFinished() {
+        XCTAssertEqual(KernelHeldVideo.resumePoint(at: 12, of: 60), 12)
+        XCTAssertNil(KernelHeldVideo.resumePoint(at: 0.4, of: 60))
+        XCTAssertNil(KernelHeldVideo.resumePoint(at: 59.5, of: 60))
+        XCTAssertNil(KernelHeldVideo.resumePoint(at: 5, of: 0), "durée inconnue")
+        XCTAssertNil(KernelHeldVideo.resumePoint(at: .nan, of: 60))
+        XCTAssertEqual(KernelHeldVideo.resumePoint(at: 0, of: 0, before: 12), 12, "repartie avant d'être prête : sa place reste")
+        XCTAssertNil(KernelHeldVideo.resumePoint(at: 0.4, of: 60, before: 12))
+    }
+
+    // MARK: - La page
+
+    private final class Place: ObservableObject {
+        nonisolated deinit {}
+        @Published var distance: Int
+        init(_ distance: Int) { self.distance = distance }
+    }
+
+    private struct Page: View {
+        @ObservedObject var place: Place
+        let model: KernelVaultModel
+        let entry: KernelEntry
+        let onOpened: (Data) -> Void
+        var body: some View {
+            page.overlay(alignment: .top) { Text(verbatim: "galerie") }
+        }
+        private var page: some View {
+            KernelGalleryPage(model: model, entry: entry, distance: place.distance,
+                              stage: MediaStageFraming.Result(frame: CGSize(width: 402, height: 600), media: CGSize(width: 402, height: 600), cornerRadius: 0),
+                              presentation: .carded, label: "photo", onOpened: onOpened, onEnterStage: { _ in }, onDismiss: {})
+        }
+    }
+
+    private func photo() async throws -> (phone: KernelPhone, model: KernelVaultModel, entry: KernelEntry, bytes: Data) {
+        let bytes = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 8, height: 8)) }
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        _ = await model.add(KernelIncoming(data: bytes, name: "a.png", mimeType: "image/png", category: .image, source: nil))
+        return (phone, model, try XCTUnwrap(model.entries[.image]?.first), bytes)
+    }
+
+    /// Le réseau est tombé pendant qu'elle se préparait, à côté : y arriver la relit, sans toucher ↻ (#26933).
+    func test_aNeighborThatFailedAhead_readsAgainOnceShown() async throws {
+        let (phone, model, entry, bytes) = try await photo()
+        phone.gateway.cut("GET /me/kernel/items/:id/parts/:n")
+        let place = Place(1)
+        var opened: Data?
+        let screen = RenderedScreen(Page(place: place, model: model, entry: entry, onOpened: { opened = $0 }))
+        defer { screen.dismount() }
+        let failed = await screen.waitUntil { screen.says(KernelViewerCopy.failed) }
+        XCTAssertTrue(failed)
+
+        place.distance = 0
+        let shown = await screen.waitUntil { opened == bytes }
+        XCTAssertTrue(shown)
+        XCTAssertFalse(screen.says(KernelViewerCopy.failed))
+    }
+
+    /// Un anneau qui avance dit ce qu'il attend, et combien (#26933).
+    func test_aPieceThatTakesTime_saysItIsDownloading_andItsSize() async throws {
+        let (phone, model, entry, _) = try await photo()
+        phone.gateway.during("GET /me/kernel/items/:id/parts/:n") { Thread.sleep(forTimeInterval: 3) }
+        let screen = RenderedScreen(Page(place: Place(0), model: model, entry: entry, onOpened: { _ in }))
+        defer { screen.dismount() }
+        let says = await screen.waitUntil(borne: 2.5) { screen.says(KernelViewerCopy.downloading(entry.manifest.plainSize)) }
+        XCTAssertTrue(says, "\(screen.labels)")
     }
 
     func test_removingThePage_showsTheNext_thenThePrevious_thenNothing() {

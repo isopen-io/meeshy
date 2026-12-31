@@ -2,15 +2,17 @@
  * #21110 — aucun filtre sur une communauté ou un membre n'écrit `isActive`, `leftAt` ni `deletedAt` À LA MAIN.
  *
  * C'est la date (`leftAt` / `deletedAt`) qui décide, et tous les filtres se spreadent depuis
- * `services/community-activity-reads.ts`. La colonne `isActive` de ces deux modèles ne se LIT plus que là où elle est
- * servie telle quelle à un client : une ligne chargée ailleurs avec elle servirait à décider.
+ * `services/community-activity-reads.ts`. La colonne `isActive` de ces deux modèles ne se LIT plus nulle part : ce
+ * que les clients reçoivent sous ce nom est dérivé de la date (`servedMember`, `servedCommunity`).
  *
  * Le balayage lit l'AST. Il part de deux endroits : l'argument d'un appel Prisma sur l'un des deux délégués, et la
  * variable passée en `where`. Il suit les relations (`members`, `community`…) et s'arrête aux autres modèles :
  * `Participant`, `User` et `Conversation` gardent les leurs. Une date chargée (`select`) ou écrite (`data`) n'est pas un filtre.
  *
  * Limites : un `where` composé par une fonction d'un autre fichier, ou posé par affectation (`where.isActive = …`)
- * n'est pas vu, ni la colonne d'une ligne chargée ENTIÈRE (sans `select`), ou par un `select` nommé hors de l'appel.
+ * n'est pas vu, ni un `select` importé d'un autre fichier, ni la colonne d'une ligne chargée ENTIÈRE (sans `select`).
+ * Cette dernière est tenue par les réponses : `unit/routes/communities/served-activity-21110.mongo.test.ts` pose une
+ * colonne fausse ou absente, et donne aux routes de communauté et de supervision un client qui la rend à l'envers.
  *
  * @jest-environment node
  */
@@ -23,10 +25,6 @@ import * as law from '../services/community-activity-reads';
 
 const SRC_ROOT = join(__dirname, '..');
 const LAW_FILE = 'services/community-activity-reads.ts';
-/** Les seules lectures de la colonne : une réponse qui la sert (« mes communautés », la recherche, la supervision). */
-const SERVING_FILES: ReadonlySet<string> = new Set([
-  'routes/communities/membership.ts', 'routes/communities/search-lookup.ts', 'routes/admin/content.ts',
-]);
 /** `activeMembershipOf` (`routes/communities/serialization.ts`) étale la même loi. */
 const LAW_NAMES = new Set([...Object.keys(law), 'activeMembershipOf']);
 
@@ -41,6 +39,9 @@ const FILTER_KEYS = new Set(['where', 'orderBy', '$match', 'filter']);
 const STATE_COLUMNS = new Set(['isActive', 'leftAt', 'deletedAt']);
 /** Ce qui garde le modèle courant ; toute autre clé objet est une autre relation, dont l'état n'est pas le nôtre. */
 const TRANSPARENT_KEYS = new Set(['AND', 'OR', 'NOT', 'some', 'every', 'none', 'is', 'isNot', 'include', 'select', '_count', 'pipeline']);
+
+/** Ce qui charge des colonnes ; nommé hors de l'appel, le littéral se suit jusqu'à sa déclaration. */
+const PROJECTION_KEYS = new Set(['select', 'include']);
 
 type Finding = { readonly file: string; readonly line: number; readonly why: 'à la main' | 'OR écrasé' };
 
@@ -89,6 +90,10 @@ const scanSource = (file: string, text: string): { readonly filters: number; rea
         return;
       }
       if (!ts.isPropertyAssignment(node)) return;
+      if (state.ours && PROJECTION_KEYS.has(key) && ts.isIdentifier(node.initializer)) {
+        literalNamed(node.initializer.text, node).forEach((projection) => inspect(projection, state));
+        return;
+      }
       if (RELATIONS.has(key)) return inspect(node.initializer, { ...state, ours: true });
       if (FILTER_KEYS.has(key)) return inspect(node.initializer, { ...state, filtering: true });
       return inspect(node.initializer, { ...state, ours: state.ours && TRANSPARENT_KEYS.has(key) });
@@ -207,14 +212,15 @@ describe('« actif » ne s’écrit que par sa source unique dans un filtre de c
     const readsOf = (text: string) => scanSource('forgé.ts', text).columnReads.length;
     expect(readsOf(`prisma.communityMember.findMany({ where: { userId }, select: { userId: true, isActive: true } });`)).toBe(1);
     expect(readsOf(`prisma.conversation.findUnique({ where: { id }, select: { community: { select: { isActive: true } } } });`)).toBe(1);
+    expect(readsOf(`const ROW = { id: true, isActive: true } as const; function a() { prisma.communityMember.findMany({ where: { userId }, select: ROW }); }`)).toBe(1);
+    expect(readsOf(`const ROW = { community: { select: { isActive: true } } } satisfies S; prisma.communityMember.findMany({ select: ROW });`)).toBe(1);
+    expect(readsOf(`const ROW = { id: true, isActive: true }; prisma.participant.findMany({ select: ROW });`)).toBe(0);
     expect(readsOf(`prisma.community.findFirst({ where: { id }, select: { deletedAt: true, Conversation: { select: { isActive: true } } } });`)).toBe(0);
     expect(readsOf(`prisma.communityMember.update({ where: { id }, data: { isActive: false } });`)).toBe(0);
   });
 
-  it('ne lit la colonne que là où elle est servie', () => {
-    const readers = scanned.filter(({ columnReads }) => columnReads.length > 0).map(({ file }) => file);
-    expect(readers.filter((file) => !SERVING_FILES.has(file))).toEqual([]);
-    expect(readers).toContain('routes/communities/membership.ts');
+  it('aucune ligne de production n’est chargée avec la colonne', () => {
+    expect(scanned.flatMap(({ file, columnReads }) => columnReads.map((line) => `${file}:${line}`))).toEqual([]);
   });
 
   it('voit bien la production : un balayage vide resterait vert', () => {

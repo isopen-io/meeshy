@@ -41,8 +41,12 @@ final class KernelAddWithoutCodeTests: XCTestCase {
         await phone.add([photo])
 
         XCTAssertEqual(phone.asked.count, 0)
-        XCTAssertEqual(phone.gateway.tape, ["GET /me/kernel", "POST /me/kernel/deposits", "PUT /me/kernel/deposits/i1/parts/0",
-                                            "PUT /me/kernel/deposits/i1/parts/1", "POST /me/kernel/deposits/i1/commit"])
+        let tape = phone.gateway.tape
+        XCTAssertEqual(tape.first, "GET /me/kernel")
+        XCTAssertEqual(tape.dropFirst().first, "POST /me/kernel/deposits")
+        XCTAssertEqual(tape.dropFirst(2).dropLast().sorted(), ["PUT /me/kernel/deposits/i1/parts/0", "PUT /me/kernel/deposits/i1/parts/1"],
+                       "les deux parts ensemble, avant la validation")
+        XCTAssertEqual(tape.last, "POST /me/kernel/deposits/i1/commit")
         XCTAssertEqual(phone.said.kept.count, 1)
         XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED"])
         let read = try await KernelPhone(phone.gateway).contents()
@@ -148,7 +152,7 @@ final class KernelAddWithoutCodeTests: XCTestCase {
     func test_aCutAdd_isRetriedWithTheSameSeal() async throws {
         let phone = try await readyPhone()
         let photo = KernelIncoming.photo("plage.jpg")
-        phone.gateway.cut(Self.part)
+        phone.gateway.cut(Self.part, times: KernelDepositSender.tries)
         await phone.add([photo])
         XCTAssertEqual(phone.asked.count, 0, "une panne de réseau n'est pas un refus")
         XCTAssertEqual(phone.said.stops.count, 1)
@@ -174,7 +178,7 @@ final class KernelAddWithoutCodeTests: XCTestCase {
         for (what, obstacle) in obstacles {
             let phone = try await readyPhone()
             let photo = KernelIncoming.photo("plage.jpg")
-            phone.gateway.cut(Self.part)
+            phone.gateway.cut(Self.part, times: KernelDepositSender.tries)
             await phone.add([photo])
             try obstacle(phone)
 
@@ -268,7 +272,7 @@ final class KernelAddWithoutCodeTests: XCTestCase {
             let phone = try await readyPhone()
             phone.gateway.cut(Self.commit, afterActing: true)
             await phone.add([.photo("deux.jpg", piece: "2")])
-            phone.gateway.cut(Self.part)
+            phone.gateway.cut(Self.part, times: KernelDepositSender.tries)
             await phone.add([.photo("un.jpg", piece: "1"), .photo("deux.jpg", piece: "2")])
             XCTAssertEqual(phone.said.stops.count, 2)
             XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED", "PENDING"])

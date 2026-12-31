@@ -36,6 +36,13 @@ public protocol KernelServiceProviding: Sendable {
     /// Les mêmes, avec la position que l'appareil connaît déjà ; `nil` : la passerelle n'en reçoit pas.
     func unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) async throws -> KernelSessionGrant
     func unlockAbort(loginId: String, position: KernelAlertPosition?) async -> KernelServiceError
+    /// `recover` : le dossier dont le code est oublié (#26902). L'ouverture du COFFRE, sous la session tenue, rend sa copie.
+    func unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?, recover: String?) async throws -> KernelSessionGrant
+    /// Dépose la copie qui manquait à un dossier que son propre code vient d'ouvrir ; `wrappedKey` nomme la clé qu'elle double.
+    func keepRecoveryKey(folder: String, wrappedKey: String, recoveryKey: String, session: String) async throws
+    /// L'essai et la fin d'un changement, copie comprise.
+    func codeTrial(_ change: KernelCodeChange, startLoginRequest: String, session: String) async throws -> KernelCodeTrial?
+    func codeFinish(_ change: KernelCodeChange, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus
     /// Le consentement, coffre ouvert.
     func setAlertPosition(_ enabled: Bool, session: String) async throws
     func lock(session: String) async
@@ -54,7 +61,7 @@ public protocol KernelServiceProviding: Sendable {
     func destroy(accountPassword: String) async throws
 }
 
-/// Une doublure qui ne connaît pas la position s'en passe ; `KernelService` répond aux trois.
+/// Une doublure qui ne connaît ni la position ni la copie d'un dossier s'en passe ; `KernelService` répond à toutes.
 public extension KernelServiceProviding {
     func unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) async throws -> KernelSessionGrant {
         try await unlockFinish(loginId: loginId, finishLoginRequest: finishLoginRequest, session: session)
@@ -65,6 +72,22 @@ public extension KernelServiceProviding {
     }
 
     func setAlertPosition(_ enabled: Bool, session: String) async throws { throw KernelServiceError.unavailable }
+
+    func unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?, recover: String?) async throws -> KernelSessionGrant {
+        try await unlockFinish(loginId: loginId, finishLoginRequest: finishLoginRequest, session: session, position: position)
+    }
+
+    func keepRecoveryKey(folder: String, wrappedKey: String, recoveryKey: String, session: String) async throws { throw KernelServiceError.unavailable }
+
+    func codeTrial(_ change: KernelCodeChange, startLoginRequest: String, session: String) async throws -> KernelCodeTrial? {
+        try await codeTrial(target: change.target, mode: change.mode, registrationRecord: change.registrationRecord ?? "", wrappedKey: change.wrappedKey,
+                            startLoginRequest: startLoginRequest, session: session)
+    }
+
+    func codeFinish(_ change: KernelCodeChange, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus {
+        try await codeFinish(target: change.target, mode: change.mode, registrationRecord: change.registrationRecord, wrappedKey: change.wrappedKey,
+                             session: session, origin: origin, proof: proof, codeKind: codeKind)
+    }
 }
 
 // MARK: - Service
@@ -77,6 +100,7 @@ public final class KernelService: KernelServiceProviding {
 
     private let api: APIClient
     let network: URLSession
+    let lanes: KernelPartLanes
     private let capabilities: GatewayCapabilityMemory
     private let openings: KernelOpenings
     /// Le compte de l'app : chacun a sa première ouverture (#22782).
@@ -96,17 +120,19 @@ public final class KernelService: KernelServiceProviding {
          replayPause: @escaping @Sendable @concurrent (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
         self.api = api
         network = Self.uncached(api.urlSession)
+        lanes = KernelPartLanes(api.urlSession)
         self.capabilities = capabilities
         self.openings = openings
         self.account = account
         self.replayPause = replayPause
     }
 
-    /// La session de l'app, sans son cache : ni l'état du Kernel, ni un manifeste ou une part, même scellés, ne s'écrivent sur
-    /// le disque. Même délégué, donc même épinglage de certificat.
-    static func uncached(_ session: URLSession) -> URLSession {
+    /// La session de l'app, sans son cache : ni l'état du Kernel, ni un manifeste ou une part ne s'écrivent sur le disque à
+    /// l'insu de l'app. Les parts scellées qu'elle garde, elle les range et les efface elle-même (`KernelSealedParts`, #26933). Même délégué, donc même épinglage de certificat.
+    static func uncached(_ session: URLSession, wholeTransfer: TimeInterval? = nil) -> URLSession {
         let configuration = session.configuration
         configuration.urlCache = nil
+        if let wholeTransfer { configuration.timeoutIntervalForResource = wholeTransfer }
         return URLSession(configuration: configuration, delegate: session.delegate, delegateQueue: nil)
     }
 
@@ -151,7 +177,8 @@ public final class KernelService: KernelServiceProviding {
         session: String? = nil,
         depositToken: String? = nil,
         mayBeAbsent: Bool = false,
-        patience: TimeInterval? = nil
+        patience: TimeInterval? = nil,
+        over line: URLSession? = nil
     ) async throws -> Answer {
         guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
         let apiBaseURL = MeeshyConfig.shared.apiBaseURL
@@ -180,7 +207,7 @@ public final class KernelService: KernelServiceProviding {
         request.setValue("1", forHTTPHeaderField: "X-Kernel-Deposits")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
-        let (data, response) = try await answer(to: request)
+        let (data, response) = try await answer(to: request, over: line ?? network)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let clockLead = KernelServerClock.lead(over: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Date"))
         // Avant l'observation : cette seule route manque, le Kernel n'est pas « absent » pour autant.
@@ -197,7 +224,7 @@ public final class KernelService: KernelServiceProviding {
     }
 
     /// Sans réponse, c'est souvent la connexion qui est morte sans le dire : gardée, elle rendrait muette la demande suivante aussi.
-    private func answer(to request: URLRequest) async throws -> (Data, URLResponse) {
+    private func answer(to request: URLRequest, over network: URLSession) async throws -> (Data, URLResponse) {
         do {
             return try await network.data(for: request)
         } catch let silence as URLError where silence.code == .timedOut {
@@ -344,14 +371,25 @@ public final class KernelService: KernelServiceProviding {
     }
 
     public func unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) async throws -> KernelSessionGrant {
-        // Ouvrir un dossier se fait sous une session déjà tenue : seule l'ouverture du coffre en pose une.
-        guard session == nil else { return try await finishUnlock(loginId, finishLoginRequest, first: false, session: session, position) }
-        return try await openings.opening(for: await account()) { try await finishUnlock(loginId, finishLoginRequest, first: $0, session: nil, position) }
+        try await unlockFinish(loginId: loginId, finishLoginRequest: finishLoginRequest, session: session, position: position, recover: nil)
     }
 
-    private func finishUnlock(_ loginId: String, _ finishLoginRequest: String, first: Bool, session: String?,
-                              _ position: KernelAlertPosition?) async throws -> KernelSessionGrant {
-        let body = UnlockFinishBody(loginId: loginId, finishLoginRequest: finishLoginRequest, firstSinceLaunch: first ? true : nil, position: position)
+    public func unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?,
+                             recover: String?) async throws -> KernelSessionGrant {
+        let body = UnlockFinishBody(loginId: loginId, finishLoginRequest: finishLoginRequest, position: position, recover: recover)
+        // Un dossier s'ouvre, ou se rouvre avec le code du Kernel, sous une session déjà tenue : seule l'ouverture du coffre en pose une.
+        guard session == nil else { return try await finishUnlock(body, first: false, session: session) }
+        return try await openings.opening(for: await account()) { try await finishUnlock(body, first: $0, session: nil) }
+    }
+
+    /// La copie de la clé d'un dossier que son propre code vient d'ouvrir (#26902).
+    public func keepRecoveryKey(folder: String, wrappedKey: String, recoveryKey: String, session: String) async throws {
+        _ = try await send(MeEndpoint.kernelFoldersRecovery, method: "POST", json: ["folder": folder, "wrappedKey": wrappedKey, "recoveryKey": recoveryKey],
+                           session: session, mayBeAbsent: true)
+    }
+
+    private func finishUnlock(_ unlock: UnlockFinishBody, first: Bool, session: String?) async throws -> KernelSessionGrant {
+        let body = unlock.telling(first: first)
         let answer = try await replayed { try await exchange(MeEndpoint.kernelUnlockFinish, method: "POST", json: body, session: session) }
         return try decode(KernelSessionGrant.self, answer.data).onDeviceClock(answer.clockLead)
     }
@@ -379,8 +417,16 @@ public final class KernelService: KernelServiceProviding {
         let loginId: String
         let finishLoginRequest: String
         /// Absent hors de la première ouverture : une passerelle d'avant #22782 l'ignore.
-        let firstSinceLaunch: Bool?
+        var firstSinceLaunch: Bool?
         let position: KernelAlertPosition?
+        /// Absent sauf pour un dossier au code oublié.
+        var recover: String?
+
+        func telling(first: Bool) -> UnlockFinishBody {
+            var body = self
+            body.firstSinceLaunch = first ? true : nil
+            return body
+        }
     }
 
     struct UnlockAbortBody: Encodable {
@@ -428,6 +474,8 @@ public final class KernelService: KernelServiceProviding {
         let mode: String
         let registrationRecord: String?
         let wrappedKey: String
+        /// Absente, la passerelle efface la copie précédente (#26902).
+        var recoveryKey: String?
         let origin: String?
         var proof: KernelCodeProof?
         var codeKind: KernelCodeKind?
@@ -435,8 +483,13 @@ public final class KernelService: KernelServiceProviding {
 
     public func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?,
                            proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus {
-        let body = CodeFinishBody(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin, proof: proof,
-                                  codeKind: codeKind)
+        try await codeFinish(KernelCodeChange(target: target, mode: mode, registrationRecord: registrationRecord, wrappedKey: wrappedKey), session: session,
+                             origin: origin, proof: proof, codeKind: codeKind)
+    }
+
+    public func codeFinish(_ change: KernelCodeChange, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus {
+        let body = CodeFinishBody(target: change.target, mode: change.mode.rawValue, registrationRecord: change.registrationRecord, wrappedKey: change.wrappedKey,
+                                  recoveryKey: change.recoveryKey, origin: origin, proof: proof, codeKind: codeKind)
         let answer = try await exchange(MeEndpoint.kernelCodeFinish, method: "POST", json: body, session: session)
         return try decode(KernelStatus.self, answer.data).onDeviceClock(answer.clockLead)
     }
@@ -469,7 +522,7 @@ public final class KernelService: KernelServiceProviding {
     }
 
     public func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws {
-        _ = try await send(MeEndpoint.kernelItemsByIdPartsByN(id: itemId, n: String(index)), method: "PUT", raw: bytes, session: session)
+        _ = try await carryPart(MeEndpoint.kernelItemsByIdPartsByN(id: itemId, n: String(index)), method: "PUT", raw: bytes, session: session)
     }
 
     public func commitItem(itemId: String, session: String) async throws {
@@ -500,7 +553,7 @@ public final class KernelService: KernelServiceProviding {
     }
 
     public func downloadPart(itemId: String, index: Int, session: String) async throws -> Data {
-        try await send(MeEndpoint.kernelItemsByIdPartsByN(id: itemId, n: String(index)), method: "GET", session: session)
+        try await carryPart(MeEndpoint.kernelItemsByIdPartsByN(id: itemId, n: String(index)), method: "GET", session: session)
     }
 
     public func deleteItem(itemId: String, session: String) async throws {

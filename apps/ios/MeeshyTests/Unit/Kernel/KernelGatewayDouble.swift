@@ -40,6 +40,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     static let code = "code-du-kernel-1"
     static let ownCode = "code-du-dossier-1"
+    /// Un autre code de dossier, pour en changer.
+    static let nextOwnCode = "code-du-dossier-2"
 
     private let lock = NSLock()
     private var recorded: [String] = []
@@ -56,7 +58,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
     /// Les genres gardés à part (#26896) : leur clé enveloppée, et s'ils ont leur code. `nil` : cette passerelle n'en sert pas.
     private var apart: [String: (wrappedKey: String, isOwnCode: Bool)]?
     private var pairs: [String: KernelDepositPair] = [:]
-    private var exports = [KernelGatewayDouble.code: Data((0..<64).map { UInt8($0) }), KernelGatewayDouble.ownCode: Data(repeating: 9, count: 64)]
+    private var exports = [KernelGatewayDouble.code: Data((0..<64).map { UInt8($0) }), KernelGatewayDouble.ownCode: Data(repeating: 9, count: 64), KernelGatewayDouble.nextOwnCode: Data(repeating: 7, count: 64)]
     private var ownCodes: Set<KernelCategory>
     private var setting: (requiresCode: Bool, seal: String?, version: Int) = (false, nil, 0)
     private var available = true
@@ -66,6 +68,13 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private var attempts: [[String: Any]] = []
     private var isCreated: Bool
     private let givesObjectIds: Bool
+    /// `false` : une passerelle d'avant #26902, qui compte les codes de dossier et ne garde aucune copie.
+    private let recovers: Bool
+    /// La copie de chaque dossier à code propre, scellée sous la clé maîtresse.
+    private var copies: [String: String] = [:]
+    /// La clé d'un dossier de médias, telle que son dernier changement de code l'a enveloppée.
+    private var ownWrapped: [String: String] = [:]
+    private var recovering: String?
     /// Les codes faux de suite, comptés pour TOUS les appareils, et ce qu'ils ont déclenché.
     private var ledger: (failures: Int, lockedUntil: Date?, isErased: Bool) = (0, nil, false)
     /// L'essai en cours : un seul à la fois, deux minutes au plus, et tout autre attend sa fin.
@@ -73,10 +82,15 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     /// `isCreated: false` : aucun Kernel encore, un appareil le crée. `givesObjectIds` : des identifiants comme les vrais, que la loi des
     /// doublons exige.
-    init(ownCodes: Set<KernelCategory> = [], isCreated: Bool = true, givesObjectIds: Bool = false) {
+    init(ownCodes: Set<KernelCategory> = [], isCreated: Bool = true, givesObjectIds: Bool = false, recovers: Bool = true) {
         self.ownCodes = ownCodes
         self.isCreated = isCreated
         self.givesObjectIds = givesObjectIds
+        self.recovers = recovers
+        guard recovers else { return }
+        for folder in ownCodes.map(\.rawValue) {
+            copies[folder] = folderKeys[folder].flatMap { try? KernelCrypto.sealRecoveryKey($0, masterKey: masterKey, folder: folder, epoch: epoch) }
+        }
     }
 
     // MARK: - Lire et régler
@@ -118,6 +132,12 @@ final class KernelGatewayDouble: @unchecked Sendable {
         lock.withLock { faults[call, default: []] += Array(repeating: fault, count: times) }
     }
 
+    /// Un dossier dont le code a été posé avant #26902, ou une copie abîmée.
+    func setCopy(_ copy: String?, of folder: String) { lock.withLock { copies[folder] = copy } }
+    func copy(of folder: String) -> String? { lock.withLock { copies[folder] } }
+    /// La clé d'un dossier de médias, pour comparer.
+    func key(of folder: String) -> SymmetricKey? { lock.withLock { folderKeys[folder] } }
+
     /// Une passerelle qui sait garder un genre à part.
     func serveSeparateFolders() { lock.withLock { apart = [:] } }
     /// La clé de chaque élément de ce dossier s'abîme.
@@ -151,6 +171,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
             masterKey = KernelCrypto.randomKey()
             folderKeys = Dictionary(uniqueKeysWithValues: KernelCategory.allCases.map { ($0.rawValue, KernelCrypto.randomKey()) })
             (wrappedKeptKey, pairs, stored, setting) = (nil, [:], [], (false, nil, 0))
+            (copies, ownWrapped) = ([:], [:])
         }
     }
 
@@ -235,13 +256,21 @@ final class KernelGatewayDouble: @unchecked Sendable {
             if let target = json["target"] as? String, apart?[target] != nil {
                 apart?[target] = (json["wrappedKey"] as? String ?? "", json["mode"] as? String == "OWN_CODE")
             }
-            if json["mode"] as? String == "INHERITED", let folder = (json["target"] as? String).flatMap(KernelCategory.init(rawValue:)) { ownCodes.remove(folder) }
+            if let folder = (json["target"] as? String).flatMap(KernelCategory.init(rawValue:)) {
+                if json["mode"] as? String == "INHERITED" { ownCodes.remove(folder) } else { ownCodes.insert(folder) }
+                ownWrapped[folder.rawValue] = json["wrappedKey"] as? String
+            }
+            if recovers, let target = json["target"] as? String { copies[target] = json["recoveryKey"] as? String }
             return Self.ok(status)
         case ("POST", "setup", _): return try setUp(steps[3], json)
         case ("POST", "unlock", _): return try unlock(steps[3], json)
         case ("PUT", "alert-position", _):
             alertPosition = json["enabled"] as? Bool
             return Self.ok(status)
+        case ("POST", "folders", 4) where steps[3] == "recovery":
+            guard recovers, let folder = json["folder"] as? String else { return Self.refusal(404, "NOT_FOUND") }
+            copies[folder] = copies[folder] ?? json["recoveryKey"] as? String
+            return Self.ok(#"{"folder":"\#(folder)","recoverable":true}"#)
         case ("POST", "folders", _) where json["folder"] as? String != KernelKept.folder: return separateFolder(json)
         case ("POST", "folders", _):
             wrappedKeptKey = wrappedKeptKey ?? (json["wrappedKey"] as? String)
@@ -285,11 +314,11 @@ final class KernelGatewayDouble: @unchecked Sendable {
         guard isCreated else { return #"{"state":"NONE","supportedFolders":["KEPT"]}"# }
         guard !ledger.isErased else { return #"{"state":"DESTROYED","reason":"FAILURES","supportedFolders":["KEPT"]}"# }
         let categories = KernelCategory.allCases.map {
-            #"{"category":"\#($0.rawValue)","mode":"\#(ownCodes.contains($0) ? "OWN_CODE" : "INHERITED")","itemCount":\#(count(in: $0.rawValue))}"#
+            #"{"category":"\#($0.rawValue)","mode":"\#(ownCodes.contains($0) ? "OWN_CODE" : "INHERITED")"\#(ownCodes.contains($0) ? copied($0.rawValue) : ""),"itemCount":\#(count(in: $0.rawValue))}"#
         }
         let folders = pairs.values.map { #"{"folder":"\#($0.folder)","keyId":"\#($0.keyId)"}"# }
         let separated = (apart ?? [:]).map {
-            #",{"folder":"\#($0.key)","ready":true,"itemCount":\#(count(in: $0.key)),"mode":"\#($0.value.isOwnCode ? "OWN_CODE" : "INHERITED")"}"#
+            #",{"folder":"\#($0.key)","ready":true,"itemCount":\#(count(in: $0.key)),"mode":"\#($0.value.isOwnCode ? "OWN_CODE" : "INHERITED")"\#($0.value.isOwnCode ? copied($0.key) : "")}"#
         }.joined()
         let unconverted = stored.filter { $0.state == "DEPOSITED" && $0.depositKeyId != nil }.count
         let plan = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: ledger.failures)
@@ -302,6 +331,9 @@ final class KernelGatewayDouble: @unchecked Sendable {
                     "unconverted":\(unconverted),"folders":[\(folders.joined(separator: ","))]}}
         """
     }
+
+    /// Ce qu'une passerelle récente dit de la copie d'un dossier à code propre.
+    private func copied(_ folder: String) -> String { recovers ? #","recoverable":\#(copies[folder] != nil)"# : "" }
 
     /// Le compte tel que l'état et un code refusé le disent.
     private var tries: String {
@@ -336,8 +368,11 @@ final class KernelGatewayDouble: @unchecked Sendable {
         attempts.append(json)
         guard let held = heldTry, held.until > Date(), held.loginId == json["loginId"] as? String else { return Self.refusal(409, "KERNEL_NO_ATTEMPT") }
         heldTry = nil
-        guard step == "finish" else { return wrongCode() }
-        ledger = (0, nil, false)
+        // Seul le code du Kernel se compte ; celui d'un dossier est dit faux, sans plus (#26902).
+        let isCounted = held.target == "VAULT" || !recovers
+        guard step == "finish" else { return isCounted ? wrongCode() : Self.wrongFolderCode }
+        if isCounted { ledger = (0, nil, false) }
+        recovering = recovers && held.target == "VAULT" ? json["recover"] as? String : nil
         return Self.ok(try grant(for: held.target))
     }
 
@@ -349,6 +384,11 @@ final class KernelGatewayDouble: @unchecked Sendable {
         let started = (loginId: UUID().uuidString, target: target, until: Date().addingTimeInterval(120))
         heldTry = started
         return Self.ok(#"{"loginId":"\#(started.loginId)","loginResponse":"r","expiresAt":"\#(started.until.ISO8601Format())"}"#)
+    }
+
+    private static var wrongFolderCode: (Int, Data) {
+        let left = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: 0).attempts
+        return (403, Data(#"{"success":false,"error":"non","code":"KERNEL_WRONG_CODE","destroyed":false,"consecutiveFailures":0,"lockedUntil":null,"attemptsBeforeNextConsequence":\#(left),"nextFailureDestroys":false}"#.utf8))
     }
 
     private func wrongCode() -> (Int, Data) {
@@ -368,22 +408,23 @@ final class KernelGatewayDouble: @unchecked Sendable {
         """
         let head = #""sessionToken":"session-1","expiresAt":"2099-01-01T00:00:00.000Z","epoch":\#(epoch),"target":"\#(target)""#
         if let own = apart?[target] {
-            return #"{\#(head),"categories":[],"folders":[{"folder":"\#(target)","wrappedKey":"\#(own.wrappedKey)"}],"deposit":\#(deposit)}"#
+            return #"{\#(head),"categories":[],"folders":[{"folder":"\#(target)","wrappedKey":"\#(own.wrappedKey)"\#(copied(target))}],"deposit":\#(deposit)}"#
         }
         guard target == "VAULT" else {
             let export = try XCTUnwrap(exports[Self.ownCode])
             let wrapping = KernelCrypto.ownCategoryWrappingKey(masterKey: masterKey, categoryExportKey: export, category: target)
-            let wrapped = try KernelCrypto.wrapCategoryKey(XCTUnwrap(folderKeys[target]), with: wrapping, category: target)
-            return #"{\#(head),"categories":[{"category":"\#(target)","mode":"OWN_CODE","wrappedKey":"\#(wrapped)"}],"deposit":\#(deposit)}"#
+            let wrapped = try ownWrapped[target] ?? KernelCrypto.wrapCategoryKey(XCTUnwrap(folderKeys[target]), with: wrapping, category: target)
+            return #"{\#(head),"categories":[{"category":"\#(target)","mode":"OWN_CODE","wrappedKey":"\#(wrapped)"\#(copied(target))}],"deposit":\#(deposit)}"#
         }
         let categories = try folderKeys.map { folder, key in
             guard !own.contains(folder) else { return #"{"category":"\#(folder)","mode":"OWN_CODE","wrappedKey":null}"# }
             return #"{"category":"\#(folder)","mode":"INHERITED","wrappedKey":"\#(try KernelCrypto.wrapCategoryKey(key, with: masterKey, category: folder))"}"#
         }
-        let export = try XCTUnwrap(exports.first { $0.key != Self.ownCode }?.value)
+        let export = try XCTUnwrap(exports.first { $0.key != Self.ownCode && $0.key != Self.nextOwnCode }?.value)
         let master = try KernelCrypto.wrapMasterKey(masterKey, kek: KernelCrypto.kek(exportKey: export, target: "VAULT"))
         let kept = wrappedKeptKey.map { #","folders":[{"folder":"KEPT","wrappedKey":"\#($0)"}]"# } ?? ""
-        return #"{\#(head),"wrappedMasterKey":"\#(master)","categories":[\#(categories.joined(separator: ","))]\#(kept),"deposit":\#(deposit)}"#
+        let recovery = recovering.flatMap { folder in copies[folder].map { #","recovery":{"folder":"\#(folder)","recoveryKey":"\#($0)"}"# } } ?? ""
+        return #"{\#(head),"wrappedMasterKey":"\#(master)","categories":[\#(categories.joined(separator: ","))]\#(kept)\#(recovery),"deposit":\#(deposit)}"#
     }
 
     private func keepPair(_ json: [String: Any]) throws -> (Int, Data) {
