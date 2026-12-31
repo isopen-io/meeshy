@@ -140,13 +140,13 @@ final class CallLiveActivityCoordinator {
             captionsActive: manager.transcriptionService.isShowingOverlay,
             caption: latestCaption(of: manager)
         ).sheltered(
-            isProtected: manager.conversationId.map { ConversationLockManager.shared.mayBeLocked($0) } ?? false,
+            isProtected: manager.conversationId.map { CallAddresseeLocks.shared.mayBeLocked($0) } ?? false,
             neutralTitle: isInKernel(manager) ? ProtectedConversationName.neutral : nil
         )
     }
 
     private func isInKernel(_ manager: CallManager) -> Bool {
-        manager.conversationId.map { ConversationLockManager.shared.mayBeInKernel($0) } ?? false
+        manager.conversationId.map { CallAddresseeLocks.shared.mayBeInKernel($0) } ?? false
     }
 
     private func title(of manager: CallManager) -> String {

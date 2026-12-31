@@ -1,5 +1,7 @@
 # Un chat rangé dans le Kernel est à qui l'a rangé (2026-12-30, #20761)
 
+> **Remplacée sur ce point par [#20764](2026-12-31-chaque-compte-a-ses-codes-de-chats-20764.md)** : chaque compte a ses propres codes, donc son propre rangement. Les propriétaires dans l'entrée, le refus de retirer un code et `liftableIds` n'existent plus. Le compte ouvert reste un flux.
+
 **Le défaut.** Les codes des chats survivent au changement de compte, et la liste des chats rangés dans le Kernel était unique sur l'appareil. Un second compte sans Kernel qui ouvrait « Mon Kernel » rendait donc à la liste les chats du premier. Et un chat du premier, demandé sous le second, aurait ouvert un Kernel qui ne peut pas l'admettre, en boucle.
 
 **Décision.** La même loi qu'iOS, tenue par `ConversationShelter` et `EncryptedConversationLockStore`.

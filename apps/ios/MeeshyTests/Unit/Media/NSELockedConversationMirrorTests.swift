@@ -24,13 +24,15 @@ final class NSELockedConversationMirrorTests: XCTestCase {
     private func lock(
         _ conversationId: String? = "c1",
         file: NSELockMirrorRead,
-        legacy: [String]? = nil,
+        shared: NSELockMirrorRead = .absent,
+        sharedKey: [String]? = nil,
         snapshot: Bool = false
     ) -> NSEConversationLock {
         NSELockedConversationMirror.conversationLock(
             conversationId: conversationId,
             readFile: { file },
-            readLegacyKey: { legacy },
+            readSharedFile: { shared },
+            readSharedKey: { sharedKey },
             snapshotDeclaresLock: { _ in snapshot }
         )
     }
@@ -38,24 +40,24 @@ final class NSELockedConversationMirrorTests: XCTestCase {
     // MARK: - La lecture du fichier
 
     func test_readFile_aWrittenMirror_isTheFullSet() throws {
-        let url = try XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: try temporaryDirectory()))
+        let url = try XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: try temporaryDirectory(), account: "alice"))
 
-        XCTAssertTrue(NSELockedConversationMirror.mirror(["b", "a"], toFile: url, defaults: nil))
+        XCTAssertTrue(NSELockedConversationMirror.mirror(["b", "a"], toFile: url))
 
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: url), .ids(["a", "b"]))
     }
 
     func test_readFile_anEmptySet_isAKnowledge_notAnAbsence() throws {
-        let url = try XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: try temporaryDirectory()))
+        let url = try XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: try temporaryDirectory(), account: "alice"))
 
-        NSELockedConversationMirror.mirror([], toFile: url, defaults: nil)
+        NSELockedConversationMirror.mirror([], toFile: url)
 
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: url), .ids([]))
     }
 
     /// Aucune version de l'app ne l'a écrit : c'est la transition, pas un savoir.
     func test_readFile_aFileNeverWritten_isAbsent() throws {
-        let url = try XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: try temporaryDirectory()))
+        let url = try XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: try temporaryDirectory(), account: "alice"))
 
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: url), .absent)
     }
@@ -94,35 +96,62 @@ final class NSELockedConversationMirrorTests: XCTestCase {
 
     // MARK: - L'écriture
 
-    /// Le fichier ET la clé des versions antérieures, jeu vide compris.
-    func test_mirror_writesTheFileAndTheLegacyKey() throws {
-        let suite = "nse-lock-mirror-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let url = try XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: try temporaryDirectory()))
-
-        NSELockedConversationMirror.mirror(["b", "a"], toFile: url, defaults: defaults)
-        XCTAssertEqual(defaults.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey), ["a", "b"])
-        XCTAssertEqual(NSELockedConversationMirror.readFile(at: url), .ids(["a", "b"]))
-
-        NSELockedConversationMirror.mirror([], toFile: url, defaults: defaults)
-        XCTAssertEqual(defaults.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey), [])
-        XCTAssertEqual(NSELockedConversationMirror.readFile(at: url), .ids([]))
+    func test_mirror_aFailedFileWrite_isSaid() {
+        XCTAssertFalse(NSELockedConversationMirror.mirror(["c1"], toFile: URL(fileURLWithPath: "/mirror.json")) { _, _ in
+            throw Unreadable()
+        })
+        XCTAssertFalse(NSELockedConversationMirror.mirror(["c1"], toFile: nil))
     }
 
-    /// Un fichier qui ne s'écrit pas n'empêche pas la clé : elle peut encore
-    /// AJOUTER le verrou que l'extension lira en renfort.
-    func test_mirror_aFailedFileWrite_stillWritesTheLegacyKey() throws {
-        let suite = "nse-lock-mirror-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    // MARK: - Un fichier par compte (#20764)
 
-        let written = NSELockedConversationMirror.mirror(
-            ["c1"], toFile: URL(fileURLWithPath: "/mirror.json"), defaults: defaults
-        ) { _, _ in throw Unreadable() }
+    func test_fileURL_eachAccountHasItsOwn_andNoneNamesItsAccount() throws {
+        let container = try temporaryDirectory()
+        let alice = try XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: container, account: "alice"))
+        let bob = try XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: container, account: "bob"))
+        let shared = try XCTUnwrap(NSELockedConversationMirror.sharedFileURL(inContainer: container))
 
-        XCTAssertFalse(written)
-        XCTAssertEqual(defaults.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey), ["c1"])
+        XCTAssertEqual(Set([alice, bob, shared]).count, 3)
+        XCTAssertFalse(alice.lastPathComponent.contains("alice"))
+
+        NSELockedConversationMirror.mirror(["c1"], toFile: alice)
+        XCTAssertEqual(NSELockedConversationMirror.readFile(at: bob), .absent)
+        XCTAssertEqual(NSELockedConversationMirror.readFile(at: shared), .absent)
+    }
+
+    /// Le compte visé a son fichier : ce que les versions antérieures ont laissé en commun ne parle plus pour lui.
+    /// Un push qui ne nomme pas son compte : ce qu'un seul compte protège reste caché.
+    func test_readEveryFile_isWhatAnyAccountProtects() throws {
+        let container = FileManager.default.temporaryDirectory.appendingPathComponent("every-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: container) }
+        XCTAssertEqual(NSELockedConversationMirror.readEveryFile(inContainer: container), .absent)
+
+        for (account, ids) in [("alice", Set(["c1"])), ("bob", Set(["c2"]))] {
+            NSELockedConversationMirror.mirror(ids, toFile: NSELockedConversationMirror.fileURL(inContainer: container, account: account))
+        }
+        try Data("[]".utf8).write(to: container.appendingPathComponent("autre.json"))
+        XCTAssertEqual(NSELockedConversationMirror.readEveryFile(inContainer: container), .ids(["c1", "c2"]))
+
+        try Data("abîmé".utf8).write(to: XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: container, account: "carol")))
+        XCTAssertEqual(NSELockedConversationMirror.readEveryFile(inContainer: container), .unreadable)
+        XCTAssertEqual(NSELockedConversationMirror.readEveryFile(inContainer: nil), .unreadable)
+    }
+
+    func test_conversationLock_anAccountWithItsOwnFile_ignoresTheSharedOnes() {
+        XCTAssertEqual(lock(file: .ids([]), shared: .ids(["c1"]), sharedKey: ["c1"]), .open)
+        XCTAssertEqual(lock(file: .ids(["c1"]), shared: .ids([]), sharedKey: []), .locked)
+        XCTAssertEqual(lock(file: .unreadable, shared: .ids([]), sharedKey: []), .unknown)
+    }
+
+    /// Mise à jour, app pas encore rouverte : le compte n'a pas de fichier, les verrous communs sont les siens.
+    func test_conversationLock_anAccountWithoutItsFile_readsTheSharedOnes() {
+        XCTAssertEqual(lock(file: .absent, shared: .ids(["c1"])), .locked)
+        XCTAssertEqual(lock(file: .absent, shared: .ids(["autre"])), .open)
+        XCTAssertEqual(lock(file: .absent, shared: .ids([]), sharedKey: ["c1"]), .locked)
+        XCTAssertEqual(lock(file: .absent, shared: .unreadable), .unknown)
+        XCTAssertEqual(lock(file: .absent, shared: .unreadable, sharedKey: []), .unknown, "une clé vide n'ouvre pas un fichier illisible")
+        XCTAssertEqual(lock(file: .absent, shared: .unreadable, sharedKey: ["c1"]), .locked)
     }
 
     /// Le fichier doit rester lisible écran verrouillé après le premier
@@ -155,31 +184,21 @@ final class NSELockedConversationMirrorTests: XCTestCase {
         XCTAssertEqual(lock("", file: .ids(["c1"])), .noConversation)
     }
 
-    /// Le renfort et le cliché AJOUTENT un verrou ; aucun n'en retire.
-    func test_conversationLock_theLegacyKeyAndTheSnapshot_canOnlyAddALock() {
-        XCTAssertEqual(lock(file: .ids([]), legacy: ["c1"]), .locked)
+    /// Le cliché AJOUTE un verrou ; il n'en retire aucun.
+    func test_conversationLock_theSnapshot_canOnlyAddALock() {
         XCTAssertEqual(lock(file: .ids([]), snapshot: true), .locked)
-        XCTAssertEqual(lock(file: .unreadable, legacy: ["c1"]), .locked)
         XCTAssertEqual(lock(file: .unreadable, snapshot: true), .locked)
-        XCTAssertEqual(lock(file: .unreadable, legacy: []), .unknown, "une clé vide n'ouvre pas un fichier illisible")
-        XCTAssertEqual(lock(file: .ids(["c1"]), legacy: []), .locked)
-    }
-
-    /// Écran verrouillé après le premier déverrouillage : le domaine
-    /// `UserDefaults` d'une app en classe A peut se fermer, le fichier non.
-    /// Une conversation ouverte garde son contenu et ses actions.
-    func test_conversationLock_aClosedDefaultsDomain_doesNotSealAConversationTheFileSaysOpen() {
-        XCTAssertEqual(lock(file: .ids(["autre"]), legacy: nil), .open)
+        XCTAssertEqual(lock(file: .ids(["c1"]), snapshot: false), .locked)
     }
 
     // MARK: - La transition (#9223) : une version antérieure n'écrit que la clé
 
-    func test_conversationLock_aFileNeverWritten_fallsBackToTheLegacyKey() {
-        XCTAssertEqual(lock(file: .absent, legacy: []), .open, "l'ancienne version a écrit « aucun verrou »")
-        XCTAssertEqual(lock(file: .absent, legacy: ["c1"]), .locked)
-        XCTAssertEqual(lock(file: .absent, legacy: ["autre"]), .open)
-        XCTAssertEqual(lock(file: .absent, legacy: nil), .unknown, "ni fichier ni clé : l'extension ne sait pas")
-        XCTAssertEqual(lock(file: .absent, legacy: nil, snapshot: true), .locked)
+    func test_conversationLock_aFileNeverWritten_fallsBackToTheSharedKey() {
+        XCTAssertEqual(lock(file: .absent, sharedKey: []), .open, "l'ancienne version a écrit « aucun verrou »")
+        XCTAssertEqual(lock(file: .absent, sharedKey: ["c1"]), .locked)
+        XCTAssertEqual(lock(file: .absent, sharedKey: ["autre"]), .open)
+        XCTAssertEqual(lock(file: .absent, sharedKey: nil), .unknown, "ni fichier ni clé : l'extension ne sait pas")
+        XCTAssertEqual(lock(file: .absent, sharedKey: nil, snapshot: true), .locked)
     }
 
     // MARK: - Aucune lecture ne peut courir contre une autre
@@ -192,11 +211,12 @@ final class NSELockedConversationMirrorTests: XCTestCase {
         _ = NSELockedConversationMirror.conversationLock(
             conversationId: "c1",
             readFile: { reads.append("file"); return .ids([]) },
-            readLegacyKey: { reads.append("legacy"); return nil },
+            readSharedFile: { reads.append("shared file"); return .absent },
+            readSharedKey: { reads.append("shared key"); return nil },
             snapshotDeclaresLock: { _ in reads.append("snapshot"); return false }
         )
 
-        XCTAssertEqual(reads.first, "file")
+        XCTAssertEqual(reads, ["file", "snapshot"], "un compte qui a son fichier n'ouvre pas les anciens")
     }
 
     /// Un appareil qui passe son PREMIER déverrouillage pendant que
@@ -205,18 +225,21 @@ final class NSELockedConversationMirrorTests: XCTestCase {
     /// Le cache `CFPreferences` d'un processus réutilisé peut encore servir le
     /// domaine VIDE d'avant le déverrouillage : la clé reste alors `nil`.
     func test_conversationLock_anUnlockDuringTheReads_neverOpensALockedConversation() {
-        for unlockAfterReads in 0...3 {
-            for legacyCacheIsStale in [false, true] {
-                let device = Device(unlockAfterReads: unlockAfterReads, legacyCacheIsStale: legacyCacheIsStale)
+        for hasItsOwnFile in [true, false] {
+            for unlockAfterReads in 0...4 {
+                for sharedCacheIsStale in [false, true] {
+                    let device = Device(hasItsOwnFile: hasItsOwnFile, unlockAfterReads: unlockAfterReads, sharedCacheIsStale: sharedCacheIsStale)
 
-                let result = NSELockedConversationMirror.conversationLock(
-                    conversationId: "coffre",
-                    readFile: { device.readFile() },
-                    readLegacyKey: { device.readLegacyKey() },
-                    snapshotDeclaresLock: { _ in device.readSnapshot() }
-                )
+                    let result = NSELockedConversationMirror.conversationLock(
+                        conversationId: "coffre",
+                        readFile: { device.readFile() },
+                        readSharedFile: { device.readSharedFile() },
+                        readSharedKey: { device.readSharedKey() },
+                        snapshotDeclaresLock: { _ in device.readSnapshot() }
+                    )
 
-                XCTAssertNotEqual(result, .open, "déverrouillé après \(unlockAfterReads) lecture(s), cache périmé : \(legacyCacheIsStale)")
+                    XCTAssertNotEqual(result, .open, "son fichier : \(hasItsOwnFile), déverrouillé après \(unlockAfterReads) lecture(s), cache périmé : \(sharedCacheIsStale)")
+                }
             }
         }
     }
@@ -225,12 +248,14 @@ final class NSELockedConversationMirrorTests: XCTestCase {
     /// déverrouillage après `unlockAfterReads` lectures.
     private final class Device {
         private let unlockAfterReads: Int
-        private let legacyCacheIsStale: Bool
+        private let sharedCacheIsStale: Bool
+        private let hasItsOwnFile: Bool
         private var reads = 0
 
-        init(unlockAfterReads: Int, legacyCacheIsStale: Bool) {
+        init(hasItsOwnFile: Bool, unlockAfterReads: Int, sharedCacheIsStale: Bool) {
+            self.hasItsOwnFile = hasItsOwnFile
             self.unlockAfterReads = unlockAfterReads
-            self.legacyCacheIsStale = legacyCacheIsStale
+            self.sharedCacheIsStale = sharedCacheIsStale
         }
 
         private func read() -> Bool {
@@ -238,11 +263,18 @@ final class NSELockedConversationMirrorTests: XCTestCase {
             return reads >= unlockAfterReads
         }
 
-        func readFile() -> NSELockMirrorRead { read() ? .ids(["coffre"]) : .unreadable }
-
-        func readLegacyKey() -> [String]? {
+        /// L'absence d'un fichier se lit même appareil verrouillé.
+        func readFile() -> NSELockMirrorRead {
             let unlocked = read()
-            return unlocked && !legacyCacheIsStale ? ["coffre"] : nil
+            guard hasItsOwnFile else { return .absent }
+            return unlocked ? .ids(["coffre"]) : .unreadable
+        }
+
+        func readSharedFile() -> NSELockMirrorRead { read() ? .ids(["coffre"]) : .unreadable }
+
+        func readSharedKey() -> [String]? {
+            let unlocked = read()
+            return unlocked && !sharedCacheIsStale ? ["coffre"] : nil
         }
 
         func readSnapshot() -> Bool { read() }

@@ -573,7 +573,9 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
             activeConversationId: conversationId.flatMap {
                 NotificationToastManager.shared.isConversationOpen($0) ? $0 : nil
             } ?? MessageSocketManager.shared.activeConversationId,
-            isConversationProtected: conversationId.map { ConversationLockManager.shared.mayBeLocked($0) } ?? false
+            isConversationProtected: conversationId.map {
+                ConversationLockManager.shared.mayBeLocked($0, for: PushTapAccountRoute.recipient(of: userInfo))
+            } ?? false
         )
     }
 
@@ -651,6 +653,17 @@ extension AppDelegate {
     fileprivate func routeTalkieWake(_ userInfo: [AnyHashable: Any]) -> Bool {
         guard let push = TalkieWakePush(userInfo: userInfo) else { return false }
         Task { @MainActor in TalkieWakeJoiner.shared.wake(push) }
+        return true
+    }
+}
+
+extension AppDelegate {
+    /// #20764 — avant qu'un lien ou un push n'ouvre un compte : qui était là hérite des codes de chats communs, et lui seul.
+    func application(
+        _ application: UIApplication,
+        willFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        SharedLockHeirs.countAtLaunch()
         return true
     }
 }

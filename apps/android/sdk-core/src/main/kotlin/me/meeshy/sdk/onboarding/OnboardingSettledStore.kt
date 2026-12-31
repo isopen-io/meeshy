@@ -17,6 +17,9 @@ import javax.inject.Singleton
 interface OnboardingSettledStore {
     fun isSettled(userId: String): Boolean
     fun markSettled(userId: String)
+
+    /** Les comptes dont l'accueil est réglé ici, retirés de l'appareil compris. */
+    fun accounts(): Set<String>
 }
 
 @Singleton
@@ -32,10 +35,14 @@ class SharedPreferencesOnboardingSettledStore @Inject constructor(
         preferences.edit().putBoolean(key(userId), true).apply()
     }
 
-    private fun key(userId: String) = "onboarding.settled.$userId"
+    override fun accounts(): Set<String> = preferences.all.keys
+        .filter { it.startsWith(PREFIX) }.mapTo(mutableSetOf()) { it.removePrefix(PREFIX) }
+
+    private fun key(userId: String) = PREFIX + userId
 
     private companion object {
         const val FILE = "meeshy_onboarding"
+        const val PREFIX = "onboarding.settled."
     }
 }
 

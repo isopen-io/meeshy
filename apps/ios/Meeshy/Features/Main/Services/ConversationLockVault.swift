@@ -11,13 +11,14 @@ protocol ConversationLockVault {
     @discardableResult
     func write(_ value: String, for key: String) -> Bool
     func delete(_ key: String)
-    /// Les comptes que le coffre tient ; `nil` quand il ne se laisse pas
-    /// énumérer (trousseau avant le premier déverrouillage) : « aucun compte »
+    /// Les noms que le coffre tient ; `nil` quand il ne se laisse pas
+    /// énumérer (trousseau avant le premier déverrouillage) : « aucun nom »
     /// et « illisible » ne se confondent pas.
     func accounts() -> [String]?
 }
 
-/// Les noms sous lesquels les codes se rangent.
+/// Les noms sous lesquels les codes se rangent. Chaque compte a les siens : `<compte>/<nom>` (#20764). Un nom sans compte
+/// vient d'avant, quand tous les comptes de l'appareil partageaient les mêmes codes.
 nonisolated enum ConversationLockKey {
     static let masterPin = "meeshy_master_pin"
     static let lockPrefix = "meeshy_lock_"
@@ -25,17 +26,97 @@ nonisolated enum ConversationLockKey {
     static let biometricState = "meeshy_lock_biometric_state"
     static let kernelIds = "meeshy_kernel_conversations"
     static let protectedCode = "meeshy_protected_chats_code"
+    /// Ce compte a reçu tout ce qui lui revenait des codes communs.
+    static let ownSpace = "meeshy_own_space"
+
+    static func scoped(_ name: String, to account: String) -> String { "\(account)/\(name)" }
+
+    /// `nil` : un nom d'avant, qui n'est à aucun compte.
+    static func account(of key: String) -> String? {
+        key.firstIndex(of: "/").map { String(key[..<$0]) }
+    }
+
+    static func name(of key: String) -> String {
+        key.firstIndex(of: "/").map { String(key[key.index(after: $0)...]) } ?? key
+    }
 
     /// Ni un compteur d'essais, ni l'état biométrique, ni la liste du Kernel ne sont des codes.
-    static func isCode(_ account: String) -> Bool {
-        guard !account.hasSuffix(throttleSuffix), account != biometricState else { return false }
-        return account == masterPin || account == protectedCode || account.hasPrefix(lockPrefix)
+    static func isCode(_ key: String) -> Bool {
+        let name = Self.name(of: key)
+        return name == masterPin || name == protectedCode || lockedConversation(name) != nil
+    }
+
+    static func lock(_ conversationId: String) -> String { lockPrefix + conversationId }
+
+    /// La conversation dont ce nom porte le code.
+    static func lockedConversation(_ name: String) -> String? {
+        guard name.hasPrefix(lockPrefix), name != biometricState, !name.hasSuffix(throttleSuffix) else { return nil }
+        let conversationId = String(name.dropFirst(lockPrefix.count))
+        return conversationId.isEmpty ? nil : conversationId
     }
 }
 
 extension ConversationLockVault {
     /// L'appareil porte-t-il un code de chat, quel qu'il soit ? `nil` : le coffre ne se laisse pas énumérer.
-    func holdsCodes() -> Bool? { accounts().map { $0.contains(where: ConversationLockKey.isCode) } }
+    func holdsCodes() -> Bool? { accounts().map { $0.contains { ConversationLockKey.isCode($0) && read($0) != "" } } }
+
+    /// Les conversations dont ce coffre tient un code. `nil` : il ne s'énumère pas.
+    func lockedConversationIds() -> Set<String>? {
+        accounts().map { keys in Set(keys.compactMap { ConversationLockKey.lockedConversation(ConversationLockKey.name(of: $0)) }) }
+    }
+}
+
+/// **Le coffre vu d'UN compte** (#20764) : il n'y lit et n'y écrit que sous son nom. Tant que ce compte n'a pas reçu ce qui
+/// lui revient des codes communs (`SharedLockInheritance`), il les lit encore : un code ne disparaît jamais en route. Ce
+/// qu'il efface pendant ce temps laisse une valeur vide sous son nom, et la passation ne le lui rend pas.
+struct AccountLockVault: ConversationLockVault {
+    let device: ConversationLockVault
+    let account: String
+    let readsSharedCodes: @MainActor () -> Bool
+
+    private func ownName(_ key: String) -> String { ConversationLockKey.scoped(key, to: account) }
+
+    func read(_ key: String) -> String? {
+        if let mine = device.read(ownName(key)) { return mine.isEmpty ? nil : mine }
+        return readsSharedCodes() ? device.read(key) : nil
+    }
+
+    @discardableResult
+    func write(_ value: String, for key: String) -> Bool { device.write(value, for: ownName(key)) }
+
+    func delete(_ key: String) {
+        guard readsSharedCodes(), device.read(key) != nil else { return device.delete(ownName(key)) }
+        device.write("", for: ownName(key))
+    }
+
+    func accounts() -> [String]? {
+        guard let keys = device.accounts() else { return nil }
+        let mine = keys.filter { ConversationLockKey.account(of: $0) == account }.map(ConversationLockKey.name(of:))
+        let shared = readsSharedCodes() ? keys.filter { ConversationLockKey.account(of: $0) == nil } : []
+        return Set(mine).union(shared).filter { !hasErased($0) }.sorted()
+    }
+
+    /// Ce compte tient-il sa propre valeur sous ce nom, effacée comprise ?
+    func decides(_ key: String) -> Bool { device.read(ownName(key)) != nil }
+
+    func hasErased(_ key: String) -> Bool { device.read(ownName(key)) == "" }
+}
+
+/// **Le coffre quand personne n'est connecté** : il dit quels chats un compte de l'appareil a protégés, et rien d'autre.
+/// Aucun code ne s'y essaie, faute d'un compte à qui compter les essais, et rien ne s'y écrit.
+struct UnclaimedLockVault: ConversationLockVault {
+    let device: ConversationLockVault
+
+    func read(_ key: String) -> String? { nil }
+
+    @discardableResult
+    func write(_ value: String, for key: String) -> Bool { false }
+
+    func delete(_ key: String) {}
+
+    func accounts() -> [String]? {
+        device.accounts()?.filter { device.read($0) != "" }.map(ConversationLockKey.name(of:))
+    }
 }
 
 struct KeychainConversationLockVault: ConversationLockVault {
@@ -123,20 +204,4 @@ struct KeychainConversationLockVault: ConversationLockVault {
         guard status == errSecSuccess, let items = result as? [[String: Any]] else { return nil }
         return items.compactMap { $0[kSecAttrAccount as String] as? String }
     }
-}
-
-/// Un coffre bâti sur trois fonctions : les tests de lecture paresseuse
-/// (#11558) y comptent les lectures sans toucher le trousseau.
-struct SecretsConversationLockVault: ConversationLockVault {
-    let secrets: ConversationLockSecrets
-
-    func read(_ key: String) -> String? { secrets.read(key) }
-
-    @discardableResult
-    func write(_ value: String, for key: String) -> Bool { secrets.save(key, value) }
-
-    func delete(_ key: String) { secrets.delete(key) }
-
-    /// Trois fonctions ne s'énumèrent pas : le coffre ne dit rien.
-    func accounts() -> [String]? { nil }
 }

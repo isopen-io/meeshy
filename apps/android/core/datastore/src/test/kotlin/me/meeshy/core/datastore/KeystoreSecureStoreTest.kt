@@ -297,4 +297,18 @@ class KeystoreSecureStoreTest {
         assertThat(vault.condition()).isEqualTo(VaultCondition.SHUT)
         assertThat(context.getSharedPreferences("meeshy_conversation_locks", Context.MODE_PRIVATE).contains("entree-chiffree")).isTrue()
     }
+
+    @Test
+    fun `les comptes qui portent une valeur sont nommes, et une entree abimee les rend inconnus`() {
+        val store = store()
+        store.put("lock_c1", "x")
+        store.put("lock_c1", "x", "ada")
+        store.put("master_pin", "x", "bob")
+        assertThat(store.accounts()).containsExactly("ada", "bob")
+
+        val damaged = object : SharedPreferences by prefs("vault_accounts_damaged") {
+            override fun getAll(): MutableMap<String, *> = throw SecurityException("tag")
+        }
+        assertThat(KeystoreSecureStore(open = { damaged }).accounts()).isNull()
+    }
 }

@@ -24,6 +24,9 @@ import me.meeshy.sdk.model.auth.ServerEnvironment
 interface SavedAccountsStore {
     val accounts: StateFlow<List<SavedAccount>>
 
+    /** `false` : la liste gardée était abîmée au lancement, [accounts] ne nomme donc pas tous les comptes. */
+    val isReadable: Boolean get() = true
+
     /** Insert [account], or refresh it in place if its id is already remembered. */
     fun upsert(account: SavedAccount)
 
@@ -62,6 +65,9 @@ class SharedPrefsSavedAccountsStore(
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
+    final override var isReadable: Boolean = true
+        private set
+
     private val _accounts = MutableStateFlow(load(fallbackOrigin))
     override val accounts: StateFlow<List<SavedAccount>> = _accounts.asStateFlow()
 
@@ -92,8 +98,12 @@ class SharedPrefsSavedAccountsStore(
         return migrated
     }
 
-    private fun decode(raw: String?): List<SavedAccount> =
-        raw?.let { runCatching { json.decodeFromString(SERIALIZER, it) }.getOrNull() } ?: emptyList()
+    private fun decode(raw: String?): List<SavedAccount> {
+        if (raw == null) return emptyList()
+        val decoded = runCatching { json.decodeFromString(SERIALIZER, raw) }.getOrNull()
+        isReadable = decoded != null
+        return decoded.orEmpty()
+    }
 
     private companion object {
         private const val FILE_NAME = "meeshy_saved_accounts"

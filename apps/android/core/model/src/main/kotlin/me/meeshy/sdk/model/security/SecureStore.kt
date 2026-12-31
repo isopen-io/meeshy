@@ -66,6 +66,9 @@ interface SecureStore {
     /** Comme [keys], sauf qu'un coffre qui ne se lit pas rend `null` : une liste vide n'est pas une liste inconnue. */
     fun readableKeys(account: String? = null): Set<String>? = keys(account)
 
+    /** Les comptes qui ont au moins une valeur ici ; `null` : le coffre ne s'énumère pas, on ne sait pas. */
+    fun accounts(): Set<String>? = null
+
     /** Drops every value of [account] (no-op for a blank account). */
     fun clearAccount(account: String)
 
