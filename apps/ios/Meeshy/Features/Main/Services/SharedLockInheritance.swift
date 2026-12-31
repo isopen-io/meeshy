@@ -1,4 +1,5 @@
 import Foundation
+import MeeshySDK
 
 /// Ce que tous les comptes de l'appareil utilisent sans rien y partager : le coffre, les préférences, le miroir de
 /// l'extension de notification.
@@ -53,6 +54,18 @@ struct ConversationLockMirror {
     }
 }
 
+/// Les comptes passés par cet appareil : listés, ouvert, ou retirés depuis de la liste. Ces derniers voyaient les mêmes
+/// codes ; la trace de leur dernière synchronisation les nomme encore, et ils retrouvent leurs verrous en revenant.
+@MainActor
+enum DeviceAccounts {
+    /// `nil` : la session du trousseau n'est pas encore lue, la liste peut être vide ou tronquée.
+    static func known(to auth: AuthManager = .shared, defaults: UserDefaults = .standard) -> Set<String>? {
+        guard auth.hasResolvedStoredSession else { return nil }
+        return ConversationPreferencesWatermarkStore.accounts(in: defaults)
+            .union(auth.savedAccounts.map(\.id)).union([auth.activeAccountId].compactMap { $0 })
+    }
+}
+
 /// À qui était un chat rangé dans le Kernel, quand la liste était commune aux comptes : `{ chat: [comptes] }`, ou, plus
 /// ancien encore, un tableau de chats sans propriétaire. Un compte range désormais ses chats dans un tableau à lui.
 nonisolated enum KernelShelfFormat {
@@ -81,6 +94,9 @@ nonisolated enum KernelShelfFormat {
 /// qui les avait posés : chacun en reçoit donc une copie, soit exactement ce qu'il avait déjà devant lui, puis la change
 /// sans toucher aux autres. Un chat rangé dans le Kernel ne va qu'au compte qui l'a rangé.
 ///
+/// **Les héritiers se comptent une fois**, dès que les comptes de l'appareil sont lus : ceux qui y étaient AVANT. Un compte
+/// ouvert ensuite pour la première fois ne reçoit rien, même si la passation n'est pas finie.
+///
 /// Aucun verrou ne tombe en route. Une copie complète se marque dans le coffre ; les codes communs ne s'effacent qu'une
 /// fois tous les comptes servis ; interrompue, refusée ou faite sur un coffre qui ne répond pas, la passation se reprend,
 /// et le compte lit encore les codes communs d'ici là.
@@ -90,24 +106,31 @@ final class SharedLockInheritance {
 
     nonisolated static let sharedIdsKey = "meeshy.lockedConversationIds"
     nonisolated static let settledKey = "meeshy.conversationLocks.perAccount"
+    nonisolated static let heirsKey = "meeshy.conversationLocks.heirs"
 
     private let device: ConversationLockDevice
-    /// Les comptes de l'appareil, déconnectés compris.
-    private let knownAccounts: @MainActor () -> Set<String>
+    /// Les comptes passés par l'appareil, déconnectés compris ; `nil` tant qu'ils ne sont pas lus.
+    private let knownAccounts: @MainActor () -> Set<String>?
     private let account: @MainActor () -> String?
     private var knownSettled = false
+    private var knownHeirs: Heirs?
 
-    init(device: ConversationLockDevice, knownAccounts: @escaping @MainActor () -> Set<String>, account: @escaping @MainActor () -> String?) {
+    init(device: ConversationLockDevice, knownAccounts: @escaping @MainActor () -> Set<String>?, account: @escaping @MainActor () -> String?) {
         self.device = device
         self.knownAccounts = knownAccounts
         self.account = account
+    }
+
+    private struct Heirs {
+        let accounts: Set<String>
+        /// À qui revient un chat rangé sans propriétaire.
+        let unownedShelf: String?
     }
 
     private struct Estate {
         let keys: [String]
         let lockedIds: Set<String>
         let kernel: KernelShelfFormat.Owners
-        /// À qui revient un chat rangé sans propriétaire.
         let unownedHeir: String?
     }
 
@@ -117,8 +140,11 @@ final class SharedLockInheritance {
         return knownSettled
     }
 
+    /// Ce compte lit-il encore les codes communs, faute d'avoir reçu les siens ? Tant que les héritiers ne sont pas comptés,
+    /// oui : mieux vaut un verrou de trop.
     func isAwaited(by account: String) -> Bool {
-        !isSettled && device.vault.read(ConversationLockKey.scoped(ConversationLockKey.ownSpace, to: account)) == nil
+        guard !isSettled, countedHeirs()?.accounts.contains(account) ?? true else { return false }
+        return device.vault.read(ConversationLockKey.scoped(ConversationLockKey.ownSpace, to: account)) == nil
     }
 
     /// La liste commune : les préférences, sinon le miroir ; `nil` quand aucun ne se lit.
@@ -127,23 +153,43 @@ final class SharedLockInheritance {
         return listed.map(Set.init) ?? device.mirror.sharedIds()
     }
 
-    /// Sans effet une fois faite. Rien ne se conclut d'un coffre qui ne répond pas, ni d'une liste de comptes vide ou qui
-    /// ignore le compte ouvert : elle n'est pas encore lue, et servir un seul compte priverait les autres de leurs codes.
+    private func countedHeirs() -> Heirs? {
+        if let knownHeirs { return knownHeirs }
+        guard device.isProtectedDataAvailable(), let stored = device.defaults.dictionary(forKey: Self.heirsKey),
+              let accounts = stored["accounts"] as? [String] else { return nil }
+        knownHeirs = Heirs(accounts: Set(accounts), unownedShelf: stored["unownedShelf"] as? String)
+        return knownHeirs
+    }
+
+    private func countHeirs() -> Heirs? {
+        if let counted = countedHeirs() { return counted }
+        guard let known = knownAccounts() else { return nil }
+        let unownedShelf = account() ?? (known.count == 1 ? known.first : nil)
+        var stored: [String: Any] = ["accounts": known.sorted()]
+        stored["unownedShelf"] = unownedShelf
+        device.defaults.set(stored, forKey: Self.heirsKey)
+        knownHeirs = Heirs(accounts: known, unownedShelf: unownedShelf)
+        return knownHeirs
+    }
+
+    /// Sans effet une fois faite. Rien ne se conclut d'un coffre qui ne répond pas, ni de comptes pas encore lus : servir un
+    /// seul compte priverait les autres de leurs codes. Des codes sans aucun héritier restent où ils sont, à personne.
     func settle() {
-        guard !isSettled, device.isProtectedDataAvailable(), let keys = device.vault.accounts() else { return }
+        guard !isSettled, device.isProtectedDataAvailable() else { return }
+        let heirs = countHeirs()
+        guard let keys = device.vault.accounts() else { return }
         let shared = keys.filter { ConversationLockKey.account(of: $0) == nil }
         let listed = sharedIds()
-        guard !shared.isEmpty || listed != nil else { return clear(shared) }
-        let known = knownAccounts(), opened = account()
-        guard !known.isEmpty, opened.map(known.contains) ?? true, let kernel = sharedKernel(among: shared) else { return }
+        guard !shared.isEmpty || listed != nil else { return clear(keys) }
+        guard let heirs, let kernel = sharedKernel(among: shared) else { return }
         let estate = Estate(
             keys: shared.filter { $0 != ConversationLockKey.kernelIds },
             lockedIds: listed ?? Set(shared.compactMap(ConversationLockKey.lockedConversation)),
-            kernel: kernel, unownedHeir: opened ?? (known.count == 1 ? known.first : nil)
+            kernel: kernel, unownedHeir: heirs.unownedShelf
         )
-        let heirs = known.union(kernel.values.flatMap { $0 })
-        guard heirs.filter({ !hand(estate, to: $0, allKeys: keys) }).isEmpty else { return }
-        clear(shared)
+        let served = heirs.accounts.union(kernel.values.flatMap { $0 })
+        guard !served.isEmpty, served.filter({ !hand(estate, to: $0, allKeys: keys) }).isEmpty else { return }
+        clear(keys)
     }
 
     /// `nil` : la liste existe et ne se lit pas. Une liste abîmée ne range rien, ses chats restent protégés.
@@ -170,17 +216,17 @@ final class SharedLockInheritance {
         }
         device.defaults.set(lockedIds.sorted(), forKey: ConversationLockDevice.lockedIdsKey(heir))
         device.mirror.write(lockedIds, for: heir)
-        guard own.write("1", for: ConversationLockKey.ownSpace) else { return false }
-        mine.filter { own.hasErased($0) }.forEach { own.delete($0) }
-        return true
+        return own.write("1", for: ConversationLockKey.ownSpace)
     }
 
-    private func clear(_ shared: [String]) {
+    /// Les codes communs, et les valeurs vides que des comptes ont laissées en attendant.
+    private func clear(_ keys: [String]) {
         device.defaults.removeObject(forKey: Self.sharedIdsKey)
         device.mirror.removeShared()
-        shared.forEach { device.vault.delete($0) }
+        keys.filter { ConversationLockKey.account(of: $0) == nil || device.vault.read($0) == "" }.forEach { device.vault.delete($0) }
         guard device.vault.accounts()?.allSatisfy({ ConversationLockKey.account(of: $0) != nil }) == true else { return }
         device.defaults.set(true, forKey: Self.settledKey)
+        device.defaults.removeObject(forKey: Self.heirsKey)
         knownSettled = true
     }
 }

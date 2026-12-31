@@ -140,10 +140,16 @@ final class AuthAccountSwitchingTests: XCTestCase {
     /// Le gestionnaire tel que l'app le branche : seuls le coffre et le centre de notifications sont des doubles.
     private func makeLocks(_ center: NotificationCenter) -> ConversationLockManager {
         let suite = "switch-locks-\(UUID().uuidString)"
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let container = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        try? FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+        addTeardownBlock {
+            UserDefaults().removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: container)
+        }
         let locks = ConversationLockManager(
             vault: InMemoryConversationLockVault(), defaults: UserDefaults(suiteName: suite)!, biometrics: StubBiometricUnlocker(),
-            iterations: 1_000, isProtectedDataAvailable: { true }, hasKernel: { true }, notificationCenter: center
+            iterations: 1_000, mirror: ConversationLockMirror(container: container, sharedDefaults: nil),
+            isProtectedDataAvailable: { true }, hasKernel: { true }, notificationCenter: center
         )
         locks.setLock(conversationId: Self.chat, pin: "1234")
         return locks

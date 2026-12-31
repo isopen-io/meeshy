@@ -102,7 +102,7 @@ final class ReinstalledSessionGateTests: XCTestCase {
         let vault = InMemoryConversationLockVault(items: [
             "meeshy_lock_biometric_state": "x", "meeshy_lock_c1.attempts": "x", "meeshy_kernel_conversations": "{}",
             "alice/meeshy_lock_biometric_state": "x", "alice/meeshy_lock_c1.attempts": "x", "alice/meeshy_kernel_conversations": "[]",
-            "alice/meeshy_own_space": "1",
+            "alice/meeshy_own_space": "1", "alice/meeshy_lock_c2": "",
         ])
 
         XCTAssertEqual(vault.holdsCodes(), false)

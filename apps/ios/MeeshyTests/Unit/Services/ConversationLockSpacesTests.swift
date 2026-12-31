@@ -1,5 +1,6 @@
 import UIKit
 import XCTest
+import MeeshySDK
 @testable import Meeshy
 
 /// **Chaque compte du téléphone a ses codes de chats, et n'en partage aucun** (#20764). Les témoins lisent le trousseau et
@@ -20,7 +21,8 @@ final class ConversationLockSpacesTests: XCTestCase {
         let container: URL
         let center = NotificationCenter()
         let biometrics = StubBiometricUnlocker()
-        var known: Set<String> = ["alice", "bob"]
+        /// `nil` : la liste des comptes n'est pas encore lue.
+        var known: Set<String>? = ["alice", "bob"]
         var opened: String? = "alice"
         var isUnlocked = true
         var now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -42,6 +44,14 @@ final class ConversationLockSpacesTests: XCTestCase {
 
         func mirror(of account: String) -> NSELockMirrorRead {
             NSELockedConversationMirror.readFile(at: NSELockedConversationMirror.fileURL(inContainer: container, account: account))
+        }
+
+        /// L'app revient au premier plan, et la file principale se vide.
+        func comeBack(_ test: XCTestCase) {
+            center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            let drained = test.expectation(description: "file principale vidée")
+            DispatchQueue.main.async { drained.fulfill() }
+            test.wait(for: [drained], timeout: 2)
         }
 
         func hasSharedCodes() -> Bool { vault.items.keys.contains { ConversationLockKey.account(of: $0) == nil } }
@@ -198,8 +208,10 @@ final class ConversationLockSpacesTests: XCTestCase {
         XCTAssertTrue(sut.mayBeLocked(chat, for: "alice"))
         XCTAssertFalse(sut.mayBeLocked(other, for: "alice"))
         XCTAssertFalse(sut.mayBeLocked(chat, for: "bob"))
-        XCTAssertFalse(sut.mayBeLocked(chat, for: nil))
+        XCTAssertTrue(sut.mayBeLocked(chat, for: nil), "sans destinataire, un seul compte qui protège suffit")
         XCTAssertTrue(sut.mayBeLocked(other, for: nil))
+        sut.removeLock(conversationId: other)
+        XCTAssertFalse(sut.mayBeLocked(other, for: nil))
     }
 
     func test_theExtension_readsTheFileOfTheAccountThePushIsFor() throws {
@@ -210,6 +222,25 @@ final class ConversationLockSpacesTests: XCTestCase {
 
         XCTAssertEqual(phone.mirror(of: "alice"), .ids([chat]))
         XCTAssertEqual(phone.mirror(of: "bob"), .ids([other]))
+    }
+
+    /// L'appel d'un compte qui n'est pas ouvert se tait selon les codes de ce compte.
+    func test_aCallForAnotherAccount_isHushedByItsOwnCodes() throws {
+        let phone = try makePhone(), sut = phone.launch()
+        phone.opened = "bob"
+        sut.setLock(conversationId: chat, pin: "9999")
+        sut.moveToKernel(chat)
+        phone.opened = "alice"
+        let calls = CallAddresseeLocks(locks: sut)
+        XCTAssertFalse(calls.mayBeLocked(chat))
+
+        calls.noteRing(in: chat, recipient: "bob", activeUserId: "alice")
+        XCTAssertTrue(calls.mayBeLocked(chat))
+        XCTAssertTrue(calls.mayBeInKernel(chat))
+        calls.noteRing(in: chat, recipient: "alice", activeUserId: "alice")
+        XCTAssertFalse(calls.mayBeLocked(chat))
+        calls.noteRing(in: chat, recipient: nil, activeUserId: "alice")
+        XCTAssertTrue(calls.mayBeLocked(chat), "une passerelle antérieure ne nomme pas l'appelé")
     }
 
     // MARK: - Personne n'est connecté
@@ -301,7 +332,7 @@ final class ConversationLockSpacesTests: XCTestCase {
     func test_anAccountAddedAfterTheUpdate_startsEmpty() throws {
         let phone = try makePhoneFromBefore(), sut = phone.launch()
 
-        phone.known.insert("carol")
+        phone.known?.insert("carol")
         phone.opened = "carol"
 
         XCTAssertFalse(sut.hasMasterPin())
@@ -314,20 +345,85 @@ final class ConversationLockSpacesTests: XCTestCase {
     /// La liste des comptes n'est pas encore lue : rien ne s'efface, et le compte ouvert reste protégé.
     func test_whileTheAccountsAreUnknown_nothingIsHandedOver_andNoLockFalls() throws {
         let phone = try makePhoneFromBefore()
-        for known in [Set<String>(), ["bob"]] {
-            phone.known = known
-            let before = phone.vault.items, sut = phone.launch()
+        phone.known = nil
+        let before = phone.vault.items, sut = phone.launch()
+        XCTAssertEqual(phone.vault.items, before)
+        XCTAssertTrue(sut.isLocked(chat))
+        XCTAssertTrue(sut.masterPinConfigured)
+        XCTAssertTrue(sut.verifyLock(conversationId: chat, pin: "1234"))
 
-            XCTAssertEqual(phone.vault.items, before)
-            XCTAssertTrue(sut.isLocked(chat))
-            XCTAssertTrue(sut.masterPinConfigured)
-            XCTAssertTrue(sut.verifyLock(conversationId: chat, pin: "1234"))
-        }
         phone.known = ["alice", "bob"]
-        let sut = phone.launch()
+        phone.comeBack(self)
+
         XCTAssertFalse(phone.hasSharedCodes())
+        XCTAssertTrue(sut.isLocked(chat))
         phone.opened = "bob"
         XCTAssertTrue(sut.isLocked(chat))
+    }
+
+    /// Personne n'est connecté à la mise à jour, puis un compte neuf s'ouvre : il ne reçoit rien, Alice garde tout.
+    func test_aNewcomer_afterTheAccountsWereRead_receivesNothing_andAliceKeepsHers() throws {
+        let phone = try makePhoneFromBefore()
+        phone.known = nil
+        phone.opened = nil
+        let sut = phone.launch()
+        XCTAssertTrue(sut.isLocked(chat))
+        phone.known = ["alice"]
+        phone.comeBack(self)
+
+        phone.known = ["alice", "carol"]
+        phone.opened = "carol"
+
+        XCTAssertFalse(sut.hasMasterPin())
+        XCTAssertFalse(sut.mayBeLocked(chat))
+        phone.opened = "alice"
+        XCTAssertTrue(sut.verifyMasterPin("111111"))
+        XCTAssertTrue(sut.verifyLock(conversationId: chat, pin: "1234"))
+    }
+
+    /// La passation n'a pas pu finir quand le compte neuf s'ouvre : les héritiers étaient déjà comptés, il n'en est pas.
+    func test_aNewcomer_beforeTheHandoverEnds_receivesNothing() throws {
+        let phone = try makePhoneFromBefore()
+        phone.vault.refusesWrites = true
+        _ = phone.launch()
+        phone.vault.refusesWrites = false
+        phone.known = ["alice", "bob", "carol"]
+        phone.opened = "carol"
+
+        let sut = phone.launch()
+
+        XCTAssertFalse(sut.hasMasterPin())
+        XCTAssertFalse(sut.biometricUnlockEnabled)
+        XCTAssertFalse(sut.isLocked(chat))
+        XCTAssertFalse(phone.hasSharedCodes())
+        phone.opened = "bob"
+        XCTAssertTrue(sut.verifyLock(conversationId: chat, pin: "1234"))
+    }
+
+    /// Des codes que plus aucun compte ne réclame restent au trousseau, et le premier venu n'en hérite pas.
+    func test_withoutAnyHeir_theCodesStay_andTheNextAccountReceivesNothing() throws {
+        let phone = try makePhoneFromBefore()
+        phone.known = []
+        phone.opened = nil
+        _ = phone.launch()
+        phone.known = ["carol"]
+        phone.opened = "carol"
+
+        let sut = phone.launch()
+
+        XCTAssertFalse(sut.hasMasterPin())
+        XCTAssertFalse(sut.isLocked(chat))
+        XCTAssertFalse(sut.isProtectedCode("les framboises"))
+        XCTAssertTrue(phone.hasSharedCodes())
+    }
+
+    /// Un compte retiré de l'appareil avant la mise à jour a laissé la trace de sa synchronisation.
+    func test_theAccountsOfTheDevice_includeTheOnesRemovedSince() throws {
+        let phone = try makePhone()
+        phone.defaults.set(1_800_000_000.0, forKey: "meeshy.conversationPrefsCatchUpWatermark.alice")
+        phone.defaults.set("x", forKey: "meeshy.autre.bob")
+
+        XCTAssertEqual(ConversationPreferencesWatermarkStore.accounts(in: phone.defaults), ["alice"])
     }
 
     /// Le trousseau refuse d'écrire : les codes communs restent, et la passation se reprend au lancement suivant.
@@ -349,7 +445,7 @@ final class ConversationLockSpacesTests: XCTestCase {
     /// Ce qu'Alice lève en attendant la passation ne lui revient pas ; Bob, lui, le reçoit.
     func test_whatAliceErasesWhileItWaits_doesNotComeBackToHer() throws {
         let phone = try makePhoneFromBefore()
-        phone.known = []
+        phone.known = nil
         let waiting = phone.launch()
         waiting.removeLock(conversationId: chat)
         XCTAssertFalse(waiting.isLocked(chat))
@@ -367,7 +463,7 @@ final class ConversationLockSpacesTests: XCTestCase {
     /// Le code changé en attendant est celui qui compte.
     func test_theCodeChangedWhileItWaits_isNotOverwritten() throws {
         let phone = try makePhoneFromBefore()
-        phone.known = []
+        phone.known = nil
         phone.launch().setLock(conversationId: chat, pin: "4321")
         phone.known = ["alice", "bob"]
         let sut = phone.launch()
@@ -388,10 +484,7 @@ final class ConversationLockSpacesTests: XCTestCase {
 
         phone.isUnlocked = true
         phone.vault.sealed = false
-        phone.center.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
-        let drained = expectation(description: "file principale vidée")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
+        phone.comeBack(self)
 
         XCTAssertFalse(phone.hasSharedCodes())
         XCTAssertEqual(sut.contentLockedConversationIds, [chat, other])

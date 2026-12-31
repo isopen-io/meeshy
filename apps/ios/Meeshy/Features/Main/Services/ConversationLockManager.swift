@@ -45,7 +45,7 @@ extension ConversationLockGating {
 @MainActor
 protocol ConversationLockProbing: AnyObject {
     func mayBeLocked(_ conversationId: String) -> Bool
-    /// Le même verrou, pour le compte qu'une notification vise. `nil` : elle ne le nomme pas, c'est le compte ouvert.
+    /// Le même verrou, pour le compte qu'une notification vise. `nil` : elle ne le nomme pas, et tout compte de l'appareil compte.
     func mayBeLocked(_ conversationId: String, for recipient: String?) -> Bool
 }
 
@@ -121,7 +121,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         isProtectedDataAvailable: @escaping @MainActor () -> Bool = { UIApplication.shared.isProtectedDataAvailable },
         hasKernel: @escaping @MainActor () -> Bool = { KernelEntryAvailability.known() != .absent },
         notificationCenter: NotificationCenter = .default,
-        knownAccounts: @escaping @MainActor () -> Set<String> = { Set(AuthManager.shared.savedAccounts.map(\.id)) },
+        knownAccounts: @escaping @MainActor () -> Set<String>? = { DeviceAccounts.known() },
         account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId }
     ) {
         device = ConversationLockDevice(
@@ -134,6 +134,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         if space.knowsLockedIds { announceContentLocks() }
         wireProtectedDataReload(notificationCenter)
         wireAuthLogoutHook()
+        wireStoredAccountsHook()
         wireOpenedAccountHook()
     }
 
@@ -189,6 +190,16 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
             .filter { !$0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.sessionDidExit() }
+            .store(in: &cancellables)
+    }
+
+    /// Les comptes de l'appareil viennent d'être lus : ceux qui héritent des codes communs se comptent maintenant.
+    private func wireStoredAccountsHook() {
+        AuthManager.shared.$hasResolvedStoredSession
+            .dropFirst()
+            .filter { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.protectedDataMayBeAvailable() }
             .store(in: &cancellables)
     }
 
@@ -267,9 +278,10 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// lue, seules les conversations de la liste.
     func mayBeLocked(_ conversationId: String) -> Bool { space.mayBeLocked(conversationId) }
 
-    /// Une notification nomme le compte qu'elle vise : c'est lui qui a protégé le chat, ou non.
+    /// Une notification nomme le compte qu'elle vise : c'est lui qui a protégé le chat, ou non. Sans destinataire, il
+    /// suffit qu'un compte de l'appareil le protège.
     func mayBeLocked(_ conversationId: String, for recipient: String?) -> Bool {
-        space(of: recipient ?? account()).mayBeLocked(conversationId)
+        space(of: recipient).mayBeLocked(conversationId)
     }
 
     /// **LA décision « contenu masqué »** (#11387 : le verrou PIN protège le
@@ -335,6 +347,8 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     func opensThroughKernel(_ conversationId: String) -> Bool { isInKernel(conversationId) }
 
     func mayBeInKernel(_ conversationId: String) -> Bool { space.mayBeInKernel(conversationId) }
+
+    func mayBeInKernel(_ conversationId: String, for recipient: String?) -> Bool { space(of: recipient).mayBeInKernel(conversationId) }
 
     /// Le geste de ranger (#26897) : le code du chat vient d'être accepté (`attemptLock`), et vaut CE rangement. `false` :
     /// il ne l'a pas été, ou il l'a été il y a trop longtemps ; rien n'a bougé.

@@ -53,15 +53,17 @@ nonisolated enum NSELockedConversationMirror {
     /// La clé `UserDefaults` du groupe d'apps, commune aux comptes : elle n'est plus écrite.
     static let legacyDefaultsKey = "locked_conversation_ids"
 
+    private static let filePrefix = "locked_conversation_ids"
+
     /// Le fichier commun aux comptes : il n'est plus écrit.
     static func sharedFileURL(inContainer containerURL: URL?) -> URL? {
-        containerURL?.appendingPathComponent("locked_conversation_ids.json", isDirectory: false)
+        containerURL?.appendingPathComponent("\(filePrefix).json", isDirectory: false)
     }
 
     /// Une empreinte nomme le fichier, jamais l'identifiant du compte en clair.
     static func fileURL(inContainer containerURL: URL?, account: String) -> URL? {
         let fingerprint = SHA256.hash(data: Data(account.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
-        return containerURL?.appendingPathComponent("locked_conversation_ids_\(fingerprint).json", isDirectory: false)
+        return containerURL?.appendingPathComponent("\(filePrefix)_\(fingerprint).json", isDirectory: false)
     }
 
     // MARK: - L'écriture (app)
@@ -104,6 +106,20 @@ nonisolated enum NSELockedConversationMirror {
         } catch {
             return isNoSuchFile(error) ? .absent : .unreadable
         }
+    }
+
+    /// Un push qui ne nomme pas son compte : ce que TOUS les comptes protègent. Un seul fichier illisible, et rien ne se sait.
+    static func readEveryFile(
+        inContainer containerURL: URL?,
+        listing: (URL) throws -> [URL] = {
+            try FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)
+        }
+    ) -> NSELockMirrorRead {
+        guard let containerURL, let files = try? listing(containerURL) else { return .unreadable }
+        let reads = files.filter { $0.lastPathComponent.hasPrefix(filePrefix) && $0.pathExtension == "json" }.map { readFile(at: $0) }
+        guard !reads.isEmpty else { return .absent }
+        guard !reads.contains(.unreadable) else { return .unreadable }
+        return .ids(Set(reads.flatMap(\.lockedIds)).sorted())
     }
 
     static func isNoSuchFile(_ error: Error) -> Bool {

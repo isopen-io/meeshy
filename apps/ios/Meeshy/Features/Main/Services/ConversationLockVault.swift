@@ -58,7 +58,7 @@ nonisolated enum ConversationLockKey {
 
 extension ConversationLockVault {
     /// L'appareil porte-t-il un code de chat, quel qu'il soit ? `nil` : le coffre ne se laisse pas énumérer.
-    func holdsCodes() -> Bool? { accounts().map { $0.contains(where: ConversationLockKey.isCode) } }
+    func holdsCodes() -> Bool? { accounts().map { $0.contains { ConversationLockKey.isCode($0) && read($0) != "" } } }
 
     /// Les conversations dont ce coffre tient un code. `nil` : il ne s'énumère pas.
     func lockedConversationIds() -> Set<String>? {

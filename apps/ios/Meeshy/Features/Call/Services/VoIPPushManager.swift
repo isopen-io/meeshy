@@ -367,7 +367,7 @@ extension VoIPPushManager: PKPushRegistryDelegate {
         // Resolve caller display name from payload fields (synchronous)
         let payloadName = data["callerName"] as? String
         let payloadUsername = data["callerUsername"] as? String
-        let resolvedName = Self.resolveCallerName(
+        let displayName = Self.resolveCallerName(
             callerName: payloadName,
             callerUsername: payloadUsername
         )
@@ -377,16 +377,16 @@ extension VoIPPushManager: PKPushRegistryDelegate {
         // "(Meeshy Vidéo)" alourdit la lockscreen et la Dynamic Island
         // sans rien apporter. On passe le nom du caller seul ; le type de
         // média est porté par CXCallUpdate.hasVideo (cf. CallManager).
-        let displayName = resolvedName
-
         logger.info("VoIP push received: callId=\(callId), caller=\(displayName), isVideo=\(isVideo), iceServers=\(iceServers?.count ?? 0)")
         let groupConversationId = Self.groupConversationToMark(data)
+        let recipient = data["recipientUserId"] as? String
 
         // PushKit delivers this on .main (configured in register()). We are
         // guaranteed to be on the main thread but the function is nonisolated,
         // so we use MainActor.assumeIsolated to bridge into @MainActor context
         // synchronously — no dispatch_sync, no deadlock.
         MainActor.assumeIsolated {
+            CallAddresseeLocks.shared.noteRing(in: conversationId, recipient: recipient, activeUserId: activeUserId)
             CallManager.shared.incomingRing.reportIncomingVoIPCall(
                 callId: callId,
                 callerUserId: callerUserId,

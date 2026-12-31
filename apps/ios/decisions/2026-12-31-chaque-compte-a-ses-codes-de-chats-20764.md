@@ -6,12 +6,15 @@ Deux comptes sur le même iPhone partageaient tout : le code PIN principal, le c
 ### Décision
 - **Un `ConversationLockSpace` par compte.** Il tient tout : codes, essais comptés, ouvertures accordées, code de recherche, chats rangés dans le Kernel, biométrie, liste. `ConversationLockManager` ne fait plus que servir l'espace du compte ouvert : rien n'est à recharger à la bascule, donc rien ne peut être oublié.
 - **Au trousseau, tout nom porte son compte** : `<compte>/<nom>` (`ConversationLockKey.scoped`). `AccountLockVault` est la seule vue qu'un espace a du coffre ; il ne sait pas nommer ce qui est à un autre. La liste vit sous `meeshy.lockedConversationIds.<compte>`.
-- **L'extension de notification a un fichier par compte**, choisi d'après le compte que le push vise. Son nom porte une empreinte, pas l'identifiant. Un geste de notification se juge lui aussi sur le compte visé, pas sur le compte ouvert.
+- **L'extension de notification a un fichier par compte**, choisi d'après le compte que le push vise. Son nom porte une empreinte, pas l'identifiant. Un geste de notification se juge lui aussi sur le compte visé, pas sur le compte ouvert. Un push qui ne nomme pas son compte se tait dès qu'UN compte de l'appareil protège le chat.
+- **Un appel aussi** (`CallAddresseeLocks`) : l'iPhone sonne pour un compte qui n'est pas ouvert, et le nom d'un chat se tait selon les codes de l'appelé. La sonnerie VoIP porte donc `recipientUserId`, comme les autres pushs.
 - **Personne de connecté** : tout chat qu'un compte du téléphone protège reste fermé, et aucun code ne s'essaie ni ne se change.
 - **L'identifiant du compte suffit**, sans l'environnement que l'issue proposait d'y joindre : il est unique d'une base à l'autre, et c'est le seul nom qu'un push porte.
 
 ### La mise à jour (`SharedLockInheritance`)
 Rien ne disait qui avait posé les codes communs. Chaque compte présent sur le téléphone en reçoit donc une copie : exactement ce qu'il avait déjà devant lui, qu'il change ensuite sans toucher aux autres. Un chat rangé dans le Kernel ne va qu'au compte qui l'a rangé.
+
+**Les héritiers se comptent une seule fois**, dès que les comptes de l'appareil sont lus et avant toute connexion (`meeshy.conversationLocks.heirs`). Un compte ouvert ensuite pour la première fois ne reçoit rien, même si la passation n'est pas finie. Un compte retiré de la liste avant la mise à jour hérite aussi : la trace de sa dernière synchronisation (`ConversationPreferencesWatermarkStore.accounts`) le nomme encore, et il retrouve ses verrous en revenant. Des codes que rien ne rattache à un compte restent au trousseau, à personne.
 
 Aucun verrou ne tombe en route. Les codes communs ne s'effacent qu'une fois tous les comptes servis. Trousseau scellé, écriture refusée, app tuée, liste des comptes pas encore lue : rien ne se conclut, le compte lit encore les codes communs, et la passation se reprend. Ce qu'un compte a changé ou levé entre-temps ne lui est pas rendu.
 
@@ -22,6 +25,7 @@ Aucun verrou ne tombe en route. Les codes communs ne s'effacent qu'une fois tous
 ### Conséquences
 - Deux comptes membres du même groupe le protègent chacun avec leur code ; l'un peut le laisser ouvert.
 - Juste après la mise à jour, les comptes ont encore les mêmes codes, jusqu'à ce que l'un d'eux les change.
-- Un compte retiré du téléphone AVANT la mise à jour, puis ajouté de nouveau, repart sans code. Retiré après, il retrouve les siens.
+- Un compte retiré du téléphone retrouve ses codes en revenant. Seule exception : retiré, puis l'app réinstallée AVANT la mise à jour, il n'a plus de trace et repart sans code.
+- Le jeton rafraîchi en arrière-plan écrivait une liste de comptes réduite au compte ouvert. `SavedAccountsFormat.known` relit le trousseau d'abord : sans cela, la passation aurait oublié les autres.
 - Oublier son code PIN principal ne touche que son compte.
 - La même loi vaut sur Android.

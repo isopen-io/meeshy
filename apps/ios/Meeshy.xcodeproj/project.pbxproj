@@ -1488,6 +1488,7 @@
 		3D0CB94DDB1D41CD76C22BE5 /* ComposerPanelHandleLaw.swift in Sources */ = {isa = PBXBuildFile; fileRef = 999E6A933311A85C4E453575 /* ComposerPanelHandleLaw.swift */; };
 		3D0F1B882DEF01A68E2259B0 /* ComposerRowDragRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04AA30A666C426852E355E05 /* ComposerRowDragRoute.swift */; };
 		3D0FCC940609F69988F23816 /* VoIPRingDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC4A6F5A7B65D252D6F7E6BF /* VoIPRingDecision.swift */; };
+		20F99370176790EEA846BB2E /* CallAddresseeLocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67A6A78A7C34CEAFD6501833 /* CallAddresseeLocks.swift */; };
 		3D117A4C77D2DD6923640604 /* CallRecordingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 420AA67078F06687A7EE4F3E /* CallRecordingService.swift */; };
 		3D14C58D676E222479A2CD11 /* CallFrameLayoutGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BB6D552201540E50C55854F /* CallFrameLayoutGeometryTests.swift */; };
 		3D15275BF7B42E58148F5EC4 /* ComposerRetouchSeries.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D26E12AD8BBD24CB07446D3 /* ComposerRetouchSeries.swift */; };
@@ -11393,6 +11394,7 @@
 		DC3139613CF49F368694927F /* BubbleSwipeResistanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BubbleSwipeResistanceTests.swift; sourceTree = "<group>"; };
 		DC34A12FF59563B953D612AA /* FullscreenGallerySoundScopeGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullscreenGallerySoundScopeGuardTests.swift; sourceTree = "<group>"; };
 		DC4A6F5A7B65D252D6F7E6BF /* VoIPRingDecision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoIPRingDecision.swift; sourceTree = "<group>"; };
+		67A6A78A7C34CEAFD6501833 /* CallAddresseeLocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAddresseeLocks.swift; sourceTree = "<group>"; };
 		DC50E29676B127EAC219F7AA /* DailyActivityReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyActivityReporter.swift; sourceTree = "<group>"; };
 		DC538349CFC372943F2EC24B /* ComposerCameraUndoStepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerCameraUndoStepTests.swift; sourceTree = "<group>"; };
 		DC688DF637D03F51892CEF11 /* ContentLinkCardViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentLinkCardViewModel.swift; sourceTree = "<group>"; };
@@ -15863,6 +15865,7 @@
 				9CB3A5A7680E782586F66C30 /* VoIPDedupRing.swift */,
 				550FA178EBFE73DB529DB73E /* VoIPPushManager.swift */,
 				DC4A6F5A7B65D252D6F7E6BF /* VoIPRingDecision.swift */,
+				67A6A78A7C34CEAFD6501833 /* CallAddresseeLocks.swift */,
 				10C48D305E38C39E08995939 /* WebRTCService.swift */,
 				0945D87DFA32A3B70AD76569 /* WebRTCService+ClientDelegate.swift */,
 				A4361DB62BB72065E2685CE3 /* WebRTCService+ScreenShare.swift */,
@@ -24152,6 +24155,7 @@
 				14CC05635832A67C4AA06682 /* VoIPFreshnessRequest.swift in Sources */,
 				D4A29DD0A88409870EC5B05E /* VoIPPushManager.swift in Sources */,
 				3D0FCC940609F69988F23816 /* VoIPRingDecision.swift in Sources */,
+				20F99370176790EEA846BB2E /* CallAddresseeLocks.swift in Sources */,
 				CD7F4EB912D8F27C5CF64A97 /* VoiceConsentGate.swift in Sources */,
 				9F55B5750FD92F2407FCF1B9 /* VoiceConsentRefresher.swift in Sources */,
 				7233B965C2C0F23C3F113535 /* VoiceNoteLocalTranscriber.swift in Sources */,

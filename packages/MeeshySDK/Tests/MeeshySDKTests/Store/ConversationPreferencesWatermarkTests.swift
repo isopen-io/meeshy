@@ -40,6 +40,17 @@ final class ConversationPreferencesWatermarkTests: XCTestCase {
         XCTAssertEqual(asked.read { $0 }, [nil, stamp], "le second démarrage reprend au filigrane persisté")
     }
 
+    /// #20764 — retiré de la liste des comptes, un compte se nomme encore par son filigrane.
+    func test_accounts_namesWhoSynchronizedOnThisDevice() throws {
+        let suite = "watermark-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(1.0, forKey: "meeshy.conversationPrefsCatchUpWatermark.alice")
+        defaults.set(1.0, forKey: "meeshy.autre.bob")
+
+        XCTAssertEqual(ConversationPreferencesWatermarkStore.accounts(in: defaults), ["alice"])
+    }
+
     func test_catchUp_theWatermarkIsPerAccount() async {
         let store = ConversationPreferencesWatermarkStore.inMemory()
         let asked = Locked<[Date?]>([])

@@ -39,6 +39,15 @@ final class SavedAccountEnvironmentTests: XCTestCase {
         XCTAssertEqual(decoded.serverOrigin, Self.staging)
     }
 
+    /// #20764 — un jeton rafraîchi en arrière-plan, liste jamais lue, écrivait une liste d'un seul compte.
+    func test_known_anUnreadList_isReadFromTheKeychain_beforeAnythingIsAddedToIt() {
+        let format = SavedAccountsFormat(keychain: CountingKeychainStore([:]), key: AuthStorageKeys.savedAccounts)
+        format.save([account(id: "alice", origin: Self.production), account(id: "bob", origin: Self.production)])
+
+        XCTAssertEqual(Set(format.known([]).map(\.id)), ["alice", "bob"])
+        XCTAssertEqual(format.known([account(id: "carol", origin: Self.production)]).map(\.id), ["carol"])
+    }
+
     // MARK: - Ce que la rangée dit
 
     /// M1 — retirer un compte de staging pendant que l'appareil est en

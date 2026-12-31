@@ -120,6 +120,24 @@ final class NSELockedConversationMirrorTests: XCTestCase {
     }
 
     /// Le compte visé a son fichier : ce que les versions antérieures ont laissé en commun ne parle plus pour lui.
+    /// Un push qui ne nomme pas son compte : ce qu'un seul compte protège reste caché.
+    func test_readEveryFile_isWhatAnyAccountProtects() throws {
+        let container = FileManager.default.temporaryDirectory.appendingPathComponent("every-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: container) }
+        XCTAssertEqual(NSELockedConversationMirror.readEveryFile(inContainer: container), .absent)
+
+        for (account, ids) in [("alice", Set(["c1"])), ("bob", Set(["c2"]))] {
+            NSELockedConversationMirror.mirror(ids, toFile: NSELockedConversationMirror.fileURL(inContainer: container, account: account))
+        }
+        try Data("[]".utf8).write(to: container.appendingPathComponent("autre.json"))
+        XCTAssertEqual(NSELockedConversationMirror.readEveryFile(inContainer: container), .ids(["c1", "c2"]))
+
+        try Data("abîmé".utf8).write(to: XCTUnwrap(NSELockedConversationMirror.fileURL(inContainer: container, account: "carol")))
+        XCTAssertEqual(NSELockedConversationMirror.readEveryFile(inContainer: container), .unreadable)
+        XCTAssertEqual(NSELockedConversationMirror.readEveryFile(inContainer: nil), .unreadable)
+    }
+
     func test_conversationLock_anAccountWithItsOwnFile_ignoresTheSharedOnes() {
         XCTAssertEqual(lock(file: .ids([]), shared: .ids(["c1"]), sharedKey: ["c1"]), .open)
         XCTAssertEqual(lock(file: .ids(["c1"]), shared: .ids([]), sharedKey: []), .locked)

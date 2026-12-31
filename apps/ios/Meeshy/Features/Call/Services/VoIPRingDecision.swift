@@ -6,7 +6,8 @@ import Foundation
 /// se signale en appel fantôme, aussitôt terminé. Une charge malformée ne sonne pas ; un
 /// appareil SANS compte actif non plus. Quand le retrait des jetons n'a pas pu partir (hors
 /// ligne, app tuée, jeton échu), l'iPhone déconnecté affichait sinon le nom de l'appelant au
-/// réveil PushKit. La charge VoIP ne nomme pas l'appelé : seule l'absence de compte se teste ici.
+/// réveil PushKit. L'appelé que la charge nomme (`recipientUserId`) ne
+/// décide pas de la sonnerie, seulement de ce qu'elle tait (`CallAddresseeLocks`) : seule l'absence de compte se teste ici.
 nonisolated enum VoIPRingDecision: Equatable, Sendable {
     case ring
     case phantom(Reason)
