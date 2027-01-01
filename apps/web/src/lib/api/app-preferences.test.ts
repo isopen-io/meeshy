@@ -344,6 +344,59 @@ describe('preferencesPatchBody — un réglage retrouve SA catégorie', () => {
   });
 });
 
+/**
+ * « CONNAISSANCE AUTOMATIQUE » (#14528, #14406) — `privacy.autoAcquaintance` n'a
+ * PAS de défaut stocké : un choix absent se lit par l'âge, jamais par un
+ * `true`/`false` inventé ici. Un serveur qui ne sert pas encore la clé
+ * (avant #14406) ne doit ni rendre la lecture illisible ni faire croire à un
+ * choix : la clé reste ABSENTE du décodage, et l'écran masque l'interrupteur.
+ * Son écriture part SEULE, sous `privacy` — jamais dans un bloc entier qu'un
+ * ancien serveur refuserait en 400 catégorie complète.
+ */
+describe('« Connaissance automatique » — le port lit, masque et écrit seul (#14528)', () => {
+  test('servie, la valeur stockée est rendue telle quelle', () => {
+    expect(decodeAppPreferences(wire({ privacy: { autoAcquaintance: false } }))?.autoAcquaintance).toBe(false);
+    expect(decodeAppPreferences(wire({ privacy: { autoAcquaintance: true } }))?.autoAcquaintance).toBe(true);
+  });
+
+  test('absente (serveur plus ancien), la lecture se décode et la clé reste inconnue, jamais devinée', () => {
+    const decoded = decodeAppPreferences(wire());
+    expect(decoded).not.toBeNull();
+    expect(decoded !== null && 'autoAcquaintance' in decoded).toBe(false);
+  });
+
+  test('de mauvais type, la lecture est illisible plutôt qu’une valeur devinée', () => {
+    expect(decodeAppPreferences(wire({ privacy: { autoAcquaintance: 'oui' } }))).toBeNull();
+  });
+
+  test('la lecture demande la clé avec les autres, sous `privacy`', async () => {
+    const { calls, transport } = transportAnswering({ ok: true, data: wire() });
+    await loadAppPreferences({ source: 'gateway', transport });
+    expect(calls[0]?.path).toContain('privacy.autoAcquaintance');
+    expect(APP_PREFERENCE_FIELDS.autoAcquaintance).toBe('privacy');
+  });
+
+  test('l’écriture part sous `privacy`, SEULE — aucun voisin dans le corps', () => {
+    expect(preferencesPatchBody({ autoAcquaintance: false })).toEqual({ privacy: { autoAcquaintance: false } });
+    expect(preferencesPatchBody({ autoAcquaintance: true })).toEqual({ privacy: { autoAcquaintance: true } });
+  });
+
+  test('la réponse d’une écriture rend la clé servie, ne l’invente pas si non servie', () => {
+    const privacy = wire({ privacy: { autoAcquaintance: false } }).privacy;
+    expect(decodeServedPreferences({ privacy })?.autoAcquaintance).toBe(false);
+    const served = decodeServedPreferences({ privacy: wire().privacy });
+    expect(served).not.toBeNull();
+    expect(served !== null && 'autoAcquaintance' in served).toBe(false);
+  });
+
+  test('patchAppPreferences envoie la clé seule et rend la valeur retenue', async () => {
+    const { calls, transport } = transportAnswering({ ok: true, data: { privacy: wire({ privacy: { autoAcquaintance: false } }).privacy } });
+    const result = await patchAppPreferences({ source: 'gateway', transport }, { autoAcquaintance: false });
+    expect(calls[0]?.body).toEqual({ privacy: { autoAcquaintance: false } });
+    expect(result.ok && result.data.autoAcquaintance).toBe(false);
+  });
+});
+
 describe('loadAppPreferences — une seule lecture, bornée à ce que l’écran montre', () => {
   test('demande les onze champs, et rien d’autre', async () => {
     const { calls, transport } = transportAnswering({ ok: true, data: wire() });

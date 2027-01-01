@@ -211,6 +211,25 @@ class PrivacyPreferenceSyncBodyTest {
         assertThat(closed.toPreferences(PrivacyPreferences()).attachCityToPublications).isFalse()
     }
 
+    /**
+     * « Connaissance automatique » (#14528) : le snapshot de bloc ne porte la
+     * clé que par le chemin mono-clé — jamais dans `from`, ni même quand le
+     * choix est posé. Un vieux serveur en `.strict()` refuserait alors la
+     * catégorie entière ; le geste part seul, dans sa propre requête.
+     */
+    @Test
+    fun `the block snapshot never carries autoAcquaintance, set or unset`() {
+        val unset = wire.encodeToString(PrivacyPreferenceSyncBody.from(PrivacyPreferences())).let {
+            Json.parseToJsonElement(it).jsonObject
+        }
+        val set = wire.encodeToString(PrivacyPreferenceSyncBody.from(PrivacyPreferences(autoAcquaintance = false))).let {
+            Json.parseToJsonElement(it).jsonObject
+        }
+        assertThat(unset.keys).doesNotContain("autoAcquaintance")
+        assertThat(set.keys).doesNotContain("autoAcquaintance")
+        assertThat(set.keys).isEqualTo(editableFields)
+    }
+
     /** Une réponse de passerelle qui ne porte pas encore la clé ne rouvre pas ce que l'appareil a fermé. */
     @Test
     fun `a response without the attach city key keeps the local value`() {

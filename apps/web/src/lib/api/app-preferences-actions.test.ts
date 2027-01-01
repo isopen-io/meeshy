@@ -263,3 +263,58 @@ describe('le même réglage basculé deux fois vite (#26428)', () => {
     expect(shown()).toBe('translated');
   });
 });
+
+/**
+ * « CONNAISSANCE AUTOMATIQUE » (#14528) — le geste part SEUL, dans son propre
+ * PATCH. Un 400 sur ce PATCH isolé ne veut pas dire « mauvais réglage » : le
+ * serveur ne connaît pas encore la clé, donc il est trop vieux. L'issue doit
+ * porter ce statut (400) pour que l'écran annonce « serveur trop vieux »
+ * plutôt que l'erreur générique, et le retour arrière ne défait que CETTE
+ * clé : les autres réglages de confidentialité, locaux comme envoyés, restent.
+ */
+describe('« Connaissance automatique » — un geste isolé, un 400 = serveur trop vieux (#14528)', () => {
+  const seed = { ...cached, autoAcquaintance: true, showOnlineStatus: false, showLastSeen: false };
+
+  test('basculer envoie { autoAcquaintance } seul, sous `privacy`, et garde la valeur retenue', async () => {
+    const { deps, calls, read } = depsWith({
+      online: true,
+      seed,
+      answer: Promise.resolve({
+        ok: true,
+        data: { privacy: { showOnlineStatus: false, showLastSeen: false, showReadReceipts: true, showTypingIndicator: true, hideProfileFromSearch: false, acceptCallsFromNonContacts: false, notifyContactsOnReturn: true, autoAcquaintance: false } },
+      }),
+    });
+    expect(await performPreferenceEdit({ patch: { autoAcquaintance: false }, deps })).toEqual({ status: 'saved' });
+    expect(calls[0]?.body).toEqual({ privacy: { autoAcquaintance: false } });
+    expect(read()).toEqual({ ...seed, autoAcquaintance: false });
+  });
+
+  test('un 400 défait SEULE la clé du geste, porte le statut 400, et ne touche à aucun voisin', async () => {
+    const { deps, calls, read } = depsWith({
+      online: true,
+      seed,
+      answer: Promise.resolve({ ok: false, status: 400, error: 'VALIDATION_ERROR' }),
+    });
+    const outcome = await performPreferenceEdit({ patch: { autoAcquaintance: false }, deps });
+    expect(outcome).toMatchObject({ status: 'refused', httpStatus: 400, error: 'VALIDATION_ERROR' });
+    expect(calls[0]?.body).toEqual({ privacy: { autoAcquaintance: false } });
+    expect(read()).toEqual(seed);
+  });
+
+  test('un refus autre qu’un 400 reste un refus ordinaire, sans statut « serveur trop vieux »', async () => {
+    const { deps, read } = depsWith({
+      online: true,
+      seed,
+      answer: Promise.resolve({ ok: false, status: 500, error: 'Erreur 500' }),
+    });
+    expect(await performPreferenceEdit({ patch: { autoAcquaintance: false }, deps })).toMatchObject({ status: 'refused', error: 'Erreur 500' });
+    expect(read()).toEqual(seed);
+  });
+
+  test('hors ligne : le geste ne part pas et l’interrupteur ne bouge pas', async () => {
+    const { deps, calls, read } = depsWith({ online: false, seed, answer: Promise.resolve({ ok: true, data: {} }) });
+    expect(await performPreferenceEdit({ patch: { autoAcquaintance: false }, deps })).toEqual({ status: 'offline' });
+    expect(calls).toHaveLength(0);
+    expect(read()).toEqual(seed);
+  });
+});

@@ -324,4 +324,34 @@ class PrivacyPreferencesTest {
         assertThat(decoded.attachCityToPublications).isTrue()
         assertThat(decoded.notifyContactsOnReturn).isFalse()
     }
+
+    // ---- « Connaissance automatique » (#14528, #14406) : pas de défaut stocké ----
+
+    @Test
+    fun autoAcquaintance_isUnsetByDefault_neverGuessed() {
+        // `nil` = jamais réglé : l'affichage suit l'âge, jamais un booléen inventé.
+        assertThat(PrivacyPreferences().autoAcquaintance).isNull()
+    }
+
+    @Test
+    fun codec_aBlockStoredBeforeAutoAcquaintance_decodesUnset_notTrue() {
+        val decoded = privacyPreferencesFromStorage("""{"showOnlineStatus":false,"blockScreenshots":true}""")
+
+        assertThat(decoded.autoAcquaintance).isNull()
+        assertThat(decoded.showOnlineStatus).isFalse()
+        assertThat(decoded.blockScreenshots).isTrue()
+    }
+
+    @Test
+    fun codec_theStoredAutoAcquaintanceChoice_roundTrips() {
+        assertThat(privacyPreferencesFromStorage(PrivacyPreferences(autoAcquaintance = false).storageValue).autoAcquaintance).isFalse()
+        assertThat(privacyPreferencesFromStorage(PrivacyPreferences(autoAcquaintance = true).storageValue).autoAcquaintance).isTrue()
+        // Un jeton qui ne porte pas la clé ne l'invente pas à la relecture.
+        assertThat(privacyPreferencesFromStorage("""{"autoAcquaintance":false}""").autoAcquaintance).isFalse()
+    }
+
+    @Test
+    fun codec_aNonBooleanAutoAcquaintance_decodesUnset_neverGuessed() {
+        assertThat(privacyPreferencesFromStorage("""{"autoAcquaintance":"oui"}""").autoAcquaintance).isNull()
+    }
 }
