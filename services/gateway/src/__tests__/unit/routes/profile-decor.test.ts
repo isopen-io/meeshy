@@ -11,7 +11,8 @@ import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals
 import profileDecorRoutes from '../../../routes/me/profile-decor';
 import { buildPublicProfile, publicProfilePlan, publicProfileSchema, publicUserSelect } from '../../../routes/users/public-profile';
 import { servedProfileDecor } from '../../../services/appearance/profileDecor';
-import { buildPackIndex } from '../../../services/packs/PackIndex';
+import { buildPackIndex, loadPackIndex } from '../../../services/packs/PackIndex';
+import { join, resolve } from 'node:path';
 
 const USER = '507f1f77bcf86cd799439011';
 const sha = (seed: string) => seed.repeat(64).slice(0, 64);
@@ -277,6 +278,32 @@ describe('PUT /me/profile-decor — le cadre de bannière, troisième côté (#1
 });
 
 describe('profileDecor servi', () => {
+  it('un décor de Noël équipé, lu dans le VRAI registre, se sert avec l’adresse de son contrat (official, jamais null) ; un builtin reste null (#16270)', () => {
+    const gateway = resolve(__dirname, '../../../../');
+    const real = loadPackIndex([resolve(gateway, '../../packages/shared/design')], join(gateway, 'assets/packs'));
+    const christmasRing = real.entries('avatar-ring').find((entry) => entry.slug === 'noel-enneige');
+    const christmasBanner = real.entries('banner').find((entry) => entry.slug === 'noel-bannieres');
+    const christmasFrame = real.entries('banner-frame').find((entry) => entry.slug === 'bannieres-noel-enneige');
+    expect(christmasRing?.origin).toBe('official');
+    expect(christmasBanner?.origin).toBe('official');
+    expect(christmasFrame?.origin).toBe('official');
+    expect(servedProfileDecor(real, { equippedAvatarRing: 'noel-enneige/flocons-tombants', equippedBanner: null })).toEqual({
+      avatarRing: { pack: 'noel-enneige', item: 'flocons-tombants', origin: 'official', contract: christmasRing?.contract.src },
+      banner: null,
+      bannerFrame: null,
+    });
+    expect(servedProfileDecor(real, { equippedBanner: 'noel-bannieres/banniere-noel-givre' }).banner).toEqual({
+      pack: 'noel-bannieres', item: 'banniere-noel-givre', origin: 'official', contract: christmasBanner?.contract.src,
+    });
+    expect(servedProfileDecor(real, { equippedBannerFrame: 'bannieres-noel-enneige/flocons-tombants' }).bannerFrame).toEqual({
+      pack: 'bannieres-noel-enneige', item: 'flocons-tombants', origin: 'official', contract: christmasFrame?.contract.src,
+    });
+    const builtin = real.entries('avatar-ring')[0]!;
+    expect(servedProfileDecor(real, { equippedAvatarRing: `${builtin.slug}/${real.itemKeys(builtin)[0]}` }).avatarRing).toEqual({
+      pack: builtin.slug, item: real.itemKeys(builtin)[0], origin: 'builtin', contract: null,
+    });
+  });
+
   it('un ancien profil sans colonne de cadre se sert avec un cadre null (#10932)', () => {
     expect(servedProfileDecor(INDEX, { equippedAvatarRing: null, equippedBanner: null })).toEqual({ avatarRing: null, banner: null, bannerFrame: null });
     expect(servedProfileDecor(INDEX, { equippedBannerFrame: 'cadres/celte' }).bannerFrame).toEqual({ pack: 'cadres', item: 'celte', origin: 'builtin', contract: null });

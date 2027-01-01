@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 
-import { BUILTIN_BANNER_PACKS, BUILTIN_RING_PACKS } from './catalog';
+import { BUILTIN_BANNER_FRAME_PACKS, BUILTIN_BANNER_PACKS, BUILTIN_RING_PACKS } from './catalog';
 import { bannerFrameOptions, bannerOptions, resolveBanner, resolveBannerFrame, resolveRing, ringOptions } from './resolve';
 import type { DesignPackSummary } from './pack-summary';
 
@@ -62,6 +62,26 @@ describe('résoudre ce que le serveur sert', () => {
   test('une bannière builtin se résout, une bannière officielle attend son contrat', () => {
     expect(resolveBanner(builtinItem('bannieres-essentielles', 'aurore'), new Map())?.key).toBe('aurore');
     expect(resolveBanner(officialItem('p', 'aurore'), new Map())).toBeNull();
+  });
+
+  test('un décor de Noël officiel se peint UNIQUEMENT depuis son contrat téléchargé : sans contrat, aucun décor, jamais d’erreur — et un marquage builtin de Noël ne peint plus rien (#16270)', () => {
+    const ring = officialItem('noel-enneige', 'flocons-tombants');
+    expect(resolveRing(ring, new Map())).toBeNull();
+    expect(resolveRing(ring, new Map([['abcdef0123456789.json', ringContract('flocons-tombants')]]))?.key).toBe('flocons-tombants');
+    expect(resolveRing(builtinItem('noel-enneige', 'flocons-tombants'), new Map())).toBeNull();
+    expect(resolveRing(builtinItem('noel-contours-fixes', 'flocons-tombants-fixe'), new Map())).toBeNull();
+
+    const bannerDesign = { ...BUILTIN_BANNER_PACKS[0]!.items[0]!, key: 'banniere-noel-givre' };
+    const banner = officialItem('noel-bannieres', 'banniere-noel-givre');
+    expect(resolveBanner(banner, new Map())).toBeNull();
+    expect(resolveBanner(banner, new Map([['abcdef0123456789.json', { domain: 'banner', designs: [bannerDesign] }]]))?.key).toBe('banniere-noel-givre');
+    expect(resolveBanner(builtinItem('noel-bannieres', 'banniere-noel-givre'), new Map())).toBeNull();
+
+    const frameDesign = { ...BUILTIN_BANNER_FRAME_PACKS[0]!.items[0]!, key: 'flocons-tombants' };
+    const frame = officialItem('bannieres-noel-enneige', 'flocons-tombants');
+    expect(resolveBannerFrame(frame, new Map())).toBeNull();
+    expect(resolveBannerFrame(frame, new Map([['abcdef0123456789.json', { domain: 'banner-frame', frames: [frameDesign] }]]))?.key).toBe('flocons-tombants');
+    expect(resolveBannerFrame(builtinItem('bannieres-noel-enneige', 'flocons-tombants'), new Map())).toBeNull();
   });
 });
 

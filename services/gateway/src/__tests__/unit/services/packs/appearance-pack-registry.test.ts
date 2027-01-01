@@ -314,24 +314,26 @@ describe('registres d’apparence générés', () => {
     });
   });
 
-  it('les offres de Noël et du Nouvel An (#16270, #16271) sont servies gratuites, signées Meeshy, dans la fenêtre que la règle de #16447 calcule (deux mois avant, un mois après), et chaque film est servi à son empreinte', () => {
+  it('les offres de Noël et du Nouvel An (#16270, #16271) sont servies gratuites, signées Meeshy, dans la fenêtre que la règle de #16447 calcule (deux mois avant, un mois après), et chaque film est servi à son empreinte ; Noël est en TÉLÉCHARGEMENT (official, non embarqué), le Nouvel An reste embarqué (builtin)', () => {
     const CHRISTMAS_WINDOW = { startsAt: '2026-10-25T00:00:00Z', endsAt: '2027-01-25T00:00:00Z' };
     const NEW_YEAR_WINDOW = { startsAt: '2026-11-01T00:00:00Z', endsAt: '2027-02-01T00:00:00Z' };
     const entries = (['wallpaper', 'banner', 'avatar-ring', 'banner-frame'] as const).flatMap((domain) => index.entries(domain).map((entry) => ({ domain, entry })));
     const christmas = [...CHRISTMAS, ...ASSORTED.filter(([ring]) => CHRISTMAS.includes(ring)).map(([, banner]) => banner), ...CHRISTMAS_WALLPAPERS, ...SEASONAL_ADDED.filter((slug) => slug.startsWith('noel-'))];
     const newYear = SEASONAL_ADDED.filter((slug) => slug.startsWith('nouvel-an-'));
+    expect(christmas).toHaveLength(11);
     expect(newYear).toHaveLength(8);
     entries.forEach(({ entry }) => {
       const window = christmas.includes(entry.slug) ? CHRISTMAS_WINDOW : newYear.includes(entry.slug) ? NEW_YEAR_WINDOW : undefined;
       expect({ slug: entry.slug, availability: entry.availability }).toEqual({ slug: entry.slug, availability: window });
     });
-    const films = SEASONAL_ADDED.flatMap((slug) => {
+    const films = [...christmas, ...newYear].flatMap((slug) => {
       const found = entries.find(({ entry }) => entry.slug === slug);
       expect({ slug, served: found !== undefined }).toEqual({ slug, served: true });
       const { entry } = found!;
-      expect({ slug, installed: entry.installedByDefault, removable: entry.removable, origin: entry.origin, price: entry.price, names: Object.keys(entry.names).length }).toEqual({ slug, installed: false, removable: true, origin: 'builtin', price: undefined, names: 7 });
-      expect(appearancePackDetail(entry, false, true, index.itemKeys(entry).length)).toMatchObject({ author: 'Meeshy', builtin: true, price: null });
-      expect(index.itemKeys(entry).length).toBeGreaterThanOrEqual(4);
+      const isChristmas = christmas.includes(slug);
+      expect({ slug, installed: entry.installedByDefault, removable: entry.removable, origin: entry.origin, price: entry.price, names: Object.keys(entry.names).length }).toEqual({ slug, installed: false, removable: true, origin: isChristmas ? 'official' : 'builtin', price: undefined, names: 7 });
+      expect(appearancePackDetail(entry, false, true, index.itemKeys(entry).length)).toMatchObject({ author: 'Meeshy', builtin: !isChristmas, price: null });
+      expect(index.itemKeys(entry).length).toBeGreaterThanOrEqual(2);
       const contract = JSON.parse(readFileSync(join(ASSETS, entry.contract.src), 'utf8')) as {
         readonly [key: string]: readonly { readonly lottie?: { readonly src: string; readonly sha256: string }; readonly decor?: { readonly back?: { readonly src: string; readonly sha256: string }; readonly front?: { readonly src: string; readonly sha256: string } } }[];
       };

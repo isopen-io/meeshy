@@ -49,7 +49,7 @@ type Pack = {
   readonly rings?: readonly Item[];
   readonly frames?: readonly Item[];
 };
-type Entry = { readonly slug: string; readonly origin: string; readonly price?: number; readonly availability?: unknown; readonly installedByDefault: boolean };
+type Entry = { readonly slug: string; readonly origin: string; readonly price?: number; readonly availability?: unknown; readonly installedByDefault: boolean; readonly removable: boolean };
 
 const SOURCES = {
   wallpaper: { file: 'wallpapers/designs.json', registry: 'wallpapers/packs.json', items: 'designs' },
@@ -99,21 +99,27 @@ describe('les fenêtres de Noël et du Nouvel An (#16270, #16271), calculées pa
     });
   });
 
-  it('les registres servis portent la fenêtre CALCULÉE — Noël du 25 octobre au 25 janvier exclu, Nouvel An du 1er novembre au 1er février exclu —, gratuits, intégrés, à ajouter depuis la boutique, et l’index des packs les accepte', () => {
+  it('les registres servis portent la fenêtre CALCULÉE — Noël du 25 octobre au 25 janvier exclu, Nouvel An du 1er novembre au 1er février exclu —, gratuits, à ajouter depuis la boutique, et l’index des packs les accepte ; Noël est en TÉLÉCHARGEMENT (official), le Nouvel An reste embarqué (builtin)', () => {
     [CHRISTMAS_WINDOW, NEW_YEAR_WINDOW].forEach((window) => expect(PackAvailabilitySchema.safeParse(window).success).toBe(true));
     const state = (window: typeof CHRISTMAS_WINDOW, iso: string) => packWindowState(window, new Date(iso));
     expect(['2026-10-24T23:59:00Z', '2026-11-06T12:00:00Z', '2027-01-24T23:59:00Z', '2027-01-25T00:00:00Z'].map((iso) => state(CHRISTMAS_WINDOW, iso))).toEqual(['upcoming', 'open', 'open', 'closed']);
     expect(['2026-10-31T23:59:00Z', '2026-11-01T00:00:00Z', '2027-01-31T23:59:00Z', '2027-02-01T00:00:00Z'].map((iso) => state(NEW_YEAR_WINDOW, iso))).toEqual(['upcoming', 'open', 'open', 'closed']);
+    // Le 1er décembre est dans la fenêtre de Noël.
+    expect(state(CHRISTMAS_WINDOW, '2026-12-01T00:00:00Z')).toBe('open');
     DOMAINS.forEach((domain) => {
       const registry = read(SOURCES[domain].registry) as readonly Entry[];
       const seasonal = registry.filter((entry) => SEASONAL_SLUGS.includes(entry.slug));
       expect(parsePackIndex(seasonal).rejected).toBe(0);
       seasonal.forEach((entry) => {
-        const window = CHRISTMAS_OFFER_SLUGS.includes(entry.slug) ? CHRISTMAS_WINDOW : NEW_YEAR_WINDOW;
-        expect({ slug: entry.slug, origin: entry.origin, price: entry.price, installed: entry.installedByDefault, availability: entry.availability }).toEqual({ slug: entry.slug, origin: 'builtin', price: undefined, installed: false, availability: window });
+        const christmas = CHRISTMAS_OFFER_SLUGS.includes(entry.slug);
+        const window = christmas ? CHRISTMAS_WINDOW : NEW_YEAR_WINDOW;
+        expect({ slug: entry.slug, origin: entry.origin, price: entry.price, installed: entry.installedByDefault, removable: entry.removable, availability: entry.availability }).toEqual({ slug: entry.slug, origin: christmas ? 'official' : 'builtin', price: undefined, installed: false, removable: true, availability: window });
       });
       expect(seasonal).toHaveLength(packsOf(domain).filter((pack) => pack.event !== undefined).length);
+      // Les 11 packs de Noël sont présents dans les registres servis, aucun n’est embarqué.
+      expect(registry.filter((entry) => CHRISTMAS_OFFER_SLUGS.includes(entry.slug)).every((entry) => entry.origin === 'official')).toBe(true);
     });
+    expect(DOMAINS.flatMap((domain) => (read(SOURCES[domain].registry) as readonly Entry[]).filter((entry) => CHRISTMAS_OFFER_SLUGS.includes(entry.slug)))).toHaveLength(11);
   });
 });
 
