@@ -84,7 +84,8 @@ fun NearbyScreen(
     onOpenHashtag: (String) -> Unit = {},
     viewModel: NearbyViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val served by viewModel.state.collectAsStateWithLifecycle()
+    val state = served.copy(posts = rememberVisiblePosts(served.posts))
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()

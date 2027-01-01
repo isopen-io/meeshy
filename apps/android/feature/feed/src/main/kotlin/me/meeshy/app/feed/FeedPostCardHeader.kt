@@ -123,6 +123,7 @@ internal fun FeedPostCardHeader(
             onToggleComments = onToggleComments,
             kernelMark = post.kernelMark,
             keeping = post.keeping,
+            moderated = post.moderated,
         )
     }
 }
@@ -177,7 +178,7 @@ private fun RepostAttribution(handle: String) {
 
 /**
  * La portée, pour l'auteur SEUL : impressions puis vues (iOS `reachMetrics`). Les nombres seulement ; la liste des
- * vues n'est offerte qu'à ADMIN/BIGBOSS (`PostMenuEntry.ViewViewers`). Un lecteur n'en voit rien.
+ * vues n'est offerte qu'à la modération (`PostMenuEntry.ViewViewers`). Un lecteur n'en voit rien.
  */
 @Composable
 private fun AuthorReachLine(post: FeedPostPresentation) {

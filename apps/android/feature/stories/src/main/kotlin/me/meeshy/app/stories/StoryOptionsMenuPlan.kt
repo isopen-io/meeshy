@@ -26,7 +26,7 @@ import me.meeshy.ui.theme.MeeshyPalette
 /**
  * Le menu ⋮ du lecteur rend le PLAN section par section (iOS `FullscreenMoreMenu`) : sa composition se décide dans
  * [StoryOptionsMenuPlan] (`:core:model`), jamais ici. Une entrée dont l'action n'est pas branchée est masquée ; un
- * autre lot branche la sienne (plein écran, transcription, imager, rendre privée) par [StoryViewerActions.entryHandlers],
+ * autre lot branche la sienne (plein écran, transcription, imager) par [StoryViewerActions.entryHandlers],
  * sans toucher l'en-tête. « Fermer » est la dernière entrée : il n'y a plus de bouton X, le glissé bas ferme.
  */
 @Composable
@@ -37,6 +37,7 @@ internal fun StoryOptionsMenu(
     actions: StoryViewerActions,
     mayRemove: Boolean,
     onToggleComments: (() -> Unit)? = null,
+    mayChangeVisibility: Boolean = false,
 ) {
     val storyId = state.currentStoryId
     val composable = actions.onComposeStory != null && state.canCompose && storyId != null
@@ -47,6 +48,8 @@ internal fun StoryOptionsMenu(
         add(StoryOptionsMenuEntry.Report)
         add(StoryOptionsMenuEntry.Delete)
         if (mayRemove) add(StoryOptionsMenuEntry.Remove)
+        if (mayRemove) add(StoryOptionsMenuEntry.Viewers)
+        if (mayChangeVisibility) add(StoryOptionsMenuEntry.ChangeVisibility)
         if (onToggleComments != null) add(StoryOptionsMenuEntry.ToggleComments)
         addAll(actions.entryHandlers.keys)
     }
@@ -61,6 +64,7 @@ internal fun StoryOptionsMenu(
             canKeepInKernel = StoryOptionsMenuEntry.KeepInKernel in actions.entryHandlers,
             canAllowKeeping = StoryOptionsMenuEntry.AllowKeeping in actions.entryHandlers,
             canTranslate = StoryOptionsMenuEntry.Translate in actions.entryHandlers,
+            canChangeVisibility = mayChangeVisibility,
         )
         .onlyWired(wired)
     Box {
@@ -108,6 +112,10 @@ private fun StoryOptionsMenuItem(
             act { storyId?.let { id -> actions.onComposeStory?.invoke(id) } }
         }
         StoryOptionsMenuEntry.Report -> StoryMenuRow(R.string.stories_action_report, MeeshyIcons.Warning) { act { chrome.showReportDialog = true } }
+        StoryOptionsMenuEntry.Viewers -> StoryMenuRow(R.string.my_stories_viewers, MeeshyIcons.Eye) { act { chrome.showViewers = true } }
+        StoryOptionsMenuEntry.ChangeVisibility -> StoryMenuRow(FeedR.string.publication_visibility_entry, MeeshyIcons.Lock) {
+            act { chrome.showVisibility = true }
+        }
         StoryOptionsMenuEntry.Remove -> StoryMenuRow(R.string.stories_header_remove, MeeshyIcons.Delete, destructive = true) {
             act { chrome.showRemoveDialog = true }
         }
@@ -131,7 +139,6 @@ private fun StoryOptionsMenuItem(
         StoryOptionsMenuEntry.Imager,
         StoryOptionsMenuEntry.KeepInKernel,
         StoryOptionsMenuEntry.AllowKeeping,
-        StoryOptionsMenuEntry.MakePrivate,
         -> handler?.let { action -> StoryMenuRow(action.labelRes, action.icon, checked = action.checked) { act(action.onClick) } }
     }
 }

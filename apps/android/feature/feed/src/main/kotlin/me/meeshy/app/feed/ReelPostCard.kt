@@ -179,6 +179,7 @@ internal fun ReelPostCard(
                 onToggleComments = onToggleComments,
                 kernelMark = post.kernelMark,
                 keeping = post.keeping,
+                moderated = post.moderated,
             )
         }
     }

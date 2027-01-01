@@ -88,6 +88,8 @@ data class ReelPresentation(
     /** Mon œuvre composée porte la coche « Autoriser à garder dans le Kernel » (#22821), avec l'état servi. */
     val offersKeepingPermission: Boolean = false,
     val allowsKeeping: Boolean = false,
+    /** L'audience servie : d'elle partent les niveaux que la modération peut donner (#26974). */
+    val visibility: String? = null,
 ) {
     /** La photo servie sous [url], avec ses variantes s'il y en a ; sinon l'original seul. */
     fun photo(url: String): SizedImage = sizedPhotos.firstOrNull { it.original == url } ?: SizedImage(url)
@@ -183,6 +185,7 @@ object ReelBuilder {
                     commentsClosed = post.commentsClosed,
                     offersKeepingPermission = PublicationKeepingPermission.isOffered(post, viewerId),
                     allowsKeeping = post.allowKeeping,
+                    visibility = post.visibility,
                 )
             }
             .toList()

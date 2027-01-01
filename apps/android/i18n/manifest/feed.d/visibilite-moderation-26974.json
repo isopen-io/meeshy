@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:feed": {
+      "resDir": "feature/feed/src/main/res",
+      "entries": [
+        {
+          "androidName": "publication_visibility_entry",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publication_visibility_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publication_visibility_reason_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publication_visibility_reason_required",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publication_visibility_reason_optional",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publication_visibility_author_reads",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publication_visibility_author_always",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publication_visibility_author_if_reason",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publication_visibility_accept",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publication_visibility_done",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publication_visibility_done_notified",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publication_visibility_failed",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

@@ -349,6 +349,8 @@ data class StoryViewerUiState(
     /** MA story : son menu porte la coche « Autoriser à garder dans le Kernel », avec l'état servi. */
     val offersKeepingPermission: Boolean = false,
     val allowsKeeping: Boolean = false,
+    /** L'audience de la story courante : d'elle partent les niveaux que la modération peut donner (#26974). */
+    val visibility: String? = null,
 ) {
     val hasNextGroup: Boolean get() = groupIndex < groupCount - 1
     val hasPreviousGroup: Boolean get() = groupIndex > 0

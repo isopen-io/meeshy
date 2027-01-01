@@ -36,7 +36,7 @@ internal data class PostDetailMenuActions(
  * pour celui d'autrui Signaler (avec ses motifs). La liste et son ordre viennent de [PostActionMenu], pas d'ici.
  */
 @Composable
-internal fun PostDetailMenu(post: FeedPostPresentation, actions: PostDetailMenuActions) {
+internal fun PostDetailMenu(post: FeedPostPresentation, actions: PostDetailMenuActions, onWithdrawn: () -> Unit = {}) {
     var reporting by remember(post.id) { mutableStateOf(false) }
     var deleting by remember(post.id) { mutableStateOf(false) }
     val imager = if (post.showsReelCard) null else rememberPostImager(post)
@@ -67,6 +67,8 @@ internal fun PostDetailMenu(post: FeedPostPresentation, actions: PostDetailMenuA
             onToggleComments = actions.onToggleComments,
             kernelMark = post.kernelMark,
             keeping = post.keeping,
+            moderated = post.moderated,
+            onWithdrawn = onWithdrawn,
         )
     }
 }

@@ -160,7 +160,11 @@ data class FeedPostPresentation(
     val kernelMark: KernelLinkMark? = null,
     /** La coche de l'auteur, « Autoriser à garder dans le Kernel » (#22821). */
     val keeping: FeedPostKeeping? = null,
+    /** L'audience servie : d'elle partent les niveaux que la modération peut donner (#26974). */
+    val visibility: String? = null,
 ) {
+    val moderated: ModeratedPublication get() = ModeratedPublication(id, visibility)
+
     /**
      * Le réel que ce réel republie, quand il n'a pas de média propre : la carte montre alors UNE couverture, celle du
      * réel source, signée de son auteur d'origine et ouvrant ce réel-là (iOS `ReelFeedCard.repostedReel`).
@@ -286,6 +290,7 @@ object FeedPostBuilder {
             commentsClosed = post.commentsClosed,
             viewerRole = viewerRole,
             keeping = FeedPostKeeping.of(post, currentUserId),
+            visibility = post.visibility,
             kernelMark = KernelLinkMark.of(post, shown = content),
         )
     }

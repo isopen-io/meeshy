@@ -63,7 +63,8 @@ fun BookmarksScreen(
     onOpenHashtag: (String) -> Unit = {},
     viewModel: BookmarksViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val served by viewModel.state.collectAsStateWithLifecycle()
+    val state = served.copy(posts = rememberVisiblePosts(served.posts))
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
 

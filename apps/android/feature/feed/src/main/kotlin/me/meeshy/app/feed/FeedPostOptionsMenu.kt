@@ -66,11 +66,14 @@ internal fun PostOptionsButton(
     onToggleComments: (() -> Unit)? = null,
     kernelMark: KernelLinkMark? = null,
     keeping: FeedPostKeeping? = null,
+    moderated: ModeratedPublication? = null,
+    onWithdrawn: () -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
     val haptics = rememberMeeshyHaptics()
     val keepLink = rememberKernelLinkKeep(kernelMark)
     val permission = rememberKeepingPermission(keeping?.postId.orEmpty(), keeping?.allowed == true, offered = keeping?.offersPermission == true)
+    val moderation = rememberPublicationModeration(moderated, onWithdrawn)
     val context = PostActionContext(
         isOwn = isOwn,
         isBookmarked = isBookmarked,
@@ -78,11 +81,12 @@ internal fun PostOptionsButton(
         imageable = onImager != null,
         canOpen = onOpen != null,
         pendingSend = pendingSend?.let { PendingSendMenu(canRetry = it.canRetry, canReopen = it.canReopen) },
-        viewerRole = viewerRole,
+        viewerRole = viewerRole ?: moderation?.viewerRole,
         commentsDisabled = commentsDisabled,
         canToggleComments = onToggleComments != null,
         canKeepInKernel = keepLink != null,
         canAllowKeeping = permission != null,
+        visibility = moderation?.visibility,
     )
     // Sans effet, une entrée n'est pas offerte ; sans entrée, le bouton « ⋯ » n'est pas dessiné (#12234, #13244).
     val wired: (PostAction) -> Boolean = { action ->
@@ -97,7 +101,8 @@ internal fun PostOptionsButton(
             PostAction.Report -> onReport != null
             PostAction.Delete -> onDelete != null
             PostAction.DisableComments, PostAction.EnableComments -> onToggleComments != null
-            PostAction.SaveMedia, PostAction.ViewViewers, PostAction.Edit, PostAction.NearHere -> false
+            PostAction.ViewViewers, PostAction.ChangeVisibility -> moderation != null
+            PostAction.SaveMedia, PostAction.Edit, PostAction.NearHere -> false
             else -> true
         }
     }
@@ -129,11 +134,13 @@ internal fun PostOptionsButton(
                     PostAction.EnableComments -> stringResource(R.string.feed_action_enable_comments) to { haptics.light(); onToggleComments?.invoke(); Unit }
                     PostAction.AllowKeeping -> stringResource(me.meeshy.ui.R.string.publication_keeping_allow) to { haptics.light(); permission?.toggle(); Unit }
                     PostAction.Report -> stringResource(R.string.feed_action_report) to { haptics.medium(); onReport?.invoke(); Unit }
+                    PostAction.ViewViewers -> stringResource(R.string.post_detail_viewers) to { haptics.light(); moderation?.openViewers?.invoke(); Unit }
+                    PostAction.ChangeVisibility -> stringResource(R.string.publication_visibility_entry) to { haptics.medium(); moderation?.openVisibility?.invoke(); Unit }
                     PostAction.Delete -> stringResource(R.string.feed_action_delete) to { haptics.medium(); onDelete?.invoke(); Unit }
                     PostAction.RetrySend -> stringResource(R.string.feed_unsent_retry) to { haptics.light(); pendingSend?.onRetry?.invoke(); Unit }
                     PostAction.ReopenSend -> stringResource(R.string.feed_unsent_reopen) to { haptics.light(); pendingSend?.onReopen?.invoke(); Unit }
                     PostAction.CancelSend -> stringResource(R.string.feed_pending_cancel_send) to { haptics.medium(); pendingSend?.onCancel?.invoke(); Unit }
-                    PostAction.SaveMedia, PostAction.ViewViewers, PostAction.Edit, PostAction.NearHere -> return@forEach
+                    PostAction.SaveMedia, PostAction.Edit, PostAction.NearHere -> return@forEach
                 }
                 DropdownMenuItem(
                     text = {
