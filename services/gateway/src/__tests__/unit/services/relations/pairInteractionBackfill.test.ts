@@ -777,3 +777,28 @@ describe('backfillPairInteractionDays — SET, idempotence, DRY_RUN et fenêtre'
     });
   });
 });
+
+describe('rattrapage historique — opposition à la Connaissance automatique (#14682)', () => {
+  const OPPOSED = [{ userId: B, privacy: { autoAcquaintance: false } }];
+
+  it('les compteurs d’une paire opposée sans lien choisi ne sont pas reconstitués', async () => {
+    const store = pairInteractionStore({ messages: [msg(1)], preferences: OPPOSED });
+
+    const report = await run(store);
+
+    expect(store.days()).toHaveLength(0);
+    expect(report).toMatchObject({ joursÉcrits: 0, ignorés: 1 });
+  });
+
+  it('avec une amitié acceptée, la paire opposée est reconstituée', async () => {
+    const store = pairInteractionStore({
+      messages: [msg(1)],
+      preferences: OPPOSED,
+      friendRequests: [{ id: oid('fr', 1), senderId: A, receiverId: B, status: 'accepted', respondedAt: AT, updatedAt: AT }],
+    });
+
+    await run(store);
+
+    expect(store.days()).toHaveLength(1);
+  });
+});

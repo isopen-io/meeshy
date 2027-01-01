@@ -262,6 +262,14 @@ export const isAutomaticAcquaintance = (row: UserRelationRow | null): boolean =>
 export const wasEverAutomatic = (row: UserRelationRow | null): boolean =>
   row !== null && (row.transitions ?? []).some((_, index) => isAutomaticPassage(row, index));
 
+/**
+ * Un lien CHOISI (#14682) : niveau effectif au moins Connaissance et pas une
+ * Connaissance automatique restée telle quelle. L'accord unilatéral reste
+ * PUBLIC en effectif ; une Connaissance née toute seule ne suffit pas.
+ */
+export const isChosenLink = (row: UserRelationRow | null): boolean =>
+  row !== null && compareRelationLevel(effectiveLevelOfRow(row), 'ACQUAINTANCE') >= 0 && !isAutomaticAcquaintance(row);
+
 const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
 
