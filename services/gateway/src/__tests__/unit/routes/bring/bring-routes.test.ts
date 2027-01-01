@@ -345,16 +345,20 @@ describe('#13936 — le quota par jour et par paire, selon le niveau effectif', 
     const demain = await sonner(app);
     await app.close();
 
-    expect(lecture.body.data).toMatchObject({ remainingToday: 0, resetsAt: '2026-10-31T15:00:00.000Z' });
+    // #14677 : plus d’heure servie — le quota repart à son minuit local, prouvé par l’envoi suivant.
+    expect(lecture.body.data).toMatchObject({ available: true, remainingToday: 0 });
+    expect(lecture.body.data).not.toHaveProperty('resetsAt');
     expect(demain.status).toBe(201);
   });
 
-  it('un fuseau illisible retombe sur le jour UTC', async () => {
+  it('un fuseau illisible retombe sur le jour UTC, sans heure servie (#14677)', async () => {
     const app = await appli({ ...niveau('FRIEND'), personnes: { [AUTRE]: { timezone: 'Mars/Olympus' } } });
     const lecture = await dispo(app);
+    const envoi = await sonner(app);
     await app.close();
 
-    expect(lecture.body.data.resetsAt).toBe('2026-11-01T00:00:00.000Z');
+    expect(lecture.body.data).toEqual({ userId: AUTRE, available: true, perDay: 1, remainingToday: 1 });
+    expect(envoi.status).toBe(201);
   });
 
   it('un refus (bloqué, sous Ami) ne consomme RIEN du quota', async () => {
@@ -543,6 +547,60 @@ describe('#13936 — le blocage du Bring, par personne', () => {
     const ligne = app.reglages.get(`${AUTRE}:${MOI}`)!;
     expect(ligne).toMatchObject({ ownerId: AUTRE, otherId: MOI, bringBlockedAt: NOW });
     expect(['listeningTitleShared', 'locationShared', 'locationHistoryShared', 'proximityShared'].some((k) => ligne[k] === true)).toBe(false);
+  });
+});
+
+describe('#14677 — la disponibilité servie ne porte plus d’heure de remise à zéro', () => {
+  it('ouverte : exactement userId, available, perDay et remainingToday, sans resetsAt', async () => {
+    const app = await appli(niveau('CLOSE'));
+    const lecture = await dispo(app);
+    await app.close();
+
+    expect(lecture.body.data).toEqual({ userId: AUTRE, available: true, perDay: 3, remainingToday: 3 });
+  });
+
+  it('fermée par blocage par personne : la même forme fermée, 0 restant, sans heure', async () => {
+    const app = await appli(niveau('BLOOD'));
+    await reglerPour(app, MOI, { bringBlocked: true });
+    const lecture = await dispo(app);
+    await app.close();
+
+    expect(lecture.body.data).toEqual({ userId: AUTRE, available: false, perDay: 0, remainingToday: 0 });
+  });
+
+  it('fermée par coupure globale « Recevoir des Bring » : la même forme fermée, 0 restant, sans heure', async () => {
+    const app = await appli({ ...niveau('BLOOD'), personnes: { [AUTRE]: { notification: { bringEnabled: false } } } });
+    const lecture = await dispo(app);
+    await app.close();
+
+    expect(lecture.body.data).toEqual({ userId: AUTRE, available: false, perDay: 0, remainingToday: 0 });
+  });
+
+  it('fermée par niveau insuffisant : la même forme fermée, sans heure', async () => {
+    const app = await appli(niveau('ACQUAINTANCE'));
+    const lecture = await dispo(app);
+    await app.close();
+
+    expect(lecture.body.data).toEqual({ userId: AUTRE, available: false, perDay: 0, remainingToday: 0 });
+  });
+
+  it('les trois fermetures rendent EXACTEMENT la même disponibilité : le fuseau du destinataire n’y est pas déductible', async () => {
+    const bloque = await appli(niveau('BLOOD'));
+    await reglerPour(bloque, MOI, { bringBlocked: true });
+    const parBlocage = await dispo(bloque);
+    await bloque.close();
+
+    const coupe = await appli({ ...niveau('BLOOD'), personnes: { [AUTRE]: { notification: { bringEnabled: false } } } });
+    const parCoupure = await dispo(coupe);
+    await coupe.close();
+
+    const bas = await appli(niveau('ACQUAINTANCE'));
+    const parNiveau = await dispo(bas);
+    await bas.close();
+
+    expect(parBlocage.body.data).toEqual(parNiveau.body.data);
+    expect(parCoupure.body.data).toEqual(parNiveau.body.data);
+    expect(parBlocage.body.data).not.toHaveProperty('resetsAt');
   });
 });
 

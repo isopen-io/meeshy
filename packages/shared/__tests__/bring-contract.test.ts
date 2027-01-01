@@ -90,6 +90,19 @@ describe('le contrat du Bring', () => {
     expect(bringStoppedEventSchema.parse({ bringId: 'b', fromUserId: 'f', toUserId: 'u', reason: 'recipient', stoppedAt: at, ...extra })).not.toHaveProperty('futur');
   });
 
+  it('#14677 — la disponibilité se lit sans `resetsAt` : l’heure de remise à zéro ne quitte plus l’expéditeur', () => {
+    const sansHeure = { userId: 'u', available: true, perDay: 3, remainingToday: 2 };
+    const lu = bringAvailabilitySchema.parse(sansHeure);
+    expect(lu).toEqual(sansHeure);
+    expect(lu).not.toHaveProperty('resetsAt');
+    expect(bringAvailabilitySchema.safeParse({ userId: 'u', available: false, perDay: 0, remainingToday: 0 }).success).toBe(true);
+  });
+
+  it('#14677 — l’ancienne forme avec `resetsAt` se lit encore : un ancien serveur reste compatible', () => {
+    const avecHeure = { userId: 'u', available: true, perDay: 3, remainingToday: 2, resetsAt: '2026-11-08T00:00:00.000Z' };
+    expect(bringAvailabilitySchema.parse(avecHeure)).toEqual(avecHeure);
+  });
+
   it('#26024 — l’événement et le push portent la réponse ; absente ou inconnue, l’arrêt se lit quand même', () => {
     const event = { bringId: 'b', fromUserId: 'f', toUserId: 'u', reason: 'recipient', stoppedAt: '2026-12-23T10:00:00.000Z' };
     const push = { type: 'bring_stopped', bringId: 'b', reason: 'recipient' };
