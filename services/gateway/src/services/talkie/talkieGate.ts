@@ -23,8 +23,10 @@
  *    niveau), ou il est en APPEL, en heures calmes, ou sans appareil connecté ⇒
  *    `TALKIE_FALLBACK_VOICE` : l'émetteur envoie un message vocal. Le même code dans
  *    tous ces cas : il ne dit rien qu'on ne voie déjà ; les heures calmes sont le
- *    « Ne pas déranger » posé (à l'heure de l'appareil), sinon la nuit de la
- *    politique dans `User.timezone` du destinataire (UTC à défaut, #14482) ;
+ *    « Ne pas déranger » posé, sinon la nuit de la politique (#14482), tous deux à
+ *    l'heure de l'appareil du destinataire (`timezone` puis UTC à défaut pour la nuit).
+ *    Entre deux Sangs, la nuit de la politique ne tait rien : le Sang ouvre tout
+ *    (décision porteur 2027-01-01) ; un « Ne pas déranger » posé, lui, se respecte ;
  * 4. (#17142) quand la SEULE indisponibilité est l'absence de socket, et que le
  *    destinataire a gardé ses pushs et un jeton actif (PushToTalk, APNs ou FCM), la
  *    prise de parole s'ouvre en mode `waking` : un push le réveille, sa voix l'attend.
@@ -47,6 +49,7 @@ import { NOTIFICATION_PREFERENCE_DEFAULTS, type NotificationPreference } from '@
 import { TALKIE_ERROR_CODES, TALKIE_FALLBACK_VOICE_MESSAGE, type TalkieErrorCode } from '@meeshy/shared/types/talkie';
 import { declaredAgeClass } from '@meeshy/shared/utils/age';
 import { PHOTO_ALERT_POLICY } from '@meeshy/shared/utils/game/photo-alert-policy';
+import { canonicalTimeZone } from '@meeshy/shared/utils/local-time';
 import { isWithinDnd } from '@meeshy/shared/utils/notification-dnd';
 import { type RelationAccessReason } from '@meeshy/shared/utils/relation-access';
 import { resolveRelationAccessWithReception } from '@meeshy/shared/utils/relation-emitter-consent';
@@ -119,9 +122,18 @@ function unavailability(busy: boolean, connected: boolean, quietCause: TalkieRef
   return quietCause;
 }
 
-/** La nuit de la politique, dans le fuseau du compte — jamais dans `dndUtcOffsetMinutes` ni `deviceTimeZone`. */
-function isPolicyNight(now: Date, timezone: string | null | undefined): boolean {
-  const hour = Math.floor(minuteOfDayInTimezone(now, timezone) / 60);
+type RecipientClock = { readonly deviceTimeZone: string | null; readonly timezone: string | null };
+
+/**
+ * L'heure du destinataire : `deviceTimeZone` suit ses voyages, `timezone` date de son inscription.
+ * Un fuseau illisible cède au suivant, puis UTC.
+ */
+const recipientZone = ({ deviceTimeZone, timezone }: RecipientClock): string | null =>
+  [deviceTimeZone, timezone].map((zone) => (zone ? canonicalTimeZone(zone) : null)).find((zone) => zone !== null) ?? null;
+
+/** La nuit de la politique, à l'heure du destinataire — jamais dans `dndUtcOffsetMinutes`, figé. */
+function isPolicyNight(now: Date, recipient: RecipientClock): boolean {
+  const hour = Math.floor(minuteOfDayInTimezone(now, recipientZone(recipient)) / 60);
   const { nightFromHour, nightToHour } = PHOTO_ALERT_POLICY.push;
   return nightFromHour > nightToHour ? hour >= nightFromHour || hour < nightToHour : hour >= nightFromHour && hour < nightToHour;
 }
@@ -244,10 +256,11 @@ export async function judgeTalkie(
   // l'état — le talkie ne devient pas un oracle de la présence que la cible a masquée.
   if (!presenceShown) return because(FALLBACK, 'presence-masked');
   const [busy, connected] = await Promise.all([inActiveCall(prisma, toUserId), deps.recipientConnected(toUserId)]);
-  // UNE règle d'heures calmes : le « Ne pas déranger » posé quand il l'est, sinon la nuit de la politique.
+  // UNE règle d'heures calmes : le « Ne pas déranger » posé quand il l'est, sinon la nuit de la politique,
+  // que le Sang traverse. Le niveau est celui du LIEN : les outils d'équipe ne font pas deux Sangs.
   const quietCause: TalkieRefusalCause | null = prefs.dndEnabled
     ? (isWithinDnd(prefs, now, recipient.deviceTimeZone) ? 'dnd' : null)
-    : (isPolicyNight(now, recipient.timezone) ? 'quiet-hours' : null);
+    : (level !== 'BLOOD' && isPolicyNight(now, recipient) ? 'quiet-hours' : null);
   const cause = unavailability(busy, connected, quietCause);
   if (cause === null) return OPEN;
   if (cause !== 'not-connected' || quietCause !== null) return because(FALLBACK, cause);
