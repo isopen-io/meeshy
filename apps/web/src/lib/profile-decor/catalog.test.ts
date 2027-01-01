@@ -1,6 +1,41 @@
 import { describe, expect, test } from 'bun:test';
 
+import avatarRingSource from '@meeshy/shared/design/appearance/avatar-rings/rings.json';
+import bannerFrameSource from '@meeshy/shared/design/appearance/banner-frames/frames.json';
+import bannerSource from '@meeshy/shared/design/appearance/banners/designs.json';
+
 import { BUILTIN_BANNER_FRAME_PACKS, BUILTIN_BANNER_PACKS, BUILTIN_RING_PACKS, appearanceNames, builtinBannerDesign, builtinBannerFrameDesign, builtinRingDesign } from './catalog';
+
+type SourcePackLike = {
+  readonly slug: string;
+  readonly bundled?: unknown;
+  readonly installedByDefault?: unknown;
+  readonly event?: { readonly id?: unknown };
+  readonly designs?: readonly unknown[];
+  readonly rings?: readonly unknown[];
+  readonly frames?: readonly unknown[];
+};
+
+const ringSourcePacks = avatarRingSource.packs as unknown as readonly SourcePackLike[];
+const bannerSourcePacks = bannerSource.packs as unknown as readonly SourcePackLike[];
+const frameSourcePacks = bannerFrameSource.packs as unknown as readonly SourcePackLike[];
+
+const isAnimatedItem = (item: unknown): boolean => {
+  if (typeof item !== 'object' || item === null) return false;
+  const record = item as Record<string, unknown>;
+  return 'lottie' in record || 'decor' in record || 'motion' in record || (typeof record.key === 'string' && record.key.endsWith('-anime'));
+};
+const isSeasonalPack = (pack: SourcePackLike): boolean =>
+  pack.event?.id === 'christmas' || pack.event?.id === 'new-year' || pack.slug.includes('noel') || pack.slug.includes('nouvel-an');
+const itemsOf = (pack: SourcePackLike, field: 'designs' | 'rings' | 'frames'): readonly unknown[] => pack[field] ?? [];
+const bearingCount = (packs: readonly SourcePackLike[], field: 'designs' | 'rings' | 'frames', animated: boolean): number =>
+  packs.filter((pack) => itemsOf(pack, field).some((item) => isAnimatedItem(item) === animated)).length;
+
+const CATALOGUES = [
+  { exported: BUILTIN_RING_PACKS, source: ringSourcePacks, field: 'rings' as const },
+  { exported: BUILTIN_BANNER_PACKS, source: bannerSourcePacks, field: 'designs' as const },
+  { exported: BUILTIN_BANNER_FRAME_PACKS, source: frameSourcePacks, field: 'frames' as const },
+] as const;
 
 /** #15553 — chaque pack de contours illustrés ou de Noël et son pack de cadres de bannière assorti. */
 const ASSORTED: readonly (readonly [string, string])[] = [
@@ -84,5 +119,30 @@ describe('le catalogue embarqué du décor de profil', () => {
     expect(french.avatarUsage).toBe('Contour de profil');
     expect(french.frames['rituel-anime']).toBe('Africain rituel animé');
     expect((await appearanceNames('ar')).frames.celte).toBe('سلتي');
+  });
+});
+
+describe('l’embarqué web réduit aux packs `bundled` (#16266)', () => {
+  test('chaque catalogue ne contient que les packs source avec `bundled === true`, 2 à 4, jamais un saisonnier', () => {
+    CATALOGUES.forEach(({ exported, source }) => {
+      const bundled = source.filter((pack) => pack.bundled === true);
+      expect(bundled.length).toBeGreaterThan(0);
+      expect(exported.map((pack) => pack.slug)).toEqual(bundled.map((pack) => pack.slug));
+      expect(exported.length).toBeGreaterThanOrEqual(2);
+      expect(exported.length).toBeLessThanOrEqual(4);
+      exported.forEach((pack) => expect(source.find((candidate) => candidate.slug === pack.slug)?.bundled).toBe(true));
+      expect(exported.some((pack) => isSeasonalPack(source.find((candidate) => candidate.slug === pack.slug) ?? { slug: pack.slug }))).toBe(false);
+    });
+  });
+
+  test('chaque catalogue porte au moins un animé et un fixe, 2 quand les installés par défaut non saisonniers en comptent assez', () => {
+    CATALOGUES.forEach(({ source, field }) => {
+      const bundled = source.filter((pack) => pack.bundled === true);
+      const candidates = source.filter((pack) => pack.installedByDefault === true && !isSeasonalPack(pack));
+      expect(bearingCount(bundled, field, true)).toBeGreaterThanOrEqual(Math.min(2, bearingCount(candidates, field, true)));
+      expect(bearingCount(bundled, field, true)).toBeLessThanOrEqual(4);
+      expect(bearingCount(bundled, field, false)).toBeGreaterThanOrEqual(Math.min(2, bearingCount(candidates, field, false)));
+      expect(bearingCount(bundled, field, false)).toBeLessThanOrEqual(4);
+    });
   });
 });

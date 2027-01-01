@@ -344,3 +344,78 @@ describe('registres d’apparence générés', () => {
     });
   });
 });
+
+describe('l’embarqué réduit, la boutique inchangée (#16266)', () => {
+  const index = load();
+
+  type RawEntry = { readonly slug: string; readonly bundled?: unknown; readonly event?: { readonly id?: unknown } };
+  type SourcePack = { readonly slug: string; readonly designs?: readonly unknown[]; readonly rings?: readonly unknown[]; readonly frames?: readonly unknown[] };
+
+  const DOMAINS = [
+    { domain: 'wallpaper' as const, registry: 'appearance/wallpapers/packs.json', source: 'appearance/wallpapers/designs.json', field: 'designs' as const },
+    { domain: 'banner' as const, registry: 'appearance/banners/packs.json', source: 'appearance/banners/designs.json', field: 'designs' as const },
+    { domain: 'avatar-ring' as const, registry: 'appearance/avatar-rings/packs.json', source: 'appearance/avatar-rings/rings.json', field: 'rings' as const },
+    { domain: 'banner-frame' as const, registry: 'appearance/banner-frames/packs.json', source: 'appearance/banner-frames/frames.json', field: 'frames' as const },
+  ] as const;
+
+  const registry = (file: string): readonly RawEntry[] => JSON.parse(readFileSync(join(DESIGN, file), 'utf8')) as readonly RawEntry[];
+  const source = (file: string): readonly SourcePack[] =>
+    (JSON.parse(readFileSync(join(DESIGN, file), 'utf8')) as { readonly packs: readonly SourcePack[] }).packs;
+  const bundledOf = (entry: unknown): unknown =>
+    typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>).bundled : undefined;
+  const isSeasonal = (entry: RawEntry): boolean =>
+    entry.event?.id === 'christmas' || entry.event?.id === 'new-year' || entry.slug.includes('noel') || entry.slug.includes('nouvel-an');
+
+  it('sert tous les packs du registre, embarqués ou non, et conserve `bundled` à la lecture', () => {
+    const all = DOMAINS.flatMap(({ registry: file }) => registry(file));
+    expect(all.some((entry) => entry.bundled === true)).toBe(true);
+    expect(all.some((entry) => entry.bundled !== true)).toBe(true);
+    DOMAINS.forEach(({ domain, registry: file }) => {
+      const raw = registry(file);
+      expect(index.entries(domain).map((entry) => entry.slug)).toEqual(raw.map((entry) => entry.slug));
+      index.entries(domain).forEach((entry) => expect(bundledOf(entry)).toBe(raw.find((candidate) => candidate.slug === entry.slug)?.bundled));
+    });
+  });
+
+  it('les compteurs d’items ne dépendent pas du statut embarqué : un pack embarqué et un non embarqué portent leurs modèles source', () => {
+    DOMAINS.forEach(({ domain, registry: file, source: sourceFile, field }) => {
+      const raw = registry(file);
+      const sources = source(sourceFile);
+      const [bundled, notBundled] = [raw.find((entry) => entry.bundled === true), raw.find((entry) => entry.bundled !== true)];
+      expect(bundled).toBeDefined();
+      expect(notBundled).toBeDefined();
+      [bundled!, notBundled!].forEach((entry) => {
+        const served = index.entries(domain).find((candidate) => candidate.slug === entry.slug);
+        expect(served).toBeDefined();
+        expect(index.itemKeys(served as never)).toHaveLength(sources.find((pack) => pack.slug === entry.slug)?.[field]?.length ?? -1);
+      });
+      const servedSourceTotal = index
+        .entries(domain)
+        .filter((entry) => sources.some((pack) => pack.slug === entry.slug))
+        .reduce((sum, entry) => sum + index.itemKeys(entry).length, 0);
+      expect(servedSourceTotal).toBe(sources.reduce((sum, pack) => sum + (pack[field]?.length ?? 0), 0));
+    });
+  });
+
+  it('les saisonniers Noël et Nouvel An sont servis mais jamais embarqués', () => {
+    const seasonal = DOMAINS.flatMap(({ registry: file }) => registry(file).filter(isSeasonal));
+    expect(seasonal.length).toBeGreaterThan(0);
+    seasonal.forEach((entry) => expect(entry.bundled).not.toBe(true));
+    DOMAINS.forEach(({ domain, registry: file }) => {
+      registry(file)
+        .filter(isSeasonal)
+        .forEach((entry) => expect(index.entries(domain).some((candidate) => candidate.slug === entry.slug)).toBe(true));
+    });
+    expect(DOMAINS.flatMap(({ registry: file }) => registry(file)).some((entry) => entry.bundled === true && !isSeasonal(entry))).toBe(true);
+  });
+
+  it('le cliquet `retained.json` continue de servir tous les fichiers des versions quittées, embarqués ou non', () => {
+    const retained = JSON.parse(readFileSync(join(DESIGN, 'packs/retained.json'), 'utf8')) as Record<string, readonly string[]>;
+    const files = Object.values(retained).flat();
+    expect(files.length).toBeGreaterThan(0);
+    files.forEach((src) => {
+      expect(existsSync(join(ASSETS, src))).toBe(true);
+      expect(index.isServedAsset(src)).toBe(true);
+    });
+  });
+});
