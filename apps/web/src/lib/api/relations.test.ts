@@ -245,6 +245,24 @@ describe('la porte de montée (#14910) — `canRaise` et `raiseBlockedUntil` de 
   test('sa clé vit dans la famille `friends`', () => {
     expect(relationRaiseGateQueryKey('u1').slice(0, FRIENDS_QUERY_PREFIX.length)).toEqual([...FRIENDS_QUERY_PREFIX]);
   });
+
+  test('la sortie volontaire (#14684) : autoExit et autoExitAvailable lus quand servis, null chez une passerelle d’avant ou illisibles', async () => {
+    const served = fakeTransport({ ok: true, data: { userId: 'u1', effectiveLevel: 'PUBLIC', autoExit: true, autoExitAvailable: true } });
+    expect(await loadRelationRaiseGate({ source: 'gateway', transport: served.transport }, 'u1')).toEqual({
+      ok: true,
+      data: { canRaise: null, raiseBlockedUntil: null, accessLevel: 'PUBLIC', autoExit: true, autoExitAvailable: true },
+    });
+    const old = fakeTransport({ ok: true, data: { userId: 'u1', effectiveLevel: 'PUBLIC' } });
+    expect(await loadRelationRaiseGate({ source: 'gateway', transport: old.transport }, 'u1')).toEqual({
+      ok: true,
+      data: { canRaise: null, raiseBlockedUntil: null, accessLevel: 'PUBLIC', autoExit: null, autoExitAvailable: null },
+    });
+    const unreadable = fakeTransport({ ok: true, data: { userId: 'u1', effectiveLevel: 'PUBLIC', autoExit: 'oui', autoExitAvailable: 1 } });
+    expect(await loadRelationRaiseGate({ source: 'gateway', transport: unreadable.transport }, 'u1')).toEqual({
+      ok: true,
+      data: { canRaise: null, raiseBlockedUntil: null, accessLevel: 'PUBLIC', autoExit: null, autoExitAvailable: null },
+    });
+  });
 });
 
 /**

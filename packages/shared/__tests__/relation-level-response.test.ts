@@ -44,4 +44,17 @@ describe('relationLevelResponseSchema (GET /relations/:userId)', () => {
   it('refuse un canRaise qui n’est pas un booléen', () => {
     expect(relationLevelResponseSchema.safeParse({ userId: USER_ID, effectiveLevel: 'FRIEND', canRaise: 'oui' }).success).toBe(false);
   });
+
+  it('lit la sortie volontaire (#14684) : autoExit et autoExitAvailable, sans les exiger', () => {
+    const servi = { userId: USER_ID, effectiveLevel: 'PUBLIC', autoExit: true, autoExitAvailable: true };
+    expect(relationLevelResponseSchema.parse(servi)).toEqual(servi);
+    expect(relationLevelResponseSchema.parse({ userId: USER_ID, effectiveLevel: 'PUBLIC', autoExit: false, autoExitAvailable: false })).toEqual({
+      userId: USER_ID, effectiveLevel: 'PUBLIC', autoExit: false, autoExitAvailable: false,
+    });
+  });
+
+  it('refuse une sortie qui n’est pas un booléen', () => {
+    expect(relationLevelResponseSchema.safeParse({ userId: USER_ID, effectiveLevel: 'PUBLIC', autoExit: 'oui' }).success).toBe(false);
+    expect(relationLevelResponseSchema.safeParse({ userId: USER_ID, effectiveLevel: 'PUBLIC', autoExitAvailable: 1 }).success).toBe(false);
+  });
 });

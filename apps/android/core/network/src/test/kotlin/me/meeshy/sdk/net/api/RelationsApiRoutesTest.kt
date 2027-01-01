@@ -185,6 +185,21 @@ class RelationsApiRoutesTest {
     }
 
     @Test
+    fun `la sortie volontaire (#14684) se lit dans le niveau, et son absence ne casse rien`() = runTest {
+        val http = RecordingHttp(
+            responseBody = """{"success":true,"data":{"userId":"u","effectiveLevel":"PUBLIC","autoExit":true,"autoExitAvailable":true}}""",
+        )
+
+        val served = http.serve(RelationsApi::class.java).byUserId("u").data!!
+
+        assertThat(served.autoExit).isTrue()
+        assertThat(served.autoExitAvailable).isTrue()
+        val legacy = RecordingHttp(responseBody = """{"success":true,"data":{"userId":"u","effectiveLevel":"PUBLIC"}}""")
+        assertThat(legacy.serve(RelationsApi::class.java).byUserId("u").data!!.autoExit).isNull()
+        assertThat(legacy.serve(RelationsApi::class.java).byUserId("u").data!!.autoExitAvailable).isNull()
+    }
+
+    @Test
     fun `l'ecoute de mes liens appelle relations now-playing et lit la charge tronquee`() = runTest {
         val http = RecordingHttp(
             responseBody = """{"success":true,"data":{"items":[""" +

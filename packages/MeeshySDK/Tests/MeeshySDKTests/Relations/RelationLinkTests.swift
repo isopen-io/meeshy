@@ -182,4 +182,24 @@ struct RelationLinkTests {
         let decoded = try JSONDecoder().decode(RelationLink.self, from: try JSONEncoder().encode(link))
         #expect(decoded == link)
     }
+
+    // MARK: - La sortie volontaire (#14684)
+
+    @Test func decodesTheServedVoluntaryExit() throws {
+        let link = try decode(#"{"userId":"u1","effectiveLevel":"PUBLIC","grantedByMe":"PUBLIC","autoExit":true,"autoExitAvailable":true}"#)
+        #expect(link.autoExit == true)
+        #expect(link.autoExitAvailable == true)
+    }
+
+    @Test func anOlderGatewayWithoutVoluntaryExitReadsNil() throws {
+        let link = try decode(#"{"userId":"u1","effectiveLevel":"PUBLIC","grantedByMe":"PUBLIC"}"#)
+        #expect(link.autoExit == nil)
+        #expect(link.autoExitAvailable == nil)
+    }
+
+    @Test func anUnreadableVoluntaryExitReadsNil() throws {
+        let link = try decode(#"{"userId":"u1","effectiveLevel":"PUBLIC","grantedByMe":"PUBLIC","autoExit":"oui","autoExitAvailable":1}"#)
+        #expect(link.autoExit == nil)
+        #expect(link.autoExitAvailable == nil)
+    }
 }
