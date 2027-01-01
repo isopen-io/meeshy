@@ -46,14 +46,15 @@ struct RecentMediaCell: View {
     let canEdit: Bool
     let onTap: () -> Void
     let onAdd: () -> Void
-    let onToggleSelect: () -> Void
+    /// « Sélectionner », là où la sélection se valide (feuille d'une scène) ; `nil`, toucher joint déjà.
+    let onToggleSelect: (() -> Void)?
     let onEditTap: () -> Void
     /// G5 (#22800) : « Ajouter au Kernel » sous la rangée compacte ; `nil` ⇒ absent.
     var onKeepInKernel: (() -> Void)? = nil
     /// G5 (#22961) : la photothèque s'écrit ; sinon ni « Favori » ni « Supprimer de Photos ».
     var editsLibrary = false
     var onDeleteFromPhotos: () -> Void = {}
-    /// Le cercle (o) SÉLECTIONNE sans joindre (#25154) ; `nil`, il n'est qu'un repère.
+    /// Le cercle joint, et retire une pièce jointe ; `nil`, il n'est qu'un repère.
     var onCircle: (() -> Void)? = nil
     /// À une image par rangée, la vidéo se joue dans sa tuile (#25156) ; `nil`, pas de contrôles.
     var inline: RecentMediaInlinePlayer? = nil
@@ -131,7 +132,7 @@ struct RecentMediaCell: View {
 
     /// La cible du cercle : 44 pt dès que la tuile le permet, posée sur le cercle dessiné.
     @ViewBuilder private var circleButton: some View {
-        if let onCircle, !isAttached {
+        if let onCircle {
             let side = RecentMediaDensity.circleTarget(cell: cell)
             CardBounceButton(action: onCircle) {
                 Color.clear
@@ -203,13 +204,15 @@ struct RecentMediaCell: View {
             )
         }
         .disabled(isAttached)
-        Button(action: onToggleSelect) {
-            Label(
-                String(localized: "composer.recent.select", defaultValue: "Sélectionner", bundle: .main),
-                systemImage: badge.number != nil ? "checkmark.circle.fill" : "checkmark.circle"
-            )
+        if let onToggleSelect {
+            Button(action: onToggleSelect) {
+                Label(
+                    String(localized: "composer.recent.select", defaultValue: "Sélectionner", bundle: .main),
+                    systemImage: badge.number != nil ? "checkmark.circle.fill" : "checkmark.circle"
+                )
+            }
+            .disabled(isAttached)
         }
-        .disabled(isAttached)
         if canEdit {
             Button(action: onEditTap) {
                 Label(

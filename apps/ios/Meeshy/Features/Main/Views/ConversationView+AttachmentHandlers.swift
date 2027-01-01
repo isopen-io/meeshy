@@ -424,9 +424,11 @@ extension ConversationView {
     }
 
     /// Les OCTETS de la prise, quand l'objectif les a rendus, partent sans seconde génération d'encodage (#9885).
-    func handleCameraCapture(_ image: UIImage, data: Data? = nil, capturedInApp: Bool = false) {
+    @discardableResult
+    func handleCameraCapture(_ image: UIImage, data: Data? = nil, capturedInApp: Bool = false) -> PreparingAttachment {
         let prep = AttachmentPreparationService.shared.prepareCapture(image, data: data, context: .message, accentColor: accentColor)
         trackPreparation(prep, origin: capturedInApp ? .captured : .imported)
+        return prep
     }
 
     /// Wire a `PreparingAttachment` into the composer:

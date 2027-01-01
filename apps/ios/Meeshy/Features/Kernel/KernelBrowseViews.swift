@@ -252,7 +252,8 @@ struct KernelEmptyFolder: View {
     }
 }
 
-/// La barre de la sélection (#23821) : Annuler · Envoyer (n) pour choisir (#22931) ; Annuler · le compte · Exporter ·
+/// La barre de la sélection (#23821) : Annuler · Ajouter (n) pour choisir (#22931) — rien ne part d'ici, les éléments
+/// rejoignent la zone et l'envoi est celui de la barre ; Annuler · le compte · Exporter ·
 /// Supprimer pour gérer.
 struct KernelSelectionBar: View {
     let count: Int
@@ -282,7 +283,7 @@ struct KernelSelectionBar: View {
                 Spacer(minLength: 0)
             }
             if sends {
-                MeeshyButton(ComposerAddPanelVerbLaw.Action.send(count: count).title, kind: .primary, disabledReason: count == 0 ? KernelHomeCopy.selectFirst : nil,
+                MeeshyButton(ComposerAddPanelVerbLaw.Action.attach(count: count).title, kind: .primary, disabledReason: count == 0 ? KernelHomeCopy.selectFirst : nil,
                              action: onSend)
                     .disabled(count == 0)
             } else {

@@ -22,6 +22,8 @@ struct ComposerRecentsSources {
     /// bord, qu'il parte de Récents, de Stickers ou d'une porte.
     var onStickerPicked: () -> Void = {}
     var onInteraction: () -> Void = {}
+    /// Où se dit qu'un média touché est en route vers la zone : l'envoi l'attend.
+    var joining: RecentMediaGridSession?
 }
 
 extension ComposerRecentsWiring {
@@ -227,7 +229,10 @@ struct ComposerRecentsPage: View {
         guard let media = sources.media, let plain = sources.plain else { return }
         guard !sources.attachedAssetIds.contains(asset.localIdentifier) else { return }
         let linked = sources.linked
+        let joining = sources.joining
         run(asset.localIdentifier) {
+            joining?.joiningIds.insert(asset.localIdentifier)
+            defer { joining?.joiningIds.remove(asset.localIdentifier) }
             guard await media.deliver(asset, linked: linked, plain: plain) else {
                 return FeedbackToastManager.shared.showNotice(String(localized: "recentMedia.resolveFailed",
                     defaultValue: "Ce média n'a pas pu être préparé — passez par la photothèque complète", bundle: .main))

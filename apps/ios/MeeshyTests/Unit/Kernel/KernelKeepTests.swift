@@ -597,15 +597,13 @@ final class KernelKeepTests: XCTestCase {
     }
 
     /// L'appui long d'une tuile offre « Ajouter au Kernel » sous la rangée
-    /// Ajouter · Sélectionner · Éditer, et la barre de sélection porte
-    /// « Kernel » — chacun absent sans Kernel, par la loi d'« Ajouter au Kernel ».
-    func test_galleryTile_andSelectionBar_offerKernel_onlyWhenTheKernelIsOffered() throws {
+    /// Ajouter · Éditer — absent sans Kernel, par la loi d'« Ajouter au Kernel ».
+    func test_galleryTile_offersKernel_onlyWhenTheKernelIsOffered() throws {
         let cell = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/RecentMediaCell.swift"))
         try assertInOrder(["ControlGroup { contextActionButtons }", "if let onKeepInKernel"], in: cell, "RecentMediaCell")
         let strip = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/RecentMediaStrip.swift"))
         XCTAssertTrue(strip.contains("KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)"))
         XCTAssertTrue(strip.contains("onKeepInKernel: offersKernel ? { keepInKernel([asset], from: .tile) } : nil"))
-        XCTAssertTrue(strip.contains("if offersKernel {"))
         XCTAssertTrue(strip.contains("if kernel { RecentMediaKernelKeepPort(pending: $kernelPending, presence: $kernelPresence) }"))
         XCTAssertTrue(cell.contains(".mediaSaveFlow(coordinator)"))
     }
