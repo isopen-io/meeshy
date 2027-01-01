@@ -147,6 +147,23 @@ class EpureContactsStringsTest {
     }
 
     @Test
+    fun `the ritual intro no longer promises coming back in place, in the seven languages (#14587)`() {
+        val expected = mapOf(
+            "values" to "Before sealing, choose what you share with %1\$s. Each share can be declined.",
+            "values-fr" to "Avant de sceller, choisis ce que tu partages avec %1\$s. Chaque partage est refusable.",
+            "values-es" to "Antes de sellar, elige qué compartes con %1\$s. Cada uso compartido puede rechazarse.",
+            "values-pt" to "Antes de selar, escolha o que você compartilha com %1\$s. Cada compartilhamento pode ser recusado.",
+            "values-de" to "Wähle vor dem Besiegeln, was du mit %1\$s teilst. Jede Freigabe kannst du ablehnen.",
+            "values-it" to "Prima di sigillare, scegli cosa condividi con %1\$s. Ogni condivisione si può rifiutare.",
+            "values-ar" to "قبل الختم، اختر ما تشاركه مع %1\$s. يمكن رفض أي مشاركة.",
+        )
+        expected.forEach { (folder, text) ->
+            assertWithMessage("$folder circles_ritual_consent_intro").that(all(folder)["circles_ritual_consent_intro"]).isEqualTo(text)
+            assertWithMessage("$folder specificateur").that(specifiers(all(folder).getValue("circles_ritual_consent_intro"))).containsExactly("%1\$s")
+        }
+    }
+
+    @Test
     fun `when the other lets go of the blood ritual, the sheet still says nothing was recorded`() {
         val expected = mapOf(
             "values-fr" to "L'autre a lâché. Rien n'est enregistré, rien n'a changé.",

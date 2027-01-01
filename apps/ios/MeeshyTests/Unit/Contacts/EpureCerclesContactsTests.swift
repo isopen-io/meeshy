@@ -743,15 +743,26 @@ final class EpureCerclesContactsTests: XCTestCase {
         XCTAssertFalse(source.contains("Aucune reaction"))
     }
 
-    /// Règle 7 : la phrase du consentement est visible au repos, et elle ne promet pas ce que le serveur ne fait pas
-    /// encore (la route de retrait #14401 est ouverte) : on refuse ICI, retirer après coup n'est pas encore possible.
-    func test_ritualWithdrawal_saysWhereToRefuse_andThatWithdrawingLaterIsNotYetPossible_inEveryLanguage() throws {
-        let expected = "Chaque partage se refuse ici ; le retirer après coup n'est pas encore possible."
+    /// Règle 7 : la phrase du consentement est visible au repos, et elle dit la vérité du serveur (#14587) :
+    /// on refuse ICI, un partage retiré ne se rallume pas en place — redescendre à Proche, puis refaire le rituel.
+    func test_ritualWithdrawal_saysWhereToRefuse_andThatRelightingInPlaceNeedsTheRitualAgain_inEveryLanguage() throws {
+        let expected = "Chaque partage se refuse ici ; un partage retiré ne se rallume pas en place : redescends à Proche, puis refais le rituel."
         XCTAssertEqual(BloodRitualConsentCopy.withdrawal, served("circles.ritual.consent.withdrawal"))
         try assertTranslated(try app(), "circles.ritual.consent.withdrawal", french: expected)
         XCTAssertFalse(expected.contains("Bientôt"), "plus de promesse datée")
+        XCTAssertFalse(expected.contains("pas encore possible"), "le retrait existe (#14401) ; ce qui n'existe pas, c'est le rallumage en place")
+        let presentation = try code("apps/ios/Meeshy/Features/Contacts/CirclesPresentation.swift")
+        XCTAssertTrue(presentation.contains("defaultValue: \"\(expected)\""), "le repli suit la phrase du catalogue")
         let view = try code("apps/ios/Meeshy/Features/Contacts/BloodRitualView.swift")
         XCTAssertTrue(view.contains("Text(BloodRitualConsentCopy.withdrawal)"), "la phrase reste visible au repos, sans (i)")
+        let stale: [String: String] = [
+            "en": "not possible yet", "es": "aún no es posible", "pt-BR": "ainda não é possível",
+            "de": "noch nicht möglich", "it": "non è ancora possibile", "ar": "غير متاح بعد",
+        ]
+        let values = try XCTUnwrap(try app()["circles.ritual.consent.withdrawal"])
+        for language in Self.otherLanguages {
+            XCTAssertFalse(try XCTUnwrap(values[language], language).contains(stale[language] ?? "\u{0}"), "\(language) : la phrase périmée du retrait impossible est partie")
+        }
     }
 
     func test_ritualConsentIntro_doesNotPromiseAReturnThatIsNotAvailable_inEveryLanguage() throws {

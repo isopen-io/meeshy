@@ -85,6 +85,23 @@ describe('le catalogue « Mes cercles »', () => {
     expect(french['talkie.send.limit']).not.toContain('arrêt');
   });
 
+  test('#14587 — l’intro du rituel ne promet plus de revenir en place, dans les sept langues', async () => {
+    const expected: Readonly<Record<InterfaceLanguage, string>> = {
+      fr: 'Avant de sceller, choisissez ce que vous partagez avec {name}. Chaque partage est refusable.',
+      en: 'Before sealing, choose what you share with {name}. Every share can be refused.',
+      es: 'Antes de sellar, elige lo que compartes con {name}. Cada cosa compartida se puede rechazar.',
+      pt: 'Antes de selar, escolha o que você compartilha com {name}. Cada compartilhamento pode ser recusado.',
+      de: 'Wähle vor dem Besiegeln, was du mit {name} teilst. Jede Freigabe kann abgelehnt werden.',
+      it: 'Prima di suggellare, scegli cosa condividi con {name}. Ogni condivisione si può rifiutare.',
+      ar: 'قبل الختم، اختر ما تشاركه مع {name}. يمكن رفض كل مشاركة.',
+    };
+    expect(Object.keys(expected).sort()).toEqual([...SUPPORTED_INTERFACE_LANGUAGES].sort());
+    for (const [language, catalog] of await loadAll()) {
+      expect({ language, intro: catalog['circles.ritual.consent.intro'] }).toEqual({ language, intro: expected[language] });
+      expect(placeholders(catalog['circles.ritual.consent.intro'])).toEqual(['name']);
+    }
+  });
+
   test('les paramètres se posent là où la langue le veut', async () => {
     await loadCirclesCatalog('de');
     expect(translateCircles('de', 'circles.action.request', { level: 'Vertrauter' })).toBe('Vertrauter anfragen');
