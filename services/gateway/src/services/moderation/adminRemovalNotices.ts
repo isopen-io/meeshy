@@ -66,13 +66,14 @@ function withdrawalOf(plan: AppliedPostModeration): Withdrawal {
 }
 
 /**
- * Le rang souverain change une VISIBILITÉ sans prévenir l'auteur (décision porteur
+ * Sans raison, le rang souverain change une VISIBILITÉ sans prévenir l'auteur ; une
+ * raison écrite lui est adressée, donc le prévient (décision porteur
  * 2027-01-01, #26974) ; sa raison, s'il en donne une, reste au journal. Mettre hors
  * ligne prévient toujours, quel que soit le rang, comme le traitement d'un
  * signalement : un contenu jugé fautif ne se restreint pas à l'insu de son auteur.
  */
 const isSilent = (withdrawal: Withdrawal, context: NoticeContext): boolean =>
-  withdrawal !== 'taken-offline' && context.actorRole === GlobalUserRole.BIGBOSS && context.fromReport !== true;
+  withdrawal !== 'taken-offline' && context.actorRole === GlobalUserRole.BIGBOSS && context.fromReport !== true && !context.reason?.trim();
 
 export type NoticeContext = {
   readonly actorUserId: string;
