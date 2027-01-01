@@ -11,6 +11,8 @@
  */
 
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
+import { setFlagsFromString } from 'v8';
+import { runInNewContext } from 'vm';
 import { NotificationService } from '../services/notifications/NotificationService';
 import { NOTIFICATION_FANOUT_CONCURRENCY } from '../services/notifications/notificationFanOutBudget';
 import { holdWrites } from './helpers/held-writes';
@@ -434,25 +436,49 @@ describe('Notifications - Tests de Performance', () => {
         });
       });
 
+      const createBatch = async () => {
+        for (let i = 0; i < notificationCount; i++) {
+          await service.createNotification({
+            priority: 'normal',
+            context: {},
+            metadata: {},
+            userId: `user${i}`,
+            type: 'new_message',
+            title: `Message ${i}`,
+            content: `Content ${i}`.repeat(100) // Contenu plus long
+          });
+        }
+      };
+
+      // Mesurer la RÉTENTION, pas l'extension du tas : sans passe d'échauffement
+      // ni ramasse-miettes avant la base, `heapUsed` compte les segments que V8
+      // étend à la première charge et les ordures pas encore collectées — un
+      // worker réutilisé par d'autres suites rougissait à 57 Mo sur un service
+      // qui ne retient rien (vérifié avec `global.gc` : delta négatif). La passe
+      // d'échauffement prime le tas, puis on vide l'historique des doubles
+      // (qui retient chaque charge émise, ce qui n'est pas la rétention du
+      // service) et on laisse les fenêtres de compteurs en vol se refermer.
+      const settle = async () => {
+        jest.clearAllMocks();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        // Collecte forcée sans `--expose-gc` sur la ligne de commande : le
+        // même mécanisme que `redis-adapter-outage.test.ts` — sans lui,
+        // `heapUsed` ne dit pas ce que le service retient.
+        try {
+          setFlagsFromString('--expose-gc');
+          runInNewContext('gc')();
+        } catch {
+          // Repli sur le `global.gc` d'un lancement avec `--expose-gc`.
+          if (global.gc) global.gc();
+        }
+      };
+
+      await createBatch();
+      await settle();
       const heapBefore = process.memoryUsage().heapUsed;
 
-      for (let i = 0; i < notificationCount; i++) {
-        await service.createNotification({
-          priority: 'normal',
-          context: {},
-          metadata: {},
-          userId: `user${i}`,
-          type: 'new_message',
-          title: `Message ${i}`,
-          content: `Content ${i}`.repeat(100) // Contenu plus long
-        });
-      }
-
-      // Forcer le garbage collection si disponible
-      if (global.gc) {
-        global.gc();
-      }
-
+      await createBatch();
+      await settle();
       const heapAfter = process.memoryUsage().heapUsed;
       const heapDiff = heapAfter - heapBefore;
 
