@@ -226,6 +226,16 @@ struct KernelKeptFolderTests {
         #expect(try status(#"{"state":"\#(state)"}"#).keepsMessages == false)
     }
 
+    @Test("l'export ne s'ouvre que si la passerelle le dit (#26949)")
+    func exportRight() throws {
+        func allows(_ field: String) throws -> Bool {
+            try JSONDecoder().decode(KernelStatus.self, from: Data(#"{"state":"ACTIVE"\#(field)}"#.utf8)).allowsExport
+        }
+        #expect(try allows(#","mayExport":true"#))
+        #expect(try !allows(#","mayExport":false"#))
+        #expect(try !allows(""), "une passerelle plus ancienne ne dit rien")
+    }
+
     /// Des aiguilles longues : deux ou trois lettres se trouvent par hasard dans 90 Ko de chiffré. Chacune est d'abord
     /// cherchée dans le clair, sinon le témoin ne prouverait rien ; et le chiffré se lit décodé, un clair en base64 fuit autant.
     @Test("rien de clair n'atteint la passerelle")

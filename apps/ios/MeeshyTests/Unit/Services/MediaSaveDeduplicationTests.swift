@@ -126,6 +126,21 @@ final class MediaSaveDeduplicationTests: XCTestCase {
         XCTAssertEqual(photos.aliases, ["p1"])
     }
 
+    /// #26952 — un lot dit « déjà dans le téléphone » une fois tout écrit : la copie demandée ne lit pas pendant le lot.
+    func test_lot_leDéjàPrésentSeDitÀLaFin() async {
+        let photos = DedupPhotoSaver(contains: true)
+        let (sut, _) = coordinator(photos)
+        var shownDuring = false
+        let seen = sut.$isProcessing.sink { busy in if busy, sut.alreadyInPhone != nil { shownDuring = true } }
+        defer { seen.cancel() }
+
+        await sut.saveInTurn([request(), request()])
+
+        XCTAssertFalse(shownDuring)
+        XCTAssertNotNil(sut.alreadyInPhone)
+        await sut.processingEnds()
+    }
+
     /// La course (auto-enregistrement pendant le toucher) se règle à l'écriture.
     func test_manuel_écritureDédoublonnée_rendDéjàPrésent() async {
         let photos = DedupPhotoSaver(contains: false, writeOutcome: .alreadyPresent)

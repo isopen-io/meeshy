@@ -6,6 +6,7 @@ import { processKernelOpaqueServer, type KernelOpaqueServer } from '../../servic
 import { KERNEL_MAX_PART_BYTES, KernelVaultService, type KernelSideEffects } from '../../services/kernel/KernelVaultService';
 import { kernelDepositGate } from '../../services/kernel/kernel-deposit-gate';
 import { processKernelEffects } from '../../services/kernel/kernel-effects';
+import { kernelExportRight, type KernelExportRight } from '../../services/kernel/kernel-export-right';
 import { KernelServiceError, kernelRetryLater, type KernelError } from '../../services/kernel/kernel-errors';
 import { isWriteConflict } from '../../services/kernel/kernel-writes';
 import { processMediaObjectStores } from '../../services/storage/objects/mediaObjectStoreFactory';
@@ -24,6 +25,7 @@ export interface KernelRoutesOptions {
   readonly destroyAt?: number;
   readonly now?: () => Date;
   readonly depositsEnabled?: () => boolean;
+  readonly mayExport?: KernelExportRight;
 }
 
 /** `service` nul : cette passerelle n'a pas de serveur OPAQUE, tout répond 503. */
@@ -32,8 +34,8 @@ export function kernelRuntime(fastify: FastifyInstance, options: KernelRoutesOpt
   const store = options.store ?? processMediaObjectStores().store;
   const effects = options.effects ?? processKernelEffects(fastify, store);
   if (!opaque) return { store, effects, service: null, depositsEnabled: () => false };
-  const { destroyAt, now, depositsEnabled = kernelDepositGate(fastify.prisma).enabled } = options;
-  return { store, effects, service: new KernelVaultService({ prisma: fastify.prisma as never, opaque, effects, destroyAt, now, depositsEnabled }), depositsEnabled };
+  const { destroyAt, now, depositsEnabled = kernelDepositGate(fastify.prisma).enabled, mayExport = kernelExportRight(fastify.prisma) } = options;
+  return { store, effects, service: new KernelVaultService({ prisma: fastify.prisma as never, opaque, effects, destroyAt, now, depositsEnabled, mayExport }), depositsEnabled };
 }
 
 /** Les parts chiffrées arrivent en octets bruts, 8 Mio au plus chacune. */

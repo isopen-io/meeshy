@@ -535,6 +535,16 @@ public actor OutboxFlusher {
         return error is EndToEndSendRefusal || EndToEndSendGate.isServerPlaintextRefusal(error)
     }
 
+    /// L'attente d'un report qui ne coûte AUCUNE tentative, `nil` si l'échec en
+    /// coûte une. Un envoi suspendu par iOS (temps d'arrière-plan retiré,
+    /// #26962) n'a rien raté : il reprend à l'échéance la plus courte, pour que
+    /// le retour au premier plan le trouve échu. Compté comme un échec, il
+    /// perdait la publication au cinquième passage en arrière-plan.
+    private func freeDeferral(after error: Error) -> TimeInterval? {
+        if error is TusUploadSuspendedError { return retryPolicy.delay(afterFailure: 1) }
+        return Self.isSessionExpiry(error) || Self.isNetworkTransportError(error) ? retryPolicy.deferral : nil
+    }
+
     /// #16659 — une ligne ne se réclame que sa voie tenue (`OutboxDrainLock`) :
     /// une seconde passe ne dépasse jamais l'envoi en vol d'une autre dans la
     /// même conversation, quel que soit le nombre de déclencheurs qui se lèvent
@@ -598,11 +608,11 @@ public actor OutboxFlusher {
             // flush au reconnect (NWPath / socket reconnect / boot) rejoue
             // la file en FIFO — l'ordre de composition est préservé.
             //
-            if Self.isSessionExpiry(error) || Self.isNetworkTransportError(error) {
+            if let wait = freeDeferral(after: error) {
                 current.lastError = String(describing: error)
                 current.status = .pending
                 current.updatedAt = Date()
-                current.nextAttemptAt = Date().addingTimeInterval(retryPolicy.deferral)
+                current.nextAttemptAt = Date().addingTimeInterval(wait)
                 let deferredSnapshot = current
                 do {
                     try await pool.write { db in

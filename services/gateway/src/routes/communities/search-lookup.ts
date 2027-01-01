@@ -4,7 +4,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { activeMemberCountsOf } from './mine-faces';
-import { activeMembers } from '../../services/community-activity-reads';
+import { activeMembers, servedMember } from '../../services/community-activity-reads';
 
 type SearchDb = Pick<PrismaClient, 'user' | 'communityMember' | 'conversation'>;
 
@@ -47,7 +47,7 @@ async function firstMembersOf(prisma: SearchDb, communityIds: readonly string[])
         take: PREVIEWED_MEMBERS,
         // Un `select` EXPLICITE (#19429) : la porte d'entrée et le pays d'arrivée d'un membre ne partent
         // qu'à ceux qui animent la communauté, jamais à qui la cherche.
-        select: { id: true, communityId: true, userId: true, role: true, isActive: true, joinedAt: true, leftAt: true },
+        select: { id: true, communityId: true, userId: true, role: true, joinedAt: true, leftAt: true },
       }),
     ),
   );
@@ -59,7 +59,7 @@ async function firstMembersOf(prisma: SearchDb, communityIds: readonly string[])
   });
   const byId = new Map(profiles.map((profile) => [profile.id, profile]));
   return new Map(
-    communityIds.map((communityId, rank) => [communityId, previews[rank].map((member) => ({ ...member, user: byId.get(member.userId) ?? null }))] as const),
+    communityIds.map((communityId, rank) => [communityId, previews[rank].map((member) => ({ ...servedMember(member), user: byId.get(member.userId) ?? null }))] as const),
   );
 }
 

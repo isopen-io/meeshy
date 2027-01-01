@@ -691,9 +691,9 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"])
     }
 
-    /// Une vidéo de réel se scelle PART PAR PART pendant l'envoi : chaque part
-    /// part dans l'ordre, et leur suite s'ouvre en l'original.
-    func test_add_sealsAndSendsEachPartInTurn_andTheirSequenceOpensToTheOriginal() async throws {
+    /// Une vidéo de réel se scelle PART PAR PART pendant l'envoi, quelques-unes à la fois (#26933) : chacune part une fois sous
+    /// son rang, et leur suite s'ouvre en l'original.
+    func test_add_sealsAndSendsEachPartOnce_andTheirSequenceOpensToTheOriginal() async throws {
         let ck = KernelCrypto.randomKey()
         let (model, service, _) = try await openedModel(categoryKey: ck)
         let plain = Data((0..<(KernelCrypto.segmentSize * KernelCrypto.segmentsPerPart * 2 + 10)).map { UInt8(truncatingIfNeeded: $0) })
@@ -705,7 +705,7 @@ final class KernelVaultModelTests: XCTestCase {
         let created = try XCTUnwrap(allCreated.first)
         XCTAssertEqual(created.partCount, 3)
         XCTAssertEqual(created.cipherSize, KernelCrypto.cipherSize(plainSize: plain.count))
-        let uploaded = await service.uploaded
+        let uploaded = await service.uploaded.sorted { $0.index < $1.index }
         XCTAssertEqual(uploaded.map(\.index), [0, 1, 2])
         let dek = try KernelCrypto.unwrapItemKey(created.wrappedDek, categoryKey: ck, clientItemId: created.clientItemId)
         XCTAssertEqual(try KernelCrypto.openParts(uploaded.map(\.bytes), dek: dek), plain)
@@ -811,20 +811,22 @@ final class KernelVaultModelTests: XCTestCase {
 
     /// Le verrouillage pendant l'envoi ARRÊTE la boucle : aucune part ne se
     /// scelle ni ne part après, rien n'est validé — la DEK ne survit pas à la sortie.
-    func test_add_backgroundAfterTheFirstPart_sendsNoFurtherPart_andCommitsNothing() async throws {
+    func test_add_backgroundWhilePartsAreLeaving_sendsNoFurtherPart_andCommitsNothing() async throws {
         let (model, service, _) = try await openedModel()
-        let plain = Data(repeating: 7, count: KernelCrypto.segmentSize * KernelCrypto.segmentsPerPart * 2 + 10)
+        let plain = Data(repeating: 7, count: KernelCrypto.segmentSize * KernelCrypto.segmentsPerPart * 5 + 10)
         await service.hold(.uploadPart)
 
         let adding = Task { await model.add(KernelIncoming(data: plain, name: "vague.mp4", mimeType: "video/mp4", category: .video, source: "publication")) }
         await service.untilWaiting(at: .uploadPart)
         await model.scenePhaseChanged(.background)?.value
+        let leaving = await service.uploaded.count
         await service.release(.uploadPart)
         let kept = await adding.value
 
         XCTAssertFalse(kept)
         let uploaded = await service.uploaded
-        XCTAssertEqual(uploaded.map(\.index), [0])
+        XCTAssertEqual(uploaded.count, leaving, "seules les parts déjà en route sont arrivées")
+        XCTAssertLessThanOrEqual(leaving, KernelItemTransfer.sendWidth)
         let committed = await service.committed
         XCTAssertTrue(committed.isEmpty)
         XCTAssertNil(model.lastError)

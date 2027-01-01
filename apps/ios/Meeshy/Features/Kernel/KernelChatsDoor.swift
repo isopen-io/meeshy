@@ -140,6 +140,7 @@ extension KernelVaultModel {
     static func forNewScreen(_ lingering: KernelLingering = .shared) -> KernelVaultModel {
         let model = lingering.resume() ?? KernelVaultModel()
         if model.reunion == nil { model.reunion = KernelReuniting() }
+        if model.gathering == nil { model.gathering = KernelGathering() }
         return model
     }
 }

@@ -720,7 +720,7 @@ extension MeeshyComposerHost {
     func openPostTextAtDoorIfDue() {
         guard !postTextOpenedAtDoor,
               ComposerPostTextPill.opensOnAppear(
-                  opening: profile.opensWith, format: selectedFormat,
+                  opening: profile.opensWith, format: selectedFormat, goal: intent.goal,
                   picksFirst: ComposerScenePicking.opensOnPicker(origin: intent.origin, compositionIsEmpty: compositionIsEmpty))
         else { return }
         postTextOpenedAtDoor = true

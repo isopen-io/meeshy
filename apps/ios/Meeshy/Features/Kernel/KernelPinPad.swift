@@ -6,7 +6,7 @@ import UIKit
 /// Le pavé de code du Kernel (K57, N1, N3, N9) : sans cadenas (#22450), points de saisie, touches de verre
 /// qui prennent la place que leur surface leur donne (#25157 : grandes en plein écran, 44 pt au moins dans le
 /// panneau d'ajout), bascule vers un code alphanumérique, secousse et haptique d'échec ; l'hôte joue celle du code ACCEPTÉ.
-/// Rapide (#26929) : un chiffre compte dès que le doigt se pose, même si le précédent n'est pas levé ; la touche répond par
+/// Rapide (#26929) : un chiffre compte dès que le doigt se pose, une seule fois (#26950), même si le précédent n'est pas levé ; la touche répond par
 /// le verre liquide du système, sans anneau ni onde, et par une vibration faible. Les points grossissent à la couleur de l'hôte.
 /// Le dernier chiffre remplit son point avant la soumission, et les points pleins ondulent tant que l'hôte
 /// vérifie le code et charge ce qu'il ouvre (#23671). VoiceOver annonce « chiffre saisi », jamais le chiffre.
@@ -200,14 +200,13 @@ struct KernelPinPad: View {
                     if key.isEmpty {
                         Color.clear.frame(width: side, height: side)
                     } else {
-                        KernelPinKey(countsOnTouchDown: !scrolls) {
-                            tap(key)
-                        } label: {
+                        KernelPinKey(countsOnTouchDown: !scrolls, action: { tap(key) }, onHold: onHold(key)) {
                             Text(key).font(digit)
                                 .lineLimit(1).minimumScaleFactor(0.6)
                                 .frame(width: side, height: side)
                                 .contentShape(Circle())
                         }
+                        .modifier(KernelClearAllAction(clear: onHold(key)))
                         .accessibilityLabel(key == "⌫"
                             ? String(localized: "kernel.pin.delete", defaultValue: "Effacer")
                             : key)
@@ -230,6 +229,19 @@ struct KernelPinPad: View {
                                  argument: String(localized: "kernel.pin.entered", defaultValue: "Chiffre saisi"))
         }
         submitted.map(submitAfterTheLastDot)
+    }
+
+    /// Seule ⌫ répond à un appui long.
+    private func onHold(_ key: String) -> (() -> Void)? {
+        guard key == "⌫" else { return nil }
+        return { clearAll() }
+    }
+
+    /// L'appui long sur ⌫ (#26950) ; un code déjà parti garde ses points.
+    private func clearAll() {
+        guard !holdsSubmittedCode, !entry.code.isEmpty else { return }
+        keyHaptic()
+        entry.clear()
     }
 
     /// Le sixième point se remplit et grossit sous les yeux, PUIS le code part : soumis dans la même frappe, il
@@ -327,6 +339,12 @@ nonisolated enum KernelPinPadLook {
     static let filledDotScale: CGFloat = 1.35
     /// Le temps de voir le dernier point se remplir avant que le code parte.
     static let lastDotBeat: Duration = .milliseconds(80)
+    /// Le temps de garder ⌫ enfoncée pour tout effacer (#26950).
+    static let holdToClear: Duration = .milliseconds(500)
+    /// Un doigt qui part ailleurs ne demande plus rien à la touche.
+    static func leavesKey(_ move: CGSize) -> Bool { hypot(move.width, move.height) > smallestKey }
+    /// Dans un pavé qui défile, un doigt qui bouge d'autant fait défiler : il n'écrit rien.
+    static func scrollsAway(_ move: CGSize) -> Bool { hypot(move.width, move.height) > 10 }
     /// L'onde : un tour par période, chaque point en retard sur le précédent.
     static let wavePeriod: Double = 0.9
     static let waveLag: Double = 0.12
@@ -389,67 +407,178 @@ nonisolated enum KernelPinPadLook {
     static func motion(reduceMotion: Bool) -> Animation? { MeeshyMotion.animation(.morph, reduce: reduceMotion) }
 }
 
-/// **Un chiffre par frappe, compté au toucher** (#26929). Le bouton parle deux fois : quand le doigt se pose, puis quand il
-/// se lève. Le premier compte, le second se tait. VoiceOver et un toucher trop bref pour être vu enfoncé ne parlent
-/// qu'une fois, au relâché : celui-là compte. Chaque touche a la sienne, donc deux doigts se chevauchent sans rien perdre.
-@MainActor
-final class KernelKeyStroke {
-    nonisolated deinit {}
-    /// Après ce délai, un relâché n'appartient plus au toucher qu'il suivait (le doigt avait glissé hors de la touche).
-    nonisolated static let sameTouch: Duration = .milliseconds(400)
+/// **Un toucher, une frappe** (#26950). Le chiffre compte quand le doigt se pose ; quand il se lève, rien ne s'écrit. UIKit
+/// annonce chaque pose une fois et une seule, même deux coups sur la même touche dans la même image, qu'un geste SwiftUI
+/// confondait. Le reconnaisseur reste « possible » : il ne gagne aucun geste, n'en retarde aucun, et chaque touche a le sien.
+final class KernelKeyTouchRecognizer: UIGestureRecognizer {
+    var onKey: () -> Void = {}
+    /// Faux quand le pavé défile : le chiffre attend que le doigt se lève, et un doigt qui a glissé n'écrit rien.
+    var countsOnTouchDown = true
+    /// Ce que fait la touche gardée enfoncée ; `nil` : rien de plus.
+    var onHold: (() -> Void)?
+    private(set) var hold: Task<Void, Never>?
+    private var origin: CGPoint?
 
-    private var isCounted = false
-    private var liftedAt: ContinuousClock.Instant?
-
-    /// Le doigt se pose ou se lève ; vrai : ce chiffre compte maintenant.
-    func pressChanged(isDown: Bool, countsOnTouchDown: Bool, at now: ContinuousClock.Instant = .now) -> Bool {
-        guard isDown else {
-            liftedAt = now
-            return false
-        }
-        guard countsOnTouchDown else { return false }
-        isCounted = true
-        liftedAt = nil
-        return true
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
     }
 
-    /// Le bouton se déclenche ; vrai : aucun toucher ne l'a déjà compté.
-    func activated(at now: ContinuousClock.Instant = .now) -> Bool {
-        defer { isCounted = false }
-        guard isCounted else { return true }
-        return liftedAt.map { now - $0 > Self.sameTouch } ?? false
+    convenience init() { self.init(target: nil, action: nil) }
+
+    nonisolated deinit {}
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        for touch in touches { down(at: touch.location(in: nil)) }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first { move(to: touch.location(in: nil)) }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { release() }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift() }
+
+    override func reset() {
+        super.reset()
+        lift()
+    }
+
+    func down(at point: CGPoint) {
+        lift()
+        origin = point
+        if countsOnTouchDown { onKey() }
+        guard onHold != nil else { return }
+        hold = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: KernelPinPadLook.holdToClear) } catch { return }
+            self?.origin = nil
+            self?.onHold?()
+        }
+    }
+
+    func move(to point: CGPoint) {
+        guard let origin else { return }
+        let travel = CGSize(width: point.x - origin.x, height: point.y - origin.y)
+        if countsOnTouchDown ? KernelPinPadLook.leavesKey(travel) : KernelPinPadLook.scrollsAway(travel) { lift() }
+    }
+
+    /// Le doigt se lève sur sa touche.
+    func release() {
+        let stayed = origin != nil
+        lift()
+        if stayed, !countsOnTouchDown { onKey() }
+    }
+
+    func lift() {
+        hold?.cancel()
+        hold = nil
+        origin = nil
     }
 }
 
-/// Une touche du pavé : un vrai bouton (VoiceOver, clavier, contrôle de sélection), au verre du kit.
+@available(iOS 18.0, *)
+private struct KernelKeyTouchGesture: UIGestureRecognizerRepresentable {
+    let countsOnTouchDown: Bool
+    let onKey: () -> Void
+    let onHold: (() -> Void)?
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> ElasticPressDelegate { ElasticPressDelegate() }
+
+    func makeUIGestureRecognizer(context: Context) -> KernelKeyTouchRecognizer {
+        let recognizer = KernelKeyTouchRecognizer()
+        recognizer.delegate = context.coordinator
+        updateUIGestureRecognizer(recognizer, context: context)
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: KernelKeyTouchRecognizer, context: Context) {
+        recognizer.onKey = onKey
+        recognizer.countsOnTouchDown = countsOnTouchDown
+        recognizer.onHold = onHold
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: KernelKeyTouchRecognizer, context: Context) {}
+}
+
+/// iOS 16 et 17 ne posent pas de reconnaisseur sur une vue SwiftUI : une surface claire le porte.
+private struct KernelKeyTouchSurface: UIViewRepresentable {
+    let countsOnTouchDown: Bool
+    let onKey: () -> Void
+    let onHold: (() -> Void)?
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isMultipleTouchEnabled = true
+        view.addGestureRecognizer(KernelKeyTouchRecognizer())
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        for case let recognizer as KernelKeyTouchRecognizer in view.gestureRecognizers ?? [] {
+            recognizer.onKey = onKey
+            recognizer.countsOnTouchDown = countsOnTouchDown
+            recognizer.onHold = onHold
+        }
+    }
+}
+
 private struct KernelPinKey<Label: View>: View {
     /// Faux quand le pavé défile : le doigt posé peut encore glisser, le chiffre attend qu'il se lève.
     let countsOnTouchDown: Bool
     let action: () -> Void
+    var onHold: (() -> Void)?
     @ViewBuilder let label: () -> Label
 
-    @State private var stroke = KernelKeyStroke()
-
     var body: some View {
-        Button {
-            if stroke.activated() { action() }
-        } label: {
-            label()
+        // Le bouton ne garde que son verre : son déclenchement au relâché n'écrit rien. Dans un pavé qui défile, il partait
+        // encore après un glissement lent.
+        Button {} label: { label() }
+        .buttonStyle(KernelPinKeyStyle())
+        .modifier(KernelKeyTouches(countsOnTouchDown: countsOnTouchDown, onKey: action, onHold: onHold))
+        // VoiceOver et le contrôle de sélection activent la touche sans la toucher.
+        .accessibilityRepresentation { Button(action: action) { label() } }
+    }
+}
+
+/// Un pavé devient défilant après sa première mesure : la touche garde alors la MÊME structure, seul ce qu'elle compte
+/// change. En changer au milieu d'un groupe de verre arrête l'app sous iOS 26.1 (#26950).
+private struct KernelKeyTouches: ViewModifier {
+    let countsOnTouchDown: Bool
+    let onKey: () -> Void
+    let onHold: (() -> Void)?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.gesture(KernelKeyTouchGesture(countsOnTouchDown: countsOnTouchDown, onKey: onKey, onHold: onHold))
+        } else {
+            content.overlay(KernelKeyTouchSurface(countsOnTouchDown: countsOnTouchDown, onKey: onKey, onHold: onHold))
         }
-        .buttonStyle(KernelPinKeyStyle { isDown in
-            if stroke.pressChanged(isDown: isDown, countsOnTouchDown: countsOnTouchDown) { action() }
-        })
+    }
+}
+
+/// « Tout effacer » sans appui long : l'action de VoiceOver sur ⌫.
+private struct KernelClearAllAction: ViewModifier {
+    let clear: (() -> Void)?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let clear {
+            content.accessibilityAction(named: Text(String(localized: "keypad.clear.a11y", defaultValue: "Tout effacer")), clear)
+        } else {
+            content
+        }
     }
 }
 
 /// Le verre liquide du kit et son animation d'origine, sans rien par-dessus.
 private struct KernelPinKeyStyle: ButtonStyle {
-    let onPress: (Bool) -> Void
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .meeshyGlass(in: Circle(), tone: .theme, isInteractive: true, isPressed: configuration.isPressed)
-            .adaptiveOnChange(of: configuration.isPressed) { _, isDown in onPress(isDown) }
     }
 }
 

@@ -84,7 +84,7 @@ final class EpureFeedStoriesTests: XCTestCase {
         "feed.nearby.empty.none.why": "Seules les publications « trouvables à proximité » apparaissent ici.",
         "feed.nearby.empty.none.why.question": "Pourquoi une publication manque-t-elle ?",
         "feed.nearby.empty.none.why.note": "L'auteur doit avoir activé « trouvable à proximité ». Les publications antérieures à cette option n'y figurent pas.",
-        "feed.unsent.composerBusy": "Terminez d'abord le brouillon en cours.",
+        "feed.archive.title": "Brouillons et envois",
         "feed.post.detail.loadFailed.body": "Vérifiez votre connexion.",
         "post.daily_limit.comment": "Limite de commentaires atteinte — vos étincelles ne bougent pas. Reprise à %@.",
         "post.daily_limit.comment.untimed": "Limite de commentaires du jour atteinte — vos étincelles ne bougent pas.",
@@ -286,8 +286,10 @@ final class EpureFeedStoriesTests: XCTestCase {
 
     // MARK: - Les publications non envoyées et les toasts de limite
 
-    func test_unsentComposerBusy_saysWhatToDo_inOneSentence() throws {
-        XCTAssertTrue(try code("apps/ios/Meeshy/Features/Main/UnsentPublications/UnsentPublicationsSource.swift")
+    /// #26958 : reprendre une publication range le brouillon en cours, elle ne demande plus de le terminer d'abord.
+    func test_unsentComposerBusy_isGone_resumingKeepsTheCurrentDraft() throws {
+        XCTAssertNil(try app()["feed.unsent.composerBusy"])
+        XCTAssertFalse(try code("apps/ios/Meeshy/Features/Main/UnsentPublications/UnsentPublicationsSource.swift")
             .contains("Terminez d'abord le brouillon en cours."))
     }
 

@@ -1828,7 +1828,7 @@ final class MeeshyComposerHostGuardTests: XCTestCase {
         XCTAssertTrue(
             sites.contains { $0.fichier == "RootViewComponents.swift" && $0.porte == "feedComposer" },
             "Depuis T3.1, RootViewComponents doit construire `ComposerIntent(origin: .feedComposer)` sur le "
-                + "PLEIN composer du fil (`.fullScreenCover(isPresented: $showFullComposer)`) — c'est le "
+                + "PLEIN composer du fil (`.fullScreenCover(item: $composerGoal)`) — c'est le "
                 + "câblage qui arme les trois assertions suivantes. Sans ce site, cette garde restait MUETTE "
                 + "(`guard !sites.isEmpty else { return }`) : elle ne certifiait plus rien sur la rangée, "
                 + "l'issue du texte, ou le publieur — verte pour toujours, y compris le jour où le câblage "

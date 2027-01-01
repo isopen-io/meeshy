@@ -76,7 +76,7 @@ import {
   reponsesEnErreur,
 } from './oversight-schemas';
 import { communityActivity } from '../../services/community-activity-pair';
-import { activeMembers, communityIsOpen, departedMembers, membersByActivity } from '../../services/community-activity-reads';
+import { activeMembers, communityIsOpen, departedMembers, membersByActivity, servedCommunity, servedMember } from '../../services/community-activity-reads';
 
 const COMMUNITY_ROLES = ['admin', 'moderator', 'member'] as const;
 const STAFF_ROLES = ['admin', 'moderator'] as const;
@@ -91,7 +91,6 @@ const FICHE_SELECT = {
   avatar: true,
   banner: true,
   isPrivate: true,
-  isActive: true,
   deletedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -102,7 +101,6 @@ const MEMBER_SELECT = {
   id: true,
   role: true,
   joinedAt: true,
-  isActive: true,
   leftAt: true,
   user: { select: ADMIN_PERSON_SELECT },
 } satisfies Prisma.CommunityMemberSelect;
@@ -149,7 +147,7 @@ async function loadFiche(prisma: PrismaClient, id: string, options: { readonly w
   ]);
 
   return {
-    ...row,
+    ...servedCommunity(row),
     activeMemberCount,
     leftMemberCount,
     conversationCount,
@@ -332,7 +330,7 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
           fastify.prisma.communityMember.count({ where }),
         ]);
 
-        return sendPaginatedSuccess(reply, rows, { total, limit, offset, hasMore: offset + rows.length < total });
+        return sendPaginatedSuccess(reply, rows.map(servedMember), { total, limit, offset, hasMore: offset + rows.length < total });
       } catch (error) {
         logError(fastify.log, 'List admin community members error:', error);
         return sendInternalError(reply, 'Erreur lors de la lecture des membres');

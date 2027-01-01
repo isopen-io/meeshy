@@ -76,13 +76,15 @@ struct KernelHomeView: View {
         })
         .modifier(MediaZoomScope())
         .modifier(KernelExportFlow(asked: $exporting))
-        .modifier(KernelItemFlows(asked: $asked, model: model, deliver: deliver, onDelivered: { revealBar?() }))
-        .environment(\.kernelItemMenu, KernelItemMenu(picking: deliver != nil, onAction: act))
+        .modifier(KernelItemFlows(asked: $asked, model: model, deliver: deliver, onDelivered: { revealBar?() }, onExport: exportRetouched))
+        .environment(\.kernelItemMenu, KernelItemMenu(picking: deliver != nil, exports: model.allowsExport, onAction: act))
         .modifier(KernelRefusalAlert(message: $refusal))
         .task(id: decodeKey) {
             await model.decodeEverything()
             KernelQueueRunner.shared.resume(with: model)
+            model.gathering?.start(with: model)
         }
+        .modifier(KernelUnderWayFollower(model: model, adds: .shared))
         .adaptiveOnChange(of: opensOn) { _, _ in shown = nil }
         .adaptiveOnChange(of: cap) { _, now in selection.cap = now }
         .adaptiveOnChange(of: selection.ids) { _, now in model.reunion?.spare(now) }
@@ -172,18 +174,19 @@ struct KernelHomeView: View {
                                isBrowsing: deliver == nil, search: search, onBack: { show(.home) })
                 .id(current)
         } else if let folder = current.folder {
-            KernelCategoryView(model: model, category: folder, selection: selection, search: search,
+            KernelCategoryView(model: model, adds: .shared, category: folder, selection: selection, search: search,
                                onTouch: touch, onHold: hold, onBack: { show(.home) })
                 .id(folder)
         } else {
-            KernelRecentsFeed(model: model, selection: selection, search: search, onTouch: touch, onHold: hold)
+            KernelRecentsFeed(model: model, adds: .shared, selection: selection, search: search, onTouch: touch, onHold: hold)
         }
     }
 
     @ViewBuilder private var bottomBar: some View {
         if selection.isActive {
             KernelSelectionBar(count: selection.ids.count, sends: deliver != nil,
-                               onCancel: endSelection, onSend: sendSelection, onDelete: deleteSelection, onExport: exportSelection)
+                               onCancel: endSelection, onSend: sendSelection, onDelete: deleteSelection,
+                               onExport: onExportSelection)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if showsExit, query?.isSearching != true { // au clavier, la place va aux résultats
             MeeshyButton(KernelHomeCopy.exit, kind: .text, action: onExit)
@@ -191,6 +194,11 @@ struct KernelHomeView: View {
                 .padding(.bottom, MeeshySpacing.sm)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+    }
+
+    private var onExportSelection: (() -> Void)? {
+        guard model.allowsExport else { return nil }
+        return { exportSelection() }
     }
 
     private func show(_ chip: KernelHomeChip) {
@@ -201,7 +209,7 @@ struct KernelHomeView: View {
 
     private func touch(_ entry: KernelEntry) {
         switch KernelEntryTouch.resolve(picking: deliver != nil, selecting: selection.isActive) {
-        case .toggle: if !selection.toggle(entry.id) { HapticFeedback.warning() }
+        case .toggle: if entry.isUnderWay || !selection.toggle(entry.id) { HapticFeedback.warning() }
         case .view, .previewToSend:
             gallery = KernelGalleryOpening(from: entry, in: model, words: search?.words)
             if gallery == nil { viewing = entry }
@@ -215,11 +223,12 @@ struct KernelHomeView: View {
         case .select: hold(entry)
         case .export: exporting = KernelExport([entry], from: model)
         case .edit where cap == 0: HapticFeedback.warning()
-        case .edit, .send, .scene, .savePhotos, .delete: asked = KernelItemRequest(action: action, entry: entry)
+        case .edit, .scene, .delete: asked = KernelItemRequest(action: action, entry: entry)
         }
     }
 
     private func hold(_ entry: KernelEntry) {
+        guard !entry.isUnderWay else { return HapticFeedback.warning() }
         selection.cap = cap
         let entered = meeshyWithMotion(.morph, reduceMotion: reduceMotion) { selection.begin(with: entry.id) }
         entered ? HapticFeedback.medium() : HapticFeedback.warning()
@@ -261,6 +270,12 @@ struct KernelHomeView: View {
         revealBar?()
     }
 
+    /// Une pièce retouchée sort par le même chemin ; sans ce droit, elle se publie.
+    private var exportRetouched: ((KernelExport) -> Void)? {
+        guard model.allowsExport else { return nil }
+        return { export in exporting = export }
+    }
+
     private func exportSelection() {
         exporting = KernelExport(selection.picked(from: listed, id: \.id), from: model)
         endSelection()
@@ -283,6 +298,7 @@ struct KernelHomeView: View {
 /// plus ancien, servies par pages quand la dernière tuile paraît. Le contenu est déjà déchiffré : rien n'attend.
 struct KernelRecentsFeed: View {
     @ObservedObject var model: KernelVaultModel
+    @ObservedObject var adds: KernelAddsUnderWay
     let selection: KernelSelection
     var search: KernelSearch?
     let onTouch: (KernelEntry) -> Void
@@ -294,7 +310,7 @@ struct KernelRecentsFeed: View {
     }
 
     var body: some View {
-        let entries = KernelFeed.merged(folders.map { model.entries[$0] ?? [] }) { $0.row.createdAt }
+        let entries = KernelFeed.merged(folders.map { adds.entries(in: $0, of: model) + (model.entries[$0] ?? []) }) { $0.row.createdAt }
         let waiting = folders.contains { model.entries[$0] == nil || model.listing.contains($0) }
         if let search {
             let found = KernelSearch.found(entries, words: search.words)
@@ -321,6 +337,7 @@ struct KernelRecentsFeed: View {
 /// son code en place ; il reste ouvert une minute après qu'on en est sorti (K3).
 struct KernelCategoryView: View {
     @ObservedObject var model: KernelVaultModel
+    @ObservedObject var adds: KernelAddsUnderWay
     let category: KernelCategory
     let selection: KernelSelection
     var search: KernelSearch?
@@ -347,7 +364,7 @@ struct KernelCategoryView: View {
     }
 
     @ViewBuilder private var folder: some View {
-        let all = model.entries[category] ?? []
+        let all = adds.entries(in: category, of: model) + (model.entries[category] ?? [])
         let entries = search.map { KernelSearch.found(all, words: $0.words) } ?? all
         if let search, entries.isEmpty {
             search.nothing

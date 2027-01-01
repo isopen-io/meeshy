@@ -1,12 +1,11 @@
 import AVFoundation
 import SwiftUI
-import UniformTypeIdentifiers
 import XCTest
 @testable import Meeshy
 import MeeshySDK
 import MeeshyUI
 
-/// #22774 — exporter depuis le Kernel sans rien écrire en clair, et dire d'un document ou d'un son ce qu'il est.
+/// #22774 — exporter depuis le Kernel par la feuille de Meeshy, sans laisser de copie, et dire d'un document ou d'un son ce qu'il est.
 @MainActor
 final class KernelExportTests: XCTestCase {
 
@@ -17,37 +16,118 @@ final class KernelExportTests: XCTestCase {
         return (phone, model, try XCTUnwrap(model.entries[category]?.first))
     }
 
-    private func load(_ provider: NSItemProvider, _ type: UTType) async -> Data? {
-        await withCheckedContinuation { continuation in
-            _ = provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in continuation.resume(returning: data) }
-        }
-    }
-
     private func files() throws -> Set<String> {
         Set(try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path))
     }
 
-    func test_export_givesTheClearContent_onDemand_withoutWritingAnyFile() async throws {
-        let plain = Data("le contrat".utf8)
-        let (_, model, entry) = try await kept(plain, name: "contrat.txt", mimeType: "text/plain", category: .document)
-        let before = try files()
-
-        let provider = try XCTUnwrap(KernelExport([entry], from: model).providers.first)
-
-        XCTAssertEqual(provider.suggestedName, "contrat.txt")
-        XCTAssertEqual(provider.registeredTypeIdentifiers, [UTType.plainText.identifier])
-        let read = await load(provider, .plainText)
-        XCTAssertEqual(read, plain)
-        XCTAssertEqual(try files().subtracting(before).filter { $0.contains("contrat") }, [], "aucun clair sur le disque")
+    private func exportRun() throws -> KernelExportRun {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("export-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: home) }
+        return try KernelExportRun(home: { home })
     }
 
-    /// Une feuille restée ouverte après la sortie ne livre plus rien.
+    func test_export_handsItsPiecesUnderTheirOwnName() async throws {
+        let plain = Data("le contrat".utf8)
+        let (_, model, entry) = try await kept(plain, name: "contrat.txt", mimeType: "text/plain", category: .document)
+        let run = try exportRun()
+        let pieces = try await KernelExport([entry, entry], from: model).write(into: run)
+        XCTAssertEqual(pieces.count, 2)
+        for piece in pieces {
+            let url = try XCTUnwrap(piece.fileURL)
+            XCTAssertEqual(url.lastPathComponent, "contrat.txt")
+            XCTAssertEqual(piece.mimeType, "text/plain")
+            XCTAssertEqual(try Data(contentsOf: url), plain)
+        }
+        XCTAssertNotEqual(pieces[0].fileURL, pieces[1].fileURL, "deux pièces du même nom ne s'écrasent pas")
+    }
+
+    /// Le Kernel quitté entre-temps ne livre plus rien.
     func test_onceTheKernelIsLeft_theExportGivesNothing() async throws {
         let (_, model, entry) = try await kept(Data("secret".utf8), name: "s.txt", mimeType: "text/plain", category: .document)
-        let provider = try XCTUnwrap(KernelExport([entry], from: model).providers.first)
+        let run = try exportRun()
         await model.leave().value
-        let read = await load(provider, .plainText)
-        XCTAssertNil(read)
+        do {
+            _ = try await KernelExport([entry], from: model).write(into: run)
+            XCTFail("rien ne doit sortir")
+        } catch {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: run.folder.path))
+    }
+
+    /// La feuille fermée n'efface pas ce que la galerie lit encore.
+    func test_copies_leaveWithTheLastThingThatHoldsThem() async throws {
+        let run = try exportRun()
+        let url = try await run.write(Data("a".utf8), named: "a.jpg")
+        run.hold(.saving)
+        run.release(.sheet)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        run.release(.saving)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: run.folder.path))
+    }
+
+    func test_oneExportEnding_leavesTheOtherAlone() async throws {
+        let first = try exportRun(), second = try exportRun()
+        _ = try await first.write(Data("a".utf8), named: "a.jpg")
+        let url = try await second.write(Data("b".utf8), named: "b.jpg")
+        first.erase()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func test_erased_anExportWritesNothingMore() async throws {
+        let run = try exportRun()
+        run.erase()
+        do {
+            _ = try await run.write(Data("a".utf8), named: "a.jpg")
+            XCTFail("rien ne doit s'écrire")
+        } catch {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: run.folder.path))
+    }
+
+    /// Quitté sans rien fermer, un export emporte ses copies.
+    func test_forgotten_anExportTakesItsCopiesAway() async throws {
+        var run: KernelExportRun? = try exportRun()
+        let folder = try XCTUnwrap(run?.folder)
+        _ = try await run?.write(Data("a".utf8), named: "a.jpg")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path))
+        run = nil
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    func test_aName_neverLeavesItsFolder() {
+        XCTAssertEqual(KernelExportRun.fileName("../../a.txt"), "a.txt")
+        for name in ["", ".", "..", "/"] { XCTAssertEqual(KernelExportRun.fileName(name), "Meeshy") }
+    }
+
+    private func sheet(_ mimeTypes: [String]) -> ShareSheetViewModel {
+        let media = mimeTypes.enumerated().map { index, type in
+            ShareIncomingMedia(id: "\(index)", mimeType: type, bytes: 3, fileURL: URL(fileURLWithPath: "/tmp/\(index)"))
+        }
+        return ShareSheetViewModel(subject: .incoming(ShareIncoming(media: media, text: nil)))
+    }
+
+    private func offers(_ action: ShareAction, _ sheet: ShareSheetViewModel, _ actions: ShareSheetHostActions) -> Bool {
+        ShareSheetView(model: sheet, actions: actions, onDismiss: {}).toolActions(sheet.plan).contains(action)
+    }
+
+    /// « Enregistrer » n'est offert que si tout peut aller dans la galerie, et revient quand le document est retiré.
+    func test_savingToTheGallery_isOfferedForPhotosAndVideosOnly() {
+        let actions = ShareSheetHostActions(onSave: {})
+        XCTAssertTrue(offers(.save, sheet(["image/jpeg", "video/mp4"]), actions))
+        let mixed = sheet(["image/jpeg", "application/pdf"])
+        XCTAssertFalse(offers(.save, mixed, actions))
+        mixed.removeIncoming("1")
+        XCTAssertTrue(offers(.save, mixed, actions))
+    }
+
+    /// Un document sort de Meeshy par « Partager » : la feuille le montre dès que l'hôte sait le remettre.
+    func test_theSheet_offersToShareADocumentOutsideMeeshy() {
+        XCTAssertTrue(offers(.shareOut, sheet(["application/pdf"]), ShareSheetHostActions(onShareOut: { [] })))
+        XCTAssertFalse(offers(.shareOut, sheet(["application/pdf"]), ShareSheetHostActions()))
+    }
+
+    func test_aPieceTakenOffTheSheet_doesNotLeave() {
+        let sheet = sheet(["image/jpeg", "image/png"])
+        sheet.removeIncoming("0")
+        XCTAssertEqual(KernelExport.remaining(in: sheet).map(\.id), ["1"])
     }
 
     // MARK: - #22775 — les actions de la visionneuse
@@ -57,9 +137,9 @@ final class KernelExportTests: XCTestCase {
         let plain = Data("déjà lu".utf8)
         let (phone, model, entry) = try await kept(plain, name: "a.txt", mimeType: "text/plain", category: .document)
         phone.gateway.forgetTape()
-        let provider = try XCTUnwrap(KernelExport([entry], from: model, data: plain).providers.first)
-        let read = await load(provider, .plainText)
-        XCTAssertEqual(read, plain)
+        let run = try exportRun()
+        let pieces = try await KernelExport([entry], from: model, data: plain).write(into: run)
+        XCTAssertEqual(try pieces.map { try Data(contentsOf: try XCTUnwrap($0.fileURL)) }, [plain])
         XCTAssertEqual(phone.gateway.tape, [])
     }
 
@@ -82,6 +162,29 @@ final class KernelExportTests: XCTestCase {
             XCTAssertEqual(screen.frame(labeled: KernelHomeCopy.delete) != nil, !sends)
             screen.dismount()
         }
+    }
+
+    /// #26949 — refusé, ou tu par une passerelle plus ancienne : le geste n'existe pas, le reste demeure.
+    func test_viewer_withoutTheExportRight_keepsOnlyDelete() async throws {
+        for right in [false, nil] {
+            let (phone, model, entry) = try await kept(Data("x".utf8), name: "x.txt", mimeType: "text/plain", category: .document)
+            XCTAssertTrue(model.allowsExport)
+            phone.gateway.serveExport(right)
+            await model.refresh()
+            XCTAssertFalse(model.allowsExport)
+            let screen = RenderedScreen(KernelViewerView(model: model, entry: entry), size: CGSize(width: 402, height: 874))
+            XCTAssertNil(screen.frame(labeled: KernelExportCopy.export))
+            XCTAssertNotNil(screen.frame(labeled: KernelHomeCopy.delete))
+            screen.dismount()
+        }
+    }
+
+    func test_selectionBar_withoutTheExportRight_keepsOnlyDelete() {
+        let screen = RenderedScreen(KernelSelectionBar(count: 2, sends: false, onCancel: {}, onSend: {}, onDelete: {}),
+                                    size: CGSize(width: 402, height: 200))
+        XCTAssertNil(screen.frame(labeled: KernelExportCopy.export))
+        XCTAssertNotNil(screen.frame(labeled: KernelHomeCopy.delete))
+        screen.dismount()
     }
 
     // MARK: - #22775 — la liste d'un zip

@@ -6,29 +6,30 @@ import SwiftUI
 nonisolated enum KernelItemAction: String, CaseIterable, Sendable {
     /// Poser là où le panneau est ouvert : le message, le commentaire, la scène.
     case place
-    case edit, send, scene, select, savePhotos, export, delete
+    case edit, scene, select, export, delete
 }
 
 /// Où va ce qu'on choisit, quand le Kernel est ouvert pour choisir.
 nonisolated enum KernelItemMenuLaw {
-    static func actions(picking: Bool, mimeType: String) -> [KernelItemAction] {
+    /// `isUnderWay` : encore en route, un élément se modifie, se publie et s'exporte ; il ne se coche ni ne se supprime.
+    /// `exports` : sans ce droit (#26949), rien ne sort du Kernel, ni par la feuille du système ni vers la galerie.
+    static func actions(picking: Bool, mimeType: String, exports: Bool, isUnderWay: Bool = false) -> [KernelItemAction] {
         KernelItemAction.allCases.filter { action in
             switch action {
             case .place: picking
             case .edit: retouches(mimeType)
-            case .send: !picking
             case .scene: !picking && ComposableAttachment.form(mimeType: mimeType) != nil
-            case .savePhotos: isPhotoOrVideo(mimeType)
-            case .select, .export, .delete: true
+            case .export: exports
+            case .select, .delete: !isUnderWay
             }
         }
     }
 
-    /// En tête, la rangée compacte de la galerie : quatre actions au plus. Une pièce qui en a moins de trois y gagne « Exporter ».
-    static func arranged(picking: Bool, mimeType: String) -> (head: [KernelItemAction], items: [KernelItemAction]) {
-        let actions = Self.actions(picking: picking, mimeType: mimeType)
-        let main = actions.filter { [.place, .edit, .send, .scene, .select].contains($0) }
-        let head = main.count < 3 ? main + [.export] : main
+    /// En tête, la rangée compacte de la galerie : quatre actions au plus. Une pièce qui en a moins de trois y gagne « Exporter », s'il existe.
+    static func arranged(picking: Bool, mimeType: String, exports: Bool, isUnderWay: Bool = false) -> (head: [KernelItemAction], items: [KernelItemAction]) {
+        let actions = Self.actions(picking: picking, mimeType: mimeType, exports: exports, isUnderWay: isUnderWay)
+        let main = actions.filter { [.place, .edit, .scene, .select].contains($0) }
+        let head = main.count < 3 && exports ? main + [.export] : main
         return (head, actions.filter { !head.contains($0) })
     }
 
@@ -54,6 +55,7 @@ struct KernelItemRequest: Identifiable, Equatable {
 /// Le menu que l'accueil du Kernel remet à ses tuiles et à ses lignes ; sans lui, l'appui long sélectionne.
 struct KernelItemMenu {
     let picking: Bool
+    let exports: Bool
     let onAction: (KernelItemAction, KernelEntry) -> Void
 }
 
@@ -89,18 +91,20 @@ struct KernelItemTouch: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .modifier(OpensCard(onHold: menu == nil || isSelecting ? onHold : nil, onOpen: onTouch))
+            .modifier(OpensCard(onHold: opensMenu ? nil : onHold, yieldsHold: opensMenu, onOpen: onTouch))
             .contextMenu { if !isSelecting { menuItems } }
             .accessibilityAddTraits(.isButton)
             .accessibilityActions {
-                if menu == nil || isSelecting { Button(KernelHomeCopy.select, action: onHold) } else { buttons }
+                if opensMenu { buttons } else { Button(KernelHomeCopy.select, action: onHold) }
             }
     }
+
+    private var opensMenu: Bool { menu != nil && !isSelecting }
 
     /// Comme dans la galerie : les actions principales en rangée, le reste dessous.
     @ViewBuilder private var menuItems: some View {
         if let menu {
-            let menuLayout = KernelItemMenuLaw.arranged(picking: menu.picking, mimeType: entry.manifest.mimeType)
+            let menuLayout = KernelItemMenuLaw.arranged(picking: menu.picking, mimeType: entry.manifest.mimeType, exports: menu.exports, isUnderWay: entry.isUnderWay)
             if #available(iOS 16.4, *) {
                 ControlGroup { headButtons(menuLayout.head, of: menu) }
                     .controlGroupStyle(.compactMenu)
@@ -130,7 +134,7 @@ struct KernelItemTouch: ViewModifier {
     }
 
     @ViewBuilder private var buttons: some View {
-        if let menu { list(KernelItemMenuLaw.actions(picking: menu.picking, mimeType: entry.manifest.mimeType), of: menu) }
+        if let menu { list(KernelItemMenuLaw.actions(picking: menu.picking, mimeType: entry.manifest.mimeType, exports: menu.exports, isUnderWay: entry.isUnderWay), of: menu) }
     }
 }
 
@@ -158,11 +162,9 @@ enum KernelItemCopy {
     static func label(_ action: KernelItemAction, place: ComposerAddPanelSeed.Destination) -> String {
         switch action {
         case .place: self.place(place)
-        case .edit: String(localized: "kernel.item.edit", defaultValue: "Modifier puis envoyer")
-        case .send: String(localized: "kernel.item.send", defaultValue: "Envoyer à…")
-        case .scene: String(localized: "kernel.item.scene", defaultValue: "Ajouter à une scène")
+        case .edit: String(localized: "kernel.item.edit", defaultValue: "Modifier")
+        case .scene: String(localized: "composer.socle.publish", defaultValue: "Publier", bundle: .main)
         case .select: KernelHomeCopy.select
-        case .savePhotos: String(localized: "kernel.item.savePhotos", defaultValue: "Enregistrer dans la galerie")
         case .export: KernelExportCopy.export
         case .delete: KernelHomeCopy.delete
         }
@@ -172,10 +174,7 @@ enum KernelItemCopy {
     static func short(_ action: KernelItemAction) -> String {
         switch action {
         case .place: String(localized: "composer.recent.add", defaultValue: "Ajouter", bundle: .main)
-        case .edit: String(localized: "composer.recent.edit", defaultValue: "Éditer", bundle: .main)
-        case .send: String(localized: "kernel.send", defaultValue: "Envoyer")
-        case .scene: String(localized: "kernel.item.scene.short", defaultValue: "Scène")
-        case .select, .savePhotos, .export, .delete: label(action, place: .conversation)
+        case .edit, .scene, .select, .export, .delete: label(action, place: .conversation)
         }
     }
 
@@ -192,10 +191,8 @@ enum KernelItemCopy {
         switch action {
         case .place: "plus.circle"
         case .edit: "pencil"
-        case .send: "paperplane"
         case .scene: "rectangle.portrait.badge.plus"
         case .select: "checkmark.circle"
-        case .savePhotos: "square.and.arrow.down"
         case .export: "square.and.arrow.up"
         case .delete: "trash"
         }

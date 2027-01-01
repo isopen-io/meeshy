@@ -39,7 +39,7 @@ import {
   sealVerifiedAcceptances
 } from '../../services/community-join-request-lifecycle';
 import type { CommunityEngagementOptions } from './types';
-import { activeMembers, openCommunities } from '../../services/community-activity-reads';
+import { activeMembers, openCommunities, servedMember } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityEntryRoutes' });
 
@@ -304,14 +304,14 @@ export async function registerEntryRoutes(fastify: FastifyInstance, options: Com
           });
           // #20003 — l'entrée a eu lieu : la réparation des orphelines ne relira plus cette acceptation.
           await sealVerifiedAcceptances(fastify.prisma, { communityId: id, requestIds: [pending.id], now: new Date() });
-          return sendSuccess(reply, await gateCoMemberPresence(fastify.prisma, viewerFromRequest(request), member));
+          return sendSuccess(reply, await gateCoMemberPresence(fastify.prisma, viewerFromRequest(request), servedMember(member)));
         } catch (error) {
           // #19914 — seule une entrée qui n'a PAS eu lieu rouvre la demande.
           const after = await membershipAfterFailure(fastify, id, pending.userId);
           if (after.kind === 'entered') {
             logger.warn('join request accepted: entry written despite an error', { requestId: pending.id, error });
             await sealVerifiedAcceptances(fastify.prisma, { communityId: id, requestIds: [pending.id], now: new Date() });
-            return sendSuccess(reply, await gateCoMemberPresence(fastify.prisma, viewerFromRequest(request), after.member));
+            return sendSuccess(reply, await gateCoMemberPresence(fastify.prisma, viewerFromRequest(request), servedMember(after.member)));
           }
           if (after.kind === 'unknown') throw error;
           await fastify.prisma.communityJoinRequest

@@ -187,7 +187,6 @@ describe('GET /admin/users/:userId/communities', () => {
     id: 'cm-1',
     role: 'admin',
     joinedAt: new Date('2026-05-01T00:00:00.000Z'),
-    isActive: true,
     leftAt: null,
     community: {
       id: 'com-1',
@@ -195,7 +194,7 @@ describe('GET /admin/users/:userId/communities', () => {
       name: 'Paris',
       avatar: null,
       isPrivate: true,
-      isActive: true,
+      deletedAt: null,
       createdBy: TARGET_ID,
       createdAt: new Date('2026-04-01T00:00:00.000Z'),
       _count: { members: 12 },
@@ -217,7 +216,6 @@ describe('GET /admin/users/:userId/communities', () => {
       ...membership,
       id: 'cm-2',
       role: 'member',
-      isActive: false,
       leftAt: new Date('2026-06-01T00:00:00.000Z'),
       community: { ...membership.community, id: 'com-2', createdBy: ADMIN_ID, _count: { members: 3 } },
     };

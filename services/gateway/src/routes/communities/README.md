@@ -34,7 +34,7 @@ src/routes/communities/
 ### core.ts
 Routes CRUD principales pour les communautés.
 
-**Un membre est une ligne `CommunityMember` ACTIVE (#16603).** Un départ ou un retrait laisse la ligne en `isActive: false` : toute route qui demande « est-il membre ? » passe `activeMembershipOf(userId)` (`serialization.ts`), et tout `memberCount` passe `COMMUNITY_ACTIVE_COUNTS`. La liste et le détail se servent par le même `communityForViewer`.
+**Un membre est une ligne `CommunityMember` ACTIVE (#16603).** Un départ ou un retrait laisse la ligne, datée de `leftAt` (la date décide, et `isActive` se sert dérivé d'elle, #21110) : toute route qui demande « est-il membre ? » passe `activeMembershipOf(userId)` (`serialization.ts`), et tout `memberCount` passe `COMMUNITY_ACTIVE_COUNTS`. La liste et le détail se servent par le même `communityForViewer`.
 
 - `GET /communities/check-identifier/:identifier` - Vérifier disponibilité d'un identifiant
 - `GET /communities` - Liste des communautés de l'utilisateur (avec pagination et recherche) ; une communauté quittée n'y figure plus, chaque carte sert `currentUserRole`, et la route ne charge plus la liste des membres de chaque communauté

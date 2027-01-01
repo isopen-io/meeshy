@@ -132,6 +132,26 @@ final class MediaSaveCoordinator: ObservableObject {
         Task { await pick(.photoLibrary, request: request) }
     }
 
+    /// Plusieurs pièces dans la galerie, l'une après l'autre ; la première refusée arrête la suite, et se dit. « Déjà dans
+    /// le téléphone » attend la fin du lot : la copie qu'on y demande ne lit pas pendant que les autres s'écrivent.
+    func saveInTurn(_ requests: [MediaSaveRequest]) async {
+        lastOutcome = nil
+        alreadyInPhone = nil
+        var known: AlreadyInPhoneNotice?
+        for request in requests {
+            await pick(.photoLibrary, request: request)
+            if case .failed = lastOutcome { return }
+            known = known ?? alreadyInPhone
+            alreadyInPhone = nil
+        }
+        alreadyInPhone = known
+    }
+
+    /// Rend la main quand plus aucun fichier n'est en cours de lecture.
+    func processingEnds() async {
+        for await busy in $isProcessing.values where !busy { return }
+    }
+
     func saveCopy(_ notice: AlreadyInPhoneNotice) async {
         alreadyInPhone = nil
         lastOutcome = nil

@@ -2,21 +2,26 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **« Publications non envoyées »** (#13415), sur le modèle des échecs de
-/// `MyStoriesView` : chaque post ou réel que le serveur n'a pas confirmé, avec
-/// son état et ce qui l'a arrêté — rouvrir en brouillon, réessayer, supprimer.
+/// **« Brouillons et envois »** (#13415, #26958) : chaque post ou réel que le
+/// serveur n'a pas confirmé, avec sa progression ou ce qui l'a arrêté (rouvrir
+/// en brouillon, réessayer, supprimer), puis les brouillons à reprendre.
 struct UnsentPublicationsView: View {
     @ObservedObject var viewModel: UnsentPublicationsViewModel
     /// L'hôte ferme cette feuille puis ouvre le composeur, qui reprend le brouillon.
     let onReopen: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var deleteCandidate: UnsentPublication?
+    @State private var deleteCandidate: DeleteCandidate?
+
+    private enum DeleteCandidate {
+        case publication(UnsentPublication)
+        case draft(ComposerAutosaveSummary)
+    }
 
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle(UnsentPublicationsCopy.title)
+                .navigationTitle(UnsentPublicationsCopy.archive)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -34,9 +39,9 @@ struct UnsentPublicationsView: View {
                             isPresented: Binding(get: { deleteCandidate != nil },
                                                  set: { if !$0 { deleteCandidate = nil } }),
                             titleVisibility: .visible,
-                            presenting: deleteCandidate) { publication in
+                            presenting: deleteCandidate) { candidate in
             Button(UnsentPublicationsCopy.delete, role: .destructive) {
-                Task { UnsentPublicationsToast.deletion(await viewModel.delete(publication.id)) }
+                delete(candidate)
             }
             Button(UnsentPublicationsCopy.cancel, role: .cancel) {}
         } message: { _ in
@@ -46,26 +51,68 @@ struct UnsentPublicationsView: View {
 
     @ViewBuilder
     private var content: some View {
-        if viewModel.hasLoaded && viewModel.publications.isEmpty {
+        if viewModel.hasLoaded && viewModel.count == 0 {
             AdaptiveContentUnavailableView(UnsentPublicationsCopy.empty, systemImage: "checkmark.circle")
         } else {
-            List(viewModel.publications) { publication in
-                UnsentPublicationRow(
-                    publication: publication,
-                    canReopen: viewModel.canReopen(publication.id),
-                    onReopen: { reopen(publication.id) },
-                    onRetry: {
-                        Task {
-                            guard await viewModel.retry(publication.id) else {
-                                return FeedbackToastManager.shared.showError(UnsentPublicationsCopy.retryError)
-                            }
-                        }
-                    },
-                    onDelete: { deleteCandidate = publication }
-                )
+            List {
+                if !viewModel.publications.isEmpty { publicationsSection }
+                if !viewModel.drafts.isEmpty { draftsSection }
             }
             .listStyle(.plain)
             .refreshable { await viewModel.load() }
+        }
+    }
+
+    private var publicationsSection: some View {
+        Section(UnsentPublicationsCopy.title) {
+            ForEach(viewModel.publications) { publication in
+                UnsentPublicationRow(
+                    publication: publication,
+                    fraction: viewModel.fractions[publication.id],
+                    canReopen: viewModel.canReopen(publication.id),
+                    onReopen: { reopen(publication.id) },
+                    onRetry: { retry(publication.id) },
+                    onDelete: { deleteCandidate = .publication(publication) }
+                )
+            }
+        }
+    }
+
+    private var draftsSection: some View {
+        Section(UnsentPublicationsCopy.drafts) {
+            ForEach(viewModel.drafts) { draft in
+                PublicationDraftRow(
+                    draft: draft,
+                    onResume: {
+                        viewModel.resume(draft)
+                        openComposer()
+                    },
+                    onDelete: { deleteCandidate = .draft(draft) }
+                )
+            }
+        }
+    }
+
+    private func openComposer() {
+        HapticFeedback.success()
+        onReopen()
+        dismiss()
+    }
+
+    private func retry(_ id: String) {
+        Task {
+            guard await viewModel.retry(id) else {
+                return FeedbackToastManager.shared.showError(UnsentPublicationsCopy.retryError)
+            }
+        }
+    }
+
+    private func delete(_ candidate: DeleteCandidate) {
+        switch candidate {
+        case .draft(let draft):
+            viewModel.delete(draft)
+        case .publication(let publication):
+            Task { UnsentPublicationsToast.deletion(await viewModel.delete(publication.id)) }
         }
     }
 
@@ -73,13 +120,11 @@ struct UnsentPublicationsView: View {
         Task {
             switch await viewModel.reopen(id) {
             case .reopened:
-                HapticFeedback.success()
-                onReopen()
-                dismiss()
-            case .composerBusy:
-                FeedbackToastManager.shared.showError(UnsentPublicationsCopy.composerBusy)
+                openComposer()
+            case .keptAsDraft:
+                FeedbackToastManager.shared.showSuccess(UnsentPublicationsCopy.deleted)
             case .alreadySending:
-                FeedbackToastManager.shared.showError(UnsentPublicationsCopy.alreadySending)
+                FeedbackToastManager.shared.showError(UnsentPublicationsCopy.alreadySent)
             case .failed:
                 FeedbackToastManager.shared.showError(UnsentPublicationsCopy.deleteError)
             }
@@ -100,6 +145,7 @@ enum UnsentPublicationsToast {
 /// Une publication en attente : vignette du premier média, extrait, état.
 struct UnsentPublicationRow: View {
     let publication: UnsentPublication
+    let fraction: Double?
     let canReopen: Bool
     let onReopen: () -> Void
     let onRetry: () -> Void
@@ -108,14 +154,6 @@ struct UnsentPublicationRow: View {
     private var excerpt: String {
         let texte = publication.draft.content.trimmingCharacters(in: .whitespacesAndNewlines)
         return texte.isEmpty ? UnsentPublicationsCopy.typeLabel(publication.draft.type) : texte
-    }
-
-    private var stateLabel: String {
-        switch publication.state {
-        case .waiting: return UnsentPublicationsCopy.waiting
-        case .sending: return UnsentPublicationsCopy.sending
-        case .failed: return UnsentPublicationsCopy.failed
-        }
     }
 
     private var stateColor: Color {
@@ -133,9 +171,13 @@ struct UnsentPublicationRow: View {
                     Text("\(UnsentPublicationsCopy.typeLabel(publication.draft.type)) · \(RelativeTimeFormatter.fullString(for: publication.draft.createdAt))")
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
                         .foregroundStyle(Color.secondary)
-                    Label(stateLabel, systemImage: publication.state == .failed ? "exclamationmark.triangle.fill" : "clock")
+                    Label(PublicationStatusCopy.state(publication.state, fraction: fraction),
+                          systemImage: PublicationStatusCopy.symbol(publication.state))
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
                         .foregroundStyle(stateColor)
+                    if publication.state != .failed, let fraction {
+                        ProgressView(value: fraction).tint(MeeshyColors.indigo400).accessibilityHidden(true)
+                    }
                     if publication.state == .failed {
                         Text(UnsentPublicationFailureReason(lastError: publication.lastError).message)
                             .font(MeeshyFont.relative(MeeshyFont.smallSize))
@@ -159,6 +201,7 @@ struct UnsentPublicationRow: View {
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(MeeshyColors.brandPrimary)
             }
             if publication.state == .failed {
                 Button(action: onRetry) {
@@ -175,7 +218,54 @@ struct UnsentPublicationRow: View {
             .buttonStyle(.borderless)
             .accessibilityLabel(UnsentPublicationsCopy.delete)
         }
+        .labelStyle(.titleAndIcon)
         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+    }
+}
+
+/// Un brouillon : aperçu, début du texte, date, et « Reprendre » (#26958).
+struct PublicationDraftRow: View {
+    let draft: ComposerAutosaveSummary
+    let onResume: () -> Void
+    let onDelete: () -> Void
+
+    private var excerpt: String {
+        let texte = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return texte.isEmpty ? UnsentPublicationsCopy.typeLabel(draft.format) : texte
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
+            HStack(alignment: .top, spacing: MeeshySpacing.md) {
+                UnsentPublicationThumbnail(url: draft.previewURL)
+                VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+                    Text(excerpt)
+                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
+                        .lineLimit(2)
+                    Text("\(UnsentPublicationsCopy.typeLabel(draft.format)) · \(RelativeTimeFormatter.fullString(for: draft.savedAt))")
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
+                        .foregroundStyle(Color.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: MeeshySpacing.sm) {
+                Button(action: onResume) {
+                    Label(UnsentPublicationsCopy.resume, systemImage: "square.and.pencil").frame(minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(MeeshyColors.brandPrimary)
+                Spacer(minLength: 0)
+                Button(role: .destructive, action: onDelete) {
+                    Image(systemName: "trash").frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(UnsentPublicationsCopy.delete)
+            }
+            .labelStyle(.titleAndIcon)
+            .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+        }
+        .padding(.vertical, MeeshySpacing.xs)
     }
 }
 

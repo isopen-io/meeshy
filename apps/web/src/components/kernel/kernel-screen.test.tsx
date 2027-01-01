@@ -109,8 +109,8 @@ async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr', linkReader: K
   return { bench, host, become, made: () => made, seen, session, find, shows, says, press, button, typeCode, until };
 }
 
-const created = async (): Promise<Bench> => {
-  const bench = await kernelBench();
+const created = async (options: Parameters<typeof kernelBench>[0] = {}): Promise<Bench> => {
+  const bench = await kernelBench(options);
   const phone = bench.another();
   await phone.create(CODE, 'alphanumeric');
   await phone.leave();
@@ -742,6 +742,20 @@ describe('dedans', () => {
     } finally {
       rendre();
     }
+  });
+
+  test('sans le droit d’exporter, aucun téléchargement : ni à côté d’un contenu montré, ni à la place d’un aperçu absent (#26949)', async () => {
+    const s = await opened(await created({ mayExport: false }));
+    await act(async () => s.session.adding.add([secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg' }), secretFile()], 'u:lea'));
+    await s.press('[data-kernel-tab="IMAGE"]');
+    await s.press('[data-kernel-entry]');
+    await s.shows('[data-kernel-shown="image"]');
+    expect([s.find('[data-kernel-action="delete-shown"]') === null, s.find('[data-kernel-action="download-shown"]')]).toEqual([false, null]);
+    await s.press('[data-kernel-action="close-viewer"]');
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.press('[data-kernel-entry]');
+    await s.until('l’aperçu indisponible', () => s.find('[data-kernel-viewer]')?.textContent?.includes('Aperçu indisponible') === true);
+    expect([s.find('[data-kernel-viewer] a[download]'), s.find('[data-kernel-viewer] a[href^="blob:"]')]).toEqual([null, null]);
   });
 
   test('un dossier qui ne se relit pas garde ce qu’il montrait et le dit', async () => {

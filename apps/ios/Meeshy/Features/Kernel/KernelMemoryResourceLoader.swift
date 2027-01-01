@@ -107,16 +107,17 @@ nonisolated struct KernelMovieBox {
     let kind: UInt64
     let size: Int
 
-    init?(in content: Data, at offset: Int, isRead: (_ start: Int, _ length: Int) -> Bool = { _, _ in true }) {
-        let left = content.count - offset
+    /// `total` : la taille du média quand `content` n'en est que le début.
+    init?(in content: Data, at offset: Int, total: Int? = nil, isRead: (_ start: Int, _ length: Int) -> Bool = { _, _ in true }) {
+        let left = (total ?? content.count) - offset, here = content.count - offset
         func number(at start: Int, bytes: Int) -> UInt64 {
             content[content.startIndex + start..<content.startIndex + start + bytes].reduce(0) { $0 << 8 | UInt64($1) }
         }
-        guard left >= 8, isRead(offset, 8) else { return nil }
+        guard left >= 8, here >= 8, isRead(offset, 8) else { return nil }
         var size = number(at: offset, bytes: 4)
         if size == 0 { size = UInt64(left) }
         if size == 1 {
-            guard left >= 16, isRead(offset, 16) else { return nil }
+            guard left >= 16, here >= 16, isRead(offset, 16) else { return nil }
             size = number(at: offset + 8, bytes: 8)
         }
         guard size >= 8, size <= UInt64(left) else { return nil }

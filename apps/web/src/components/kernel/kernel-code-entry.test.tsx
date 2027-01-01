@@ -33,7 +33,8 @@ async function pad() {
   const down = (digit: string): void => void key(digit).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
   const click = (digit: string, detail: number): void => void key(digit).dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
   const dots = (): string | undefined => host.querySelector<HTMLElement>('[data-kernel-dots]')?.dataset.kernelDots;
-  return { sent, down, click, dots };
+  const up = (digit: string): void => void key(digit).dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+  return { sent, down, up, click, dots };
 }
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -45,6 +46,25 @@ describe('le pavé suit une frappe rapide (#26929)', () => {
     expect(p.dots()).toBe('1');
     await act(async () => p.click('7', 1));
     expect(p.dots()).toBe('1');
+  });
+
+  test('« Effacer » enlève un chiffre ; gardé enfoncé, il enlève tout (#26950)', async () => {
+    const p = await pad();
+    await act(async () => ['1', '2', '3', '4'].forEach(p.down));
+    await act(async () => {
+      p.down('delete');
+      p.up('delete');
+      p.click('delete', 1);
+      await pause(600);
+    });
+    expect(p.dots()).toBe('3');
+    await act(async () => {
+      p.down('delete');
+      await pause(600);
+    });
+    expect(p.dots()).toBe('0');
+    await act(async () => p.click('delete', 1));
+    expect(p.dots()).toBe('0');
   });
 
   test('un lecteur d’écran, qui n’envoie que le clic, compte toujours', async () => {

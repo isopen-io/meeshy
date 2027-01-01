@@ -25,7 +25,7 @@ import { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 import { validatePagination } from '../../utils/pagination';
 import { sendNotFound, sendInternalError, sendSuccess, sendPaginatedSuccess } from '../../utils/response';
 import { logError } from '../../utils/logger.js';
-import { activeMembers } from '../../services/community-activity-reads';
+import { activeMembers, communityIsOpen, memberIsActive } from '../../services/community-activity-reads';
 
 type Deps = {
   userAuditService: UserAuditService;
@@ -35,7 +35,6 @@ const COMMUNITY_MEMBERSHIP_SELECT = {
   id: true,
   role: true,
   joinedAt: true,
-  isActive: true,
   leftAt: true,
   community: {
     select: {
@@ -44,7 +43,7 @@ const COMMUNITY_MEMBERSHIP_SELECT = {
       name: true,
       avatar: true,
       isPrivate: true,
-      isActive: true,
+      deletedAt: true,
       createdAt: true,
       createdBy: true,
       _count: { select: { members: { where: activeMembers } } }
@@ -56,7 +55,6 @@ type CommunityMembershipRow = {
   id: string;
   role: string;
   joinedAt: Date;
-  isActive: boolean;
   leftAt: Date | null;
   community: {
     id: string;
@@ -64,7 +62,7 @@ type CommunityMembershipRow = {
     name: string;
     avatar: string | null;
     isPrivate: boolean;
-    isActive: boolean;
+    deletedAt: Date | null;
     createdAt: Date;
     createdBy: string;
     _count: { members: number };
@@ -72,16 +70,17 @@ type CommunityMembershipRow = {
 };
 
 const toCommunityItem = (row: CommunityMembershipRow, userId: string) => {
-  const { createdBy, _count, ...community } = row.community;
+  const { createdBy, deletedAt, _count, ...community } = row.community;
   return {
     ...community,
+    isActive: communityIsOpen({ deletedAt }),
     memberCount: _count.members,
     isCreator: createdBy === userId,
     membership: {
       id: row.id,
       role: row.role,
       joinedAt: row.joinedAt,
-      isActive: row.isActive,
+      isActive: memberIsActive(row),
       leftAt: row.leftAt
     }
   };
