@@ -154,7 +154,7 @@
     "apps/ios/Meeshy/Features/Stories/Views/StoryViewerView.swift::StoryViewerView.storyCard": 115,
     "apps/ios/Meeshy/Features/Stories/Views/StoryViewerView.swift::StoryViewerView.viewerContent": 148,
     "apps/ios/MeeshyNotificationExtension/NSEMessagePrePersister.swift::NSEMessagePrePersister.prePersist": 105,
-    "apps/ios/MeeshyNotificationExtension/NotificationService.swift::NotificationService.applyCommunicationIntent": 141,
+    "apps/ios/MeeshyNotificationExtension/NotificationService+Communication.swift::NotificationService.applyCommunicationIntent": 141,
     "packages/MeeshySDK/Sources/MeeshySDK/Audio/AudioEditEngine.swift::AudioEditEngine.render": 99,
     "packages/MeeshySDK/Sources/MeeshySDK/Auth/AuthManager+Accounts.swift::AuthManager.leaveActiveSession": 87,
     "packages/MeeshySDK/Sources/MeeshySDK/Auth/AuthManager.swift::AuthManager.applySession": 89,

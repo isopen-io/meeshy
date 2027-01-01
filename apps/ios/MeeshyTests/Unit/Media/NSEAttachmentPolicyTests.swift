@@ -142,7 +142,8 @@ final class NSEAttachmentPolicyTests: XCTestCase {
 
     /// `NotificationService.swift` ET ce qui en est sorti (`NSEEnrichmentPlan.swift` et
     /// `NotificationService+Enrichment.swift`, LOT-03 ; `NSEMessagePrePersister.swift`,
-    /// #10988), dans cet ordre : un interdit lu sur le seul fichier principal ne verrait
+    /// #10988 ; `NotificationService+Attachments.swift` et `NotificationService+Communication.swift`),
+    /// dans cet ordre : un interdit lu sur le seul fichier principal ne verrait
     /// pas le code déplacé. `NSEDataSync.swift` reste hors de la lecture — ses `dataTask`
     /// sont des lectures JSON, pas des corps de pièce jointe.
     private func nseSource() throws -> String {
@@ -157,6 +158,8 @@ final class NSEAttachmentPolicyTests: XCTestCase {
             "NSEEnrichmentPlan.swift",
             "NotificationService+Enrichment.swift",
             "NSEMessagePrePersister.swift",
+            "NotificationService+Attachments.swift",
+            "NotificationService+Communication.swift",
         ]
             .map { try String(contentsOf: folder.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")
