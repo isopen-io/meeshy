@@ -13,13 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.PersonRemove
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -42,34 +35,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import me.meeshy.app.feed.audienceCircle
+import me.meeshy.app.feed.audienceIcon
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryBackgroundPalette
 import me.meeshy.sdk.model.StoryBackgroundValue
 import me.meeshy.sdk.model.StoryFilter
 import me.meeshy.sdk.model.relation.RelationLevel
-import me.meeshy.ui.component.avatar.circleBadgeIcon
-import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.hexColor
 
-/** Les crans du cercle (#13939) suivent les glyphes d'iOS : main levée (👋), flamme (🔥), goutte (🩸). */
-internal fun StoryVisibility.icon(): ImageVector = when (this) {
-    StoryVisibility.PUBLIC -> Icons.Filled.Public
-    StoryVisibility.FRIENDS -> Icons.Filled.People
-    StoryVisibility.COMMUNITY -> Icons.Filled.Groups
-    StoryVisibility.ACQUAINTANCES -> MeeshyIcons.Hand
-    StoryVisibility.CLOSE -> RelationLevel.CLOSE.circleBadgeIcon()
-    StoryVisibility.BLOOD -> RelationLevel.BLOOD.circleBadgeIcon()
-    StoryVisibility.ONLY -> Icons.Filled.PersonAdd
-    StoryVisibility.EXCEPT -> Icons.Filled.PersonRemove
-    StoryVisibility.PRIVATE -> Icons.Filled.Lock
-}
+/** L'icône d'une audience : la même que dans la feuille « Visibilité » de la modération, qui la porte. */
+internal fun StoryVisibility.icon(): ImageVector = audienceIcon()
 
-/** Le cercle dont l'audience porte la couleur : la goutte et la flamme sont peintes comme sur l'avatar (#20532). */
-internal fun StoryVisibility.paintedCircle(): RelationLevel? = when (this) {
-    StoryVisibility.CLOSE -> RelationLevel.CLOSE
-    StoryVisibility.BLOOD -> RelationLevel.BLOOD
-    else -> null
-}
+internal fun StoryVisibility.paintedCircle(): RelationLevel? = audienceCircle()
 
 internal fun StoryVisibility.labelRes(): Int = when (this) {
     StoryVisibility.PUBLIC -> R.string.stories_visibility_public

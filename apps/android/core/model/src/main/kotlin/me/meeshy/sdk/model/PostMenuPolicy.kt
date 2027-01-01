@@ -20,7 +20,6 @@ enum class PostMenuEntry(val media: MediaPieceAction? = null) {
     SaveMedia(MediaPieceAction.SAVE),
     KeepInKernel(MediaPieceAction.KEEP_IN_KERNEL),
     Imager(MediaPieceAction.IMAGER),
-    ViewViewers,
     Pin,
     Edit,
     NearHere,
@@ -28,6 +27,8 @@ enum class PostMenuEntry(val media: MediaPieceAction? = null) {
     EnableComments,
     AllowKeeping,
     Report,
+    ViewViewers,
+    ChangeVisibility,
     Delete,
     RetrySend,
     ReopenSend,
@@ -65,14 +66,16 @@ data class PostMenuContext(
     val canKeepInKernel: Boolean = false,
     /** C'est mon œuvre composée : son menu porte la coche « Autoriser à garder dans le Kernel » (#22821). */
     val canAllowKeeping: Boolean = false,
+    /** L'audience servie ; absente, la modération n'a aucun niveau à proposer (#26974). */
+    val visibility: String? = null,
 )
 
 /**
  * Composition pure du menu d'une carte — source unique de « quelle entrée, dans quel ordre ». L'écran n'en est
  * qu'un rendu. Règles (iOS `FeedPostCard+Header`) : partager, copier, reposter, citer et enregistrer valent pour
  * tout contenu ; épingler, modifier et supprimer ne visent que le SIEN ; signaler ne vise que le contenu D'AUTRUI
- * et vient avant la suppression dans l'ordre, jamais avant une action ordinaire ; la liste des vues n'est offerte
- * qu'à ADMIN/BIGBOSS ([PublicationViewersAccess]) ; une story ou un statut ne se modifie ni ne s'épingle. Fermer ou
+ * et vient avant la suppression dans l'ordre, jamais avant une action ordinaire ; la liste des vues et la visibilité
+ * le suivent, pour MODERATOR, ADMIN et BIGBOSS seuls, jamais sur leur propre contenu ; une story ou un statut ne se modifie ni ne s'épingle. Fermer ou
  * rouvrir les commentaires s'offre à l'auteur et à la modération de la plateforme ([PostCommentSettings]), avant le
  * signalement et la suppression.
  */
@@ -111,7 +114,6 @@ object PostMenuPolicy {
         add(PostMenuEntry.Quote)
         add(if (ctx.isBookmarked) PostMenuEntry.Unbookmark else PostMenuEntry.Bookmark)
         addAll(mediaEntries(ctx))
-        if (PublicationViewersAccess.isAdministrator(ctx.viewerRole)) add(PostMenuEntry.ViewViewers)
         if (ctx.isAuthor && !ephemeral) add(PostMenuEntry.Pin)
         if (ctx.isAuthor && ctx.editable && !ephemeral) add(PostMenuEntry.Edit)
         if (ctx.hasLocation) add(PostMenuEntry.NearHere)
@@ -120,6 +122,8 @@ object PostMenuPolicy {
         }
         if (ctx.isAuthor && ctx.canAllowKeeping) add(PostMenuEntry.AllowKeeping)
         if (!ctx.isAuthor) add(PostMenuEntry.Report)
+        if (!ctx.isAuthor && PublicationViewersAccess.readsEveryList(ctx.viewerRole)) add(PostMenuEntry.ViewViewers)
+        if (PublicationVisibilityModeration.mayChange(ctx.isAuthor, ctx.viewerRole, ctx.visibility)) add(PostMenuEntry.ChangeVisibility)
         if (ctx.isAuthor) add(PostMenuEntry.Delete)
     }
 }

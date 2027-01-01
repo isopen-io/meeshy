@@ -21,6 +21,14 @@ export type CacheStore = {
    * disjoncteur OUVERT, dont le repli rend `null` sans rien demander —, là où `get` répondrait « absent ».
    */
   getStrict(key: string): Promise<string | null>;
+  /**
+   * La lecture d'une clé PARTAGÉE (une coupure, #14491) : la valeur de Redis, sinon — Redis ayant RÉPONDU
+   * absent — la copie mémoire du processus, une coupure écrite en strict pendant une panne (#18033) ; LÈVE
+   * quand Redis est configuré et n'a pas répondu — échec, délai ou disjoncteur OUVERT —, là où `get` se
+   * replierait en mémoire sur l'échec et `getStrict` ne rendrait en mémoire que les verrous. Sans Redis
+   * configuré, la mémoire fait foi.
+   */
+  getShared(key: string): Promise<string | null>;
   set(key: string, value: string, ttlSeconds?: number): Promise<void>;
   /**
    * L'écriture d'une clé que les AUTRES passerelles doivent lire (une coupure, #18033) : écrite dans Redis, ou
@@ -280,6 +288,12 @@ export class RedisCacheStore implements CacheStore {
     if (value !== null) return value;
     const entry = this.liveMemory(key);
     return entry?.lock ? entry.value : null;
+  }
+
+  async getShared(key: string): Promise<string | null> {
+    if (!this.redis) return this.getMemory(key);
+    const value = await this.viaRedis(this.redis, (client) => client.get(key), `${key} not read`);
+    return value ?? this.getMemory(key);
   }
 
   async set(key: string, value: string, ttlSeconds?: number): Promise<void> {

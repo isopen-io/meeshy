@@ -36,7 +36,7 @@ const readSeats = (prisma: PrismaClient, conversationIds: readonly string[], rea
       isActive: true,
       ...(isGuestReader(reader) ? { id: reader.viewerId } : { userId: reader.viewerId }),
     },
-    select: { id: true, conversationId: true, type: true, leftAt: true, bannedAt: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
+    select: { id: true, conversationId: true, type: true, leftAt: true, bannedAt: true, messageRequestAt: true, messageRequestRisk: true, messageRequestFromId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
   });
 
 type SeatRow = Awaited<ReturnType<typeof readSeats>>[number];
@@ -82,7 +82,8 @@ const standingAmongMembers = (row: ConversationListRow, reader: ListRowReader): 
 
 /**
  * Ce que le lecteur est dans chaque conversation : sa ligne parmi les cinq membres servis, sinon celle de ses propres
- * participations. La demande en attente ne vit que sur un tête-à-tête, donc toujours parmi les cinq (#14107).
+ * participations. Hors des cinq premiers, sa demande se sert aussi depuis cette ligne — notamment une demande de
+ * groupe déjà répondue, qui garde sa provenance jusqu'à « Accepter » (#14681).
  */
 export function resolveReaderStandings(
   rows: readonly ConversationListRow[],
@@ -94,7 +95,7 @@ export function resolveReaderStandings(
   return new Map(rows.flatMap((row) => {
     const seat = ownSeats.get(row.id);
     const standing = standingAmongMembers(row, reader)
-      ?? (seat ? { participantId: seat.id, role: seat.role, joinedAt: seat.joinedAt, request: null } : null);
+      ?? (seat ? { participantId: seat.id, role: seat.role, joinedAt: seat.joinedAt, request: isGuestReader(reader) ? null : servedMessageRequest(seat) } : null);
     return standing ? [[row.id, standing] as const] : [];
   }));
 }

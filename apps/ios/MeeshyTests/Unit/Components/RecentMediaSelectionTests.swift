@@ -187,21 +187,6 @@ final class RecentMediaAttachmentLinkTests: XCTestCase {
         )
     }
 
-    // MARK: - En-tête de la grille (#23181 : plus de « Sélectionner » en haut, la barre reste pendant une sélection)
-
-    func test_header_notSelecting_showsNothingAboveTheGrid() {
-        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false), .none)
-    }
-
-    func test_header_selecting_showsTheSelectionBar() {
-        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true), .selectionBar)
-    }
-
-    func test_header_sheetConfirmedByHostVerb_showsNothing() {
-        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: true, selectionActive: true), .none)
-        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: true, selectionActive: false), .none)
-    }
-
     // MARK: - Croix de la zone d'attachement (cible 44 pt, hors de la face)
 
     func test_removeTarget_touchOnTheThumbnailCornerOutsideTheDisk_staysWithTheTile() {
@@ -310,6 +295,66 @@ final class ConversationComposerLibraryLinkTests: XCTestCase {
         XCTAssertEqual(state.attachedLibraryAssetIds, ["ASSET-1"])
     }
 
+    // MARK: - Toucher joint, envoyer attend
+
+    /// Le cercle d'un média joint retire SA pièce, prête ou en préparation.
+    func test_pieceIds_ofAnAsset_coverReadyAndPreparingPieces() {
+        var state = ConversationComposerState()
+        state.pendingAttachments = [makeImage("p1")]
+        state.preparingAttachments = [PreparingAttachment(id: "p2", kind: .image, accentColor: "6366F1")]
+        state.linkLibraryAsset("ASSET-1", to: "p1")
+        state.linkLibraryAsset("ASSET-2", to: "p2")
+        XCTAssertEqual(state.pieceIds(ofAsset: "ASSET-1"), ["p1"])
+        XCTAssertEqual(state.pieceIds(ofAsset: "ASSET-2"), ["p2"])
+        XCTAssertEqual(state.pieceIds(ofAsset: "ASSET-3"), [])
+    }
+
+    func test_sendTouchedWhileAPiecePrepares_waitsOnce_thenSends() {
+        var wait = ComposerPiecesWait()
+        XCTAssertEqual(wait.ask(isPreparing: false), .sends)
+        XCTAssertEqual(wait.ask(isPreparing: true), .waits)
+        XCTAssertEqual(wait.ask(isPreparing: true), .alreadyWaits)
+        XCTAssertEqual(wait.ask(isPreparing: false), .alreadyWaits, "la pièce prête, l'envoi reprend seul : pas un second message")
+        wait.end()
+        XCTAssertEqual(wait.ask(isPreparing: false), .sends)
+    }
+
+    // MARK: - « Éditer » depuis la grille
+
+    /// La photo déjà jointe s'ouvre, elle, avec ses retouches : l'originale ne reste pas à côté de la retouchée.
+    func test_editingAnAttachedAsset_opensItsPiece() {
+        var state = ConversationComposerState(), screen = ConversationScrollState()
+        state.pendingAttachments = [makeImage("p1")]
+        state.pendingMediaFiles = ["p1": URL(fileURLWithPath: "/tmp/p1.jpg")]
+        state.linkLibraryAsset("ASSET-1", to: "p1")
+
+        screen.openRecentEdit(.image(UIImage()), from: "ASSET-1", staged: state.retouchablePiece(ofAsset: "ASSET-1"))
+
+        XCTAssertEqual(screen.pieceToRetouch?.attachmentId, "p1")
+        XCTAssertNil(screen.recentImageToEdit)
+        XCTAssertNil(screen.takeRecentEditAsset())
+    }
+
+    func test_editingAFreshAsset_linksTheEditedPiece_once() {
+        var state = ConversationComposerState(), screen = ConversationScrollState()
+        screen.openRecentEdit(.image(UIImage()), from: "ASSET-1", staged: state.retouchablePiece(ofAsset: "ASSET-1"))
+        XCTAssertNotNil(screen.recentImageToEdit)
+        state.preparingAttachments = [PreparingAttachment(id: "edited", kind: .image, accentColor: "6366F1")]
+
+        XCTAssertEqual(state.replaceLibraryAsset(screen.takeRecentEditAsset(), with: "edited"), [])
+        XCTAssertEqual(state.attachedLibraryAssetIds, ["ASSET-1"], "la grille ne repropose pas l'originale")
+        XCTAssertNil(screen.takeRecentEditAsset())
+    }
+
+    /// L'originale encore en préparation n'a rien à rouvrir : la retouchée la remplace.
+    func test_theEditedPiece_replacesAnOriginalStillPreparing() {
+        var state = ConversationComposerState()
+        state.preparingAttachments = ["original", "edited"].map { PreparingAttachment(id: $0, kind: .image, accentColor: "6366F1") }
+        state.linkLibraryAsset("ASSET-1", to: "original")
+        XCTAssertNil(state.retouchablePiece(ofAsset: "ASSET-1"))
+        XCTAssertEqual(state.replaceLibraryAsset("ASSET-1", with: "edited"), ["original"])
+    }
+
     func test_sendingTheZone_freesEveryAsset() {
         var state = ConversationComposerState()
         state.pendingAttachments = [makeImage("p1")]
@@ -356,41 +401,10 @@ final class RecentMediaBadgeTests: XCTestCase {
     }
 }
 
-// MARK: - Ce que l'écran REND (l'en-tête, la croix)
+// MARK: - Ce que l'écran REND (la croix)
 
 @MainActor
-final class RecentMediaHeaderAndRemoveTargetRenderTests: XCTestCase {
-
-    /// #23181 : hors sélection, la grille n'a plus rien au-dessus d'elle — ni « Sélectionner », ni barre.
-    func test_headerBar_conversationGalleryWithMedia_rendersNothingAboveTheGrid() throws {
-        let header = RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false)
-        let screen = RenderedScreen(
-            VStack {
-                RecentMediaStripHeaderBar(header: header, selectionBar: { Text("barre de sélection") })
-                Text("grille")
-                Spacer()
-            },
-            size: CGSize(width: 402, height: 200), hostSafeArea: false)
-        defer { screen.dismount() }
-
-        XCTAssertTrue(screen.says("grille"))
-        XCTAssertFalse(screen.says("barre de sélection"))
-        XCTAssertFalse(screen.says("Sélectionner"), "« Sélectionner » ne coiffe plus la grille : \(screen.identifiers)")
-    }
-
-    func test_headerBar_selecting_rendersTheSelectionBarInstead() throws {
-        let header = RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true)
-        let screen = RenderedScreen(
-            VStack {
-                RecentMediaStripHeaderBar(header: header, selectionBar: { Text("barre de sélection") })
-                Spacer()
-            },
-            size: CGSize(width: 402, height: 200), hostSafeArea: false)
-        defer { screen.dismount() }
-
-        XCTAssertTrue(screen.says("barre de sélection"), "une sélection garde sa barre (Annuler · Kernel · Ajouter)")
-        XCTAssertFalse(screen.says("Sélectionner"))
-    }
+final class RecentMediaRemoveTargetRenderTests: XCTestCase {
 
     func test_removeBadge_rendered_sitsExactlyOnItsTargetBox() throws {
         let screen = RenderedScreen(

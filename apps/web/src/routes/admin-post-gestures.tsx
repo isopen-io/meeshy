@@ -117,7 +117,7 @@ function usePostGestures({ language, post, onAnnounce, optimistic, invalidate = 
         body={translateAdmin(language, pending.gesture === 'set-visibility' ? 'admin.gesture.audience.body' : KEYS[pending.gesture].body)}
         confirmLabel={pending.gesture === 'set-visibility' ? audienceLabel(pending.visibility) : translateAdmin(language, KEYS[pending.gesture].action)}
         tone={pending.gesture === 'take-offline' ? 'danger' : 'primary'}
-        motive={{ label: translateAdmin(language, 'admin.gesture.motive'), minLength: MOTIVE_MIN, required: true }}
+        motive={{ label: translateAdmin(language, 'admin.gesture.motive'), minLength: MOTIVE_MIN, required: true, explicit: pending.gesture === 'set-visibility' }}
         busy={action.state.phase === 'running'}
         error={action.state.phase === 'error' ? action.state.message : null}
         onConfirm={(motive) => void run(pending, motive)}

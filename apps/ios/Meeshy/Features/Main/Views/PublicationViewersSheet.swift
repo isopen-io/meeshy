@@ -18,21 +18,21 @@ struct StoryViewerItem: Identifiable, Equatable {
 
 /// QUI peut ouvrir la liste des vues (#9727, décision porteur 2026-10-09) —
 /// miroir de `viewerListAccess` (passerelle) : l'AUTEUR d'une story ou d'un
-/// statut ; ADMIN/BIGBOSS pour tout contenu (leur lecture est journalisée côté
+/// statut ; MODERATOR, ADMIN et BIGBOSS (#26973) pour tout contenu (leur lecture est journalisée côté
 /// passerelle). L'auteur d'un POST ou d'un RÉEL n'en voit que le NOMBRE de
 /// vues, comme avant. Ne décide que de ce qu'on MONTRE ; la passerelle reste
 /// l'autorité (403).
 enum PublicationViewersAccess {
-    private static let administratorRoles: Set<String> = ["ADMIN", "BIGBOSS"]
+    private static let everyListRoles: Set<String> = ["MODERATOR", "ADMIN", "BIGBOSS"]
     private static let authorListedTypes: Set<String> = ["STORY", "STATUS"]
 
-    static func isAdministrator(role: String?) -> Bool {
-        administratorRoles.contains((role ?? "").uppercased())
+    static func readsEveryList(role: String?) -> Bool {
+        everyListRoles.contains((role ?? "").uppercased())
     }
 
     static func mayList(postType: String?, isAuthor: Bool, viewerRole: String?) -> Bool {
         if isAuthor, authorListedTypes.contains((postType ?? "").uppercased()) { return true }
-        return isAdministrator(role: viewerRole)
+        return readsEveryList(role: viewerRole)
     }
 }
 
@@ -78,7 +78,7 @@ struct StoryViewersSheet: View {
 /// commentaires, ses réponses, ses republications, ses partages, son favori.
 /// Un compteur à zéro ne se dessine pas (`PostViewerEngagement.marks`) : la
 /// ligne reste aérée. Servie par `GET /posts/:postId/interactions` à l'auteur
-/// d'une story et à ADMIN/BIGBOSS (`PublicationViewersAccess`) ; un refus (403)
+/// d'une story et dès MODERATOR (`PublicationViewersAccess`) ; un refus (403)
 /// se DIT, il ne se montre jamais comme une liste vide.
 ///
 /// **Toucher une ligne REBONDIT et ouvre son DÉTAIL en feuille PLEIN ÉCRAN**

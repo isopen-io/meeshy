@@ -6,7 +6,7 @@ import { postMenuEntries } from './publication-menu';
  * LE MENU « ⋯ » D'UNE PUBLICATION (#7533) — l'ORDRE et les CONDITIONS d'iOS
  * (`FeedPostCard+Header.swift:164-241`), et rien qui n'ait de geste (loi 4).
  */
-const base = { viewerId: 'u-me', authorId: 'u-other', isDetail: false, hasText: true, canShare: true, canSave: true, viewerIsAdministrator: false } as const;
+const base = { viewerId: 'u-me', authorId: 'u-other', isDetail: false, hasText: true, canShare: true, canSave: true, viewerReadsViewers: false } as const;
 
 describe('postMenuEntries', () => {
   test('la publication d’un AUTRE : Ouvrir · Copier · Partager · Enregistrer · Signaler', () => {
@@ -23,14 +23,14 @@ describe('postMenuEntries', () => {
    * le nombre, comme avant. La passerelle refuse la liste à tout autre (403).
    */
   test('« Vues » ne s’offre qu’à un administrateur — sur sa publication comme sur celle d’un autre', () => {
-    expect(postMenuEntries({ ...base, authorId: 'u-me', viewerIsAdministrator: true })).toEqual([
+    expect(postMenuEntries({ ...base, authorId: 'u-me', viewerReadsViewers: true })).toEqual([
       'open', 'copyText', 'share', 'save', 'views', 'pin', 'edit', 'delete',
     ]);
-    expect(postMenuEntries({ ...base, viewerIsAdministrator: true })).toEqual(['open', 'copyText', 'share', 'save', 'views', 'report']);
+    expect(postMenuEntries({ ...base, viewerReadsViewers: true })).toEqual(['open', 'copyText', 'share', 'save', 'views', 'report']);
   });
 
   test('un invité n’a jamais « Vues », même si un rôle traînait', () => {
-    expect(postMenuEntries({ ...base, viewerId: null, viewerIsAdministrator: true })).not.toContain('views');
+    expect(postMenuEntries({ ...base, viewerId: null, viewerReadsViewers: true })).not.toContain('views');
   });
 
   test('« Ajouter au Kernel » (#26059) : sous Enregistrer, sur la mienne comme sur celle d’un autre ; jamais pour un invité', () => {

@@ -66,12 +66,14 @@ extension ConversationView {
 
     /// Un média de la bande des récents, retouché : il se pose par les mêmes
     /// chemins de préparation qu'un fichier choisi. Il vient de la galerie —
-    /// ce n'est PAS une capture.
+    /// ce n'est PAS une capture. Liée à son média, elle remplace l'originale :
+    /// sans ce lien, la grille la reproposait et la zone montrait les deux.
     func stageSceneMedia(_ media: ComposerReturnedMedia) {
-        switch media {
+        let prep = switch media {
         case .image(let image): handleCameraCapture(image)
         case .video(let url): handleCameraVideo(url)
         }
+        detachPendingPieces(composerState.replaceLibraryAsset(scrollState.takeRecentEditAsset(), with: prep.id))
     }
 
     /// La prise du viseur de la barre (#9295) : elle se pose comme un média

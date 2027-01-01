@@ -49,12 +49,13 @@ export const talkieCutDepsOf = (): TalkieCutDeps => ({
  * d'une personne bloquée ne repart pas sur ce doute.
  */
 export async function readTalkieCut(
-  cache: Pick<CacheStore, 'get' | 'getStrict'>,
+  cache: Pick<CacheStore, 'get' | 'getShared' | 'isAvailable'>,
   fromUserId: string,
   toUserId: string,
   options: { readonly requireShared: boolean } = { requireShared: false },
 ): Promise<number | null> {
-  const raw = await (options.requireShared ? cache.getStrict(cutKey(fromUserId, toUserId)) : cache.get(cutKey(fromUserId, toUserId)));
+  if (options.requireShared && !cache.isAvailable()) throw new Error('talkie cut store unavailable');
+  const raw = await (options.requireShared ? cache.getShared(cutKey(fromUserId, toUserId)) : cache.get(cutKey(fromUserId, toUserId)));
   const at = raw === null ? NaN : Number(raw);
   return Number.isFinite(at) ? at : null;
 }

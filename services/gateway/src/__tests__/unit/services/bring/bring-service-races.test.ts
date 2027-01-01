@@ -231,11 +231,11 @@ describe('#14441 — le Bring sous concurrence et en panne', () => {
       await sendBring(deps, MOI, AUTRE);
       cache.store.forEach((_v, k) => { if (k.startsWith('bring:rang:')) cache.store.delete(k); });
       emits.length = 0;
-      const stuck = { ...cache,
-        del: async (k: string) => { if (!k.startsWith('bring:pair:')) cache.store.delete(k); },
-        delStrict: async (k: string) => { if (!k.startsWith('bring:pair:')) cache.store.delete(k); },
-      };
-      await stopBringsOnBlock({ ...deps, cache: stuck }, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
+      const stuck = { ...cache, delStrict: async (k: string) => {
+        if (k.startsWith('bring:pair:')) throw new Error('redis');
+        cache.store.delete(k);
+      } };
+      await expect(stopBringsOnBlock({ ...deps, cache: stuck }, { blockerId: AUTRE, blockedId: MOI, scope: 'user' })).rejects.toThrow('redis');
 
       expect(emits).toEqual([`user:${AUTRE}:bring:stopped`]);
     });

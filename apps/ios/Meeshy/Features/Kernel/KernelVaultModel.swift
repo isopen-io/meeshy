@@ -128,6 +128,8 @@ struct KernelEntry: Identifiable, Equatable {
     let id: String
     let row: KernelItemRow
     let manifest: KernelManifest
+    /// Encore en route vers le Kernel (#26945) : il porte l'identifiant que cet iPhone lui a donné, et se lit d'ici.
+    var isUnderWay = false
 }
 
 /// Orchestration du coffre (conception § 3.2) : OPAQUE + CryptoKit + routes.
@@ -199,6 +201,8 @@ final class KernelVaultModel: ObservableObject {
 
     /// Réunit les copies d'un même objet ; seul l'écran du Kernel en a une.
     var reunion: KernelReuniting?
+    /// Ramène sur l'iPhone ce qui n'y est pas encore ; seul l'écran du Kernel en a un.
+    var gathering: KernelGathering?
 
     let service: any KernelServiceProviding
     let alertPosition: KernelAlertPositionSource
@@ -207,6 +211,9 @@ final class KernelVaultModel: ObservableObject {
     let opaque: (any KernelOpaqueClient)?
     let thumbnails: KernelThumbnailCache
     let deposits: KernelDepositRing
+    /// Les parts scellées gardées sur l'iPhone (#26933) ; `nil` : ce modèle ne parle pas à la vraie passerelle.
+    let parts: KernelSealedParts?
+    let streams = KernelOpenStreams()
     /// Les genres gardés à part, ouverts avec leur propre code (#26896).
     let apart = KernelApartFolders()
     private var masterKey: SymmetricKey?
@@ -244,8 +251,9 @@ final class KernelVaultModel: ObservableObject {
          keptAvailability: KernelKeptAvailability = .shared,
          revocations: KernelRevocations = .shared,
          deposits: KernelDepositRing = KernelDepositRing(), alertPosition: KernelAlertPositionSource = KernelAlertPositionSource(),
-         account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId }) {
+         parts: KernelSealedParts? = nil, account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId }) {
         self.service = service
+        self.parts = parts ?? ((service as? KernelService) === KernelService.shared ? .shared : nil)
         self.opaque = opaque
         self.thumbnails = thumbnails
         self.backgroundTasks = backgroundTasks
@@ -306,6 +314,7 @@ final class KernelVaultModel: ObservableObject {
             deposits.read(status, account: owner)
             self.status = status
             phase = Self.phase(for: status, isOpen: holdsKeys)
+            if case .destroyed = phase, let parts, let owner { await parts.erase(owner) }
             return true
         } catch KernelServiceError.unavailable where account() == owner {
             phase = .unavailable
@@ -579,7 +588,12 @@ final class KernelVaultModel: ObservableObject {
         (sessionToken, sessionAccount, sessionExpiresAt) = (nil, nil, nil)
         openedCategories = []
         entries = [:]
+        streams.close()
         reunion?.stop()
+        if let gathering {
+            gathering.stop()
+            KernelAddsUnderWay.shared.lock()
+        }
         shownReading.turn?.cancel()
         shownReading = KernelShownReading()
         unreadableDeposits = [:]
@@ -625,6 +639,10 @@ final class KernelVaultModel: ObservableObject {
         return key
     }
 
+    /// La session tenue, sans juger de son âge : la passerelle le fait.
+    var heldSession: String? { sessionToken }
+    /// La session donnée avec le code court encore : ce qui travaille seul n'a pas à la prolonger.
+    var isSessionFresh: Bool { sessionToken != nil && (sessionExpiresAt ?? .distantPast) > Date() }
     var masterKeyIfOpen: SymmetricKey? { masterKey }
     var keptKeyIfOpen: SymmetricKey? { keptKey }
 
@@ -647,7 +665,9 @@ final class KernelVaultModel: ObservableObject {
         for category in categories {
             entries[category]?.forEach { thumbnails.remove($0.id) }
             categoryKeys[category] = nil
+            streams.close(category)
             reunion?.stop(category)
+            if gathering != nil { KernelAddsUnderWay.shared.close(category) }
             shownReading.forget((entries[category] ?? []).map(\.id))
             entries[category] = nil
             unreadableDeposits[category] = nil
@@ -656,13 +676,19 @@ final class KernelVaultModel: ObservableObject {
         deposits.followFolderKeys()
     }
 
-    func setEntries(_ list: [KernelEntry], for category: KernelCategory) { entries[category] = shownReading.completing(list) }
+    func setEntries(_ list: [KernelEntry], for category: KernelCategory) {
+        entries[category] = shownReading.completing(list)
+        if gathering != nil { KernelAddsUnderWay.shared.areListed(list.map(\.row.clientItemId)) }
+    }
 
     /// Retire ces éléments de ce qui est montré, et de toute liste déjà partie qui les tiendrait encore.
     func withdraw(_ ids: Set<String>, from category: KernelCategory) {
         removed += ids
+        if let parts, let sessionAccount { Task { await parts.forget(ids, for: sessionAccount) } }
         shownReading.forget(ids)
         for id in ids { thumbnails.remove(id) }
+        // Supprimé, il ne se montre plus sous la forme de l'ajout qu'il était.
+        KernelAddsUnderWay.shared.withdraw((entries[category] ?? []).filter { ids.contains($0.id) }.map(\.row.clientItemId))
         if let shown = entries[category] { entries[category] = shown.filter { !ids.contains($0.id) } }
         if let rows = unreadableDeposits[category] { unreadableDeposits[category] = rows.filter { !ids.contains($0.id) } }
     }
@@ -691,6 +717,7 @@ final class KernelVaultModel: ObservableObject {
     /// La clé maîtresse et les autres dossiers s'effacent ; la session reste, l'envoi en a besoin.
     func narrowKeys(to categories: Set<KernelCategory>, keepsMessages: Bool = false) {
         masterKey = nil
+        gathering?.stop()
         if !keepsMessages { keptKey = nil }
         keptShelf = KernelKeptShelf()
         apart.forget()

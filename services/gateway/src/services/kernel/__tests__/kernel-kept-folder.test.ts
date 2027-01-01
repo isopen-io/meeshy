@@ -43,14 +43,14 @@ function memoryStore(): MediaObjectStore {
   } as unknown as MediaObjectStore;
 }
 
-async function harness(schema: { categoryKeyIndex?: boolean } = {}) {
+async function harness(schema: { categoryKeyIndex?: boolean } = {}, mayExport?: (userId: string) => Promise<boolean>) {
   const prisma = fakeKernelPrisma(schema);
   const app: FastifyInstance = Fastify({ bodyLimit: 50 * MIB });
   app.decorate('prisma', prisma as never);
   app.decorate('authenticate', async (request: FastifyRequest) => {
     Object.assign(request, { authContext: { isAuthenticated: true, registeredUser: { id: request.headers['x-user'] ?? USER } } });
   });
-  await app.register(kernelMeRoutes, { opaque: serenityKernelOpaqueServer(serverSetup), effects: silent, store: memoryStore() });
+  await app.register(kernelMeRoutes, { opaque: serenityKernelOpaqueServer(serverSetup), effects: silent, store: memoryStore(), mayExport });
   await app.ready();
 
   const call = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, options: { payload?: unknown; session?: string; user?: string } = {}) => {
@@ -134,7 +134,7 @@ describe('un client livré voit le même coffre qu’avant', () => {
   it('la capacité se dit dans les trois états, la même pour tous, sans rien dire des dossiers', async () => {
     const h = await harness();
     const status = async () => (await h.call('GET', '/kernel')).body.data;
-    expect(await status()).toEqual({ state: 'NONE', supportedFolders: [...KERNEL_KEPT_FOLDERS] });
+    expect(await status()).toEqual({ state: 'NONE', supportedFolders: [...KERNEL_KEPT_FOLDERS], mayExport: false });
 
     const session = await h.opened();
     await h.keep(session, 'kept-1');
@@ -143,7 +143,15 @@ describe('un client livré voit le même coffre qu’avant', () => {
     h.prisma.kernelVault.rows.forEach((row) => { row.state = 'DESTROYED'; });
     const destroyed = await status();
     expect(destroyed.supportedFolders).toEqual([...KERNEL_KEPT_FOLDERS]);
-    expect(Object.keys(destroyed).sort()).toEqual(['destroyedAt', 'epoch', 'reason', 'state', 'supportedFolders']);
+    expect(Object.keys(destroyed).sort()).toEqual(['destroyedAt', 'epoch', 'mayExport', 'reason', 'state', 'supportedFolders']);
+  });
+
+  it('le droit d’exporter se dit pour le compte qui demande, et manque quand rien ne le prouve (#26949)', async () => {
+    const h = await harness({}, async (userId) => userId === OTHER);
+    const served = async (user: string) => (await h.call('GET', '/kernel', { user })).body.data.mayExport;
+    expect([await served(USER), await served(OTHER)]).toEqual([false, true]);
+    const unproven = await harness();
+    expect((await unproven.call('GET', '/kernel')).body.data.mayExport).toBe(false);
   });
 
   it('une liste d’images d’avant, sans taille stockée, se sert comme avant', async () => {

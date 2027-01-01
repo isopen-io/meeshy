@@ -17,6 +17,7 @@ import me.meeshy.sdk.model.ReelThreadOrder
 import me.meeshy.sdk.model.PostType
 import me.meeshy.app.feed.QuoteComposerState
 import me.meeshy.app.feed.RepostCommand
+import me.meeshy.app.feed.publicationVisibilityMessage
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.toContentFetchFailure
@@ -24,7 +25,10 @@ import me.meeshy.sdk.model.ContentFetchFailure
 import me.meeshy.sdk.post.PostPage
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.post.PostCommentSettingsRepository
+import me.meeshy.sdk.post.PostModerationRepository
 import me.meeshy.sdk.model.PostCommentSettings
+import me.meeshy.sdk.model.PublicationVisibilityModeration
+import me.meeshy.sdk.model.StoryVisibility
 import me.meeshy.sdk.model.commentsClosed
 import me.meeshy.feature.feed.R as FeedR
 import me.meeshy.sdk.privacy.PrivacyPreferencesStore
@@ -84,6 +88,7 @@ class ReelsViewModel @Inject constructor(
     floatingButtonPositions: FloatingButtonPositionStore = InMemoryFloatingButtonPositionStore(),
     callGate: CallActivityGate = CallActivityGate(),
     private val commentSettings: PostCommentSettingsRepository? = null,
+    private val moderation: PostModerationRepository? = null,
 ) : ViewModel() {
 
     /** Un appel est en cours : aucun réel ne démarre sous la voix, et la lecture reprend à sa fin. */
@@ -570,23 +575,46 @@ class ReelsViewModel @Inject constructor(
         reel.authorId != null && reel.authorId == sessionRepository.currentUserId
 
     /** Suppression optimiste : le reel quitte le pager aussitôt, et revient à sa place si le serveur refuse. */
-    fun delete(reelId: String) {
+    fun delete(reelId: String) = withdraw(
+        reelId,
+        onSettled = { deleted ->
+            if (deleted) toast(R.string.reels_toast_deleted, FeedbackKind.Success) else toast(R.string.reels_toast_delete_failed, FeedbackKind.Error)
+        },
+    ) { postRepository.delete(reelId) }
+
+    private fun withdraw(reelId: String, onSettled: (applied: Boolean) -> Unit, send: suspend () -> NetworkResult<Unit>) {
         val index = _state.value.reels.indexOfFirst { it.id == reelId }
         if (index < 0) return
         val removed = _state.value.reels[index]
         _state.update { it.copy(reels = it.reels.filterNot { reel -> reel.id == reelId }) }
         viewModelScope.launch {
-            when (postRepository.delete(reelId)) {
-                is NetworkResult.Success -> toast(R.string.reels_toast_deleted, FeedbackKind.Success)
-                is NetworkResult.Failure -> {
-                    _state.update { state ->
-                        if (state.reels.any { it.id == reelId }) state
-                        else state.copy(reels = state.reels.toMutableList().apply { add(index.coerceAtMost(size), removed) })
-                    }
-                    toast(R.string.reels_toast_delete_failed, FeedbackKind.Error)
+            val applied = send() is NetworkResult.Success
+            if (!applied) {
+                _state.update { state ->
+                    if (state.reels.any { it.id == reelId }) state
+                    else state.copy(reels = state.reels.toMutableList().apply { add(index.coerceAtMost(size), removed) })
                 }
             }
+            onSettled(applied)
         }
+    }
+
+    /** L'audience du réel, telle que la modération vient de l'écrire, sinon telle que servie ; `null` : rien à changer ici. */
+    fun visibility(reel: ReelPresentation): String? = moderation?.let { it.visibilities.value[reel.id]?.wire ?: reel.visibility }
+
+    /** « Visibilité… » (#26974) : rendu privé, le réel quitte le pager ; un refus l'y remet et se dit. */
+    fun changeVisibility(reelId: String, level: StoryVisibility, reason: PublicationVisibilityModeration.Reason.Accepted) {
+        val repository = moderation ?: return
+        val said = { applied: Boolean ->
+            toast(publicationVisibilityMessage(reason, applied), if (applied) FeedbackKind.Success else FeedbackKind.Error)
+        }
+        if (level == StoryVisibility.PRIVATE) {
+            withdraw(reelId, said) {
+                repository.setVisibility(reelId, level, reason).also { if (it is NetworkResult.Success) postRepository.applyDeletion(reelId) }
+            }
+            return
+        }
+        viewModelScope.launch { said(repository.setVisibility(reelId, level, reason) is NetworkResult.Success) }
     }
 
     fun pin(reelId: String) {

@@ -124,6 +124,11 @@ export function isSovereign(request: FastifyRequest): boolean {
   return acteur(request)?.role === UserRoleEnum.BIGBOSS;
 }
 
+/** ADMIN ou BIGBOSS, la même question que `requireAdministration`, sans refuser. */
+export function isAdministration(request: FastifyRequest): boolean {
+  return isSovereign(request) || acteur(request)?.role === UserRoleEnum.ADMIN;
+}
+
 /**
  * Exige le rang SOUVERAIN — BIGBOSS, et lui seul.
  *

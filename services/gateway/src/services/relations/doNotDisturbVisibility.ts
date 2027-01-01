@@ -1,8 +1,16 @@
 /**
  * « NE PAS DÉRANGER » VISIBLE (#14107, PRE-07) — dès Connaissance, un lecteur
- * apprend qu'une personne est indisponible maintenant. Il n'apprend jamais SA
- * fenêtre, ses jours ni son fuseau : seul le fait, évalué à l'instant par
- * `isWithinDnd` (la règle même des notifications).
+ * apprend qu'une personne est indisponible maintenant.
+ *
+ * #14479 — la valeur SERVIE ne révèle que si la fenêtre couvre le DÉBUT de
+ * l'heure UTC courante : `inDndNow` juge `isWithinDnd` à l'instant tronqué à
+ * l'heure UTC (`debutHeureUtc`), donc stable pendant toute l'heure. En sondant
+ * en boucle, on ne déduit ni l'heure à la minute, ni le fuseau (jugé à cet
+ * instant tronqué, comme les jours `dndDays`), ni une bascule intra-heure.
+ * Résidu assumé : un échantillonnage patient, une fois par heure, sur une
+ * semaine, borne encore la fenêtre et les jours à l'heure près — l'indéductibilité
+ * absolue n'est pas garantie. La règle des notifications, elle, reste
+ * `isWithinDnd` à l'instant réel : seule la valeur SERVIE est tronquée.
  *
  * `false` partout ailleurs, et c'est volontairement la même valeur que
  * « disponible » : sous Connaissance, bloqué, présence masquée par la cible
@@ -22,6 +30,13 @@ const notificationPrefsOf = (raw: unknown): NotificationPreference => ({
   ...(raw && typeof raw === 'object' ? (raw as Partial<NotificationPreference>) : {}),
 });
 
+/** Le début de l'heure UTC courante : la valeur servie n'évolue qu'à l'heure. */
+function debutHeureUtc(now: Date): Date {
+  const truncated = new Date(now.getTime());
+  truncated.setUTCMinutes(0, 0, 0);
+  return truncated;
+}
+
 async function inDndNow(prisma: DoNotDisturbDb, ids: readonly string[], now: Date): Promise<ReadonlySet<string>> {
   if (ids.length === 0) return new Set();
   const [rows, privacy] = await Promise.all([
@@ -36,7 +51,7 @@ async function inDndNow(prisma: DoNotDisturbDb, ids: readonly string[], now: Dat
   // #26131 — l'heure locale que l'appareil rapporte, comme pour les notifications.
   const users = await prisma.user.findMany({ where: { id: { in: armed.map(({ userId }) => userId) } }, select: { id: true, deviceTimeZone: true } });
   const zones = new Map(users.map((user) => [user.id, user.deviceTimeZone] as const));
-  return new Set(armed.filter(({ userId, prefs }) => isWithinDnd(prefs, now, zones.get(userId))).map(({ userId }) => userId));
+  return new Set(armed.filter(({ userId, prefs }) => isWithinDnd(prefs, debutHeureUtc(now), zones.get(userId))).map(({ userId }) => userId));
 }
 
 /** Pour chaque cible : est-elle en Ne pas déranger MAINTENANT, telle que le lecteur a le droit de le savoir ? */

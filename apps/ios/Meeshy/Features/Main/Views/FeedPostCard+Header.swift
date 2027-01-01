@@ -20,7 +20,7 @@ import MeeshyUI
 extension FeedPostCard {
 
     /// « Vues » — qui a vu, et ce que chacun a fait (#9727) — ne s'ouvre qu'à
-    /// ADMIN/BIGBOSS sur un post ou un réel ; l'auteur n'en voit que les
+    /// MODERATOR, ADMIN et BIGBOSS sur un post ou un réel ; l'auteur n'en voit que les
     /// nombres. Règle: `PublicationViewersAccess`.
     var canListViewers: Bool {
         PublicationViewersAccess.mayList(

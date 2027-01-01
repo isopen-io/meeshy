@@ -23,7 +23,7 @@ struct CommunityPostsTab: View {
     /// cache n'écrit rien : celui du fil principal garderait sinon, pour seule
     /// page, la carte optimiste d'une publication de communauté.
     @StateObject private var publisher = FeedViewModel(feedCache: CommunityComposerFeedCache())
-    @State private var isComposing = false
+    @State private var composerGoal: ComposerOpeningGoal?
 
     @Environment(\.routerCommands) private var router
     /// Publication citée depuis son bouton Repost (#15911).
@@ -42,11 +42,9 @@ struct CommunityPostsTab: View {
     }
 
     /// `nil` retire l'action (loi 4) : hors membre, ou sans hôte du composer.
-    private var onCreatePost: (() -> Void)? {
+    private var onCreatePost: ((ComposerOpeningGoal) -> Void)? {
         guard canPublish, quoteHost != nil else { return nil }
-        return {
-            isComposing = true
-        }
+        return { composerGoal = $0 }
     }
 
     var body: some View {
@@ -56,16 +54,16 @@ struct CommunityPostsTab: View {
             .onReceive(publisher.$posts) { viewModel.followPending($0) }
             .onDisappear { Task { await viewModel.flushImpressions() } }
             .modifier(QuoteComposerCover(quoted: $quotedPost, host: quoteHost))
-            .fullScreenCover(isPresented: $isComposing) { composer }
+            .fullScreenCover(item: $composerGoal) { composer(goal: $0) }
     }
 
     /// Le composer du fil, posé dans la communauté. Il se referme seul
     /// (`dismiss()` de la porte) et rend l'écran au détail.
     @ViewBuilder
-    private var composer: some View {
+    private func composer(goal: ComposerOpeningGoal) -> some View {
         if let host = quoteHost {
             DocumentComposerDoor(
-                intent: .community(viewModel.communityId),
+                intent: .community(viewModel.communityId, goal: goal),
                 viewModel: publisher,
                 storyViewModel: host.storyViewModel,
                 router: host.router,
@@ -99,7 +97,7 @@ struct CommunityPostsTab: View {
                 actionLabel: onCreatePost == nil
                     ? nil
                     : String(localized: "community.posts.empty.action", defaultValue: "Créer une publication", bundle: .main),
-                onAction: onCreatePost
+                onAction: onCreatePost.map { create in { create(.automatic) } }
             )
             .frame(minHeight: 200)
         case .failed:

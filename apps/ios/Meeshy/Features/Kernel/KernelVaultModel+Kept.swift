@@ -142,6 +142,9 @@ extension KernelVaultModel {
     /// Ce serveur sait-il garder des messages ? Sinon la puce n'existe pas.
     var servesMessages: Bool { status?.keepsMessages ?? false }
 
+    /// Ce compte peut-il exporter (#26949) ? Sinon le geste n'existe pas.
+    var allowsExport: Bool { status?.allowsExport ?? false }
+
     // MARK: - Clé
 
     /// Le dossier ouvert. Un dossier sans clé la reçoit ici, tant que la clé maîtresse est en mémoire.

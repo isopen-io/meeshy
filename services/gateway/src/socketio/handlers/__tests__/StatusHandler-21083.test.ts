@@ -87,6 +87,7 @@ jest.mock('../../../utils/blocking', () => ({
 }));
 
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { TypingDeniedCache } from '../typingDeniedCache';
 import {
   CONV_ID,
   SOCKET_ID,
@@ -180,7 +181,16 @@ describe('#21083 — une ligne de participation ABSENTE ne vaut pas « invité d
       user: { findUnique: jest.fn<any>().mockResolvedValue(DB_USER) },
       participant: { findMany },
     });
-    const handler = makeHandler({ prisma, connectedUsers });
+    // #14478 — le verdict par paire est mis en cache (TTL 30 s) : la relecture
+    // après le début de rafale n'a lieu qu'après expiration. L'horloge
+    // injectée fait passer le TTL entre le `start` et le `stop`, sans exiger
+    // la fraîcheur immédiate que le cache retire délibérément.
+    let now = 1_000_000;
+    const handler = makeHandler({
+      prisma,
+      connectedUsers,
+      deniedCache: new TypingDeniedCache(prisma as never, { now: () => now }),
+    });
     const socket = makeSocket();
 
     await handler.handleTypingStart(socket, { conversationId: CONV_ID });
@@ -197,6 +207,7 @@ describe('#21083 — une ligne de participation ABSENTE ne vaut pas « invité d
 
     // La participation cesse d'être active : la lecture ne rend plus sa ligne.
     findMany.mockResolvedValue([VIEWER_ROW]);
+    now += 30_001;
     circleRefusesViewer();
 
     await handler.retractTypingIn(socket, CONV_ID);

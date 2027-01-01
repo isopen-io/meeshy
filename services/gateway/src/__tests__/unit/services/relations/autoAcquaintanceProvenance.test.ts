@@ -8,8 +8,9 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import { evaluateAutoAcquaintance, revisitAutoAcquaintancesOnPrivacyWrite } from '../../../../services/relations/autoAcquaintance';
-import { lowerGrant, recordLevel, startCooldown, recordFriendship, type UserRelationDb } from '../../../../services/relations/userRelationWriter';
+import { isAutomaticAcquaintance, lowerGrant, recordAcquaintance, recordLevel, startCooldown, recordFriendship, type UserRelationDb } from '../../../../services/relations/userRelationWriter';
 import { pairInteractionStore } from '../../../helpers/pair-interaction-store';
+import { relationStore } from '../../../helpers/user-relation-store';
 
 const LOW = '5f0000000000000000000001';
 const HIGH = '5f0000000000000000000002';
@@ -123,5 +124,201 @@ describe('N4 — couper puis rallumer ne renotifie pas l’autre', () => {
     }
     const toHigh = (w.notify.mock.calls as unknown as [{ recipientId: string }][]).filter(([n]) => n.recipientId === HIGH).length;
     expect(toHigh).toBe(1);
+  });
+});
+
+describe('N14 — une demande de Connaissance acceptée sur une Connaissance automatique la rend choisie', () => {
+  const ACCEPTED_AT = new Date('2026-10-31T12:00:00Z');
+  const REPLAYED_AT = new Date('2026-10-31T13:00:00Z');
+
+  const transitionsOf = (row: Record<string, unknown>): ReadonlyArray<Record<string, unknown>> =>
+    Array.isArray(row.transitions) ? (row.transitions as ReadonlyArray<Record<string, unknown>>) : [];
+  const lastFor = (row: Record<string, unknown>, actorId: string): Record<string, unknown> | undefined =>
+    [...transitionsOf(row)].reverse().find((t) => t.actorId === actorId);
+  const snapshotTransitions = (row: Record<string, unknown>): ReadonlyArray<Record<string, unknown>> =>
+    transitionsOf(row).map((t) => ({ ...t }));
+  const readRow = (db: UserRelationDb) =>
+    db.userRelation.findUnique({ where: { userLowId_userHighId: { userLowId: LOW, userHighId: HIGH } } });
+  const seededRow = (transitions: ReadonlyArray<Record<string, unknown>>, overrides: Record<string, unknown> = {}): unknown[] => [
+    {
+      id: 'rr0000000000000000000001', userLowId: LOW, userHighId: HIGH, origin: 'auto-acquaintance',
+      grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE', levelSince: NOW, transitions, ...overrides,
+    },
+  ];
+  const autoStoreRow = (): Record<string, unknown> => ({
+    id: 'aa0000000000000000000099', userLowId: LOW, userHighId: HIGH,
+    grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE', levelSince: NOW, origin: 'auto-acquaintance',
+    transitions: [
+      { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW, cause: 'auto-acquaintance' },
+      { actorId: HIGH, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW, cause: 'auto-acquaintance' },
+    ],
+  });
+
+  it('automatique, puis acceptation, puis refus : le lien reste Connaissance', async () => {
+    const w = world();
+    expect(await w.evaluate()).toBe('created');
+    expect(isAutomaticAcquaintance(await readRow(w.db))).toBe(true);
+
+    const outcome = await recordLevel(w.db, { userA: HIGH, userB: LOW, level: 'ACQUAINTANCE', origin: 'request', at: ACCEPTED_AT });
+
+    expect(outcome).toBe('unchanged');
+    expect(w.row()).toMatchObject({ grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE', origin: 'auto-acquaintance', levelSince: NOW });
+
+    w.setPref(LOW, false);
+    await w.revisit(LOW);
+    expect({ low: w.row().grantedByLow, high: w.row().grantedByHigh }).toEqual({ low: 'ACQUAINTANCE', high: 'ACQUAINTANCE' });
+  });
+
+  it('après acceptation, isAutomaticAcquaintance est faux et les derniers passages sont explicit', async () => {
+    const w = world();
+    expect(await w.evaluate()).toBe('created');
+
+    await recordLevel(w.db, { userA: LOW, userB: HIGH, level: 'ACQUAINTANCE', origin: 'request', at: ACCEPTED_AT });
+
+    const row = await readRow(w.db);
+    expect(isAutomaticAcquaintance(row)).toBe(false);
+    expect(row?.origin).toBe('auto-acquaintance');
+    expect(transitionsOf(w.row())).toHaveLength(4);
+    expect(lastFor(w.row(), LOW)).toMatchObject({ from: 'ACQUAINTANCE', to: 'ACQUAINTANCE', cause: 'explicit', at: ACCEPTED_AT });
+    expect(lastFor(w.row(), HIGH)).toMatchObject({ from: 'ACQUAINTANCE', to: 'ACQUAINTANCE', cause: 'explicit', at: ACCEPTED_AT });
+    expect(transitionsOf(w.row())[0]).toMatchObject({ from: 'PUBLIC', to: 'ACQUAINTANCE', cause: 'auto-acquaintance' });
+    expect(transitionsOf(w.row())[1]).toMatchObject({ from: 'PUBLIC', to: 'ACQUAINTANCE', cause: 'auto-acquaintance' });
+  });
+
+  it('second recordLevel : aucun passage de plus', async () => {
+    const w = world();
+    expect(await w.evaluate()).toBe('created');
+    expect(await recordLevel(w.db, { userA: LOW, userB: HIGH, level: 'ACQUAINTANCE', origin: 'request', at: ACCEPTED_AT })).toBe('unchanged');
+    expect(transitionsOf(w.row())).toHaveLength(4);
+    const once = snapshotTransitions(w.row());
+
+    expect(await recordLevel(w.db, { userA: HIGH, userB: LOW, level: 'ACQUAINTANCE', origin: 'request', at: REPLAYED_AT })).toBe('unchanged');
+
+    expect(transitionsOf(w.row())).toEqual(once);
+    expect(w.row()).toMatchObject({ grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE', levelSince: NOW });
+  });
+
+  it('garde : recordLevel(FRIEND) depuis l’automatique relève normalement, sans passage à niveau égal', async () => {
+    const w = world();
+    expect(await w.evaluate()).toBe('created');
+
+    expect(await recordLevel(w.db, { userA: LOW, userB: HIGH, level: 'FRIEND', origin: 'request', at: ACCEPTED_AT })).toBe('raised');
+
+    expect(w.row()).toMatchObject({ grantedByLow: 'FRIEND', grantedByHigh: 'FRIEND' });
+    expect(transitionsOf(w.row()).some((t) => t.from === t.to)).toBe(false);
+    expect(lastFor(w.row(), LOW)).toMatchObject({ from: 'ACQUAINTANCE', to: 'FRIEND', cause: 'explicit', at: ACCEPTED_AT });
+    expect(lastFor(w.row(), HIGH)).toMatchObject({ from: 'ACQUAINTANCE', to: 'FRIEND', cause: 'explicit', at: ACCEPTED_AT });
+  });
+
+  it('hérité sans cause : l’acceptation réaffirme de même', async () => {
+    const w = world(seededRow([
+      { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW },
+      { actorId: HIGH, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW },
+    ]));
+    expect(isAutomaticAcquaintance(await readRow(w.db))).toBe(true);
+
+    expect(await recordLevel(w.db, { userA: LOW, userB: HIGH, level: 'ACQUAINTANCE', origin: 'request', at: ACCEPTED_AT })).toBe('unchanged');
+
+    expect(w.row()).toMatchObject({ grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE' });
+    expect(isAutomaticAcquaintance(await readRow(w.db))).toBe(false);
+    expect(lastFor(w.row(), LOW)).toMatchObject({ from: 'ACQUAINTANCE', to: 'ACQUAINTANCE', cause: 'explicit', at: ACCEPTED_AT });
+    expect(lastFor(w.row(), HIGH)).toMatchObject({ from: 'ACQUAINTANCE', to: 'ACQUAINTANCE', cause: 'explicit', at: ACCEPTED_AT });
+  });
+
+  it('hérité sans passage d’un côté : l’acceptation réaffirme de même', async () => {
+    const w = world(seededRow([
+      { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW },
+    ]));
+    expect(isAutomaticAcquaintance(await readRow(w.db))).toBe(true);
+
+    expect(await recordLevel(w.db, { userA: LOW, userB: HIGH, level: 'ACQUAINTANCE', origin: 'request', at: ACCEPTED_AT })).toBe('unchanged');
+
+    expect(w.row()).toMatchObject({ grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE' });
+    expect(isAutomaticAcquaintance(await readRow(w.db))).toBe(false);
+    expect(transitionsOf(w.row())).toHaveLength(3);
+    expect(lastFor(w.row(), LOW)).toMatchObject({ from: 'ACQUAINTANCE', to: 'ACQUAINTANCE', cause: 'explicit', at: ACCEPTED_AT });
+    expect(lastFor(w.row(), HIGH)).toMatchObject({ from: 'ACQUAINTANCE', to: 'ACQUAINTANCE', cause: 'explicit', at: ACCEPTED_AT });
+  });
+
+  it('Connaissance déjà choisie : pas de réaffirmation', async () => {
+    const w = world(seededRow([
+      { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW, cause: 'explicit' },
+      { actorId: HIGH, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW, cause: 'explicit' },
+    ], { origin: 'request' }));
+    const before = snapshotTransitions(w.row());
+
+    expect(await recordLevel(w.db, { userA: LOW, userB: HIGH, level: 'ACQUAINTANCE', origin: 'request', at: ACCEPTED_AT })).toBe('unchanged');
+
+    expect(transitionsOf(w.row())).toEqual(before);
+  });
+
+  it('un seul côté automatique : pas de réaffirmation', async () => {
+    const w = world(seededRow([
+      { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW, cause: 'auto-acquaintance' },
+      { actorId: HIGH, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW, cause: 'explicit' },
+    ], { origin: 'request' }));
+    expect(isAutomaticAcquaintance(await readRow(w.db))).toBe(false);
+    const before = snapshotTransitions(w.row());
+
+    expect(await recordLevel(w.db, { userA: LOW, userB: HIGH, level: 'ACQUAINTANCE', origin: 'request', at: ACCEPTED_AT })).toBe('unchanged');
+
+    expect(transitionsOf(w.row())).toEqual(before);
+  });
+
+  it('recordAcquaintance ne réaffirme jamais : la Connaissance reste automatique', async () => {
+    const w = world();
+    expect(await w.evaluate()).toBe('created');
+    const before = snapshotTransitions(w.row());
+
+    expect(await recordAcquaintance(w.db, { userA: LOW, userB: HIGH, at: ACCEPTED_AT })).toBe('unchanged');
+
+    expect(transitionsOf(w.row())).toEqual(before);
+    expect(isAutomaticAcquaintance(await readRow(w.db))).toBe(true);
+  });
+
+  it('garde optimiste manquée une fois : relit et réaffirme quand même', async () => {
+    const store = relationStore({ relations: [autoStoreRow()] });
+    const base = store.prisma as unknown as UserRelationDb;
+    let attempts = 0;
+    const flaky: UserRelationDb = {
+      userRelation: {
+        findUnique: (args) => base.userRelation.findUnique(args),
+        create: (args) => base.userRelation.create(args),
+        updateMany: (args) => {
+          attempts += 1;
+          if (attempts === 1) return Promise.resolve({ count: 0 });
+          return base.userRelation.updateMany(args);
+        },
+      },
+    };
+
+    expect(await recordLevel(flaky, { userA: LOW, userB: HIGH, level: 'ACQUAINTANCE', origin: 'request', at: ACCEPTED_AT })).toBe('unchanged');
+
+    expect(attempts).toBe(2);
+    const row = store.relations()[0];
+    expect(row).toMatchObject({ grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE' });
+    expect(lastFor(row, LOW)).toMatchObject({ from: 'ACQUAINTANCE', to: 'ACQUAINTANCE', cause: 'explicit', at: ACCEPTED_AT });
+    expect(lastFor(row, HIGH)).toMatchObject({ from: 'ACQUAINTANCE', to: 'ACQUAINTANCE', cause: 'explicit', at: ACCEPTED_AT });
+  });
+
+  it('garde optimiste toujours manquée : abandon après les reprises', async () => {
+    const store = relationStore({ relations: [autoStoreRow()] });
+    const base = store.prisma as unknown as UserRelationDb;
+    let attempts = 0;
+    const alwaysStale: UserRelationDb = {
+      userRelation: {
+        findUnique: (args) => base.userRelation.findUnique(args),
+        create: (args) => base.userRelation.create(args),
+        updateMany: () => {
+          attempts += 1;
+          return Promise.resolve({ count: 0 });
+        },
+      },
+    };
+
+    await expect(recordLevel(alwaysStale, { userA: LOW, userB: HIGH, level: 'ACQUAINTANCE', origin: 'request', at: ACCEPTED_AT }))
+      .rejects.toThrow(/change sans cesse/);
+    expect(attempts).toBe(4);
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE' });
   });
 });

@@ -5,12 +5,13 @@
  * pouvait vivre dans Redis et l'état dans une seule instance ; un `DELETE` servi ailleurs rendait `404`
  * et la sonnerie ne s'arrêtait pas. Le Bring (envoi et arrêt) ne doit donc jamais décider sur une lecture
  * ou une écriture qui n'a pas passé par le magasin partagé : une panne rend `503 BRING_UNAVAILABLE`,
- * jamais `404`, jamais `200`, et aucune émission `bring:stopped` avant la preuve de l'effacement.
+ * jamais `404`, jamais `200`. Mais un effacement en panne ne retient jamais l'annonce d'un arrêt : l'état lu et la
+ * phase posée suffisent, sinon un téléphone sonnerait jusqu'à l'échéance.
  *
  * @jest-environment node
  */
 import { describe, it, expect } from '@jest/globals';
-import { sendBring, stopBring } from '../../../../services/bring/bringService';
+import { sendBring, stopBring, stopBringsOnBlock, stopBringsOnReceptionCut } from '../../../../services/bring/bringService';
 import { AUTRE, MOI } from '../../../helpers/relation-app';
 import { world } from '../../../helpers/bring-world';
 
@@ -84,56 +85,65 @@ describe('#14470 — arrêt : une lecture ou un effacement impossible rend 503, 
     expect(w.pushes).toEqual([]);
   });
 
-  it('la paire illisible sur le magasin partagé dans le règlement ⇒ 503 BRING_UNAVAILABLE, aucun bring:stopped', async () => {
-    const w = await rung();
-    const unreadable = { ...w.cache, getStrict: async (k: string) => {
-      if (k.startsWith(PAIR_PREFIX)) throw new Error('redis');
-      return w.cache.getStrict(k);
-    } };
+  const redis = () => { throw new Error('redis'); };
+  type Cache = Awaited<ReturnType<typeof rung>>['cache'];
+  const isPair = (k: string) => k.startsWith(PAIR_PREFIX);
+  const isState = (k: string) => STATE_KEY.test(k);
+  const failures: ReadonlyArray<readonly [string, (cache: Cache) => Partial<Cache>]> = [
+    ['la paire illisible', (cache) => ({ getStrict: async (k) => (isPair(k) ? redis() : cache.getStrict(k)) })],
+    ['la paire non effaçable', (cache) => ({ delStrict: async (k) => (isPair(k) ? redis() : cache.delStrict(k)) })],
+    ['l’état non effaçable', (cache) => ({ delStrict: async (k) => (isState(k) ? redis() : cache.delStrict(k)) })],
+    ['l’état effacé, réponse perdue', (cache) => ({ delStrict: async (k) => { await cache.delStrict(k); if (isState(k)) redis(); } })],
+  ];
 
-    const out = await stopBring({ ...w.deps, cache: unreadable }, AUTRE, w.bringId);
+  it.each(failures)('%s ⇒ 503, l’arrêt est annoncé une fois, et le rejeu rend 200 sans le redire', async (_cas, fail) => {
+    const w = await rung();
+
+    const out = await stopBring({ ...w.deps, cache: { ...w.cache, ...fail(w.cache) } }, AUTRE, w.bringId, 'coming');
 
     expect(out).toMatchObject({ ok: false, status: 503, code: 'BRING_UNAVAILABLE' });
-    expect(stopped(w.emits)).toEqual([]);
-    expect(w.pushes).toEqual([]);
-    // Rejeu en magasin sain : l'état n'a pas été perdu, l'arrêt retrouve le Bring et émet.
-    expect(await stopBring(w.deps, AUTRE, w.bringId)).toMatchObject({ ok: true, status: 200, data: { stopped: true } });
+    expect(stopped(w.emits)).toEqual([`user:${AUTRE}:bring:stopped`, `user:${MOI}:bring:stopped`]);
+    const pushed = w.pushes.length;
+    expect(pushed).toBeGreaterThan(0);
+
+    expect(await stopBring(w.deps, AUTRE, w.bringId)).toMatchObject({ ok: true, status: 200, data: { stopped: true, reply: 'coming' } });
     expect(stopped(w.emits)).toHaveLength(2);
+    expect(w.pushes).toHaveLength(pushed);
+    expect([...w.cache.store.keys()].some((k) => isPair(k) || isState(k))).toBe(false);
   });
 
-  it('l’état non effaçable dans le magasin partagé ⇒ 503 BRING_UNAVAILABLE, aucun bring:stopped', async () => {
+  it.each(failures)('%s, l’expéditeur annule ⇒ 503, et les deux apprennent l’arrêt', async (_cas, fail) => {
     const w = await rung();
-    const failing = { ...w.cache, delStrict: async (k: string) => {
-      if (STATE_KEY.test(k)) throw new Error('redis');
-      w.cache.store.delete(k);
-    } };
 
-    const out = await stopBring({ ...w.deps, cache: failing }, AUTRE, w.bringId);
-
-    expect(out).toMatchObject({ ok: false, status: 503, code: 'BRING_UNAVAILABLE' });
-    expect(stopped(w.emits)).toEqual([]);
-    expect(w.pushes).toEqual([]);
-    // Rejeu en magasin sain : la paire déjà partie ne fait pas perdre l'état, l'arrêt émet.
-    expect(await stopBring(w.deps, AUTRE, w.bringId)).toMatchObject({ ok: true, status: 200, data: { stopped: true } });
-    expect(stopped(w.emits)).toHaveLength(2);
+    expect(await stopBring({ ...w.deps, cache: { ...w.cache, ...fail(w.cache) } }, MOI, w.bringId)).toMatchObject({ ok: false, status: 503 });
+    expect(stopped(w.emits)).toEqual([`user:${AUTRE}:bring:stopped`, `user:${MOI}:bring:stopped`]);
   });
 
-  it('la paire non effaçable dans le magasin partagé ⇒ 503 BRING_UNAVAILABLE, aucun bring:stopped', async () => {
+  it.each(failures)('%s, le destinataire bloque ⇒ sa sonnerie s’arrête, l’échec remonte, le bloqué n’apprend rien', async (_cas, fail) => {
     const w = await rung();
-    const failing = { ...w.cache, delStrict: async (k: string) => {
-      if (k.startsWith(PAIR_PREFIX)) throw new Error('redis');
-      w.cache.store.delete(k);
-    } };
 
-    const out = await stopBring({ ...w.deps, cache: failing }, AUTRE, w.bringId);
+    await expect(stopBringsOnBlock({ ...w.deps, cache: { ...w.cache, ...fail(w.cache) } }, { blockerId: AUTRE, blockedId: MOI, scope: 'user' })).rejects.toThrow('redis');
+    expect(stopped(w.emits)).toEqual([`user:${AUTRE}:bring:stopped`]);
+    expect(w.pushes.length).toBeGreaterThan(0);
+  });
 
-    expect(out).toMatchObject({ ok: false, status: 503, code: 'BRING_UNAVAILABLE' });
-    expect(stopped(w.emits)).toEqual([]);
-    expect(w.pushes).toEqual([]);
-    // Rejeu en magasin sain : l'état est encore là (la paire part en premier), l'arrêt émet au lieu de 404.
-    expect(await stopBring(w.deps, AUTRE, w.bringId)).toMatchObject({ ok: true, status: 200, data: { stopped: true } });
+  it.each(failures)('%s, le destinataire coupe « Recevoir des Bring » ⇒ sa sonnerie s’arrête, l’échec remonte', async (_cas, fail) => {
+    const w = await rung();
+    const prisma = { ...w.deps.prisma, userPreferences: { findUnique: async () => ({ notification: { bringEnabled: false } }) } } as never;
+
+    await expect(stopBringsOnReceptionCut({ ...w.deps, prisma, cache: { ...w.cache, ...fail(w.cache) } }, AUTRE)).rejects.toThrow('redis');
+    expect(stopped(w.emits)).toEqual([`user:${AUTRE}:bring:stopped`]);
+  });
+
+  it('tout le magasin partagé tombe après la lecture de l’état ⇒ 503, et l’arrêt est annoncé', async () => {
+    const w = await rung();
+    const down = { ...w.cache,
+      getStrict: async (k: string) => (isState(k) ? w.cache.getStrict(k) : redis()),
+      setStrict: async () => redis(), delStrict: async () => redis(), swapUnlessStrict: async () => redis(),
+    };
+
+    expect(await stopBring({ ...w.deps, cache: down }, AUTRE, w.bringId)).toMatchObject({ ok: false, status: 503 });
     expect(stopped(w.emits)).toHaveLength(2);
-    expect([...w.cache.store.keys()].some((k) => k.startsWith(PAIR_PREFIX) || STATE_KEY.test(k))).toBe(false);
   });
 });
 

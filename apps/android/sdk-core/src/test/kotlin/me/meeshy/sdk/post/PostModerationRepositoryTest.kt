@@ -4,12 +4,19 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.PublicationModerationReceipt
+import me.meeshy.sdk.model.PublicationVisibilityModeration
+import me.meeshy.sdk.model.StoryVisibility
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.ContentRemovalBody
 import me.meeshy.sdk.net.api.PostApi
+import me.meeshy.sdk.net.api.PostGestureReceipt
+import me.meeshy.sdk.net.api.PostGestureRequest
 import org.junit.Test
 
 class PostModerationRepositoryTest {
@@ -67,5 +74,48 @@ class PostModerationRepositoryTest {
         )
 
         assertThat(PostModerationRepository(api).makePrivate("p1", "u1", "hors sujet")).isEqualTo(NetworkResult.Success(Unit))
+    }
+
+    private fun accepted(reason: String? = null) = PublicationVisibilityModeration.Reason.Accepted(reason)
+
+    private fun receipt(visibility: String) =
+        ApiResponse(success = true, data = PostGestureReceipt(id = "p1", visibility = visibility))
+
+    @Test
+    fun `le niveau choisi se lit avant la reponse, puis l audience ecrite par la passerelle fait foi`() = runTest {
+        val answer = CompletableDeferred<ApiResponse<PostGestureReceipt>>()
+        coEvery { api.applyPostGesture("p1", PostGestureRequest("set-visibility", "CLOSE", "hors sujet")) } coAnswers { answer.await() }
+        val repository = PostModerationRepository(api)
+
+        val change = async(start = CoroutineStart.UNDISPATCHED) { repository.setVisibility("p1", StoryVisibility.CLOSE, accepted("hors sujet")) }
+        assertThat(repository.visibilities.value).containsExactly("p1", StoryVisibility.CLOSE)
+
+        answer.complete(receipt("BLOOD"))
+        assertThat(change.await()).isEqualTo(NetworkResult.Success(Unit))
+        assertThat(repository.visibilities.value).containsExactly("p1", StoryVisibility.BLOOD)
+    }
+
+    @Test
+    fun `sans raison, aucune raison ne part`() = runTest {
+        coEvery { api.applyPostGesture(any(), any()) } returns receipt("PRIVATE")
+
+        PostModerationRepository(api).setVisibility("p1", StoryVisibility.PRIVATE, accepted())
+
+        coVerify(exactly = 1) { api.applyPostGesture("p1", PostGestureRequest("set-visibility", "PRIVATE", null)) }
+    }
+
+    @Test
+    fun `un refus remet l audience d avant`() = runTest {
+        val repository = PostModerationRepository(api)
+        coEvery { api.applyPostGesture(any(), any()) } returns receipt("FRIENDS")
+        repository.setVisibility("p1", StoryVisibility.FRIENDS, accepted("spam"))
+        coEvery { api.applyPostGesture(any(), any()) } returns
+            ApiResponse(success = false, error = "no", code = "MODERATION_OUTRANKED")
+
+        assertThat(repository.setVisibility("p1", StoryVisibility.PRIVATE, accepted("spam"))).isInstanceOf(NetworkResult.Failure::class.java)
+        assertThat(repository.visibilities.value).containsExactly("p1", StoryVisibility.FRIENDS)
+
+        repository.setVisibility("p2", StoryVisibility.PRIVATE, accepted("spam"))
+        assertThat(repository.visibilities.value).doesNotContainKey("p2")
     }
 }

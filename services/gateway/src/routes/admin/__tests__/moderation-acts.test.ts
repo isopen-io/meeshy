@@ -373,6 +373,27 @@ describe("un retrait de la console prévient l'auteur (#11158)", () => {
     await app.close();
   });
 
+  it('signalement traité sur une publication DÉJÀ rendue privée en silence : l’auteur l’apprend (#26974)', async () => {
+    reportFindUnique.mockResolvedValue(report());
+    postFindMany.mockImplementation(async (args: any) => ('updatedAt' in (args.select ?? {}) ? [viewRow({ moderationHiddenAt: null })] : [postRow({ visibility: 'PRIVATE', moderationPriorVisibility: 'PUBLIC' })]));
+    const app = await buildApp('BIGBOSS');
+    expect((await act(app, { action: 'make-private' })).statusCode).toBe(200);
+    await flush();
+    expect(removedFor().map((call) => [call.userId, call.metadata])).toEqual([[AUTHOR, { contentType: 'post', contentId: POST, postId: POST, madePrivate: true }]]);
+    await app.close();
+  });
+
+  it.each([['make-private', { madePrivate: true }], ['take-offline', {}]] as const)('signalement traité par %s sur une publication DÉJÀ hors ligne : l’auteur l’apprend (#26974)', async (action, mark) => {
+    reportFindUnique.mockResolvedValue(report());
+    const hidden = { visibility: 'PRIVATE', moderationHiddenAt: new Date('2026-10-11T00:00:00Z'), moderationHiddenById: 'x', moderationPriorVisibility: 'PUBLIC' };
+    postFindMany.mockImplementation(async (args: any) => ('updatedAt' in (args.select ?? {}) ? [viewRow({})] : [postRow(hidden)]));
+    const app = await buildApp('BIGBOSS');
+    expect((await act(app, { action })).statusCode).toBe(200);
+    await flush();
+    expect(removedFor().map((call) => [call.userId, call.metadata])).toEqual([[AUTHOR, { contentType: 'post', contentId: POST, postId: POST, ...mark }]]);
+    await app.close();
+  });
+
   it('ni classer, ni un refus ne préviennent l’auteur', async () => {
     reportFindUnique.mockResolvedValue(report());
     const app = await buildApp('BIGBOSS');

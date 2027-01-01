@@ -6,25 +6,22 @@ import MeeshyUI
 /// session partagée avec la grille, ce que l'hôte sert, et où mène une recherche.
 struct RecentMediaGridBandWiring {
     let session: RecentMediaGridSession
-    /// La feuille est agrandie : la bande paraît même hors sélection.
+    /// La feuille est agrandie : la bande paraît.
     var expanded: Bool
-    var offersKernel: Bool
-    /// L'hôte sait envoyer : « Envoyer (n) » existe ; sinon il est ABSENT.
-    var sendsSelection: Bool
     var onSearch: (RecentMediaSearchMatch) -> Void
     var collections: [ComposerGalleryCollection]
 }
 
 /// **La bande de la Galerie**, juste au-dessus des puces de filtre (directive porteur, #25154) :
 /// `[ (−) [ ] (+) ]` la densité et son retour à la taille d'origine, à gauche ; le champ de recherche
-/// (« mai 2025 », « vidéos », un album) ; puis, en sélection, `[ Envoyer (n) | ⌄ ]` à sa droite, le chevron du
-/// bouton portant les autres actions (Kernel, annuler). **Toujours UNE rangée** (#26511) : en sélection la densité
-/// cède sa place (le pincement la garde), et un mot trop long se réduit à son glyphe et au compte.
+/// (« mai 2025 », « vidéos », un album). Elle n'a PAS d'envoi à elle : toucher un média le joint, et l'envoi est celui
+/// de la barre. Quand la barre s'est retirée, la bande porte le sien, à droite. **Toujours UNE rangée** (#26511) : la
+/// densité cède alors sa place (le pincement la garde).
 struct RecentMediaGridBand: View {
     let wiring: RecentMediaGridBandWiring
     @ObservedObject var session: RecentMediaGridSession
     let tint: Color
-    /// L'envoi de l'hôte quand sa barre s'est retirée ; une sélection en cours passe devant lui.
+    /// L'envoi de l'hôte quand sa barre s'est retirée.
     let verb: MeeshyAddPanelVerb?
 
     @FocusState private var searchFocused: Bool
@@ -36,15 +33,10 @@ struct RecentMediaGridBand: View {
         self.verb = verb
     }
 
-    private var options: RecentMediaSelectionOptions {
-        .of(count: session.selection.count, offersKernel: wiring.offersKernel,
-            offersSend: wiring.sendsSelection, isBusy: session.isBusy)
-    }
-
     var body: some View {
-        if RecentMediaBandLaw.shows(selectionActive: session.selection.isActive, expanded: wiring.expanded || searchFocused) {
+        if RecentMediaBandLaw.shows(expanded: wiring.expanded || searchFocused) {
             HStack(spacing: MeeshySpacing.sm) {
-                if RecentMediaBandLaw.showsDensity(selectionActive: session.selection.isActive, hasVerb: verb != nil) {
+                if RecentMediaBandLaw.showsDensity(hasVerb: verb != nil) {
                     RecentMediaDensityControl(session: session)
                 }
                 search
@@ -60,15 +52,10 @@ struct RecentMediaGridBand: View {
         }
     }
 
-    /// À droite de la recherche : les actions de la sélection, sinon l'envoi de l'hôte.
+    /// À droite de la recherche : l'envoi de l'hôte.
     @ViewBuilder
     private var trailing: some View {
-        if session.selection.isActive {
-            ViewThatFits(in: .horizontal) {
-                selectionControls(compact: false)
-                selectionControls(compact: true)
-            }
-        } else if let verb {
+        if let verb {
             MeeshyButton(verb.title, kind: .primary, size: .s36, tint: tint, action: verb.perform)
                 .disabled(!verb.isEnabled)
                 .accessibilityIdentifier(verb.identifier ?? "")
@@ -104,82 +91,6 @@ struct RecentMediaGridBand: View {
         .padding(.horizontal, MeeshySpacing.sm)
         .frame(minWidth: 120, maxWidth: .infinity, minHeight: 44)
         .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
-    }
-
-    private func menuEntry(_ option: RecentMediaSelectionOption) -> some View {
-        Button(role: option == .cancel ? .destructive : nil) { ask(option) } label: {
-            Label(title(option), systemImage: symbol(option))
-        }
-        .disabled(!options.isEnabled(option))
-    }
-
-    /// `[ Envoyer (n) | ⌄ ]` : le bouton envoie, son chevron porte les autres actions. Un seul bouton, deux zones.
-    private func selectionControls(compact: Bool) -> some View {
-        HStack(spacing: 0) {
-            Button { ask(options.primary) } label: {
-                HStack(spacing: MeeshySpacing.xs) {
-                    if session.isBusy { ProgressView().tint(.white).scaleEffect(0.7) }
-                    if compact, !session.isBusy { Image(systemName: symbol(options.primary)) }
-                    Text(compact ? session.selection.count.formatted() : title(options.primary))
-                        .lineLimit(1)
-                }
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .bold))
-                .padding(.leading, MeeshySpacing.md)
-                .padding(.trailing, MeeshySpacing.sm)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!options.isEnabled(options.primary))
-            .accessibilityLabel(title(options.primary))
-            .accessibilityIdentifier("composer.gallery.selection.primary")
-            Rectangle()
-                .fill(Color.white.opacity(0.35))
-                .frame(width: 1, height: 22)
-                .accessibilityHidden(true)
-            Menu {
-                // Candidat de `ViewThatFits` : les entrées se construisent dans le `body` et le `ForEach` ne fait que
-                // les relire (`asyncRenderRowContent`), sans quoi iOS 26 l'appellerait sur le rendu asynchrone (#25173).
-                ForEach(options.options.filter { $0 != options.primary }.map { AsyncRenderRow(id: $0, content: menuEntry($0)) },
-                        content: asyncRenderRowContent)
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .bold))
-                    .modifier(DiscGlyphScale())
-                    .frame(width: 40, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(String(localized: "composer.gallery.selection.options", defaultValue: "\(session.selection.count) sélectionnés, options", bundle: .main))
-            .accessibilityIdentifier("composer.gallery.selection.more")
-        }
-        .foregroundStyle(Color.white)
-        .background(Capsule().fill(tint))
-        .meeshyGlass(in: Capsule(), tint: tint, isInteractive: true)
-        .opacity(options.isEnabled(options.primary) ? 1 : 0.5)
-    }
-
-    private func ask(_ option: RecentMediaSelectionOption) {
-        searchFocused = false
-        session.ask(option)
-    }
-
-    private func title(_ option: RecentMediaSelectionOption) -> String {
-        let count = session.selection.count
-        switch option {
-        case .send: return String(localized: "composer.gallery.sendSelected", defaultValue: "Envoyer (\(count))", bundle: .main)
-        case .add: return String(localized: "composer.recent.addSelected", defaultValue: "Ajouter (\(count))", bundle: .main)
-        case .kernel: return String(localized: "composer.gallery.keepInKernel", defaultValue: "Ajouter au Kernel", bundle: .main)
-        case .cancel: return String(localized: "composer.a11y.cancelSelection", defaultValue: "Annuler la sélection", bundle: .main)
-        }
-    }
-
-    private func symbol(_ option: RecentMediaSelectionOption) -> String {
-        switch option {
-        case .send: return "paperplane.fill"
-        case .add: return "plus.circle.fill"
-        case .kernel: return MessageActionVerb.keepInKernel.symbol
-        case .cancel: return "xmark.circle"
-        }
     }
 }
 
@@ -251,12 +162,10 @@ extension RecentMediaGridBandWiring {
     /// **Où mène une recherche** : une puce fixe, une collection, ou une
     /// période où la grille saute — par le même choix que le doigt fait.
     @MainActor
-    static func bar(session: RecentMediaGridSession, expanded: Bool, sendsSelection: Bool,
+    static func bar(session: RecentMediaGridSession, expanded: Bool,
                     collections: [ComposerGalleryCollection],
                     selection: Binding<ComposerDrawerSelection>) -> RecentMediaGridBandWiring {
-        let offersKernel = KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
-        return RecentMediaGridBandWiring(session: session, expanded: expanded, offersKernel: offersKernel,
-                                  sendsSelection: sendsSelection, onSearch: { match in
+        RecentMediaGridBandWiring(session: session, expanded: expanded, onSearch: { match in
             switch match {
             case .filter(let filter):
                 selection.wrappedValue.chooseMediaFilter(filter)

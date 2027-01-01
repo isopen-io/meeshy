@@ -65,6 +65,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private var pageSize = Int.max
     private var turns = 0
     private var alertPosition: Bool?
+    /// Le droit d'exporter (#26949) ; `nil` : une passerelle plus ancienne, qui n'en dit rien.
+    private var mayExport: Bool? = true
     private var attempts: [[String: Any]] = []
     private var isCreated: Bool
     private let givesObjectIds: Bool
@@ -174,6 +176,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
             (copies, ownWrapped) = ([:], [:])
         }
     }
+
+    func serveExport(_ allowed: Bool?) { lock.withLock { mayExport = allowed } }
 
     /// Une passerelle qui sait mettre la position dans ses alertes.
     func serveAlertPosition(_ enabled: Bool) { lock.withLock { alertPosition = enabled } }
@@ -323,7 +327,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
         let unconverted = stored.filter { $0.state == "DEPOSITED" && $0.depositKeyId != nil }.count
         let plan = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: ledger.failures)
         return """
-        {"state":"ACTIVE",\(alertPosition.map { "\"alertPosition\":\($0)," } ?? "")"vaultId":"\(vaultId)","epoch":\(epoch),"ready":true,\(tries),
+        {"state":"ACTIVE",\(mayExport.map { "\"mayExport\":\($0)," } ?? "")\(alertPosition.map { "\"alertPosition\":\($0)," } ?? "")"vaultId":"\(vaultId)","epoch":\(epoch),"ready":true,\(tries),
          "nextConsequence":"\(plan.consequence.rawValue)","nextPauseMs":\(plan.lockFor * 1_000),"supportedFolders":[\(supported)],
          "folders":[{"folder":"KEPT","ready":\(wrappedKeptKey != nil),"itemCount":\(count(in: "KEPT"))}\(separated)],
          "categories":[\(categories.joined(separator: ","))],

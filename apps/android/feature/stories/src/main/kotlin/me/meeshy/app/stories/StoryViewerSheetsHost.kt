@@ -20,10 +20,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import me.meeshy.app.feed.PostCommentsViewModel
+import me.meeshy.app.feed.PublicationVisibilitySheet
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.story.StoryReplyRules
 import me.meeshy.ui.component.ReactionCategorySheet
+import me.meeshy.ui.component.presentation.MeeshySheetPresence
 import me.meeshy.ui.theme.MeeshyPalette
 
 /**
@@ -44,12 +46,14 @@ internal class StoryViewerChromeState {
     var showReportDialog by mutableStateOf(false)
     var showDeleteDialog by mutableStateOf(false)
     var showRemoveDialog by mutableStateOf(false)
+    /** « Visibilité… » (#26974) : le niveau puis la raison. */
+    var showVisibility by mutableStateOf(false)
     /** La légende dépliée et la transcription demandée : la story boucle, la scène s'efface (iOS `isCaptionExpanded`). */
     var captionExpanded by mutableStateOf(false)
     var transcript by mutableStateOf(StoryTranscriptState())
 
     val sheetOpen: Boolean get() = showViewers || showComments || showReply || showSendTo
-    val dialogOpen: Boolean get() = showReportDialog || showDeleteDialog || showRemoveDialog
+    val dialogOpen: Boolean get() = showReportDialog || showDeleteDialog || showRemoveDialog || showVisibility
 }
 
 @Composable
@@ -82,6 +86,17 @@ internal fun StoryViewerSheetsHost(
             onConfirm = { reason ->
                 chrome.showRemoveDialog = false
                 viewModel.removeCurrentStory(reason)
+            },
+        )
+    }
+    MeeshySheetPresence(Unit.takeIf { chrome.showVisibility }) {
+        PublicationVisibilitySheet(
+            visibility = state.visibility,
+            viewerRole = viewModel.viewerRole,
+            onDismiss = { chrome.showVisibility = false },
+            onAccept = { level, reason ->
+                chrome.showVisibility = false
+                viewModel.changeCurrentStoryVisibility(level, reason)
             },
         )
     }

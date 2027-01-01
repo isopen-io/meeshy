@@ -80,6 +80,15 @@ extension UniversalComposerBar {
     // MARK: - Send Logic
     // ========================================================================
 
+    /// **Une pièce touchée part avec le message.** Tant qu'il s'en prépare, l'envoi attend puis reprend seul ; un second
+    /// toucher n'en lance pas un autre. Modifier un message n'attend rien : il n'emporte pas la zone.
+    func holdsForPieces() -> Bool {
+        let coming = ComposerPiecesOnTheWay(grid: recentMediaHolder.grid, host: hostPreparations)
+        let verdict = oneLine.piecesWait.ask(isPreparing: !isEditMode && coming.isPending)
+        if verdict == .waits { coming.whenArrived { oneLine.piecesWait.end(); handleSend() } }
+        return verdict != .sends
+    }
+
     func handleSend() {
         guard !characterBudget.blocksSend else { return HapticFeedback.error() } // #22490 : la frappe continue, rien ne part
         // Pendant une prise, Envoyer (ou Retour) emporte l'audio, les images et le texte ENSEMBLE (I8).
@@ -87,7 +96,7 @@ extension UniversalComposerBar {
         guard !effectiveIsRecording else {
             return ComposerVoiceBandLaw.outlasts(duration: effectiveDuration) ? sendRecording() : HapticFeedback.error()
         }
-        guard !holdsForLanguage() else { return }
+        guard !holdsForPieces(), !holdsForLanguage() else { return }
         onAnyInteraction?()
         RecentEmojiStore.record(RecentEmojiHistory.emojis(in: text))
         wand.record()

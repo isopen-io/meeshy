@@ -77,7 +77,8 @@ fun FeedScreen(
     autoplayHost: FeedAutoplayViewModel = hiltViewModel(),
     unsent: UnsentPublicationsViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val served by viewModel.state.collectAsStateWithLifecycle()
+    val state = served.copy(posts = rememberVisiblePosts(served.posts))
     val pendingCards by unsent.cards.collectAsStateWithLifecycle()
     val pending = pendingCards.orEmpty()
     val snackbar = remember { SnackbarHostState() }

@@ -70,6 +70,7 @@ import { CANCELLED, NOT_ALLOWED, NOT_FOUND, QUOTA, UNAVAILABLE, judge, reception
 import { buildBringRingPushes, buildBringStoppedPushes } from './bringPush';
 import { rememberLinkable } from './bringSendLink';
 import { markOf, takeSilenceMark, type TakenSilence } from './bringSilenceMark';
+import { failureOf, rememberStop, replayedStop } from './bringStopTrace';
 
 export type BringDb = BringLawDeps['prisma'] & Pick<PrismaClient, 'conversation' | 'participant'>;
 
@@ -180,7 +181,6 @@ const phaseKey = (bringId: string) => `bring:phase:${bringId}`;
 const silenceKey = (bringId: string) => `bring:silence:${bringId}`;
 /** Le Bring que cet expéditeur croit en vol vers ce destinataire (#24869), tant que la fenêtre de sonnerie court. */
 const silentPairKey = (fromUserId: string, toUserId: string) => `bring:silence:pair:${fromUserId}:${toUserId}`;
-const endedKey = (bringId: string) => `bring:ended:${bringId}`;
 const PHASE_WAITING = 'attente';
 const PHASE_RUNG = 'sonne';
 const PHASE_STOPPED = 'stoppe';
@@ -188,6 +188,10 @@ const PHASE_STOPPED = 'stoppe';
 const PHASE_SILENCED = 'stoppe-tu';
 /** La première décision reste écrite (#24876) : un arrêt qui perd ne la réécrit pas pour le suivant. */
 const DECIDED_PHASES: readonly string[] = [PHASE_STOPPED, PHASE_SILENCED];
+/** Un second appui pendant « en attente » attend au plus trois pauses (#14468) : la paire, posée avant le décompte, ne prouve pas encore la sonnerie. */
+const PENDING_POLL_MS = 100;
+const PENDING_POLL_ATTEMPTS = 3;
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const quotaKeyOf = (fromUserId: string, toUserId: string, day: string) => `${fromUserId}:${toUserId}:${day}`;
@@ -383,12 +387,60 @@ async function stoppedBeforeRinging(deps: BringDeps, bringId: string): Promise<b
 }
 
 /**
+ * Le second appui d'une paire déjà réclamée (#14468) : la paire porte l'état avant le décompte et le
+ * rejugement, donc elle ne prouve pas la sonnerie. La phase fait foi — « sonne » rend LE MÊME (200),
+ * « en attente » attend au plus 3 × 100 ms puis relit paire et phase ; paire disparue et phase absente
+ * (retrait du premier) relancent un envoi rejugé, tout le reste ferme en 503. Un Bring sans `phased`
+ * (passerelle d'avant la phase) rend LE MÊME aussitôt, comme avant.
+ */
+async function duplicateBring(deps: BringDeps, fromUserId: string, toUserId: string, message?: BringMessage): Promise<BringOutcome<BringSent>> {
+  const readPair = async (): Promise<BringState | null | undefined> => {
+    try {
+      return parseState(await deps.cache.getStrict(pairKey(fromUserId, toUserId)));
+    } catch {
+      return undefined;
+    }
+  };
+  const readPhase = async (bringId: string): Promise<string | null | undefined> => {
+    try {
+      return await deps.cache.getStrict(phaseKey(bringId));
+    } catch {
+      return undefined;
+    }
+  };
+  let current = await readPair();
+  if (current === undefined || current === null) return UNAVAILABLE;
+  if (current.phased !== true) return sameBring(deps, current);
+  for (let attempt = 0; attempt <= PENDING_POLL_ATTEMPTS; attempt++) {
+    const phase = await readPhase(current.bringId);
+    if (phase === undefined) return UNAVAILABLE;
+    if (phase === PHASE_RUNG) {
+      const fresh = await readPair();
+      return fresh !== undefined && fresh !== null && fresh.bringId === current.bringId ? sameBring(deps, fresh) : UNAVAILABLE;
+    }
+    if (phase !== PHASE_WAITING) {
+      if (phase !== null) return UNAVAILABLE;
+      return (await readPair()) === null ? sendBring(deps, fromUserId, toUserId, message) : UNAVAILABLE;
+    }
+    if (attempt === PENDING_POLL_ATTEMPTS) return UNAVAILABLE;
+    await pause(PENDING_POLL_MS);
+    const fresh = await readPair();
+    if (fresh === undefined) return UNAVAILABLE;
+    if (fresh !== null) {
+      if (fresh.phased !== true) return sameBring(deps, fresh);
+      current = fresh;
+    }
+  }
+  return UNAVAILABLE;
+}
+
+/**
  * Envoyer. L'ordre est la garantie :
  *
  * 1. juger, puis écrire la phase « en attente » (#23346) — un magasin partagé muet refuse ;
  * 2. poser l'index de paire AVEC l'état entier, d'un seul `SET NX` que Redis seul arbitre
- *    (un magasin muet refuse) : un second appui concurrent lit le Bring complet et rend
- *    LE MÊME (200), jamais un 503 ;
+ *    (un magasin muet refuse) : un second appui concurrent ne répond pas sur cet état provisoire —
+ *    il lit la phase et attend au plus 3 × 100 ms (#14468) ;
  * 3. décompter (un refus ou un compteur injoignable efface l'index) ;
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
@@ -426,13 +478,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
   if (claimed !== true) {
     await deps.cache.del(phaseKey(state.bringId));
     if (claimed === 'mute') return UNAVAILABLE;
-    let ringing: BringState | null;
-    try {
-      ringing = await inFlightStrict(deps, fromUserId, toUserId);
-    } catch {
-      return UNAVAILABLE;
-    }
-    return ringing ? sameBring(deps, ringing) : UNAVAILABLE;
+    return duplicateBring(deps, fromUserId, toUserId, message);
   }
 
   try {
@@ -571,23 +617,34 @@ async function swapToStopped(deps: BringDeps, state: BringState, phase: string):
  * Rend la réponse RETENUE (#26042) : celle de l'arrêt qui a gagné, une seule fois. Elle n'est DITE que si la loi de la
  * paire est toujours ouverte, et son identifiant ne quitte pas cette fonction si le serveur ne doit pas l'apprendre.
  */
-async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }, answer?: AdmittedReply): Promise<{ readonly rang: boolean; readonly reply?: BringStopReply }> {
+async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }, answer?: AdmittedReply): Promise<Settled> {
   const silencing = audience !== 'both' && audience.blockerId !== state.fromUserId;
   const silence = silencing ? silenceSeconds(deps, state) : 0;
   if (silence > 0) await keepSenderInSilence(deps, state, silence);
   if (silence > 0) await holdSilentPairOnce(deps, state, silence);
-  // La paire part AVANT l'état : si sa lecture ou son effacement échoue, l'état reste en place et un rejeu
-  // retrouve le Bring au lieu de retomber sur le silence / la trace d'arrêt et de rendre 404 sans jamais
-  // émettre `bring:stopped`. L'état, effacé en dernier, n'est donc perdu qu'après la paire.
-  if ((await inFlightStrict(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
-    await deps.cache.delStrict(pairKey(state.fromUserId, state.toUserId));
-  }
-  await deps.cache.delStrict(stateKey(state.bringId));
+  const pairFailure = await failureOf(async () => {
+    if ((await inFlightStrict(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) await deps.cache.delStrict(pairKey(state.fromUserId, state.toUserId));
+  });
   const verdict = await mayHaveRungBeforeStop(deps, state, audience, silencing);
   await settleSilence(deps, state, { reason, audience, silence, verdict });
   await deps.cache.del(rangKey(state.bringId));
   await deps.recipients.unpin(state.toUserId, state.fromUserId, state.bringId).catch((error: unknown) => deps.report('Bring pin not removed', error));
-  if (!verdict.rang) return { rang: false };
+  const settled = verdict.rang ? await announceStop(deps, state, { reason, audience, answer }) : { rang: false };
+  // L'état part en DERNIER, une fois l'arrêt annoncé et sa trace écrite (#14470) : un effacement en panne ne retient
+  // jamais l'annonce, et un rejeu retrouve l'état — ou la trace, quand le `DEL` a pris et que sa réponse s'est perdue.
+  if (pairFailure) throw pairFailure.error;
+  await deps.cache.delStrict(stateKey(state.bringId));
+  if (verdict.unsealed === undefined) return settled;
+  if (audience !== 'both') throw verdict.unsealed;
+  deps.report('Bring stop not sealed', verdict.unsealed);
+  return settled;
+}
+
+type Settled = { readonly rang: boolean; readonly reply?: BringStopReply };
+type StopAnnouncement = { readonly reason: BringStopReason; readonly audience: 'both' | { readonly blockerId: string }; readonly answer?: AdmittedReply };
+
+/** Dit l'arrêt d'un Bring qui a sonné — socket, pushes, phrase — et en garde la trace pour le destinataire qui le rejoue. */
+async function announceStop(deps: BringDeps, state: BringState, { reason, audience, answer }: StopAnnouncement): Promise<Settled> {
 
   const admission = await answer?.admission;
   const kept = admission?.learnable ? { reply: answer.reply } : {};
@@ -599,11 +656,8 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   rooms.forEach((userId) => safely(() => deps.io?.to(ROOMS.user(userId)).emit(SERVER_EVENTS.BRING_STOPPED, stopped)));
   dispatch(deps, buildBringStoppedPushes({ bringId: state.bringId, toUserId: state.toUserId, reason, ...replied, language: await stopLanguage(deps, state.toUserId) }));
   if (admission?.allowed) say(deps, { bringId: state.bringId, direction: 'reply', phrase: replied.reply, fromUserId: state.fromUserId, toUserId: state.toUserId });
-  const settled = { rang: true, ...kept };
-  if (verdict.unsealed === undefined) return settled;
-  if (audience !== 'both') throw verdict.unsealed;
-  deps.report('Bring stop not sealed', verdict.unsealed);
-  return settled;
+  if (audience === 'both' && reason === 'recipient') await rememberStop(deps, state, kept);
+  return { rang: true, ...kept };
 }
 
 /** La loi de la paire ET le régime de sa conversation, relus à la réponse ; une lecture en panne ferme. */
@@ -870,32 +924,13 @@ export async function stopBring(deps: BringDeps, actorId: string, bringId: strin
       return { ok: true, status: 200, data: { bringId, stopped: true } };
     }
     const { rang, ...kept } = await settle(deps, state, 'recipient', 'both', reply && { reply, admission: admitReply(deps, state) });
-    if (rang) await rememberStop(deps, state, kept);
-    return { ok: true, status: 200, data: { bringId, stopped: true, ...kept } };
-  } catch {
+    // Déjà décidé : l'arrêt précédent a pu l'annoncer puis échouer à tout effacer ; sa trace rend la même réponse.
+    const replayed = rang ? null : await replayedStop(deps, actorId, bringId);
+    return replayed?.ok ? replayed : { ok: true, status: 200, data: { bringId, stopped: true, ...kept } };
+  } catch (error) {
+    deps.report('Bring stop incomplete', error);
     return UNAVAILABLE;
   }
-}
-
-/** L'arrêt du destinataire, gardé le temps d'une sonnerie : sa réponse HTTP a pu se perdre, et l'app le rejoue. */
-type StoppedTrace = { readonly toUserId: string; readonly reply?: BringStopReply };
-
-async function rememberStop(deps: BringDeps, { bringId, toUserId }: BringState, kept: { readonly reply?: BringStopReply }): Promise<void> {
-  const trace: StoppedTrace = { toUserId, ...kept };
-  await deps.cache.setStrict(endedKey(bringId), JSON.stringify(trace), WINDOW_SECONDS).catch((error: unknown) => deps.report('Bring stop not remembered', error));
-}
-
-/** Le même succès au même destinataire, sans rien écrire ni annoncer une seconde fois ; à tout autre, 404. */
-async function replayedStop(deps: BringDeps, actorId: string, bringId: string): Promise<BringOutcome<{ bringId: string; stopped: true; reply?: BringStopReply }>> {
-  let raw: string | null;
-  try {
-    raw = await deps.cache.getStrict(endedKey(bringId));
-  } catch {
-    return UNAVAILABLE;
-  }
-  const trace = raw === null ? null : (JSON.parse(raw) as StoppedTrace);
-  if (trace?.toUserId !== actorId) return NOT_FOUND;
-  return { ok: true, status: 200, data: { bringId, stopped: true, ...(trace.reply ? { reply: trace.reply } : {}) } };
 }
 
 /**

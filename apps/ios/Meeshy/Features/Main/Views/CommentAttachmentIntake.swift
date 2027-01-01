@@ -65,6 +65,8 @@ nonisolated struct CommentLibraryLink: Equatable {
         RecentMediaAttachmentLink.attachedAssetIds(links: links, liveAttachmentIds: liveAttachmentIds)
     }
 
+    func pieceIds(ofAsset assetId: String) -> [String] { links.filter { $0.value == assetId }.map(\.key) }
+
     mutating func link(_ assetId: String, to attachmentId: String, liveAttachmentIds: [String]) {
         links = RecentMediaAttachmentLink.linking(assetId, to: attachmentId, in: links,
                                                   liveAttachmentIds: liveAttachmentIds)

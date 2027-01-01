@@ -83,22 +83,17 @@ final class ComposerDrawerAfterPickTests: XCTestCase {
     /// **Une bande des récents, pas deux** (revue de #22444). La Galerie montait
     /// une seconde `RecentMediaStrip` sur le MÊME modèle : la page qui sortait
     /// suspendait la photothèque (`model.suspend()` à sa disparition) pendant
-    /// que l'autre la montrait, et chaque bande tenait SA sélection — trois
-    /// photos choisies dans Récents, puis la Galerie, et tout repartait de zéro
-    /// (loi 4 : la sélection se cumule entre onglets). La bande n'est montée que
-    /// par Récents ; la Galerie ouvre la photothèque par le point unique, la
-    /// sélection des récents comprise, comme la tuile « + ». La
-    /// Galerie a UN relais : la sélection ne se compose
-    /// qu’à un endroit, et la photothèque garde ses deux appelants dans la
+    /// que l'autre la montrait. La bande n'est montée que par Récents ; la Galerie
+    /// ouvre la photothèque par le point unique, comme la tuile « + ». Toucher un
+    /// média le joint : il n'y a plus de sélection à porter, et la photothèque garde ses deux appelants dans la
     /// barre (`ComposerPanelHandleLawTests`).
-    func test_theRecentStrip_isMountedByRecentsOnly_andTheGalleryCarriesItsSelection() throws {
+    func test_theRecentStrip_isMountedByRecentsOnly_andNothingWaitsForAValidation() throws {
         let code = try attachmentsCode()
         XCTAssertEqual(occurrences(of: "RecentMediaStrip(", in: code), 1, "une seule bande construite")
         XCTAssertEqual(occurrences(of: "recentMediaPage", in: code), 2, "déclarée une fois, montée par Récents seul")
-        XCTAssertEqual(occurrences(of: "openFullPhotoLibrary(preselecting: recentStripSelectionIds)", in: code), 1,
-                       "un seul relais reprend la sélection des récents")
-        XCTAssertEqual(occurrences(of: "{ openFullPhotoLibraryKeepingRecentSelection() }", in: code), 1,
-                       "la Galerie passe par ce relais ; la poignée ne fait plus que porter le panneau (#22694)")
+        XCTAssertEqual(occurrences(of: "{ openFullPhotoLibrary(preselecting: []) }", in: code), 1,
+                       "la Galerie passe par le point unique : ce qui est joint y est déjà coché par l'hôte")
+        XCTAssertFalse(code.contains("sendRecentSelection"), "un seul envoi : celui de la barre")
     }
 }
 

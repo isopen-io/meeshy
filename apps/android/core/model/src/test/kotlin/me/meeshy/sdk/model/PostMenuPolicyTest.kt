@@ -15,10 +15,11 @@ class PostMenuPolicyTest {
         open: Boolean = false,
         editable: Boolean = false,
         location: Boolean = false,
+        visibility: String? = null,
     ) = PostMenuPolicy.entries(
         PostMenuContext(
             isAuthor = isAuthor, viewerRole = role, postType = type, hasText = hasText, isBookmarked = bookmarked,
-            hasSaveableMedia = media, canOpen = open, editable = editable, hasLocation = location,
+            hasSaveableMedia = media, canOpen = open, editable = editable, hasLocation = location, visibility = visibility,
         ),
     )
 
@@ -58,11 +59,27 @@ class PostMenuPolicyTest {
     }
 
     @Test
-    fun `the viewers list is offered to ADMIN and BIGBOSS only, even on someone else's post`() {
+    fun `the viewers list is offered to MODERATOR and above, even on someone else's post`() {
         assertThat(entries(role = "ADMIN")).contains(PostMenuEntry.ViewViewers)
         assertThat(entries(role = "bigboss")).contains(PostMenuEntry.ViewViewers)
-        assertThat(entries(role = "MODERATOR")).doesNotContain(PostMenuEntry.ViewViewers)
+        assertThat(entries(role = "MODERATOR")).contains(PostMenuEntry.ViewViewers)
+        assertThat(entries(role = "ANALYST")).doesNotContain(PostMenuEntry.ViewViewers)
         assertThat(entries(isAuthor = true, role = "USER")).doesNotContain(PostMenuEntry.ViewViewers)
+        assertThat(entries(isAuthor = true, role = "BIGBOSS")).doesNotContain(PostMenuEntry.ViewViewers)
+    }
+
+    @Test
+    fun `the moderation section carries report, views and visibility, in that order and last`() {
+        assertThat(entries(role = "MODERATOR", visibility = "PUBLIC", location = true).takeLast(3))
+            .containsExactly(PostMenuEntry.Report, PostMenuEntry.ViewViewers, PostMenuEntry.ChangeVisibility).inOrder()
+    }
+
+    @Test
+    fun `visibility disappears when nothing narrower exists, on my own post and below MODERATOR`() {
+        assertThat(entries(role = "ADMIN", visibility = "PRIVATE")).doesNotContain(PostMenuEntry.ChangeVisibility)
+        assertThat(entries(role = "ADMIN", visibility = null)).doesNotContain(PostMenuEntry.ChangeVisibility)
+        assertThat(entries(isAuthor = true, role = "ADMIN", visibility = "PUBLIC")).doesNotContain(PostMenuEntry.ChangeVisibility)
+        assertThat(entries(role = "ANALYST", visibility = "PUBLIC")).doesNotContain(PostMenuEntry.ChangeVisibility)
     }
 
     @Test

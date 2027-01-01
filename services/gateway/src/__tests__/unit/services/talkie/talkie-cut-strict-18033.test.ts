@@ -117,3 +117,92 @@ describe('la coupure du talkie sur le vrai CacheStore (#18033)', () => {
     await store.close();
   });
 });
+
+describe('#14491 — la coupure se lit sans repli mémoire, même disjoncteur fermé', () => {
+  beforeEach(() => {
+    redisSet.mockReset();
+    redisGet.mockReset();
+  });
+
+  it('disjoncteur fermé et un échec Redis : requireShared LÈVE au lieu de se replier en mémoire', async () => {
+    redisGet.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    const store = new RedisCacheStore('redis://localhost:6379');
+
+    expect(store.isAvailable()).toBe(true);
+    await expect(readTalkieCut(store, 'b', 'a', { requireShared: true })).rejects.toThrow();
+    expect(redisGet.mock.calls).toHaveLength(1);
+    // Un seul échec ne suffit pas à ouvrir le disjoncteur : la garde isAvailable() seule ne peut pas expliquer le rejet.
+    expect(store.isAvailable()).toBe(true);
+    await store.close();
+  });
+
+  it('le même échec sans requireShared rend null : le repli mémoire non strict est inchangé', async () => {
+    redisGet.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    const store = new RedisCacheStore('redis://localhost:6379');
+
+    await expect(readTalkieCut(store, 'b', 'a', { requireShared: false })).resolves.toBeNull();
+    await store.close();
+  });
+
+  it('sans requireShared, un échec Redis voit encore la copie mémoire d’une écriture strict échouée', async () => {
+    redisSet.mockRejectedValue(new Error('ECONNREFUSED'));
+    const store = new RedisCacheStore('redis://localhost:6379');
+
+    await expect(cutTalkiesOnBlock(depsOn(store), { blockerId: 'a', blockedId: 'b', scope: 'talkie' })).rejects.toThrow();
+    redisGet.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+
+    await expect(readTalkieCut(store, 'b', 'a', { requireShared: false })).resolves.toBe(AT);
+    await store.close();
+  });
+
+  it('Redis répond : l’instant est rendu, sous la clé en minuscules', async () => {
+    redisGet.mockResolvedValueOnce(String(AT));
+    const store = new RedisCacheStore('redis://localhost:6379');
+
+    await expect(readTalkieCut(store, 'B', 'A', { requireShared: true })).resolves.toBe(AT);
+    expect(redisGet).toHaveBeenCalledWith('talkie:cut:b:a');
+    await store.close();
+  });
+
+  it('Redis répond une valeur non numérique : null, sans lever', async () => {
+    redisGet.mockResolvedValueOnce('pas-un-instant');
+    const store = new RedisCacheStore('redis://localhost:6379');
+
+    await expect(readTalkieCut(store, 'b', 'a', { requireShared: true })).resolves.toBeNull();
+    await store.close();
+  });
+
+  it('Redis répond absent : null, sans lever', async () => {
+    redisGet.mockResolvedValueOnce(null);
+    const store = new RedisCacheStore('redis://localhost:6379');
+
+    await expect(readTalkieCut(store, 'b', 'a', { requireShared: true })).resolves.toBeNull();
+    await store.close();
+  });
+
+  it('Redis répond absent mais la copie mémoire d’une écriture strict échouée reste visible en requireShared', async () => {
+    redisSet.mockRejectedValue(new Error('ECONNREFUSED'));
+    const store = new RedisCacheStore('redis://localhost:6379');
+
+    await expect(cutTalkiesOnBlock(depsOn(store), { blockerId: 'a', blockedId: 'b', scope: 'talkie' })).rejects.toThrow();
+    redisGet.mockResolvedValueOnce(null);
+
+    await expect(readTalkieCut(store, 'b', 'a', { requireShared: true })).resolves.toBe(AT);
+    await store.close();
+  });
+
+  it('trois échecs ouvrent le disjoncteur : chaque lecture lève, puis la suivante ne demande plus à Redis', async () => {
+    redisGet.mockRejectedValue(new Error('ECONNREFUSED'));
+    const store = new RedisCacheStore('redis://localhost:6379');
+
+    for (let i = 0; i < 3; i += 1) {
+      await expect(readTalkieCut(store, 'b', 'a', { requireShared: true })).rejects.toThrow();
+    }
+    expect(store.isAvailable()).toBe(false);
+    expect(redisGet.mock.calls).toHaveLength(3);
+
+    await expect(readTalkieCut(store, 'b', 'a', { requireShared: true })).rejects.toThrow();
+    expect(redisGet.mock.calls).toHaveLength(3);
+    await store.close();
+  });
+});

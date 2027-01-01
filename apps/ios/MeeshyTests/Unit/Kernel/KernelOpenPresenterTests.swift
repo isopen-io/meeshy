@@ -51,6 +51,32 @@ final class KernelOpenPresenterTests: XCTestCase {
         XCTAssertFalse(interruption.isActive, "la story repart une fois le Kernel refermé")
     }
 
+    /// Un appui long sur « Chats protégés » : plein écran, refermé par « < » ou par le bord.
+    func test_fullScreen_coversTheList_andClosesLikeTheSheet() async throws {
+        let root = UIViewController(), interruption = PlaybackInterruption()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        let sut = KernelOpenPresenter(interruption: interruption, top: { root })
+
+        sut.open(as: .fullScreen) { Text(verbatim: "Kernel") }
+        try await wait { root.presentedViewController?.viewIfLoaded?.window != nil && root.presentedViewController?.isBeingPresented == false }
+        let kernel = try XCTUnwrap(root.presentedViewController)
+        XCTAssertEqual(kernel.modalPresentationStyle, .fullScreen)
+        XCTAssertTrue(kernel.view.gestureRecognizers?.contains { $0 is UIScreenEdgePanGestureRecognizer } ?? false)
+
+        sut.close()
+        try await wait { root.presentedViewController == nil && !interruption.isActive }
+        XCTAssertNil(root.presentedViewController)
+        XCTAssertFalse(interruption.isActive)
+    }
+
+    func test_theEdgeSwipe_goesBackWhenFarOrFast_notWhenTheFingerGivesUp() {
+        XCTAssertTrue(KernelEdgeBack.goesBack(travel: 80, velocity: 0))
+        XCTAssertTrue(KernelEdgeBack.goesBack(travel: 20, velocity: 900))
+        XCTAssertFalse(KernelEdgeBack.goesBack(travel: 20, velocity: 100))
+        XCTAssertFalse(KernelEdgeBack.goesBack(travel: 120, velocity: -300))
+    }
+
     /// Un glissé vers le bas ne passe pas par « Fermer ».
     func test_dismissedWithoutClose_releasesPlayback() async throws {
         let root = UIViewController(), interruption = PlaybackInterruption()

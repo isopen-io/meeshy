@@ -4,7 +4,7 @@
  *
  * QUI la lit (décision porteur 2026-10-09) : l'AUTEUR d'une story ou d'un
  * statut. L'auteur d'un POST ou d'un RÉEL n'en voit que les NOMBRES
- * (`viewCount`…) et reçoit 403 sur la liste. ADMIN/BIGBOSS la lisent pour tout
+ * (`viewCount`…) et reçoit 403 sur la liste. MODERATOR, ADMIN et BIGBOSS (#26973) la lisent pour tout
  * contenu, chaque lecture journalisée dans `AdminAuditLog` (#9733) — une trace
  * qui ne s'écrit pas refuse la lecture (503 `AUDIT_UNAVAILABLE`).
  *

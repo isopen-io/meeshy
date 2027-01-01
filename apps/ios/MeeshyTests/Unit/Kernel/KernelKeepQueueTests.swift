@@ -91,8 +91,8 @@ final class KernelKeepQueueTests: XCTestCase {
 
     func test_keepCutByTheBackground_resumesAtTheNextOpening_fromWhereItStopped() async throws {
         let scene = Scene(KernelGatewayDouble(), root: root())
-        let items = [video(), .photo("plage.jpg")]
-        scene.leavesTheApp(during: "PUT /me/kernel/items/:id/parts/:n", after: 1)
+        let items = [video(parts: 8), .photo("plage.jpg")]
+        scene.leavesTheApp(during: "PUT /me/kernel/items/:id/parts/:n", after: 5)
 
         try await scene.phone.keep(items)
         XCTAssertEqual(scene.phone.said.stops.count, 1)
@@ -105,7 +105,7 @@ final class KernelKeepQueueTests: XCTestCase {
 
         let after = await scene.waiting()
         XCTAssertEqual(after, [])
-        XCTAssertLessThanOrEqual(sentParts(scene.phone.gateway) - before, 3, "deux parts de la vidéo au plus, et la photo : les parts déjà reçues ne repartent pas")
+        XCTAssertLessThanOrEqual(sentParts(scene.phone.gateway) - before, 6, "la sixième part partie, trois au moins sont reçues : cinq de la vidéo au plus, et la photo")
         XCTAssertEqual(scene.phone.gateway.items.map(\.state), ["COMMITTED", "COMMITTED"])
         XCTAssertTrue(model.isOpen, "l'écran du Kernel est à l'écran : il reste ouvert")
         XCTAssertEqual(scene.said.toasts.count, 1)

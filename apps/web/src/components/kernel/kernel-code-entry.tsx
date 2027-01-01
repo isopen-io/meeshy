@@ -16,6 +16,8 @@ import { useForgetWhenHidden } from './use-forget-when-hidden';
 
 /** Le dernier point se remplit sous les yeux avant que le code parte. */
 const LAST_DOT_MS = 80;
+/** Le temps de garder « Effacer » enfoncé pour tout effacer. */
+const HOLD_TO_CLEAR_MS = 500;
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'delete'] as const;
 
 export type CodeEntryProps = {
@@ -82,6 +84,8 @@ function PinPad({ busy = false, closed = false, refusals = 0, label, describedBy
   };
   const { held, send } = useBeat(onSubmit, () => show(''));
   const waiting = busy || held;
+  const sending = useRef(waiting);
+  sending.current = waiting;
   const filled = waiting ? PIN_LENGTH : code.length;
 
   const tap = (key: string): void => {
@@ -93,10 +97,24 @@ function PinPad({ busy = false, closed = false, refusals = 0, label, describedBy
   };
   /** Un chiffre compte dès que le doigt se pose ; le clic qui suit se tait. Un lecteur d'écran ou le clavier n'envoie que le clic. */
   const pressed = useRef(new Set<string>());
+  /** Garder « Effacer » enfoncé efface tout (#26950). */
+  const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const release = (): void => {
+    if (hold.current !== null) clearTimeout(hold.current);
+    hold.current = null;
+  };
+  useEffect(() => release, []);
   const press = (key: string, event: PointerEvent): void => {
     if (event.button !== 0) return;
     pressed.current.add(key);
     tap(key);
+    release();
+    if (key !== 'delete') return;
+    hold.current = setTimeout(() => {
+      if (sending.current || typed.current === '') return;
+      impact('light');
+      show('');
+    }, HOLD_TO_CLEAR_MS);
   };
   const click = (key: string, event: MouseEvent): void => {
     const counted = pressed.current.delete(key) && event.detail !== 0;
@@ -131,7 +149,7 @@ function PinPad({ busy = false, closed = false, refusals = 0, label, describedBy
           key === '' ? (
             <span key="blank" />
           ) : (
-            <button key={key} type="button" data-kernel-key={key} aria-disabled={waiting || closed} aria-label={key === 'delete' ? text.say('kernel.pin.delete') : `${text.say('kernel.pin.digit')} ${key}`} onPointerDown={(event) => press(key, event)} onClick={(event) => click(key, event)} className={`kernel-key btn-press grid place-items-center rounded-full font-medium tabular-nums ${FOCUS}`} style={key === 'delete' ? INK : { ...CARD, ...INK }}>
+            <button key={key} type="button" data-kernel-key={key} aria-disabled={waiting || closed} aria-label={key === 'delete' ? text.say('kernel.pin.delete') : `${text.say('kernel.pin.digit')} ${key}`} onPointerDown={(event) => press(key, event)} onPointerUp={release} onPointerLeave={release} onPointerCancel={release} onClick={(event) => click(key, event)} className={`kernel-key btn-press grid place-items-center rounded-full font-medium tabular-nums ${FOCUS}`} style={key === 'delete' ? INK : { ...CARD, ...INK }}>
               {key === 'delete' ? <GlyphSvg glyph={KERNEL_GLYPHS.backspace} size={26} /> : key}
             </button>
           ),

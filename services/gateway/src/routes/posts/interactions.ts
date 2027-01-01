@@ -628,7 +628,7 @@ export function registerInteractionRoutes(
   registerPinRoutes(fastify, postService, requiredAuth);
 
   // GET /posts/:postId/views — l'ancienne liste « Vu par », sous la porte de la liste enrichie
-  // (`viewerListAccess` : auteur d'une story ; ADMIN/BIGBOSS pour tout contenu, lecture tracée)
+  // (`viewerListAccess` : auteur d'une story ; MODERATOR, ADMIN et BIGBOSS pour tout contenu, lecture tracée)
   fastify.get('/posts/:postId/views', {
     schema: { params: postIdParamsSchema },
     preValidation: [requiredAuth],
@@ -663,7 +663,7 @@ export function registerInteractionRoutes(
   });
 
   // GET /posts/:postId/interactions — la liste des vues d'un contenu, chaque personne avec ce qu'elle
-  // y a fait (#9727) — l'auteur d'une story ; pour un post ou un réel, ADMIN/BIGBOSS seuls (l'auteur
+  // y a fait (#9727) — l'auteur d'une story ; pour un post ou un réel, MODERATOR, ADMIN et BIGBOSS seuls (l'auteur
   // n'en voit que les nombres), chaque lecture administrateur tracée (#9733) ;
   // `engagement: 'unavailable'` dit que le détail n'a pas pu être établi
   fastify.get('/posts/:postId/interactions', {

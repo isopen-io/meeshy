@@ -28,7 +28,7 @@ nonisolated struct KernelQueueReport: Equatable, Sendable {
 @MainActor
 final class KernelQueueRunner: ObservableObject {
     nonisolated deinit {}
-    static let shared = KernelQueueRunner(queue: .shared)
+    static let shared = KernelQueueRunner(queue: .shared, parts: .shared)
 
     private struct Run {
         let id = UUID()
@@ -44,6 +44,7 @@ final class KernelQueueRunner: ObservableObject {
     }
 
     private let queue: KernelKeepQueue
+    private let parts: KernelSealedParts?
     private let keeper: @MainActor () -> KernelBackgroundKeep
     private let say: @MainActor (FeedbackToast, KernelHomeChip?) -> Void
     private let isAway: @MainActor () -> Bool
@@ -59,11 +60,12 @@ final class KernelQueueRunner: ObservableObject {
     private(set) var telling: Task<Void, Never>?
 
     /// `say` : la puce du Kernel où mène « Ouvrir » ; `nil`, on y est déjà.
-    init(queue: KernelKeepQueue, keeper: @escaping @MainActor () -> KernelBackgroundKeep = { .shared }, center: NotificationCenter = .default,
+    init(queue: KernelKeepQueue, parts: KernelSealedParts? = nil, keeper: @escaping @MainActor () -> KernelBackgroundKeep = { .shared }, center: NotificationCenter = .default,
          accounts: AnyPublisher<String?, Never>? = nil,
          isAway: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background },
          say: @escaping @MainActor (FeedbackToast, KernelHomeChip?) -> Void = KernelQueueRunner.toast) {
         self.queue = queue
+        self.parts = parts
         self.keeper = keeper
         self.say = say
         self.isAway = isAway
@@ -143,6 +145,8 @@ final class KernelQueueRunner: ObservableObject {
         let lookup = KernelMediaLookup(model)
         var end = End()
         var waiting = await queue.items(for: account).filter { !keeper().isKeeping($0.id) }
+        let shown = await showing(waiting, of: started, for: account)
+        defer { KernelAddsUnderWay.shared.stop(shown) }
         let total = waiting.filter { model.isReadable($0.category) }.reduce(0) { $0 + $1.partCount }
         var done = 0
         while let item = waiting.first {
@@ -157,7 +161,9 @@ final class KernelQueueRunner: ObservableObject {
                     end.left.insert(item.id)
                     if !end.closed.contains(item.category) { end.closed.append(item.category) }
                 case .foreign: await queue.forget(item.id, for: account)
-                case .already, .kept:
+                case let outcome:
+                    if outcome == .already { KernelAddsUnderWay.shared.withdraw([item.id]) }
+                    KernelAddsUnderWay.shared.settle(item.id)
                     await queue.forget(item.id, for: account)
                     keeper().settled(item.id)
                     end.kept.append(item.category)
@@ -170,6 +176,7 @@ final class KernelQueueRunner: ObservableObject {
                     break
                 }
                 end.refused[item.id] = reason
+                KernelAddsUnderWay.shared.withdraw([item.id])
             }
             if model.isReadable(item.category) { done += item.partCount }
             waiting.removeFirst()
@@ -183,6 +190,27 @@ final class KernelQueueRunner: ObservableObject {
         end.left.formUnion(waiting.map(\.id) + end.refused.keys)
         if !end.kept.isEmpty, model.epoch == startedAt { await model.relist(Set(end.kept)) }
         return end
+    }
+
+    /// Ce qui attend dans les dossiers ouverts se montre et se lit déjà (#26945) : ses parts scellées sont ici, et sa clé se redemande au
+    /// Kernel à chaque part.
+    private func showing(_ waiting: [KernelQueuedItem], of started: Run, for account: String) async -> [String] {
+        let model = started.model, startedAt = started.startedAt
+        var shown: [String] = []
+        for item in waiting where started.isCurrent {
+            let dek: @MainActor @Sendable () throws -> SymmetricKey = { [weak model] in
+                guard let model, model.epoch == startedAt else { throw KernelLeftDuringOperation() }
+                return try KernelCrypto.unwrapItemKey(item.wrappedDek, categoryKey: try model.key(for: item.category), clientItemId: item.clientItemId)
+            }
+            guard let key = try? dek(), let manifest = try? KernelCrypto.openManifest(item.encryptedManifest, dek: key) else { continue }
+            KernelAddsUnderWay.shared.begin(item, manifest: manifest, for: account, source: .parts(item.partCount) { [queue] index in
+                let key = try await dek(), sealed = try await queue.part(index, of: item.id, for: account)
+                return try KernelCrypto.openPart(sealed, part: index, partCount: item.partCount, dek: key)
+            })
+            shown.append(item.id)
+            await Task.yield()
+        }
+        return shown
     }
 
     /// Un fichier de la file illisible ne le sera pas plus au prochain essai : il ne retient pas les autres non plus.
@@ -218,10 +246,14 @@ final class KernelQueueRunner: ObservableObject {
         let created = try await model.service.createItem(clientItemId: item.clientItemId, category: item.category, encryptedManifest: item.encryptedManifest,
                                                          wrappedDek: item.wrappedDek, cipherSize: item.cipherSize, partCount: item.partCount, session: token)
         if !created.isCommitted {
-            let transfer = KernelItemTransfer(itemId: created.id, partCount: item.partCount, dek: dek, service: model.service, session: token)
+            let transfer = KernelItemTransfer(itemId: created.id, partCount: item.partCount, dek: dek, service: model.service, session: token,
+                                              shelf: await model.shelf())
             let sent = queue.sentParts(of: item.id, for: account)
-            try await transfer.send(remembering: sent.followed(by: follow), part: { [queue] in try await queue.part($0, of: item.id, for: account) },
-                                    goOn: { try model.stillInside(since: startedAt) })
+            try await KernelAddsUnderWay.shared.following(item.id, plainSize: opened.manifest.plainSize) { meter in
+                try await transfer.send(remembering: sent.followed { follow($0); meter.received($0) },
+                                        part: { [queue] in try await queue.part($0, of: item.id, for: account) },
+                                        goOn: { try model.stillInside(since: startedAt) })
+            }
             try await sent.validating(created.id) { try await model.service.commitItem(itemId: created.id, session: token) }
         }
         if let object { lookup.learn(object, in: item.category) }
@@ -300,7 +332,10 @@ final class KernelQueueRunner: ObservableObject {
         if let run, run.isAlone { run.model.stateChanged(event) }
         guard event?.reason == "destroyed", let account = keeper().owner() else { return }
         report = KernelQueueReport()
-        Task { await queue.erase(account) }
+        Task {
+            await queue.erase(account)
+            await parts?.erase(account)
+        }
     }
 }
 

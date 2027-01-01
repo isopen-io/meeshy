@@ -44,7 +44,7 @@ import { admitCommunityMember, requestCommunityEntry } from './admission';
 import { memberDeparture } from '../../services/community-activity-pair';
 import { readMemberRow, writeMemberEntry } from '../../services/community-member-entry';
 import { activeMemberCountsOf, isCommunitySteward, memberPreviewsOf, MEMBER_PREVIEW_LIMIT } from './mine-faces';
-import { activeMembers, communityIsOpen, memberIsActive, openCommunities } from '../../services/community-activity-reads';
+import { activeMembers, communityIsOpen, memberIsActive, openCommunities, servedCommunity, servedMember } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityMembershipRoutes' });
 
@@ -142,7 +142,7 @@ export async function registerMembershipRoutes(
               avatar: true,
               isPrivate: true,
               joinLinkPausedAt: true,
-              isActive: true,
+              deletedAt: true,
               createdAt: true
             }
           }
@@ -159,7 +159,7 @@ export async function registerMembershipRoutes(
       const data = memberships.map(({ community: { joinLinkPausedAt, ...community }, role }) => {
         const faces = previews.get(community.id);
         return {
-          ...communityTextAsWritten(community),
+          ...communityTextAsWritten(servedCommunity(community)),
           role,
           joinLinkPaused: joinLinkStateFor(joinLinkPausedAt, null).joinLinkPaused,
           memberCount: counts.get(community.id) ?? 0,
@@ -328,7 +328,7 @@ export async function registerMembershipRoutes(
 
       // Pas de gate ici : le membre rendu est l'APPELANT lui-même, et une
       // préférence de visibilité ne se cache pas à celui qui l'a posée.
-      return sendSuccess(reply, member);
+      return sendSuccess(reply, servedMember(member));
     } catch (error) {
       logger.error('Error joining community', error as Error);
       return sendInternalError(reply, 'Failed to join community');
@@ -607,7 +607,7 @@ export async function registerMembershipRoutes(
 
       // Critère STRICT avec le viewer réel (l'inviteur) — être membre de la
       // même communauté que l'invité ne vaut plus d'accès à sa présence.
-      return sendSuccess(reply, await gateCoMemberPresence(fastify.prisma, viewerFromRequest(request), member));
+      return sendSuccess(reply, await gateCoMemberPresence(fastify.prisma, viewerFromRequest(request), servedMember(member)));
     } catch (error) {
       logger.error('Error inviting to community', error as Error);
       return sendInternalError(reply, 'Failed to invite user to community');

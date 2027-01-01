@@ -130,7 +130,7 @@ describe('les menus lisent la table', () => {
 
   test('le menu d’un post range ses actes dans le même ordre', () => {
     const POST_ACTS: Readonly<Record<string, MediaActionId>> = { share: 'forward', imager: 'imager', saveMedia: 'save', keep: 'keep' };
-    const entries = postMenuEntries({ viewerId: 'u-me', authorId: 'u-other', isDetail: false, hasText: true, canShare: true, canSave: true, viewerIsAdministrator: false, canSaveScene: true, canImage: true, canKeep: true });
+    const entries = postMenuEntries({ viewerId: 'u-me', authorId: 'u-other', isDetail: false, hasText: true, canShare: true, canSave: true, viewerReadsViewers: false, canSaveScene: true, canImage: true, canKeep: true });
     expect(entries.flatMap((entry) => POST_ACTS[entry] ?? [])).toEqual(['forward', 'imager', 'save', 'keep']);
   });
 

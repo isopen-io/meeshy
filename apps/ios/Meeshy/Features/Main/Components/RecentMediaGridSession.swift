@@ -17,6 +17,8 @@ nonisolated struct RecentMediaSelectionRequest: Equatable, Sendable {
 final class RecentMediaGridSession: ObservableObject {
     @Published var selection = RecentMediaSelection()
     @Published var isBusy = false
+    /// Les médias touchés que la zone n'a pas encore reçus (iCloud, copie) : l'envoi les attend. Ils survivent à l'onglet quitté.
+    @Published var joiningIds: Set<String> = []
     @Published private(set) var columns: Int
     @Published var query = ""
     @Published private(set) var request: RecentMediaSelectionRequest?

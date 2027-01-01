@@ -34,8 +34,10 @@ extension ConversationView {
         allowance.offersVisualMedia ? { ingestRecentMediaPick($0) } : nil
     }
 
-    func recentMediaEditDoor(_ allowance: GuestAttachmentAllowance) -> ((RecentMediaPick) -> Void)? {
-        allowance.offersVisualMedia ? { editRecentMediaPick($0) } : nil
+    /// « Éditer » sur un média de la grille. Déjà dans la zone, il s'y retouche SUR PLACE : jamais l'originale à côté de
+    /// la retouchée.
+    func recentMediaEditDoor(_ allowance: GuestAttachmentAllowance) -> ((RecentMediaPick, String) -> Void)? {
+        allowance.offersVisualMedia ? { scrollState.openRecentEdit($0, from: $1, staged: composerState.retouchablePiece(ofAsset: $1)) } : nil
     }
 
     func recentLibraryAssetDoor(_ allowance: GuestAttachmentAllowance) -> ((RecentMediaAsset) -> Void)? {

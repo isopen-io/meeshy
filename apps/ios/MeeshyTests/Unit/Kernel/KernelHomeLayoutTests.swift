@@ -401,12 +401,12 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertEqual(selection.ids, ["a"])
     }
 
-    /// #22931 — le verbe compte ce qui part.
+    /// #22931 — le verbe compte ce qui rejoint la zone : rien ne part du Kernel.
     func test_selectionBar_sending_saysHowManyLeave() {
         let screen = RenderedScreen(KernelSelectionBar(count: 2, sends: true, onCancel: {}, onSend: {}, onDelete: {}),
                                     size: CGSize(width: 402, height: 200))
-        XCTAssertNotNil(screen.frame(labeled: ComposerAddPanelVerbLaw.Action.send(count: 2).title))
-        XCTAssertTrue(ComposerAddPanelVerbLaw.Action.send(count: 2).title.contains("2"))
+        XCTAssertNotNil(screen.frame(labeled: ComposerAddPanelVerbLaw.Action.attach(count: 2).title))
+        XCTAssertTrue(ComposerAddPanelVerbLaw.Action.attach(count: 2).title.contains("2"))
         screen.dismount()
     }
 

@@ -102,7 +102,7 @@ describe('#4351 — applyShareLinkUpdate est le site unique de l\'écriture', ()
   it('une écriture qui ne NOMME PAS isActive ne révoque rien — c\'est le cas de /extend', async () => {
     const fastify = buildFastify();
 
-    await applyShareLinkUpdate(fastify, ROW_ID, { expiresAt: new Date('2027-01-01') });
+    await applyShareLinkUpdate(fastify, ROW_ID, { expiresAt: new Date('2999-01-01') });
 
     expect(mockRevoke).not.toHaveBeenCalled();
   });

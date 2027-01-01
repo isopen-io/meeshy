@@ -245,7 +245,7 @@ describe('Dans le fil, le message décide de ce qui se lance seul (#26782)', () 
   });
 
   test('ceux d’un message éphémère, jamais', async () => {
-    await inThread({ expiresAt: new Date('2027-01-03T09:00:00.000Z') } as Partial<Message>);
+    await inThread({ expiresAt: new Date('2999-01-03T09:00:00.000Z') } as Partial<Message>);
     expect(current()).toBe('a');
     expect(played).toEqual(['a']);
   });

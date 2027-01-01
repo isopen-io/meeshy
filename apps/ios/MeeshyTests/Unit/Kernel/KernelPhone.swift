@@ -74,20 +74,23 @@ final class KernelPhone {
     private let revocations: KernelRevocations
     let depositor: KernelDepositor
     let keeper: KernelBackgroundKeep
+    private let parts: KernelSealedParts?
 
-    init(_ gateway: KernelGatewayDouble, queue: KernelKeepQueue? = nil, released: @escaping @MainActor (KernelIncoming) -> Void = { _ in }) {
+    init(_ gateway: KernelGatewayDouble, queue: KernelKeepQueue? = nil, parts: KernelSealedParts? = nil,
+         released: @escaping @MainActor (KernelIncoming) -> Void = { _ in }) {
         self.gateway = gateway
+        self.parts = parts
         revocations = KernelRevocations(losses: losses.eraseToAnyPublisher(), closeScreens: { [around] in around.screensClosed += 1 })
         service = gateway.service()
         depositor = KernelDepositor(status: { [service] in try await service.status() }, service: service, box: KernelDepositBox(), pins: pins,
-                                    account: { [around] in around.account }, isUnlocked: { [around] in around.isUnlocked }, center: center,
+                                    account: { [around] in around.account }, isUnlocked: { [around] in around.isUnlocked }, parts: parts, center: center,
                                     now: { [around] in around.now })
         keeper = KernelBackgroundKeep(
             announcer: said, retry: { [around] in around.again = KernelKeepBatch(items: $0, isRetry: true, owner: around.account) }, center: center,
             owner: { [around] in around.account }, accounts: accounts.eraseToAnyPublisher(), sessionEnding: nil, revocations: revocations,
             retryMessage: { [around] in around.again = KernelKeepBatch(items: [], message: $0, isRetry: true, owner: around.account) }, depositor: depositor,
             askCode: { [around] in around.asked.append($0); return true }, backgroundTasks: tasks, isAway: { [around] in around.isAway },
-            released: released, onTheirWay: { [around] in around.onTheirWay() }, queue: queue)
+            released: released, onTheirWay: { [around] in around.onTheirWay() }, queue: queue, parts: parts)
     }
 
     var hasRetried: Bool { around.again != nil }
@@ -153,7 +156,7 @@ final class KernelPhone {
     func model() -> KernelVaultModel {
         KernelVaultModel(service: service, opaque: KernelCodeDouble(gateway: gateway), thumbnails: KernelThumbnailCache(), backgroundTasks: tasks,
                          keptService: service, keptAvailability: KernelKeptVaultTests.availability(), revocations: revocations,
-                         deposits: KernelDepositRing(service: service, pins: pins), account: { [around] in around.account })
+                         deposits: KernelDepositRing(service: service, pins: pins), parts: parts, account: { [around] in around.account })
     }
 
     /// Un Kernel ouvert, ses clés d'ajout posées.

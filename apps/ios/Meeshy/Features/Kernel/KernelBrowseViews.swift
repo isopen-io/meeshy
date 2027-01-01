@@ -23,7 +23,8 @@ struct KernelEntryGrid: View {
     var body: some View {
         LazyVGrid(columns: KernelTileGrid.columns, spacing: KernelTileGrid.spacing) {
             ForEach(entries) { entry in
-                KernelSealedTile(entry: entry, isSelecting: selection.isActive, number: selection.number(of: entry.id))
+                KernelSealedTile(entry: entry, isSelecting: selection.isActive && !entry.isUnderWay, number: selection.number(of: entry.id))
+                    .modifier(KernelUnderWayMark(entry: entry, place: .tile))
                     .contentShape(Rectangle())
                     .modifier(KernelItemTouch(entry: entry, isSelecting: selection.isActive, onTouch: { onTouch(entry) }, onHold: { onHold(entry) }))
                     .modifier(MediaZoomSource(id: MediaZoomLaw.id(.kernel, entry.id)))
@@ -82,13 +83,13 @@ struct KernelEntryList<More: View>: View {
             }
             .listRowBackground(Color.clear)
             .task { await model.readShown(entry) }
-            .modifier(KernelSwipeDelete(onDelete: { pendingDelete = entry }))
+            .modifier(KernelSwipeDelete(onDelete: entry.isUnderWay ? nil : { pendingDelete = entry }))
         }
     }
 
     private func line(_ entry: KernelEntry) -> some View {
         HStack(spacing: MeeshySpacing.sm) {
-            if selection.isActive {
+            if selection.isActive, !entry.isUnderWay {
                 ComposerSelectionBadge(number: selection.number(of: entry.id), tint: tint ?? MeeshyColors.brandPrimary)
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -97,6 +98,7 @@ struct KernelEntryList<More: View>: View {
             }
             Spacer(minLength: 0)
         }
+        .modifier(KernelUnderWayMark(entry: entry, place: .line))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .modifier(KernelItemTouch(entry: entry, isSelecting: selection.isActive, onTouch: { onTouch(entry) }, onHold: { onHold(entry) }))
@@ -185,7 +187,7 @@ struct KernelSealedTile: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(entry.manifest.shownName)
             .modifier(KernelRankAccessibility(number: number))
-            .task(id: entry.id) { await decodeIfEvicted() }
+            .task(id: [entry.id, entry.manifest.thumbnail == nil ? "" : "thumbnail"]) { await decodeIfEvicted() }
     }
 
     @ViewBuilder private var thumbnail: some View {
@@ -250,7 +252,8 @@ struct KernelEmptyFolder: View {
     }
 }
 
-/// La barre de la sélection (#23821) : Annuler · Envoyer (n) pour choisir (#22931) ; Annuler · le compte · Exporter ·
+/// La barre de la sélection (#23821) : Annuler · Ajouter (n) pour choisir (#22931) — rien ne part d'ici, les éléments
+/// rejoignent la zone et l'envoi est celui de la barre ; Annuler · le compte · Exporter ·
 /// Supprimer pour gérer.
 struct KernelSelectionBar: View {
     let count: Int
@@ -280,7 +283,7 @@ struct KernelSelectionBar: View {
                 Spacer(minLength: 0)
             }
             if sends {
-                MeeshyButton(ComposerAddPanelVerbLaw.Action.send(count: count).title, kind: .primary, disabledReason: count == 0 ? KernelHomeCopy.selectFirst : nil,
+                MeeshyButton(ComposerAddPanelVerbLaw.Action.attach(count: count).title, kind: .primary, disabledReason: count == 0 ? KernelHomeCopy.selectFirst : nil,
                              action: onSend)
                     .disabled(count == 0)
             } else {

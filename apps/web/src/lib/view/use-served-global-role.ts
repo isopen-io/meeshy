@@ -12,7 +12,7 @@ const ADMIN_IDENTITY_KEY = ['admin', 'permissions'] as const satisfies typeof AD
 
 /**
  * **LE RÔLE DE PLATEFORME DU LECTEUR, TEL QUE SERVI** (#10102) — la même lecture
- * que le barreau et `useAdministrationRank` (même clé, même fraîcheur : déjà en
+ * que le barreau (même clé, même fraîcheur : déjà en
  * mémoire dès que le menu flottant l'a faite), rendue brute pour une loi qui
  * juge un RANG plutôt qu'une permission (`mayOpenWorldParticipantCard`).
  * `null` sans session ouverte, en vol, sur un refus ou une panne : le rôle

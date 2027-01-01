@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Visibilité… » au menu d'une publication d'autrui (#26974) : chaînes écrites à la main, hors du catalogue iOS. -->
+<resources>
+    <string name="publication_visibility_entry">Visibilidade…</string>
+    <string name="publication_visibility_title">Visibilidade</string>
+    <string name="publication_visibility_reason_title">Visibilidade: %1$s</string>
+    <string name="publication_visibility_reason_required">Motivo (obrigatório, mínimo de 3 caracteres)</string>
+    <string name="publication_visibility_reason_optional">Motivo (opcional, mínimo de 3 caracteres)</string>
+    <string name="publication_visibility_author_reads">O autor vai ler este motivo.</string>
+    <string name="publication_visibility_author_always">O autor será avisado. O motivo é opcional.</string>
+    <string name="publication_visibility_author_if_reason">Com um motivo, o autor é avisado. Sem motivo, não.</string>
+    <string name="publication_visibility_accept">Aceitar</string>
+    <string name="publication_visibility_done">Visibilidade alterada</string>
+    <string name="publication_visibility_done_notified">Visibilidade alterada. O autor é avisado.</string>
+    <string name="publication_visibility_failed">Não foi possível alterar a visibilidade</string>
+</resources>

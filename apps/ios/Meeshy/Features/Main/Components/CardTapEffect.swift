@@ -83,6 +83,8 @@ struct CardFrankTap: ViewModifier {
     var isEnabled: Bool = true
     /// Ce que fait l'appui tenu. La porte le prend : un `onLongPressGesture` posé derrière elle n'arrive jamais.
     var onHold: (() -> Void)?
+    /// L'appui tenu est au menu du système (`contextMenu`) : celui d'ici, plus court, l'empêcherait de s'ouvrir (#26895).
+    var yieldsHold = false
     @State private var gate = CardTapGate()
     /// La carte qui s'enfonce autour (`ElasticPress`) ouvre APRÈS son rebond (#25176) ; sans elle, aussitôt.
     @Environment(\.cardBounce) private var bounce
@@ -95,7 +97,7 @@ struct CardFrankTap: ViewModifier {
                     gate.held(at: Date())
                     onHold?()
                 },
-                including: isEnabled ? .all : .subviews
+                including: isEnabled && !yieldsHold ? .all : .subviews
             )
             .onTapGesture {
                 guard isEnabled, gate.tapOpens(at: Date()) else { return }
@@ -115,23 +117,25 @@ struct CardFrankTap: ViewModifier {
 
 /// **Le point d'entrée** : `.modifier(OpensCard { … })` — la vue répond au toucher comme la carte d'une publication :
 /// elle s'enfonce, rebondit, puis ouvre (#25176). Le toucher vit DANS la carte qui s'enfonce, pour lire son rebond.
-/// `onHold` : ce que fait l'appui tenu, quand la carte en fait quelque chose.
+/// `onHold` : ce que fait l'appui tenu, quand la carte en fait quelque chose. `yieldsHold` : la carte porte un `contextMenu`.
 /// `isEnabled` faux ⇒ ni enfoncement ni ouverture, l'identité de la vue restant la même. Un modificateur nommé
 /// plutôt qu'une extension de `View`, déjà hors budget de cohésion.
 struct OpensCard: ViewModifier {
     let isEnabled: Bool
     let onHold: (() -> Void)?
+    let yieldsHold: Bool
     let onOpen: () -> Void
 
-    init(isEnabled: Bool = true, onHold: (() -> Void)? = nil, onOpen: @escaping () -> Void) {
+    init(isEnabled: Bool = true, onHold: (() -> Void)? = nil, yieldsHold: Bool = false, onOpen: @escaping () -> Void) {
         self.isEnabled = isEnabled
         self.onHold = onHold
+        self.yieldsHold = yieldsHold
         self.onOpen = onOpen
     }
 
     func body(content: Content) -> some View {
         content
-            .modifier(CardFrankTap(onOpen: onOpen, isEnabled: isEnabled, onHold: onHold))
+            .modifier(CardFrankTap(onOpen: onOpen, isEnabled: isEnabled, onHold: onHold, yieldsHold: yieldsHold))
             .modifier(ElasticPress(isEnabled: isEnabled))
     }
 }

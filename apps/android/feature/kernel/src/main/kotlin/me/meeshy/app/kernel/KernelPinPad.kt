@@ -4,9 +4,10 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -50,6 +51,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -142,6 +144,11 @@ private class PinPadState(private val scope: CoroutineScope) {
         val tap = entry.tap(key, minimumLength)
         entry = tap.entry
         tap.submitted?.let { submitAfterTheLastDot(it, KernelCodeKind.DIGITS, onSubmit) }
+    }
+
+    /** L'appui long sur ⌫ (#26950) ; un code déjà parti garde ses points. */
+    fun clearAll() {
+        if (!isBeating) clear()
     }
 
     fun submit(minimumLength: Int, onSubmit: (String, KernelCodeKind) -> Unit) {
@@ -272,7 +279,11 @@ private fun PinEntryArea(
     val haptics = rememberMeeshyHaptics()
     PinDots(filledCount = state.entry.filledCount(holding), waves = KernelPinPadLook.waves(isWorking, LocalReduceMotion.current), isWorking = isWorking)
     PinWarning(warning)
-    PinKeys(side, enabled = accepts, countsOnTouchDown = countsOnTouchDown, modifier = Modifier.alpha(if (closed) MeeshyFieldRecipe.DISABLED_ALPHA else 1f)) { key ->
+    val clearAll = {
+        haptics.selection()
+        state.clearAll()
+    }
+    PinKeys(side, enabled = accepts, countsOnTouchDown = countsOnTouchDown, modifier = Modifier.alpha(if (closed) MeeshyFieldRecipe.DISABLED_ALPHA else 1f), onClearAll = clearAll) { key ->
         haptics.selection()
         if (key != KernelPinEntry.DELETE) onDigit()
         state.tap(key, minimumLength, onSubmit)
@@ -416,7 +427,7 @@ private fun PinDots(filledCount: Int, waves: Boolean, isWorking: Boolean) {
 
 /** Un pavé téléphonique se lit 1 2 3 dans toutes les langues, l'arabe compris. */
 @Composable
-private fun PinKeys(side: Dp, enabled: Boolean, countsOnTouchDown: () -> Boolean, modifier: Modifier = Modifier, onKey: (String) -> Unit) {
+private fun PinKeys(side: Dp, enabled: Boolean, countsOnTouchDown: () -> Boolean, modifier: Modifier = Modifier, onClearAll: () -> Unit, onKey: (String) -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(KernelPinPadLook.rowGap(side.value).dp), horizontalAlignment = Alignment.CenterHorizontally) {
             PAD_KEYS.chunked(3).forEach { row ->
@@ -425,7 +436,7 @@ private fun PinKeys(side: Dp, enabled: Boolean, countsOnTouchDown: () -> Boolean
                         if (key.isEmpty()) {
                             Spacer(Modifier.size(side))
                         } else {
-                            PinKey(key, side, enabled, countsOnTouchDown) { onKey(key) }
+                            PinKey(key, side, enabled, countsOnTouchDown, onHold = onClearAll.takeIf { key == KernelPinEntry.DELETE }) { onKey(key) }
                         }
                     }
                 }
@@ -436,13 +447,15 @@ private fun PinKeys(side: Dp, enabled: Boolean, countsOnTouchDown: () -> Boolean
 
 /**
  * Une touche du pavé, au verre du kit (#26929, iOS `KernelPinKey`). Le chiffre compte dès que le doigt se pose, et chaque
- * touche suit son propre doigt : deux frappes qui se chevauchent comptent toutes les deux. `clickable` reste pour TalkBack,
+ * touche suit son propre doigt : deux frappes qui se chevauchent comptent toutes les deux. `combinedClickable` reste pour TalkBack,
  * le clavier et le pavé qui défile, où un doigt posé peut encore glisser.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PinKey(key: String, side: Dp, enabled: Boolean, countsOnTouchDown: () -> Boolean, onTap: () -> Unit) {
+private fun PinKey(key: String, side: Dp, enabled: Boolean, countsOnTouchDown: () -> Boolean, onHold: (() -> Unit)?, onTap: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val tap by rememberUpdatedState(onTap)
+    val hold by rememberUpdatedState(onHold)
     val isDelete = key == KernelPinEntry.DELETE
     val label = if (isDelete) stringResource(R.string.kernel_pin_delete) else key
     MeeshyGlass(
@@ -451,8 +464,15 @@ private fun PinKey(key: String, side: Dp, enabled: Boolean, countsOnTouchDown: (
         interactionSource = interaction,
         modifier = Modifier
             .size(side)
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button) { tap() }
-            .countsOnTouchDown(enabled, countsOnTouchDown, interaction) { tap() }
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onLongClickLabel = if (isDelete) stringResource(R.string.kernel_pin_delete_all) else null,
+                onLongClick = onHold?.let { { hold?.invoke() } },
+            ) { tap() }
+            .countsOnTouchDown(enabled, countsOnTouchDown, interaction, onHold = { hold?.invoke() }) { tap() }
             .semantics { contentDescription = label },
     ) {
         Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
@@ -466,11 +486,12 @@ private fun PinKey(key: String, side: Dp, enabled: Boolean, countsOnTouchDown: (
     }
 }
 
-/** Compte au toucher et garde le geste pour lui : le `clickable` posé avant ne le compte pas une seconde fois. */
+/** Compte au toucher et garde le geste pour lui : le `combinedClickable` posé avant ne le compte pas une seconde fois. */
 private fun Modifier.countsOnTouchDown(
     enabled: Boolean,
     applies: () -> Boolean,
     interaction: MutableInteractionSource,
+    onHold: () -> Unit,
     onDown: () -> Unit,
 ): Modifier = if (!enabled) this else pointerInput(interaction) {
     awaitEachGesture {
@@ -481,6 +502,9 @@ private fun Modifier.countsOnTouchDown(
         interaction.tryEmit(press)
         onDown()
         try {
+            withTimeout(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }?.consume()
+        } catch (_: PointerEventTimeoutCancellationException) {
+            onHold()
             waitForUpOrCancellation()?.consume()
         } finally {
             interaction.tryEmit(PressInteraction.Release(press))

@@ -176,7 +176,7 @@ final class CardTapEffectTests: XCTestCase {
             try AppSourceGuard.unit("Meeshy/Features/Main/Components/CardTapEffect.swift"))
         let opensCard = try XCTUnwrap(effect.range(of: "struct OpensCard"))
         let card = String(effect[opensCard.upperBound...])
-        let tap = try XCTUnwrap(card.range(of: "CardFrankTap(onOpen: onOpen, isEnabled: isEnabled, onHold: onHold)"))
+        let tap = try XCTUnwrap(card.range(of: "CardFrankTap(onOpen: onOpen, isEnabled: isEnabled, onHold: onHold, yieldsHold: yieldsHold)"))
         let press = try XCTUnwrap(card.range(of: "ElasticPress(isEnabled: isEnabled)"))
         XCTAssertLessThan(tap.lowerBound, press.lowerBound, "le toucher est posé avant la pression qui l'enveloppe")
 
@@ -190,18 +190,29 @@ final class CardTapEffectTests: XCTestCase {
     /// La porte du toucher franc prend l'appui tenu : un `onLongPressGesture` posé derrière elle n'arrive jamais. Le
     /// Kernel y a perdu sa sélection multiple (#23821) ; une carte qui fait quelque chose de l'appui passe par `onHold`.
     func test_noLongPressIsLaidBehindACard() throws {
+        let behind = try NSRegularExpression(pattern: #"\.modifier\((OpensCard|CardFrankTap)\b[^\n]*\n\s*\.onLongPressGesture"#)
+        XCTAssertEqual(try sources(matching: behind), [])
+    }
+
+    /// L'appui tenu de la carte, plus court que celui du système, empêchait le menu d'un élément du Kernel de s'ouvrir (#26895).
+    func test_aCardWithAMenu_yieldsItsHold() throws {
+        let behind = try NSRegularExpression(pattern: #"\.modifier\((OpensCard|CardFrankTap)\b(?![^\n]*yieldsHold)[^\n]*\n\s*\.contextMenu"#)
+        XCTAssertEqual(try sources(matching: behind), [])
+        let effect = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/CardTapEffect.swift"))
+        XCTAssertTrue(effect.contains("including: isEnabled && !yieldsHold ? .all : .subviews"))
+    }
+
+    private func sources(matching pattern: NSRegularExpression) throws -> [String] {
         let app = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Meeshy")
         let files = try XCTUnwrap(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         XCTAssertGreaterThan(files.count, 500)
-        let behind = try NSRegularExpression(pattern: #"\.modifier\((OpensCard|CardFrankTap)\b[^\n]*\n\s*\.onLongPressGesture"#)
-        let lost = try files.filter { file in
+        return try files.filter { file in
             let code = AppSourceGuard.stripComments(try String(contentsOf: file, encoding: .utf8))
-            return behind.firstMatch(in: code, range: NSRange(code.startIndex..., in: code)) != nil
-        }
-        XCTAssertEqual(lost.map(\.lastPathComponent), [])
+            return pattern.firstMatch(in: code, range: NSRange(code.startIndex..., in: code)) != nil
+        }.map(\.lastPathComponent)
     }
 
     /// Le toucher franc confie son ouverture au rebond de la carte qui l'enveloppe.
@@ -330,7 +341,7 @@ final class ThumbnailBounceTests: XCTestCase {
             // Tuile et ligne passent par le toucher commun d'un élément, qui porte la loi (#26895).
             ("Meeshy/Features/Kernel/KernelBrowseViews.swift", [".modifier(KernelItemTouch(entry: entry"]),
             ("Meeshy/Features/Kernel/KernelItemMenu.swift",
-             ["OpensCard(onHold: menu == nil || isSelecting ? onHold : nil, onOpen: onTouch)"]),
+             ["OpensCard(onHold: opensMenu ? nil : onHold, yieldsHold: opensMenu, onOpen: onTouch)"]),
             ("Meeshy/Features/Kernel/SourcesScenes.swift",
              ["CardBounceButton(action: { Task { await touch(media, key: key) } })", ".modifier(ElasticPress("]),
             ("Meeshy/Features/Kernel/SourcesConversations.swift",

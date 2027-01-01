@@ -23,7 +23,6 @@ enum class PostAction(val media: MediaPieceAction? = null) {
     SaveMedia(MediaPieceAction.SAVE),
     KeepInKernel(MediaPieceAction.KEEP_IN_KERNEL),
     Imager(MediaPieceAction.IMAGER),
-    ViewViewers,
     Pin,
     Edit,
     NearHere,
@@ -31,6 +30,8 @@ enum class PostAction(val media: MediaPieceAction? = null) {
     EnableComments,
     AllowKeeping,
     Report,
+    ViewViewers,
+    ChangeVisibility,
     Delete,
     RetrySend,
     ReopenSend,
@@ -62,6 +63,8 @@ data class PostActionContext(
     val canKeepInKernel: Boolean = false,
     /** L'œuvre composée est la mienne : « Autoriser à garder dans le Kernel » (#22821). */
     val canAllowKeeping: Boolean = false,
+    /** L'audience du post, telle que la modération la voit (#26974) ; absente, aucun niveau ne se propose. */
+    val visibility: String? = null,
 )
 
 /**
@@ -94,6 +97,7 @@ object PostActionMenu {
             canToggleComments = ctx.canToggleComments,
             canKeepInKernel = ctx.canKeepInKernel,
             canAllowKeeping = ctx.canAllowKeeping,
+            visibility = ctx.visibility,
         ),
     ).map(PostMenuEntry::asAction)
 }
@@ -111,6 +115,7 @@ private fun PostMenuEntry.asAction(): PostAction = when (this) {
     PostMenuEntry.KeepInKernel -> PostAction.KeepInKernel
     PostMenuEntry.Imager -> PostAction.Imager
     PostMenuEntry.ViewViewers -> PostAction.ViewViewers
+    PostMenuEntry.ChangeVisibility -> PostAction.ChangeVisibility
     PostMenuEntry.Pin -> PostAction.Pin
     PostMenuEntry.Edit -> PostAction.Edit
     PostMenuEntry.NearHere -> PostAction.NearHere

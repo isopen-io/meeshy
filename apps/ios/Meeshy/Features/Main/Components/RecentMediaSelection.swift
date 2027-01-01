@@ -64,18 +64,6 @@ nonisolated struct RecentMediaSelection: Equatable {
         isActive = false
         ids = []
     }
-
-    /// **Le cercle (o) d'une tuile** (#25154) : il ne joint rien. Hors sélection,
-    /// il y entre avec ce média ; en sélection, il le bascule. Rend `false`
-    /// quand le toucher est refusé (plafond atteint).
-    @discardableResult
-    mutating func tapCircle(_ id: String) -> Bool {
-        guard isActive else {
-            begin(with: id)
-            return ids.contains(id)
-        }
-        return toggle(id)
-    }
 }
 
 /// **Ce qu'« Ajouter au Kernel » laisse de la sélection** (G5, #22800). Seule
@@ -117,19 +105,5 @@ nonisolated enum RecentMediaKernelKeepDelivery: Equatable {
         guard stripShown else { return .discard }
         guard resolved >= requested else { return .discardAndAnnounce(missing: requested - resolved) }
         return portShown ? .hand : .discard
-    }
-}
-
-/// **Ce qui coiffe la grille** (#23181, qui retire « Sélectionner » comme #22581 le demandait) : rien hors
-/// sélection — la grille commence en haut, sous les puces du panneau. Pendant une sélection (entrée par le cercle
-/// d'une tuile ou l'appui long « Sélectionner »), sa bande (`RecentMediaGridBand`) — sauf quand le panneau la pose
-/// déjà au-dessus de ses puces (#25154, `servesBand`). En feuille, le verbe de l'hôte la remplace. `body` rend
-/// exactement un cas de cette loi.
-nonisolated enum RecentMediaStripHeader: Equatable {
-    case none
-    case selectionBar
-
-    static func of(confirmsWithHostVerb: Bool, selectionActive: Bool, servesBand: Bool = false) -> RecentMediaStripHeader {
-        !confirmsWithHostVerb && selectionActive && !servesBand ? .selectionBar : .none
     }
 }

@@ -3,8 +3,9 @@ Meeshy 1.3.3 – Das Netz bricht ab, deine Downloads gehen weiter.
 • Downloads: Ein unterbrochenes Foto, Video, eine Sprachnachricht oder eine Datei lädt dort weiter, wo es stehen geblieben ist, auch Wochen später, solange du den Cache der App nicht geleert hast.
 • Dokumente: Beim Öffnen siehst du, wie weit der Download ist. Du kannst ihn abbrechen und später fortsetzen.
 • Storys: Reagiere auf die Storys, die du siehst, mit jedem Emoji, das du möchtest.
+• Beiträge: Eine Taste im Feed zeigt deine Entwürfe und wartenden Beiträge und wie weit jeder Versand ist.
 • Antworten: Die Antwort auf eine Sprachnachricht zeigt, was darin gesagt wird, wenn sie transkribiert ist, und die Antwort auf eine Datei zeigt deren Namen.
-• My Kernel: Wird das Hinzufügen unterbrochen, wartet das Element verschlüsselt auf deinem Gerät. Es geht weiter, sobald du den Kernel mit deinem Code wieder öffnest. Auch deine eigenen Storys kannst du dort aufbewahren.
+• My Kernel: Wird das Hinzufügen unterbrochen, wartet das Element verschlüsselt auf deinem Gerät. Es geht weiter, sobald du den Kernel mit deinem Code wieder öffnest. Auch deine eigenen Storys kannst du dort aufbewahren. Ein auf deinem Gerät aufbewahrtes Element öffnet sich ohne erneuten Download, auch während es gesendet wird, und seine Kachel zeigt den Fortschritt.
 • Mit einem Code geschützte Unterhaltungen: Eine neue Nachricht wird als „Geschützte Unterhaltung“ angezeigt, ohne Namen und ohne Text. Beim Abmelden werden diese Codes nicht mehr gelöscht: Bewahre sie gut auf, ein vergessener Code lässt sich nicht wiederherstellen.
 • Töne: Eine veröffentlichte Audiodatei behält ihren Namen und erscheint nicht mehr als Sprachnachricht.
 • iCloud-Fotos: Ein Kreis zeigt, wie weit ein in iCloud gespeichertes Foto oder Video geladen ist.

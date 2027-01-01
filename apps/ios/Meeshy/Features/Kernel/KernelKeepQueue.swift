@@ -80,6 +80,10 @@ actor KernelKeepQueue {
     private let files = FileManager.default
     /// Une déconnexion, ou un compte retiré, pendant qu'un lot se scelle : le reste du lot ne s'écrit plus. Par dossier de compte.
     private var erasures: [String: Int] = [:]
+    /// Ce qui se scelle en ce moment, par `compte/élément`.
+    private var sealing: Set<String> = []
+    /// Ceux qui attendent qu'un scellement finisse, sans tourner.
+    private var waiting: [CheckedContinuation<Void, Never>] = []
 
     init(root: URL, room: @escaping @Sendable (URL) -> Int = KernelKeepQueue.roomLeft,
          fits: @escaping @Sendable (Int) -> Bool = { KernelVaultModel.fitsTheKernel(plainSize: $0) }) {
@@ -94,10 +98,13 @@ actor KernelKeepQueue {
     /// élément trop gros pour le Kernel n'attend pas, personne ne pourrait l'envoyer.
     /// `wrapped` : la DEK de chacun, déjà enveloppée ; la clé du dossier n'entre pas ici. L'app quittée n'arrête pas ce geste, qui est ce
     /// qui sauve le lot.
-    func hold(_ items: [KernelIncoming], wrapped: [String: String], for account: String) async {
-        let name = Self.name(of: account), startedAt = erasures[name, default: 0]
-        erasures[name] = startedAt
+    /// `since` : l'effacement connu quand le geste a commencé ; un autre depuis, et rien ne s'écrit.
+    func hold(_ items: [KernelIncoming], wrapped: [String: String], for account: String, since erasure: Int? = nil,
+              sealed tell: @escaping @MainActor @Sendable (Double) -> Void = { _ in }) async {
+        let name = Self.name(of: account), startedAt = erasure ?? self.erasure(of: account)
+        guard erasures[name, default: 0] == startedAt else { return }
         for incoming in items where fits(incoming.data.count) {
+            while sealing.contains("\(name)/\(incoming.clientItemId)") { await withCheckedContinuation { waiting.append($0) } }
             guard let wrappedDek = wrapped[incoming.clientItemId], !files.fileExists(atPath: place(incoming.clientItemId, account).path),
                   let identified = try? await incoming.identified() else { continue }
             let manifest = await identified.manifest()
@@ -106,11 +113,27 @@ actor KernelKeepQueue {
             let size = incoming.data.count
             let item = KernelQueuedItem(clientItemId: incoming.clientItemId, category: incoming.category, encryptedManifest: sealed, wrappedDek: wrappedDek,
                                         cipherSize: KernelCrypto.cipherSize(plainSize: size), partCount: KernelCrypto.partCount(plainSize: size), queuedAt: Date())
-            try? store(item, data: incoming.data, dek: incoming.itemKey, for: account)
+            try? await store(item, data: incoming.data, dek: incoming.itemKey, for: account, sealed: tell)
         }
     }
 
-    func store(_ item: KernelQueuedItem, data: Data, dek: SymmetricKey, for account: String) throws {
+    /// Compté dès maintenant : un compte retiré pendant qu'un lot se scelle est un effacement, même sans fichier encore.
+    func erasure(of account: String) -> Int {
+        let name = Self.name(of: account), count = erasures[name, default: 0]
+        erasures[name] = count
+        return count
+    }
+
+    /// Entre deux parts, la file répond aux autres : l'envoi de l'élément d'avant n'attend pas que celui-ci soit scellé (#26933).
+    func store(_ item: KernelQueuedItem, data: Data, dek: SymmetricKey, for account: String,
+               sealed tell: @escaping @MainActor @Sendable (Double) -> Void = { _ in }) async throws {
+        let sealed = "\(Self.name(of: account))/\(item.id)", erasure = erasure(of: account)
+        guard sealing.insert(sealed).inserted else { return }
+        defer {
+            sealing.remove(sealed)
+            waiting.forEach { $0.resume() }
+            waiting = []
+        }
         let draft = folder(of: account).appending(path: ".\(item.id)", directoryHint: .isDirectory)
         try? files.removeItem(at: draft)
         do {
@@ -119,6 +142,8 @@ actor KernelKeepQueue {
             guard room(root) > item.cipherSize + Self.sparedBytes else { throw Failure.noRoom }
             for part in 0..<item.partCount {
                 try autoreleasepool { try write(try KernelCrypto.sealPart(data, part: part, dek: dek), to: Self.part(part, in: draft)) }
+                await tell(Double(part + 1) / Double(item.partCount))
+                guard self.erasure(of: account) == erasure else { throw CancellationError() }
             }
             try write(try JSONEncoder().encode(item), to: Self.journal(in: draft))
             try files.moveItem(at: draft, to: place(item.id, account))
@@ -133,7 +158,8 @@ actor KernelKeepQueue {
     /// Dans l'ordre où ils sont arrivés. Un reste d'écriture coupée s'efface au passage.
     func items(for account: String) -> [KernelQueuedItem] {
         let held = (try? files.contentsOfDirectory(at: folder(of: account), includingPropertiesForKeys: nil)) ?? []
-        for draft in held where draft.lastPathComponent.hasPrefix(".") { try? files.removeItem(at: draft) }
+        let underWay = Set(sealing.map { ".\($0.split(separator: "/").last ?? "")" })
+        for draft in held where draft.lastPathComponent.hasPrefix(".") && !underWay.contains(draft.lastPathComponent) { try? files.removeItem(at: draft) }
         return held.compactMap { try? JSONDecoder().decode(KernelQueuedItem.self, from: Data(contentsOf: Self.journal(in: $0))) }
             .sorted { $0.queuedAt < $1.queuedAt }
     }

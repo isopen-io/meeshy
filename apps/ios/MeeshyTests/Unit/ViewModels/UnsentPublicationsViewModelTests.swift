@@ -7,6 +7,22 @@ import XCTest
 @MainActor
 final class UnsentPublicationsViewModelTests: XCTestCase {
 
+    /// Les VRAIS signaux, reçus depuis la file où ils naissent : la sauvegarde
+    /// automatique écrit sur la sienne, et l'application s'arrêtait à la
+    /// première lettre tapée.
+    func test_liveChanges_announcedFromTheAutosaveQueue_reachTheList() async {
+        let received = expectation(description: "le signal arrive")
+        received.assertForOverFulfill = false
+        let subscription = UnsentPublicationsLive.changes.sink { @Sendable _ in received.fulfill() }
+
+        DispatchQueue(label: "test.autosave", qos: .utility).async {
+            NotificationCenter.default.post(name: ComposerAutosaveStore.didChange, object: nil)
+        }
+
+        await fulfillment(of: [received], timeout: 5)
+        subscription.cancel()
+    }
+
     func test_load_listsWhatTheQueueStillHolds() async {
         let source = FakeSource(publications: [Self.publication("a", state: .failed)])
         let viewModel = UnsentPublicationsViewModel(source: source, drafts: FakeDrafts())
@@ -82,27 +98,14 @@ final class UnsentPublicationsViewModelTests: XCTestCase {
         let outcome = await viewModel.reopen("a")
 
         XCTAssertEqual(outcome, .reopened)
-        XCTAssertEqual(drafts.reopened, ["a"])
+        XCTAssertEqual(drafts.resumed, [.publication("a")])
         let cancelled = await source.cancelled
         XCTAssertEqual(cancelled, ["a"])
         XCTAssertTrue(viewModel.publications.isEmpty)
     }
 
-    func test_reopen_neverOverwritesADraftAlreadyInTheComposer() async {
-        let source = FakeSource(publications: [Self.publication("a", state: .failed)])
-        let drafts = FakeDrafts(parked: ["a"], composerIsFree: false)
-        let viewModel = UnsentPublicationsViewModel(source: source, drafts: drafts)
-        await viewModel.load()
-
-        let outcome = await viewModel.reopen("a")
-
-        XCTAssertEqual(outcome, .composerBusy)
-        XCTAssertTrue(drafts.reopened.isEmpty)
-        let cancelled = await source.cancelled
-        XCTAssertTrue(cancelled.isEmpty, "la publication reste en file")
-    }
-
-    func test_reopen_ofAPublicationLeavingRightNow_keepsItsDraftAndRow() async {
+    /// #26958 — l'envoi s'arrête, la composition reste : elle attend parmi les brouillons.
+    func test_reopen_ofAPublicationBeingSent_keepsItAsADraft() async {
         let source = FakeSource(publications: [Self.publication("a", state: .sending)], cancellation: .cancelRequested)
         let drafts = FakeDrafts(parked: ["a"])
         let viewModel = UnsentPublicationsViewModel(source: source, drafts: drafts)
@@ -110,8 +113,80 @@ final class UnsentPublicationsViewModelTests: XCTestCase {
 
         let outcome = await viewModel.reopen("a")
 
-        XCTAssertEqual(outcome, .alreadySending)
-        XCTAssertTrue(drafts.reopened.isEmpty)
+        XCTAssertEqual(outcome, .keptAsDraft)
+        XCTAssertEqual(drafts.kept, ["a"])
+        XCTAssertTrue(drafts.discarded.isEmpty, "rien de ce qui était composé ne s'efface")
+    }
+
+    /// #26958 — une panne de lecture n'est pas une file vide.
+    func test_load_whenTheQueueCannotBeRead_erasesNothing() async {
+        let source = FakeSource(publications: [Self.publication("a", state: .failed)])
+        let drafts = FakeDrafts(parked: ["a"])
+        let viewModel = UnsentPublicationsViewModel(source: source, drafts: drafts)
+        await viewModel.load()
+        await source.breakReading()
+
+        await viewModel.load()
+
+        XCTAssertTrue(drafts.discarded.isEmpty)
+        XCTAssertEqual(viewModel.publications.map(\.id), ["a"], "ce qui se lisait reste affiché")
+    }
+
+    /// #26958 — une ligne annulée encore en vol n'est pas listée, mais la file la tient.
+    func test_load_keepsTheDraftOfAnUnlistedRowStillInTheQueue() async {
+        let source = FakeSource(publications: [], queuedIds: ["a"])
+        let drafts = FakeDrafts(parked: ["a"])
+        let viewModel = UnsentPublicationsViewModel(source: source, drafts: drafts)
+
+        await viewModel.load()
+
+        XCTAssertTrue(drafts.discarded.isEmpty)
+    }
+
+    func test_drafts_areCountedResumedAndDeleted() async {
+        let draft = Self.draft("draft-1")
+        let drafts = FakeDrafts(drafts: [draft, Self.draft("creation")])
+        let source = FakeSource(publications: [Self.publication("a", state: .waiting)])
+        let viewModel = UnsentPublicationsViewModel(source: source, drafts: drafts)
+        await viewModel.load()
+        XCTAssertEqual(viewModel.count, 3)
+
+        viewModel.resume(draft)
+        viewModel.delete(draft)
+
+        XCTAssertEqual(drafts.resumed, [draft.slot])
+        XCTAssertEqual(drafts.discardedSlots, [draft.slot])
+        XCTAssertEqual(viewModel.count, 2)
+    }
+
+    /// #26958 — la zone de création dit d'abord ce qui part.
+    func test_headline_saysWhatIsBeingSentFirst_thenWhatFailed() async {
+        let all = [Self.publication("w", state: .waiting), Self.publication("f", state: .failed), Self.publication("s", state: .sending)]
+        func headline(_ rows: [UnsentPublication]) async -> String? {
+            let viewModel = UnsentPublicationsViewModel(source: FakeSource(publications: rows), drafts: FakeDrafts())
+            await viewModel.load()
+            return viewModel.headline?.id
+        }
+        let sending = await headline(all)
+        let failed = await headline(Array(all.prefix(2)))
+        let none = await headline([])
+        XCTAssertEqual(sending, "s")
+        XCTAssertEqual(failed, "f")
+        XCTAssertNil(none)
+    }
+
+    func test_statusLine_saysTheTypeTheStateAndTheShareSent() {
+        let sending = Self.publication("a", state: .sending)
+        let percent = 0.37.formatted(.percent.precision(.fractionLength(0)))
+        XCTAssertEqual(PublicationStatusCopy.line(sending, fraction: 0.37),
+                       "\(UnsentPublicationsCopy.typeLabel("POST")) · \(UnsentPublicationsCopy.sending) · \(percent)")
+        XCTAssertFalse(PublicationStatusCopy.line(Self.publication("a", state: .failed), fraction: 0.37).contains(percent),
+                       "un envoi arrêté n'annonce aucune progression")
+    }
+
+    static func draft(_ name: String) -> ComposerAutosaveSummary {
+        ComposerAutosaveSummary(slot: ComposerAutosaveSlot(directoryName: name), format: .reel, text: "texte",
+                                savedAt: Date(timeIntervalSince1970: 1_790_000_000), previewURL: nil)
     }
 
     func test_typeLabel_ofAStatus_saysMood_neverPost() {
@@ -143,25 +218,31 @@ final class UnsentPublicationsViewModelTests: XCTestCase {
     @MainActor
     final class FakeDrafts: UnsentPublicationDrafts {
         var parked: Set<String>
-        let composerIsFree: Bool
+        private let drafts: [ComposerAutosaveSummary]
         private(set) var discarded: [String] = []
-        private(set) var reopened: [String] = []
+        private(set) var discardedSlots: [ComposerAutosaveSlot] = []
+        private(set) var resumed: [ComposerAutosaveSlot] = []
+        private(set) var kept: [String] = []
 
-        init(parked: Set<String> = [], composerIsFree: Bool = true) {
+        init(parked: Set<String> = [], drafts: [ComposerAutosaveSummary] = []) {
             self.parked = parked
-            self.composerIsFree = composerIsFree
+            self.drafts = drafts
         }
 
         nonisolated deinit {}
 
-        func parkedPublicationIds() -> Set<String> { parked }
+        func drawers() async -> UnsentPublicationDrawers { UnsentPublicationDrawers(parkedIds: parked, drafts: drafts) }
         func discardDraft(of publicationId: String) {
             discarded.append(publicationId)
             parked.remove(publicationId)
         }
-        func canReopen() -> Bool { composerIsFree }
-        func reopen(_ publicationId: String) {
-            reopened.append(publicationId)
+        func discard(_ slot: ComposerAutosaveSlot) { discardedSlots.append(slot) }
+        func resume(_ slot: ComposerAutosaveSlot) {
+            resumed.append(slot)
+            if let id = slot.publicationId { parked.remove(id) }
+        }
+        func keepAsDraft(_ publicationId: String) {
+            kept.append(publicationId)
             parked.remove(publicationId)
         }
     }
@@ -181,12 +262,21 @@ final class UnsentPublicationsViewModelTests: XCTestCase {
         private(set) var cancelled: [String] = []
         private(set) var retried: [String] = []
 
-        init(publications: [UnsentPublication], cancellation: PublicationCancellation = .removed) {
+        private let queuedIds: Set<String>?
+        private var isReadable = true
+
+        init(publications: [UnsentPublication], cancellation: PublicationCancellation = .removed, queuedIds: Set<String>? = nil) {
             rows = publications
+            self.queuedIds = queuedIds
             self.cancellation = cancellation
         }
 
-        func unsentPublications() async -> [UnsentPublication] { rows }
+        func breakReading() { isReadable = false }
+
+        func unsentPublicationsSnapshot() async -> UnsentPublicationsSnapshot? {
+            guard isReadable else { return nil }
+            return UnsentPublicationsSnapshot(publications: rows, queuedIds: queuedIds ?? Set(rows.map(\.id)))
+        }
 
         func retryPublication(clientMutationId: String) async throws {
             retried.append(clientMutationId)
