@@ -357,12 +357,67 @@ describe("une mise hors ligne depuis la liste prévient l'auteur (#11158)", () =
     await app.close();
   });
 
-  it('remettre en ligne ou resserrer l’audience à FRIENDS ne prévient personne', async () => {
+  it.each([undefined, 'Raison pour le journal'])("le BIGBOSS passe en PRIVÉ sans prévenir l'auteur, raison : %s (#26974)", async (reason) => {
+    reads([row()], [viewRow({ visibility: 'PRIVATE' })]);
+    const app = await buildApp('BIGBOSS');
+    expect((await one(app, P1, { gesture: 'set-visibility', visibility: 'PRIVATE', reason })).statusCode).toBe(200);
+    await flush();
+    expect(notified()).toEqual([]);
+    await app.close();
+  });
+
+  it("le BIGBOSS qui met HORS LIGNE prévient toujours l'auteur", async () => {
+    reads([row()], [viewRow({ visibility: 'PRIVATE', moderationHiddenAt: UPDATED })]);
+    const app = await buildApp('BIGBOSS');
+    expect((await one(app, P1, { gesture: 'take-offline' })).statusCode).toBe(200);
+    await flush();
+    expect(notified()).toHaveLength(1);
+    await app.close();
+  });
+
+  it.each(['MODERATOR', 'ADMIN'])('un %s ne change pas la visibilité sans raison (#26974)', async (role) => {
+    reads([row()], [viewRow({ visibility: 'PRIVATE' })]);
+    const app = await buildApp(role);
+    expect((await one(app, P1, { gesture: 'set-visibility', visibility: 'PRIVATE' })).statusCode).toBe(400);
+    await app.close();
+  });
+
+  it.each(['ACQUAINTANCES', 'CLOSE', 'BLOOD'])('le niveau %s se pose depuis PUBLIC (#26974)', async (visibility) => {
+    reads([row()], [viewRow({ visibility })]);
+    const app = await buildApp('BIGBOSS');
+    expect((await one(app, P1, { gesture: 'set-visibility', visibility })).statusCode).toBe(200);
+    await app.close();
+  });
+
+  it.each(['MODERATOR', 'ADMIN'].flatMap((role) => ['ACQUAINTANCES', 'FRIENDS', 'CLOSE', 'BLOOD', 'COMMUNITY'].map((visibility) => [role, visibility] as const)))(
+    "un %s qui passe à %s prévient l'auteur du changement d'audience (#26974)",
+    async (role, visibility) => {
+      reads([row()], [viewRow({ visibility })]);
+      const app = await buildApp(role);
+      expect((await one(app, P1, { gesture: 'set-visibility', visibility, reason: 'Hors sujet' })).statusCode).toBe(200);
+      await flush();
+      expect(notified()).toEqual([
+        expect.objectContaining({ userId: AUTHOR, title: "La modération a changé l'audience de votre publication", metadata: { contentType: 'post', contentId: P1, postId: P1, reason: 'Hors sujet', audienceChanged: true } }),
+      ]);
+      await app.close();
+    },
+  );
+
+  it.each(['ACQUAINTANCES', 'FRIENDS', 'CLOSE', 'BLOOD', 'COMMUNITY'])("le BIGBOSS passe à %s sans prévenir l'auteur (#26974)", async (visibility) => {
+    reads([row()], [viewRow({ visibility })]);
+    const app = await buildApp('BIGBOSS');
+    expect((await one(app, P1, { gesture: 'set-visibility', visibility })).statusCode).toBe(200);
+    await flush();
+    expect(notified()).toEqual([]);
+    await app.close();
+  });
+
+  it('remettre en ligne ou rendre l’audience de l’auteur ne prévient personne', async () => {
     const app = await buildApp('ADMIN');
     reads([row({ visibility: 'PRIVATE', moderationHiddenAt: UPDATED, moderationHiddenById: ACTOR, moderationPriorVisibility: 'PUBLIC' })], [viewRow()]);
     expect((await one(app, P1, { gesture: 'restore', reason: 'Erreur de modération' })).statusCode).toBe(200);
-    reads([row()], [viewRow({ visibility: 'FRIENDS' })]);
-    expect((await one(app, P1, { gesture: 'set-visibility', visibility: 'FRIENDS', reason: 'Resserrer' })).statusCode).toBe(200);
+    reads([row({ visibility: 'FRIENDS', moderationPriorVisibility: 'PUBLIC' })], [viewRow()]);
+    expect((await one(app, P1, { gesture: 'set-visibility', visibility: 'PUBLIC', reason: 'Rendre son audience' })).statusCode).toBe(200);
     await flush();
     expect(notified()).toEqual([]);
     await app.close();

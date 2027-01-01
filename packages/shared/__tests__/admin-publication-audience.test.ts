@@ -57,6 +57,11 @@ describe("widensAuthorAudience — on n'ouvre jamais au-delà de l'audience de l
     ['FRIENDS', null, 'COMMUNITY'],
     ['ONLY', null, 'FRIENDS'],
     ['PRIVATE', 'FRIENDS', 'PUBLIC'],
+    ['CLOSE', null, 'FRIENDS'],
+    ['BLOOD', null, 'CLOSE'],
+    ['ACQUAINTANCES', null, 'FRIENDS'],
+    ['FRIENDS', null, 'ACQUAINTANCES'],
+    ['ONLY', null, 'BLOOD'],
   ] as const)('%s (auteur : %s) vers %s : élargit', (visibility, prior, target) => {
     expect(widensAuthorAudience(facts(visibility, prior), target)).toBe(true);
   });
@@ -68,13 +73,18 @@ describe("widensAuthorAudience — on n'ouvre jamais au-delà de l'audience de l
     ['ONLY', null, 'PRIVATE'],
     ['PRIVATE', 'FRIENDS', 'FRIENDS'],
     ['COMMUNITY', 'PUBLIC', 'FRIENDS'],
+    ['FRIENDS', null, 'CLOSE'],
+    ['FRIENDS', null, 'BLOOD'],
+    ['ACQUAINTANCES', null, 'CLOSE'],
+    ['CLOSE', null, 'BLOOD'],
+    ['BLOOD', null, 'PRIVATE'],
   ] as const)('%s (auteur : %s) vers %s : n’élargit pas', (visibility, prior, target) => {
     expect(widensAuthorAudience(facts(visibility, prior), target)).toBe(false);
   });
 });
 
 describe("adminAudiencesOffered — l'écran ne propose que ce que la passerelle accepte", () => {
-  it("une publication de l'auteur en Public : les quatre audiences", () => {
+  it("une publication de l'auteur en Public : toutes les audiences", () => {
     expect(adminAudiencesOffered(facts('PUBLIC'))).toEqual([...ADMIN_SETTABLE_VISIBILITIES]);
   });
 
@@ -82,8 +92,8 @@ describe("adminAudiencesOffered — l'écran ne propose que ce que la passerelle
     expect(adminAudiencesOffered(facts('FRIENDS', 'PUBLIC'))).toEqual([...ADMIN_SETTABLE_VISIBILITIES]);
   });
 
-  it('réservée par l’auteur à ses amis, mise hors ligne : Amis et Privée seulement', () => {
-    expect(adminAudiencesOffered(facts('PRIVATE', 'FRIENDS'))).toEqual(['FRIENDS', 'PRIVATE']);
+  it('réservée par l’auteur à ses amis, mise hors ligne : Amis et plus étroit seulement', () => {
+    expect(adminAudiencesOffered(facts('PRIVATE', 'FRIENDS'))).toEqual(['FRIENDS', 'CLOSE', 'BLOOD', 'PRIVATE']);
   });
 
   it('une liste choisie par l’auteur (ONLY, EXCEPT) ou un brouillon : Privée seulement', () => {

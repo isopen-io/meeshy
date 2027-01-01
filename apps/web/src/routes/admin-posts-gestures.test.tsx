@@ -118,10 +118,10 @@ describe('les gestes d’une publication, depuis la liste', () => {
   test('une publiée offre l’audience puis « Mettre hors ligne » en dernier ; une hors ligne, « Remettre en ligne » ; une supprimée, rien', async () => {
     const { host } = await ouvrir(() => ({ ok: true, data: view(1) }));
     const first = await menu(host, 1);
-    expect(itemsOf(first)).toEqual(['set-visibility:FRIENDS', 'set-visibility:COMMUNITY', 'set-visibility:PRIVATE', 'take-offline']);
+    expect(itemsOf(first)).toEqual(['set-visibility:ACQUAINTANCES', 'set-visibility:FRIENDS', 'set-visibility:CLOSE', 'set-visibility:BLOOD', 'set-visibility:COMMUNITY', 'set-visibility:PRIVATE', 'take-offline']);
     expect(first.at(-1)?.style.color).toBe('var(--color-danger)');
     await closeMenu();
-    expect(itemsOf(await menu(host, 2))).toEqual(['restore', 'set-visibility:FRIENDS', 'set-visibility:PRIVATE']);
+    expect(itemsOf(await menu(host, 2))).toEqual(['restore', 'set-visibility:FRIENDS', 'set-visibility:CLOSE', 'set-visibility:BLOOD', 'set-visibility:PRIVATE']);
     await closeMenu();
     expect(gestures(host, 3)).toBeNull();
     expect(stateText(host, 2)).toContain('Hors ligne');
@@ -175,12 +175,35 @@ describe('les gestes d’une publication, depuis la liste', () => {
     expect(stateText(host, 2)).toContain('Publiée');
   });
 
+  test('BIGBOSS : après le choix du niveau, la raison est proposée et facultative ; écrite, elle part (#26974)', async () => {
+    const { host, calls } = await ouvrir(() => ({ ok: true, data: view(1, { state: 'published', visibility: 'CLOSE', moderationHiddenAt: null, moderationPriorVisibility: 'PUBLIC' }) }));
+    await pick(host, 1, 'set-visibility', 'CLOSE');
+    expect(document.querySelector('[data-admin-motive]')?.closest('label')?.textContent).toContain('facultatif');
+    expect(confirmer()?.disabled).toBe(false);
+    expect(document.querySelector('[data-admin-action="cancel"]')).not.toBeNull();
+    mounter.type(document, '[data-admin-motive]', 'Hors sujet');
+    await click(confirmer());
+    expect(posts(calls)[0]?.body).toEqual({ gesture: 'set-visibility', visibility: 'CLOSE', reason: 'Hors sujet' });
+  });
+
+  for (const [role, identity] of [['ADMIN', ADMIN], ['MODERATOR', adminIdentityFixture({ role: 'MODERATOR' })]] as const) {
+    test(`${role} : changer l’audience exige une raison écrite, jamais préremplie (#26974)`, async () => {
+      const { host, calls } = await ouvrir(() => ({ ok: true, data: view(1, { state: 'published', visibility: 'CLOSE', moderationHiddenAt: null, moderationPriorVisibility: 'PUBLIC' }) }), identity);
+      await pick(host, 1, 'set-visibility', 'CLOSE');
+      expect(document.querySelector<HTMLTextAreaElement>('[data-admin-motive]')?.value).toBe('');
+      expect(confirmer()?.disabled).toBe(true);
+      mounter.type(document, '[data-admin-motive]', 'Hors sujet');
+      await click(confirmer());
+      expect(posts(calls)[0]?.body).toEqual({ gesture: 'set-visibility', visibility: 'CLOSE', reason: 'Hors sujet' });
+    });
+  }
+
   test('le menu ne propose que les audiences que la passerelle accepte : jamais plus large que l’auteur, jamais celle déjà servie (#10471)', async () => {
     const { host } = await ouvrir(() => ({ ok: true, data: view(1) }));
     const audiences = (items: readonly HTMLButtonElement[]) => items.map((item) => item.getAttribute('data-admin-post-audience')).filter((value) => value !== null);
-    expect(audiences(await menu(host, 1))).toEqual(['FRIENDS', 'COMMUNITY', 'PRIVATE']);
+    expect(audiences(await menu(host, 1))).toEqual(['ACQUAINTANCES', 'FRIENDS', 'CLOSE', 'BLOOD', 'COMMUNITY', 'PRIVATE']);
     await closeMenu();
-    expect(audiences(await menu(host, 2))).toEqual(['FRIENDS', 'PRIVATE']);
+    expect(audiences(await menu(host, 2))).toEqual(['FRIENDS', 'CLOSE', 'BLOOD', 'PRIVATE']);
   });
 
   test('un refus AUDIENCE_WIDENING se dit en mots : l’audience de l’auteur, pas « pas le droit » (#10471)', async () => {

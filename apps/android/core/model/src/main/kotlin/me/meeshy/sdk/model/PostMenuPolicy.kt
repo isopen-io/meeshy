@@ -72,7 +72,7 @@ data class PostMenuContext(
  * qu'un rendu. Règles (iOS `FeedPostCard+Header`) : partager, copier, reposter, citer et enregistrer valent pour
  * tout contenu ; épingler, modifier et supprimer ne visent que le SIEN ; signaler ne vise que le contenu D'AUTRUI
  * et vient avant la suppression dans l'ordre, jamais avant une action ordinaire ; la liste des vues n'est offerte
- * qu'à ADMIN/BIGBOSS ([PublicationViewersAccess]) ; une story ou un statut ne se modifie ni ne s'épingle. Fermer ou
+ * qu'à MODERATOR, ADMIN et BIGBOSS ([PublicationViewersAccess]) ; une story ou un statut ne se modifie ni ne s'épingle. Fermer ou
  * rouvrir les commentaires s'offre à l'auteur et à la modération de la plateforme ([PostCommentSettings]), avant le
  * signalement et la suppression.
  */
@@ -111,7 +111,7 @@ object PostMenuPolicy {
         add(PostMenuEntry.Quote)
         add(if (ctx.isBookmarked) PostMenuEntry.Unbookmark else PostMenuEntry.Bookmark)
         addAll(mediaEntries(ctx))
-        if (PublicationViewersAccess.isAdministrator(ctx.viewerRole)) add(PostMenuEntry.ViewViewers)
+        if (PublicationViewersAccess.readsEveryList(ctx.viewerRole)) add(PostMenuEntry.ViewViewers)
         if (ctx.isAuthor && !ephemeral) add(PostMenuEntry.Pin)
         if (ctx.isAuthor && ctx.editable && !ephemeral) add(PostMenuEntry.Edit)
         if (ctx.hasLocation) add(PostMenuEntry.NearHere)

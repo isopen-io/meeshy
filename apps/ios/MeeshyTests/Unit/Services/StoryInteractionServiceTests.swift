@@ -329,15 +329,15 @@ final class PublicationViewersAccessTests: XCTestCase {
         XCTAssertTrue(PublicationViewersAccess.mayList(postType: "STATUS", isAuthor: true, viewerRole: nil))
     }
 
-    func test_mayList_administrator_isAllowedOnAnyContent() {
-        for role in ["ADMIN", "BIGBOSS", "admin"] {
+    func test_mayList_moderatorAndAbove_isAllowedOnAnyContent() {
+        for role in ["MODERATOR", "ADMIN", "BIGBOSS", "moderator"] {
             XCTAssertTrue(PublicationViewersAccess.mayList(postType: "POST", isAuthor: false, viewerRole: role), role)
             XCTAssertTrue(PublicationViewersAccess.mayList(postType: "REEL", isAuthor: true, viewerRole: role), role)
         }
     }
 
     func test_mayList_otherRoles_areRefused() {
-        for role in ["MODERATOR", "AUDIT", "ANALYST", "AGENT", "USER", ""] {
+        for role in ["AUDIT", "ANALYST", "AGENT", "USER", ""] {
             XCTAssertFalse(PublicationViewersAccess.mayList(postType: "POST", isAuthor: false, viewerRole: role), role)
             XCTAssertFalse(PublicationViewersAccess.mayList(postType: "STORY", isAuthor: false, viewerRole: role), role)
         }

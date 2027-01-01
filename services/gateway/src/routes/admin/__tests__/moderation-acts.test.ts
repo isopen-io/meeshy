@@ -373,6 +373,16 @@ describe("un retrait de la console prévient l'auteur (#11158)", () => {
     await app.close();
   });
 
+  it('signalement traité sur une publication DÉJÀ rendue privée en silence : l’auteur l’apprend (#26974)', async () => {
+    reportFindUnique.mockResolvedValue(report());
+    postFindMany.mockImplementation(async (args: any) => ('updatedAt' in (args.select ?? {}) ? [viewRow({ moderationHiddenAt: null })] : [postRow({ visibility: 'PRIVATE', moderationPriorVisibility: 'PUBLIC' })]));
+    const app = await buildApp('BIGBOSS');
+    expect((await act(app, { action: 'make-private' })).statusCode).toBe(200);
+    await flush();
+    expect(removedFor().map((call) => [call.userId, call.metadata])).toEqual([[AUTHOR, { contentType: 'post', contentId: POST, postId: POST, madePrivate: true }]]);
+    await app.close();
+  });
+
   it('ni classer, ni un refus ne préviennent l’auteur', async () => {
     reportFindUnique.mockResolvedValue(report());
     const app = await buildApp('BIGBOSS');

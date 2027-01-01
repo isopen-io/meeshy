@@ -521,6 +521,16 @@ describe("une mise hors ligne depuis la fiche d'un membre le prévient (#11158)"
     await app.close();
   });
 
+  it("le BIGBOSS met en privé sans prévenir l'auteur (#26974)", async () => {
+    postFindMany.mockResolvedValue([row()]);
+    const app = await buildApp('BIGBOSS');
+    expect((await moderate(app, { action: 'make-private', postIds: [P1] })).statusCode).toBe(200);
+    await flush();
+    expect(postUpdateMany).toHaveBeenCalledTimes(1);
+    expect(notified()).toEqual([]);
+    await app.close();
+  });
+
   it('remettre en ligne ne prévient personne', async () => {
     const app = await buildApp('ADMIN');
     postFindMany.mockResolvedValue([row({ visibility: 'PRIVATE', moderationHiddenAt: new Date('2026-10-11T00:00:00Z'), moderationHiddenById: ACTOR, moderationPriorVisibility: 'PUBLIC' })]);

@@ -219,7 +219,7 @@ function FeedPostHeader({ model, storyRing, mood, isDetail, menuHosted, openOrig
               date, à sa taille et à son encre ; absent ou nul, rien. */}
           {model.viewerPoints === undefined ? null : <PostPointsMark points={model.viewerPoints} language={language} />}
           {hosts.menu !== undefined && hosts.menu.viewerId === model.author.id ? (
-            <FeedPostReach postId={model.id} reach={model.reach} language={language} canOpenViewers={hosts.menu.viewerIsAdministrator === true} />
+            <FeedPostReach postId={model.id} reach={model.reach} language={language} canOpenViewers={hosts.menu.viewerReadsViewers === true} />
           ) : null}
         </div>
         {/* LE CRÉDIT DU SON (#9678, vue `1h`) — sa PROPRE ligne sous le nom :
@@ -452,7 +452,7 @@ function FeedReelCard({ model, impressionRef, openOrigin, ...hosts }: { readonly
             {model.author.username !== undefined || isAuthor ? (
               <div className="flex min-w-0 items-center gap-1.5 text-check text-on-media-2">
                 {model.author.username === undefined ? null : <span className="truncate">@{model.author.username}</span>}
-                {isAuthor ? <FeedPostReach postId={model.id} reach={model.reach} language={language} canOpenViewers={hosts.menu?.viewerIsAdministrator === true} ink="var(--color-on-media-2)" /> : null}
+                {isAuthor ? <FeedPostReach postId={model.id} reach={model.reach} language={language} canOpenViewers={hosts.menu?.viewerReadsViewers === true} ink="var(--color-on-media-2)" /> : null}
               </div>
             ) : null}
           </div>

@@ -15,7 +15,7 @@ import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { requirePermission } from '../../middleware/authorize';
 import { judgeReason, sendReasonRefusal } from '../../middleware/sovereign-reason';
 import { nextModerationState, nextVisibilityState, POST_MODERATION_BATCH_MAX, widensAuthorAudience, type PostModerationState } from '../../services/admin/publication-moderation';
-import { noticeWithdrawals } from '../../services/moderation/adminRemovalNotices';
+import { noticeReportedRestrictions, noticeWithdrawals } from '../../services/moderation/adminRemovalNotices';
 import { NOT_DELETED } from '../../services/posts/softDelete';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendConflict, sendForbidden, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
@@ -40,8 +40,8 @@ import {
  *   par publication (`applied`, `unchanged`, `refused` avec sa raison).
  *
  * Trois gestes (`@meeshy/shared/types/admin-publications`) : mettre hors ligne,
- * remettre en ligne (l'audience de l'auteur), changer l'audience (`PUBLIC`,
- * `FRIENDS`, `COMMUNITY`, `PRIVATE` — jamais plus large que l'audience de l'auteur,
+ * remettre en ligne (l'audience de l'auteur), changer l'audience
+ * (`ADMIN_SETTABLE_VISIBILITIES` — jamais plus large que l'audience de l'auteur,
  * `AUDIENCE_WIDENING`).
  *
  * Mêmes lois que la fiche d'un membre, par le même écrivain
@@ -125,6 +125,8 @@ export async function applyPostGesture(
     readonly extra?: (tx: Prisma.TransactionClient, applied: readonly ModerationPlan[]) => Promise<void>;
     /** Ce que le journal de chaque publication porte en plus (le signalement d'origine). */
     readonly metadata?: Readonly<Record<string, unknown>>;
+    /** Le geste traite un signalement : l'auteur est alors toujours prévenu (#26974). */
+    readonly fromReport?: boolean;
   },
 ): Promise<readonly GestureOutcome[]> {
   const { gesture, actor } = input;
@@ -178,7 +180,8 @@ export async function applyPostGesture(
     throw error;
   });
   announceWithdrawals(fastify, withdraws(gesture), applied);
-  noticeWithdrawals({ prisma: fastify.prisma }, applied, { actorUserId: actor.id, reason: input.reason });
+  noticeWithdrawals({ prisma: fastify.prisma }, applied, { actorUserId: actor.id, actorRole: actor.role, reason: input.reason, fromReport: input.fromReport });
+  if (input.fromReport) noticeReportedRestrictions({ prisma: fastify.prisma }, acceptable.filter((plan) => plan.after === null), { actorUserId: actor.id, reason: input.reason });
 
   const found = new Set(rows.map((row) => row.id));
   const views: readonly ViewRow[] = found.size === 0 ? [] : await fastify.prisma.post.findMany({ where: { id: { in: [...found] } }, select: viewSelect, take: found.size });
@@ -247,7 +250,7 @@ export async function adminPostGestureRoutes(fastify: FastifyInstance): Promise<
       onRequest: [fastify.authenticate, requireModeration],
       schema: {
         description:
-          'Un geste de publication sur un lot (50 au plus) : take-offline, restore, set-visibility (PUBLIC, FRIENDS, COMMUNITY, PRIVATE). Un verdict par publication. Requiert canModerateContent.',
+          'Un geste de publication sur un lot (50 au plus) : take-offline, restore, set-visibility (PUBLIC, ACQUAINTANCES, FRIENDS, CLOSE, BLOOD, COMMUNITY, PRIVATE). Un verdict par publication. Requiert canModerateContent.',
         tags: ['admin'],
         response: {
           200: {
@@ -308,7 +311,7 @@ export async function adminPostGestureRoutes(fastify: FastifyInstance): Promise<
       onRequest: [fastify.authenticate, requireModeration],
       schema: {
         description:
-          "Un geste sur une publication : take-offline, restore, set-visibility (PUBLIC, FRIENDS, COMMUNITY, PRIVATE). Rend la vue de la publication après le geste. Requiert canModerateContent.",
+          "Un geste sur une publication : take-offline, restore, set-visibility (PUBLIC, ACQUAINTANCES, FRIENDS, CLOSE, BLOOD, COMMUNITY, PRIVATE). Rend la vue de la publication après le geste. Requiert canModerateContent.",
         tags: ['admin'],
         params: postIdParams,
         response: {

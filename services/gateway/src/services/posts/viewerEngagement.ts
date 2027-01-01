@@ -39,7 +39,7 @@ const logger = enhancedLogger.child({ module: 'viewerEngagement' });
  * **Qui la lit** (décision porteur 2026-10-09 : « seuls les administrateurs
  * peuvent voir qui a vu les posts ») : l'auteur d'une STORY ou d'un statut ;
  * pour un POST ou un RÉEL, l'auteur ne voit que des NOMBRES (`viewCount`…),
- * comme avant #9727. ADMIN/BIGBOSS lisent toute liste, et chacune de leurs
+ * comme avant #9727. MODERATOR, ADMIN et BIGBOSS (#26973) lisent toute liste, et chacune de leurs
  * lectures écrit d'abord sa ligne d'`AdminAuditLog` (#9733) — `viewerListAccess`.
  *
  * **Un post ou un réel ne montre que ce qui suit la mise en service** (décision
