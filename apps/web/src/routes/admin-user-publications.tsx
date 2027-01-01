@@ -228,7 +228,7 @@ export function AdminUserPublicationsSection({
           body={translateAdmin(language, GESTURE_KEYS[pending].body, { count: String(selected.size) })}
           confirmLabel={translateAdmin(language, GESTURE_KEYS[pending].action)}
           tone={pending === 'take-offline' ? 'danger' : 'primary'}
-          motive={{ label: translateAdmin(language, 'admin.people.publications.motive'), minLength: MOTIVE_MIN, required: true }}
+          motive={{ label: translateAdmin(language, 'admin.people.publications.motive'), minLength: MOTIVE_MIN, required: true, explicit: pending === 'make-private' }}
           busy={action.state.phase === 'running'}
           error={action.state.phase === 'error' ? action.state.message : null}
           onConfirm={(motive) => void run(pending, motive)}

@@ -84,6 +84,7 @@ export const NOTIFICATION_STRING_KEYS = [
   'moderation.removedMessageIn', 'moderation.removedMessage', 'moderation.removedPost',
   'moderation.removedReel', 'moderation.removedStory', 'moderation.removedComment', 'moderation.removedSound', 'moderation.reason',
   'moderation.madePrivatePost', 'moderation.madePrivateReel', 'moderation.madePrivateStory',
+  'moderation.audienceChanged',
 ] as const;
 export type NotificationStringKey = typeof NOTIFICATION_STRING_KEYS[number];
 

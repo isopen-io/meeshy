@@ -700,6 +700,8 @@ export interface ContentRemovedNotificationMetadata extends BaseNotificationMeta
   readonly reason?: string;
   /** La publication n'est pas retirée mais passée en PRIVÉ par la modération (#11158) : seul l'auteur la voit encore. */
   readonly madePrivate?: true;
+  /** La modération sert la publication à une autre audience que celle de son auteur (#26974). */
+  readonly audienceChanged?: true;
 }
 
 /**

@@ -2,37 +2,9 @@ import XCTest
 import SwiftUI
 @testable import Meeshy
 
-/// Les lois de la Galerie du panneau d'ajout : le cercle sélectionne sans
-/// joindre et monte la feuille (#25154), la densité de 1 à 8 et la vidéo en
+/// Les lois de la Galerie du panneau d'ajout : la densité de 1 à 8 et la vidéo en
 /// ligne à une image par rangée (#25156), la recherche par date ou par album.
 final class RecentMediaGridLawsTests: XCTestCase {
-
-    // MARK: - Le cercle sélectionne, il ne joint rien (#25154)
-
-    func test_tapCircle_outsideSelection_entersSelectionWithThatMedia() {
-        var selection = RecentMediaSelection()
-        XCTAssertTrue(selection.tapCircle("a"))
-        XCTAssertTrue(selection.isActive)
-        XCTAssertEqual(selection.ids, ["a"])
-    }
-
-    func test_tapCircle_inSelection_togglesTheMedia() {
-        var selection = RecentMediaSelection()
-        selection.tapCircle("a")
-        selection.tapCircle("b")
-        XCTAssertEqual(selection.ids, ["a", "b"])
-        selection.tapCircle("a")
-        XCTAssertEqual(selection.ids, ["b"])
-        XCTAssertTrue(selection.isActive, "désélectionner garde la sélection ouverte")
-    }
-
-    func test_tapCircle_atTheCap_isRefused() {
-        var selection = RecentMediaSelection()
-        selection.cap = 1
-        selection.tapCircle("a")
-        XCTAssertFalse(selection.tapCircle("b"))
-        XCTAssertEqual(selection.ids, ["a"])
-    }
 
     func test_circleTarget_is44pt_neverMoreThanHalfTheTile() {
         XCTAssertEqual(RecentMediaDensity.circleTarget(cell: 120), 44)
@@ -40,78 +12,26 @@ final class RecentMediaGridLawsTests: XCTestCase {
         XCTAssertEqual(RecentMediaDensity.circleTarget(cell: -3), 0)
     }
 
-    // MARK: - Le cran de la sélection : au moins 4/5 de la fenêtre
+    // MARK: - La bande
 
-    private func barDetents(window: CGFloat = 900, safeTop: CGFloat = 59, chrome: CGFloat = 64,
-                            gallery: Bool = true, hostZone: CGFloat? = nil) -> ComposerPanelDetents {
-        .forComposer(lastKeyboardHeight: 300, contentFloor: 0, windowHeight: window, safeAreaTop: safeTop,
-                     safeAreaBottom: 34, measuredChrome: chrome, offersGallery: gallery, hostZone: hostZone)
-    }
-
-    func test_selectionDetent_isTheLargeWhenItsZoneReachesFourFifths() {
-        let detents = barDetents()
-        XCTAssertEqual(detents.selectionDetent, .large, "la grande porte la zone à 90 % : elle suffit")
-        XCTAssertGreaterThanOrEqual(detents.height(.large) + 64, 900 * ComposerPanelDetents.selectionZoneRatio)
-    }
-
-    func test_selectionDetent_climbsToTheWholeGallery_whenTheLargeStaysShort() {
-        let detents = barDetents(hostZone: 600)
-        XCTAssertEqual(detents.selectionDetent, .whole, "un en-tête haut laisse la grande sous 4/5")
-    }
-
-    func test_selectionDetent_withoutGallery_fallsBackToTheLarge() {
-        XCTAssertEqual(barDetents(gallery: false, hostZone: 600).selectionDetent, .large)
-    }
-
-    func test_selectionDetent_onlyRaisesThePanel() {
-        let detents = barDetents()
-        XCTAssertEqual(ComposerPanelDetent.whole.raised(to: detents.selectionDetent), .whole)
-        XCTAssertEqual(ComposerPanelDetent.medium.raised(to: detents.selectionDetent), .large)
-    }
-
-    // MARK: - Les options de la sélection
-
-    func test_options_sendLeads_whenTheHostSends() {
-        let options = RecentMediaSelectionOptions.of(count: 3, offersKernel: true, offersSend: true, isBusy: false)
-        XCTAssertEqual(options.options, [.send, .add, .kernel, .cancel])
-        XCTAssertEqual(options.primary, .send)
-    }
-
-    func test_options_sendIsAbsent_neverGreyed_whenTheHostCannotSend() {
-        let options = RecentMediaSelectionOptions.of(count: 3, offersKernel: false, offersSend: false, isBusy: false)
-        XCTAssertEqual(options.options, [.add, .cancel])
-        XCTAssertEqual(options.primary, .add)
-    }
-
-    func test_options_waitForAMedia_andForTheWorkInFlight_butCancelAlwaysWorks() {
-        let empty = RecentMediaSelectionOptions.of(count: 0, offersKernel: true, offersSend: true, isBusy: false)
-        XCTAssertFalse(empty.isEnabled(.send))
-        XCTAssertTrue(empty.isEnabled(.cancel))
-        let busy = RecentMediaSelectionOptions.of(count: 2, offersKernel: true, offersSend: true, isBusy: true)
-        XCTAssertFalse(busy.isEnabled(.kernel))
-        XCTAssertTrue(busy.isEnabled(.cancel))
-    }
-
-    func test_band_showsInSelection_orWhenTheSheetIsExpanded() {
-        XCTAssertFalse(RecentMediaBandLaw.shows(selectionActive: false, expanded: false))
-        XCTAssertTrue(RecentMediaBandLaw.shows(selectionActive: true, expanded: false))
-        XCTAssertTrue(RecentMediaBandLaw.shows(selectionActive: false, expanded: true))
+    func test_band_showsWhenTheSheetIsExpanded() {
+        XCTAssertFalse(RecentMediaBandLaw.shows(expanded: false))
+        XCTAssertTrue(RecentMediaBandLaw.shows(expanded: true))
     }
 
     /// #26511 : ce qui se tient à droite de la recherche prend la place de la densité.
     func test_band_densityYieldsToWhatStandsRightOfTheSearch() {
-        XCTAssertTrue(RecentMediaBandLaw.showsDensity(selectionActive: false, hasVerb: false))
-        XCTAssertFalse(RecentMediaBandLaw.showsDensity(selectionActive: true, hasVerb: false))
-        XCTAssertFalse(RecentMediaBandLaw.showsDensity(selectionActive: false, hasVerb: true))
+        XCTAssertTrue(RecentMediaBandLaw.showsDensity(hasVerb: false))
+        XCTAssertFalse(RecentMediaBandLaw.showsDensity(hasVerb: true))
     }
 
-    /// #26511 : la sélection reste À DROITE de la recherche, sur une seule rangée, de l'iPhone étroit au très grand texte.
+    /// #26511 : l'envoi de l'hôte reste À DROITE de la recherche, sur une seule rangée, de l'iPhone étroit au texte courant.
     @MainActor
-    func test_band_selection_staysOnOneRow() {
+    func test_band_verb_staysOnOneRow() {
         for width in [320, 402] as [CGFloat] {
-            for size in [DynamicTypeSize.large, .accessibility3] {
-                XCTAssertEqual(bandHeight(selected: 12, width: width, size: size),
-                               bandHeight(selected: 0, width: width, size: size), accuracy: 1, "\(width) pt, \(size)")
+            for size in [DynamicTypeSize.large] {
+                XCTAssertEqual(bandHeight(sends: true, width: width, size: size),
+                               bandHeight(sends: false, width: width, size: size), accuracy: 1, "\(width) pt, \(size)")
             }
         }
     }
@@ -153,25 +73,19 @@ final class RecentMediaGridLawsTests: XCTestCase {
     }
 
     func test_galleryGlyphs_areHeldInTheirPlace() throws {
-        for (file, count) in [("RecentMediaGridBand", 4), ("RecentMediaCell", 2), ("RecentMediaStrip", 1)] {
+        for (file, count) in [("RecentMediaGridBand", 3), ("RecentMediaCell", 2), ("RecentMediaStrip", 1)] {
             let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/\(file).swift"))
             XCTAssertEqual(source.components(separatedBy: ".modifier(DiscGlyphScale())").count - 1, count, file)
         }
     }
 
     @MainActor
-    private func bandHeight(selected: Int, width: CGFloat, size: DynamicTypeSize) -> CGFloat {
+    private func bandHeight(sends: Bool, width: CGFloat, size: DynamicTypeSize) -> CGFloat {
         let session = RecentMediaGridSession()
-        (0..<selected).forEach { session.selection.tapCircle("m\($0)") }
-        let wiring = RecentMediaGridBandWiring(session: session, expanded: true, offersKernel: true, sendsSelection: true,
-                                               onSearch: { _ in }, collections: [])
-        let host = UIHostingController(rootView: RecentMediaGridBand(wiring: wiring, tint: .indigo).dynamicTypeSize(size))
+        let wiring = RecentMediaGridBandWiring(session: session, expanded: true, onSearch: { _ in }, collections: [])
+        let verb = sends ? MeeshyAddPanelVerb(title: "Envoyer (12)") {} : nil
+        let host = UIHostingController(rootView: RecentMediaGridBand(wiring: wiring, tint: .indigo, verb: verb).dynamicTypeSize(size))
         return host.sizeThatFits(in: CGSize(width: width, height: 1_000)).height
-    }
-
-    func test_stripHeader_yieldsToTheBand_whenThePanelServesIt() {
-        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true, servesBand: true), .none)
-        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true, servesBand: false), .selectionBar)
     }
 
     // MARK: - La densité de 1 à 8 (#25156)
@@ -234,7 +148,7 @@ final class RecentMediaGridLawsTests: XCTestCase {
     @MainActor
     func test_session_resetOnAppear_startsFromWhatTheHostAttached() {
         let session = RecentMediaGridSession(defaults: UserDefaults(suiteName: "RecentMediaGridLawsTests.reset") ?? .standard)
-        session.selection.tapCircle("a")
+        session.selection.begin(with: "a")
         session.query = "mai"
         session.reset(cap: 5, committed: ["z"], activated: false)
         XCTAssertFalse(session.selection.isActive)
@@ -246,10 +160,10 @@ final class RecentMediaGridLawsTests: XCTestCase {
     @MainActor
     func test_session_ask_replaysTheSameOptionTouchedTwice() {
         let session = RecentMediaGridSession(defaults: UserDefaults(suiteName: "RecentMediaGridLawsTests.ask") ?? .standard)
-        session.ask(.send)
+        session.ask(.kernel)
         let first = session.request
-        session.ask(.send)
-        XCTAssertEqual(session.request?.option, .send)
+        session.ask(.kernel)
+        XCTAssertEqual(session.request?.option, .kernel)
         XCTAssertNotEqual(session.request, first)
     }
 

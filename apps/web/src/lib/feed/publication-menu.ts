@@ -28,12 +28,12 @@ import { inMediaOrder } from '@/lib/view/media-actions';
  * ajoutées, supprimées. Un post de texte seul, ou une republication, garde la
  * feuille de texte (`publication-edit-sheet.tsx`).
  *
- * ## « VUES » (#9727) — QUI A VU CETTE PUBLICATION : LES ADMINISTRATEURS SEULS
+ * ## « VUES » (#9727) — QUI A VU CETTE PUBLICATION : DÈS LE RÔLE DE MODÉRATEUR
  *
  * Décision porteur du 2026-10-09 : « seuls les administrateurs peuvent voir qui
  * a vu les posts » — l'AUTEUR d'un post ou d'un réel n'en voit que le NOMBRE,
- * comme avant #9727. L'entrée ne s'offre donc qu'à ADMIN/BIGBOSS (le rôle
- * servi par la matrice d'administration, `useAdministrationRank`), sur toute
+ * comme avant #9727 —, étendue aux modérateurs le 2027-01-01 (#26973). L'entrée
+ * ne s'offre donc qu'à MODERATOR, ADMIN et BIGBOSS (`useServedGlobalRole`), sur toute
  * publication, avant le bloc de l'auteur ; elle ouvre la feuille « Vues »
  * (`publication-viewers-sheet.tsx`, `GET /posts/:postId/interactions`), dont
  * chaque lecture est journalisée côté passerelle (#9733). Les stories gardent
@@ -85,8 +85,8 @@ export function postMenuEntries(params: {
   readonly canSave: boolean;
   /** « Ajouter au Kernel » (#26059) : son lien, une fois la passerelle connue pour le garder. Absent ⇒ non. */
   readonly canKeep?: boolean;
-  /** ADMIN/BIGBOSS — la seule personne à qui « Vues » s'offre sur un post ou un réel. */
-  readonly viewerIsAdministrator: boolean;
+  /** MODERATOR, ADMIN ou BIGBOSS — la seule personne à qui « Vues » s'offre sur un post ou un réel. */
+  readonly viewerReadsViewers: boolean;
   /** MODERATOR/ADMIN/BIGBOSS (#11150) — absent ⇒ non : « Retirer » ne s'offre pas. */
   readonly viewerModerates?: boolean;
   /**
@@ -110,7 +110,7 @@ export function postMenuEntries(params: {
   /** La baguette « Imager » est déjà dans la rangée ou le rail de l'hôte (#21864) : le ⋯ ne la répète pas. */
   readonly imagerInRail?: boolean;
 }): readonly PostMenuEntry[] {
-  const { viewerId, authorId, isDetail, hasText, canShare, canSave, viewerIsAdministrator } = params;
+  const { viewerId, authorId, isDetail, hasText, canShare, canSave, viewerReadsViewers } = params;
   const signedIn = viewerId !== null && viewerId !== '';
   const isOwn = signedIn && authorId !== undefined && authorId === viewerId;
 
@@ -124,7 +124,7 @@ export function postMenuEntries(params: {
       save: params.canSaveScene === true ? 'saveMedia' : canSave && signedIn && params.bookmarkInRail !== true ? 'save' : undefined,
       keep: signedIn && params.canKeep === true ? 'keep' : undefined,
     }),
-    ...(signedIn && viewerIsAdministrator ? (['views'] as const) : []),
+    ...(signedIn && viewerReadsViewers ? (['views'] as const) : []),
     ...(isOwn ? (['pin', 'edit'] as const) : []),
     ...(signedIn && params.canToggleComments === true && (isOwn || params.viewerModerates === true) ? (['comments'] as const) : []),
     ...(isOwn ? (['delete'] as const) : []),

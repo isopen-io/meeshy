@@ -58,10 +58,11 @@ class PostMenuPolicyTest {
     }
 
     @Test
-    fun `the viewers list is offered to ADMIN and BIGBOSS only, even on someone else's post`() {
+    fun `the viewers list is offered to MODERATOR and above, even on someone else's post`() {
         assertThat(entries(role = "ADMIN")).contains(PostMenuEntry.ViewViewers)
         assertThat(entries(role = "bigboss")).contains(PostMenuEntry.ViewViewers)
-        assertThat(entries(role = "MODERATOR")).doesNotContain(PostMenuEntry.ViewViewers)
+        assertThat(entries(role = "MODERATOR")).contains(PostMenuEntry.ViewViewers)
+        assertThat(entries(role = "ANALYST")).doesNotContain(PostMenuEntry.ViewViewers)
         assertThat(entries(isAuthor = true, role = "USER")).doesNotContain(PostMenuEntry.ViewViewers)
     }
 

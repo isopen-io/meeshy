@@ -146,7 +146,7 @@ describe('qui lit la liste des vues (décision porteur 2026-10-09)', () => {
     "l'auteur d'un %s n'en voit que les nombres : la liste lui est refusée",
     (type) => {
       expect(viewerListAccess(author(type), { id: AUTHOR, role: 'USER' })).toBe('denied');
-      expect(viewerListAccess(author(type), { id: AUTHOR, role: 'MODERATOR' })).toBe('denied');
+      expect(viewerListAccess(author(type), { id: AUTHOR, role: 'ANALYST' })).toBe('denied');
     },
   );
 
@@ -155,6 +155,9 @@ describe('qui lit la liste des vues (décision porteur 2026-10-09)', () => {
     ['BIGBOSS', 'REEL'],
     ['admin', 'STORY'],
     ['BIGBOSS', null],
+    ['MODERATOR', 'POST'],
+    ['MODERATOR', 'REEL'],
+    ['moderator', 'STORY'],
   ])('un %s la lit pour un %s, par son rôle — donc avec trace', (role, type) => {
     expect(viewerListAccess(author(type), { id: ADMIN_ID, role })).toBe('admin');
   });
@@ -163,7 +166,7 @@ describe('qui lit la liste des vues (décision porteur 2026-10-09)', () => {
     expect(viewerListAccess(author('POST'), { id: AUTHOR, role: 'ADMIN' })).toBe('admin');
   });
 
-  it.each(['MODERATOR', 'AUDIT', 'ANALYST', 'AGENT', 'SUPERUSER', 'USER', '', null, undefined])(
+  it.each(['AUDIT', 'ANALYST', 'AGENT', 'SUPERUSER', 'USER', '', null, undefined])(
     "un lecteur %s qui n'est pas l'auteur est refusé, quel que soit le contenu",
     (role) => {
       expect(viewerListAccess(author('STORY'), { id: ANNA, role })).toBe('denied');
@@ -200,14 +203,14 @@ describe.each([
     expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
   });
 
-  it("un MODERATOR reçoit FORBIDDEN sur un post : rien n'est lu, rien n'est tracé", async () => {
+  it.each(['AUDIT', 'ANALYST'])("un %s reçoit FORBIDDEN sur un post : rien n'est lu, rien n'est tracé", async (role) => {
     const prisma = makePrisma();
-    await expect(readList(prisma, { id: ANNA, role: 'MODERATOR' })).rejects.toThrow('FORBIDDEN');
+    await expect(readList(prisma, { id: ANNA, role })).rejects.toThrow('FORBIDDEN');
     expect(prisma.postView.findMany).not.toHaveBeenCalled();
     expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
   });
 
-  it.each(['ADMIN', 'BIGBOSS'])(
+  it.each(['MODERATOR', 'ADMIN', 'BIGBOSS'])(
     "un %s lit la liste d'un post, et UNE ligne d'audit est écrite AVANT toute lecture",
     async (role) => {
       const prisma = makePrisma({ post: { id: POST, authorId: AUTHOR, type: 'POST' } });

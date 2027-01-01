@@ -22,7 +22,7 @@ import { withCommentsAnchor } from './comments-anchor';
 import { copyPlainText } from './copy-text';
 import { openPublicationShare } from './publication-share';
 import { moderatesPlatformContent } from './content-removal';
-import { useAdministrationRank, useServedGlobalRole } from './use-admin-access';
+import { useServedGlobalRole } from './use-admin-access';
 import { useLiveAnnouncer, type AnnouncementTone } from './use-live-announcer';
 
 /**
@@ -150,8 +150,8 @@ export function usePostGesture(options?: {
     onDeletingRef.current = options?.onDeleting;
   });
   const viewerId = useStore(sessionStore, (s) => (s.session.status === 'authenticated' ? s.session.user.id : null));
-  const viewerIsAdministrator = useAdministrationRank();
   const viewerModerates = moderatesPlatformContent(useServedGlobalRole());
+  const viewerReadsViewers = viewerModerates;
 
   const onGesture = useCallback(
     (postId: string, kind: PostToggleKind) => {
@@ -226,7 +226,7 @@ export function usePostGesture(options?: {
     };
     return {
       viewerId,
-      viewerIsAdministrator,
+      viewerReadsViewers,
       viewerModerates,
       editDrafts: draftStore,
       onCopyText: (text: string) => {
@@ -259,7 +259,7 @@ export function usePostGesture(options?: {
         });
       },
     };
-  }, [viewerId, viewerIsAdministrator, viewerModerates, announce]);
+  }, [viewerId, viewerReadsViewers, viewerModerates, announce]);
 
   return { announcement, tone, onGesture, onShare, onComment, onRepost, pendingRepostId, confirmRepost, cancelRepost, repostConfirm, menu };
 }

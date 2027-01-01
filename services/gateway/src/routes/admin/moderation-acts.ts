@@ -239,6 +239,7 @@ export async function adminModerationActRoutes(fastify: FastifyInstance): Promis
           reason,
           actor,
           metadata: { reportId: report.id },
+          fromReport: true,
           extra: async (tx) => close(tx),
         });
         if (outcome === undefined) return sendRefused(reply, 404, 'NOT_FOUND');

@@ -58,12 +58,12 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
   const host = (
     viewerId: string | null,
     editOutcome: PostActionOutcome | (() => Promise<PostActionOutcome>) = 'done',
-    viewerIsAdministrator = false,
+    viewerReadsViewers = false,
   ) => {
     const journal: string[] = [];
     const menu: PostMenuHost = {
       viewerId,
-      viewerIsAdministrator,
+      viewerReadsViewers,
       onCopyText: (text) => journal.push(`copy:${text}`),
       onPin: (id) => journal.push(`pin:${id}`),
       onEdit: (id, content) => {

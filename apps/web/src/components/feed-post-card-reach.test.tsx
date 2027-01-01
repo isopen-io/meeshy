@@ -20,9 +20,9 @@ const post: FeedPost = {
   impressionCount: 128,
 };
 
-const menuFor = (viewerId: string, viewerIsAdministrator = false): PostMenuHost => ({
+const menuFor = (viewerId: string, viewerReadsViewers = false): PostMenuHost => ({
   viewerId,
-  viewerIsAdministrator,
+  viewerReadsViewers,
   onCopyText: () => undefined,
   onPin: () => undefined,
   onEdit: () => Promise.resolve('done'),

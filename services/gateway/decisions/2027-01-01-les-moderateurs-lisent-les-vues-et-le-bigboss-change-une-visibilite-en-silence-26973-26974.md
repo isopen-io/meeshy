@@ -1,0 +1,25 @@
+## Les modérateurs lisent les vues, et le bigboss change une visibilité en silence (#26973, #26974)
+
+**Date** : 2027-01-01 · **Décision** : porteur
+
+### Décision
+
+1. La liste des personnes ayant vu une story, un statut, un post ou un réel s'ouvre à MODERATOR, ADMIN et BIGBOSS, au lieu d'ADMIN et BIGBOSS. AUDIT et ANALYST restent refusés. Chaque lecture écrit sa ligne d'audit avant de rien servir ; une trace qui ne s'écrit pas refuse la lecture. Cela remplace, sur le rang seulement, la décision du 2026-10-09 (#9727).
+2. Quand BIGBOSS change la VISIBILITÉ d'une publication, son auteur ne reçoit pas de notification. La raison est facultative ; donnée, elle reste au journal. MODERATOR et ADMIN doivent donner une raison, et l'auteur est prévenu de tout changement d'audience, pas seulement d'un passage en privé : un cercle vide vaut un passage en privé.
+3. Les niveaux Connaissances, Proches et Sang rejoignent les visibilités que l'administration peut poser. Passer d'un cercle à un cercle plus étroit (Amis vers Proches ou Sang) est un resserrement, donc permis.
+
+### Ce qui ne change pas
+
+- Rendre à une publication l'audience choisie par son auteur, ou la remettre en ligne, ne le prévient pas.
+- Mettre hors ligne, supprimer et traiter un signalement préviennent toujours l'auteur, quel que soit le rang.
+- Le journal d'administration garde chaque geste, silencieux ou non.
+- L'administration n'élargit jamais l'audience choisie par l'auteur.
+- Les favoris restent privés.
+
+### Point juridique ouvert
+
+Le règlement européen sur les services numériques (DSA, article 17) demande d'informer l'auteur, avec les raisons, quand la visibilité d'un contenu est restreinte pour illégalité ou non-respect des conditions d'utilisation. Le geste silencieux n'est donc pas adapté à ces cas : il faut alors mettre hors ligne. Ceci n'est pas un avis juridique.
+
+### Sites
+
+`services/posts/viewerListAccess.ts` · `services/moderation/adminRemovalNotices.ts` · `packages/shared/types/admin-publication-states.ts`

@@ -106,7 +106,7 @@ describe('le plein écran', () => {
 
 const SCENE = { v: 3, scenes: [{ id: 's', objects: [{ id: 't', kind: 'text', anchor: { t: 'free', x: 0.5, y: 0.5 }, plane: 'content', z: 1, transform: {}, payload: { text: 'Salut' } }] }] };
 const POST = { id: 'p1', type: 'POST', createdAt: '2026-09-13T11:55:00.000Z', content: 'Bonjour', originalLanguage: 'fr', author: { id: 'u-other', displayName: 'Nour', username: 'nour' }, storyEffects: SCENE } as unknown as FeedPost;
-const HOST: PostMenuHost = { viewerId: 'u-me', viewerIsAdministrator: false, onCopyText: () => {}, onPin: () => {}, onEdit: async () => 'done', onDelete: () => {}, onReport: () => {} };
+const HOST: PostMenuHost = { viewerId: 'u-me', viewerReadsViewers: false, onCopyText: () => {}, onPin: () => {}, onEdit: async () => 'done', onDelete: () => {}, onReport: () => {} };
 
 describe('la carte d’un post', () => {
   test('envoyer et imager à la rangée, sauvegarder et garder au ⋯ : l’ordre et les mots communs', async () => {

@@ -50,11 +50,14 @@ struct KernelSettingsEntry: View {
 struct KernelSettingsSheet: View {
     /// Montée par UIKit (`KernelOpenPresenter`), la feuille se referme par lui.
     private let onClose: (() -> Void)?
+    private let look: KernelScreenLook
     @StateObject private var model: KernelVaultModel
     @Environment(\.dismiss) private var dismiss
 
-    init(model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel.forNewScreen(), onClose: (() -> Void)? = nil) {
+    init(model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel.forNewScreen(), look: KernelScreenLook = .sheet,
+         onClose: (() -> Void)? = nil) {
         _model = StateObject(wrappedValue: model())
+        self.look = look
         self.onClose = onClose
     }
 
@@ -63,7 +66,7 @@ struct KernelSettingsSheet: View {
             Group {
                 if model.isAvailable { KernelRootView(model: model, onLeave: close, hostOwnsExit: true) } else { KernelUnavailableView() }
             }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer"), action: close) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { exitButton } }
         }
         // Ce qui attendait dans la file finit de partir sans l'écran (#22949).
         .onDisappear {
@@ -74,11 +77,26 @@ struct KernelSettingsSheet: View {
         .closesForConversationOpening(.sheet, close: close)
     }
 
+    /// « Fermer » d'une feuille ; « < » d'un plein écran, qui ramène à la liste.
+    @ViewBuilder private var exitButton: some View {
+        switch look {
+        case .sheet:
+            Button(String(localized: "kernel.close", defaultValue: "Fermer"), action: close)
+        case .fullScreen:
+            Button(action: close) { Image(systemName: "chevron.backward") }
+                .accessibilityLabel(String(localized: "a11y.back", bundle: .main))
+                .accessibilityIdentifier("kernel.back")
+        }
+    }
+
     private func close() {
         guard let onClose else { return dismiss() }
         onClose()
     }
 }
+
+/// Comment le Kernel se présente : en feuille, ou en plein écran avec « < » et le glissé du bord de tête.
+enum KernelScreenLook: Equatable { case sheet, fullScreen }
 
 /// **G7 — « Ouvrir » du toast mène au Kernel, quel que soit l'hôte** (#22451).
 /// Le toast est global et vit quelques secondes : l'hôte qui a gardé (panneau
@@ -123,13 +141,15 @@ final class KernelOpenPresenter {
     /// rangés : eux s'ouvrent toujours en feuille (#26777).
     ///
     /// `request` : le chat rangé qu'on veut atteindre. Le Kernel ouvert y mène aussitôt (#26802).
-    func open(on chip: KernelHomeChip = .home, for request: KernelChatRequest? = nil) {
+    ///
+    /// `look` : en plein écran, il passe devant tout, panneau d'ajout compris.
+    func open(on chip: KernelHomeChip = .home, for request: KernelChatRequest? = nil, as look: KernelScreenLook = .sheet) {
         let inline = inlineHosts.allObjects.compactMap { $0 as? any KernelInlineHost }.first { $0.isOnScreen }
-        if let inline, chip != .chats { return inline.openKernel(on: chip) }
+        if let inline, chip != .chats, look == .sheet { return inline.openKernel(on: chip) }
         guard let presentsSheet else {
             let exit = KernelScreenCloser()
-            return open(closedBy: exit) {
-                KernelHostedScenePhase { KernelSettingsSheet(onClose: { exit.close() }) }
+            return open(as: look, closedBy: exit) {
+                KernelHostedScenePhase { KernelSettingsSheet(look: look, onClose: { exit.close() }) }
                     .environment(\.kernelOpensOn, KernelHomeOpening(chip: chip))
                     .environment(\.kernelChatRequest, request)
             }
@@ -137,11 +157,17 @@ final class KernelOpenPresenter {
         presentsSheet(request)
     }
 
-    func open(closedBy exit: KernelScreenCloser = KernelScreenCloser(), @ViewBuilder _ sheet: () -> some View) {
+    func open(as look: KernelScreenLook = .sheet, closedBy exit: KernelScreenCloser = KernelScreenCloser(),
+              @ViewBuilder _ sheet: () -> some View) {
         guard opening == nil, closer?.isInPlace != true else { return }
         let controller = KernelOpenController(rootView: sheet())
         controller.onShown = { [interruption] in interruption.begin(by: Self.holder) }
         controller.onGone = { [interruption] in interruption.end(by: Self.holder) }
+        if look == .fullScreen {
+            controller.modalPresentationStyle = .fullScreen
+            controller.modalTransitionStyle = .crossDissolve
+            controller.edgeBack = KernelEdgeBack { exit.close() }
+        }
         exit.screen = controller
         closer = exit
         guard let host = top(), !host.isCaughtInTransition else { return showOnceFree(controller) }
@@ -187,8 +213,15 @@ final class KernelOpenPresenter {
 private final class KernelOpenController<Content: View>: UIHostingController<Content> {
     var onShown: (() -> Void)?
     var onGone: (() -> Void)?
+    /// Le glissé du bord d'un plein écran ; une feuille se glisse vers le bas.
+    var edgeBack: KernelEdgeBack?
 
     nonisolated deinit {}
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        edgeBack?.install(on: view)
+    }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -200,6 +233,48 @@ private final class KernelOpenController<Content: View>: UIHostingController<Con
         guard isBeingDismissed || presentingViewController == nil else { return }
         onGone?()
         (onShown, onGone) = (nil, nil)
+    }
+}
+
+/// **Le glissé depuis le bord de tête referme le plein écran du Kernel**, comme « < ». Présenté et non poussé, il n'a pas le
+/// retour de la pile. Un défilement horizontal parti du bord lui cède.
+@MainActor
+final class KernelEdgeBack: NSObject, UIGestureRecognizerDelegate {
+    /// En deçà, et sans élan, le doigt a renoncé.
+    nonisolated static let distance: CGFloat = 60
+    nonisolated static let speed: CGFloat = 500
+
+    private let onBack: () -> Void
+
+    nonisolated deinit {}
+
+    init(onBack: @escaping () -> Void) {
+        self.onBack = onBack
+        super.init()
+    }
+
+    func install(on view: UIView) {
+        let pan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(panned(_:)))
+        pan.edges = view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
+        pan.delegate = self
+        view.addGestureRecognizer(pan)
+    }
+
+    /// `travel` et `velocity` vers l'intérieur de l'écran.
+    nonisolated static func goesBack(travel: CGFloat, velocity: CGFloat) -> Bool {
+        travel > 0 && velocity >= 0 && (travel >= distance || velocity >= speed)
+    }
+
+    @objc private func panned(_ pan: UIScreenEdgePanGestureRecognizer) {
+        guard pan.state == .ended, let view = pan.view else { return }
+        let inward: CGFloat = pan.edges == .right ? -1 : 1
+        guard Self.goesBack(travel: pan.translation(in: view).x * inward, velocity: pan.velocity(in: view).x * inward) else { return }
+        onBack()
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        otherGestureRecognizer is UIPanGestureRecognizer
     }
 }
 

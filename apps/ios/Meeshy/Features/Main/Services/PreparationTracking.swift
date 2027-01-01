@@ -47,7 +47,7 @@ enum PreparationTracking {
         }
     }
 
-    /// **Attendre ce qui se prépare** (#25154, « Envoyer (n) » de la Galerie) : chaque
+    /// **Attendre ce qui se prépare** (l'envoi de la barre) : chaque
     /// pièce finit — prête ou en échec — et quitte la liste ; le message part ensuite
     /// avec tout ce qui a été choisi. `track` retire chaque pièce juste après sa fin,
     /// d'où le passage de main entre deux attentes.
@@ -80,4 +80,51 @@ enum PreparationTracking {
         declared.audioKind = audioKind ?? attachment.audioKind
         return declared
     }
+}
+
+/// Ce que l'hôte prépare encore, lu AU TOUCHER d'envoi et non à la dernière passe de rendu.
+struct ComposerHostPreparations {
+    let isPending: @MainActor () -> Bool
+    let finish: @MainActor () async -> Void
+
+    init(_ preparing: Binding<[PreparingAttachment]>) {
+        isPending = { !preparing.wrappedValue.isEmpty }
+        finish = { await PreparationTracking.awaitAll(preparing) }
+    }
+}
+
+/// Tout ce qui est en route vers la zone : les médias touchés que la photothèque n'a pas encore remis, puis ceux que
+/// l'hôte prépare.
+@MainActor
+struct ComposerPiecesOnTheWay {
+    let grid: RecentMediaGridSession
+    let host: ComposerHostPreparations?
+
+    var isPending: Bool { !grid.joiningIds.isEmpty || host?.isPending() == true }
+
+    func whenArrived(_ resume: @escaping @MainActor () -> Void) {
+        HapticFeedback.light()
+        Task {
+            while !grid.joiningIds.isEmpty, await cancellableSleep(for: .milliseconds(50)) {}
+            await host?.finish()
+            resume()
+        }
+    }
+}
+
+/// L'envoi touché pendant qu'une pièce se prépare : il attend une seule fois, puis reprend.
+nonisolated struct ComposerPiecesWait: Equatable, Sendable {
+    enum Verdict: Equatable, Sendable { case sends, waits, alreadyWaits }
+
+    private var isWaiting = false
+
+    init() {}
+
+    mutating func ask(isPreparing: Bool) -> Verdict {
+        if isWaiting { return .alreadyWaits }
+        isWaiting = isPreparing
+        return isPreparing ? .waits : .sends
+    }
+
+    mutating func end() { isWaiting = false }
 }

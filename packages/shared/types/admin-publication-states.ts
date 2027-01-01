@@ -9,7 +9,8 @@
  * (`visibility = PRIVATE` sans retrait) > publiée.
  */
 
-import { POST_VISIBILITIES } from './post.js';
+import { POST_VISIBILITIES, type PostVisibility } from './post.js';
+import { isRepostVisibilityAllowed } from '../utils/repost-audience.js';
 
 export const ADMIN_POST_STATES = ['published', 'offline', 'private', 'expired', 'deleted'] as const;
 export type AdminPostState = (typeof ADMIN_POST_STATES)[number];
@@ -17,7 +18,7 @@ export type AdminPostState = (typeof ADMIN_POST_STATES)[number];
 export const ADMIN_POST_VISIBILITIES = POST_VISIBILITIES;
 
 /** Les audiences que l'administration pose ; `EXCEPT` et `ONLY` exigent une liste que seul l'auteur choisit. */
-export const ADMIN_SETTABLE_VISIBILITIES = ['PUBLIC', 'FRIENDS', 'COMMUNITY', 'PRIVATE'] as const;
+export const ADMIN_SETTABLE_VISIBILITIES = ['PUBLIC', 'ACQUAINTANCES', 'FRIENDS', 'CLOSE', 'BLOOD', 'COMMUNITY', 'PRIVATE'] as const;
 export type AdminSettableVisibility = (typeof ADMIN_SETTABLE_VISIBILITIES)[number];
 
 export const ADMIN_POST_GESTURES = ['take-offline', 'restore', 'set-visibility'] as const;
@@ -100,14 +101,15 @@ export function heldAuthorAudience<V extends string>(facts: AdminAudienceFacts<V
 
 /**
  * **L'ADMINISTRATION NE PUBLIE JAMAIS AU-DELÀ DE CE QUE L'AUTEUR A CHOISI** (#10453).
- * Seul `PUBLIC` contient toutes les autres audiences ; `FRIENDS`, `COMMUNITY`, `EXCEPT`
- * et `ONLY` ne se comparent pas entre elles, donc passer de l'une à l'autre élargit
- * pour quelqu'un. Resserrer et rendre l'audience de l'auteur restent permis.
+ * « Plus étroit » se lit dans la table des republications (`repost-audience.ts`) :
+ * `PUBLIC` contient tout, et un cercle contient les cercles plus proches (#26974).
+ * `FRIENDS`, `ACQUAINTANCES`, `COMMUNITY`, `EXCEPT` et `ONLY` ne se comparent pas entre
+ * elles. Resserrer et rendre l'audience de l'auteur restent permis.
  */
 export function widensAuthorAudience(facts: AdminAudienceFacts, target: AdminSettableVisibility): boolean {
   const author = authorAudienceOf(facts);
   if (target === 'PRIVATE' || target === author) return false;
-  return author !== 'PUBLIC';
+  return !isRepostVisibilityAllowed(author as PostVisibility, target);
 }
 
 /** Les audiences qu'un écran d'administration propose : celles que la passerelle accepte. */

@@ -300,6 +300,26 @@ extension ConversationComposerState {
         )
     }
 
+    /// La pièce prête de la zone qui vient de cet asset, si la retouche sait l'ouvrir.
+    func retouchablePiece(ofAsset assetId: String) -> ComposerRetouchPiece? {
+        ComposerRetouchSeries.candidates(attachments: pendingAttachments, files: pendingMediaFiles)
+            .first { libraryAssetLinks[$0.attachmentId] == assetId }
+    }
+
+    /// Les pièces de la zone venues de cet asset, prêtes ou en préparation.
+    func pieceIds(ofAsset assetId: String) -> [String] {
+        liveAttachmentIds.filter { libraryAssetLinks[$0] == assetId }
+    }
+
+    /// La pièce retouchée prend l'asset à son compte : la grille le marque joint. Rend les pièces qu'elle remplace (un
+    /// GIF, ou une originale encore en préparation), que l'hôte retire. `nil` : aucun asset, rien ne se lie.
+    mutating func replaceLibraryAsset(_ assetId: String?, with attachmentId: String) -> [String] {
+        guard let assetId else { return [] }
+        let replaced = pieceIds(ofAsset: assetId).filter { $0 != attachmentId }
+        linkLibraryAsset(assetId, to: attachmentId)
+        return replaced
+    }
+
     /// Arme le retour du sélecteur système (#9697) et rend ce qu'il doit
     /// montrer coché : les assets joints d'abord, puis la sélection de la
     /// grille.

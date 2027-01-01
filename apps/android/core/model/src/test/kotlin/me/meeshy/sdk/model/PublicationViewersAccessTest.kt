@@ -12,10 +12,11 @@ class PublicationViewersAccessTest {
 
     @Test fun `l auteur d un post ou d un reel n en voit que le nombre`() {
         assertThat(PublicationViewersAccess.mayList("POST", isAuthor = true, viewerRole = "USER")).isFalse()
-        assertThat(PublicationViewersAccess.mayList("REEL", isAuthor = true, viewerRole = "MODERATOR")).isFalse()
+        assertThat(PublicationViewersAccess.mayList("REEL", isAuthor = true, viewerRole = "ANALYST")).isFalse()
     }
 
-    @Test fun `admin et bigboss ouvrent tout, un moderateur ou un lecteur non`() {
+    @Test fun `moderateur, admin et bigboss ouvrent tout, un autre role non`() {
+        assertThat(PublicationViewersAccess.mayList("STORY", isAuthor = false, viewerRole = "MODERATOR")).isTrue()
         assertThat(PublicationViewersAccess.mayList("POST", isAuthor = false, viewerRole = "admin")).isTrue()
         assertThat(PublicationViewersAccess.mayList("REEL", isAuthor = false, viewerRole = "BIGBOSS")).isTrue()
         assertThat(PublicationViewersAccess.mayList("STORY", isAuthor = false, viewerRole = "AUDIT")).isFalse()

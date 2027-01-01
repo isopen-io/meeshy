@@ -61,9 +61,9 @@ extension PostDetailView {
             // dit AVANT qu'il ne se monte, relâché quand il se referme.
             onShowAttachments: { sceneMeasures = sceneMeasures.recordingInputPanel(open: true) },
             onAttachmentsVisibilityChange: { sceneMeasures = sceneMeasures.recordingInputPanel(open: $0) },
-            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: $commentAttachments) }, onRecentMediaEdit: { commentRecentEdit = $0 },
+            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: $commentAttachments) }, onRecentMediaEdit: { pick, _ in commentRecentEdit = pick },
             onRecentLibraryAssetSelected: { CommentAttachmentIntake.stageLinked($0, into: $commentAttachments, library: &commentLibrary) },
-            recentAttachedAssetIds: commentLibrary.attachedAssetIds(liveAttachmentIds: commentAttachments.map(\.id)),
+            recentAttachedAssetIds: commentLibrary.attachedAssetIds(liveAttachmentIds: commentAttachments.map(\.id)), onDetachRecentAsset: { CommentAttachmentIntake.remove(ids: commentLibrary.pieceIds(ofAsset: $0), from: &commentAttachments) },
             onPhotoLibraryPreselecting: { commentLibraryOpening = $0 },
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,

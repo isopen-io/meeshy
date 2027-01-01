@@ -21,7 +21,7 @@ export function viewerListRequest(request: FastifyRequest, role: string | null |
  * Les deux refus de la porte, dits pareil par les deux routes :
  * - `FORBIDDEN` ⇒ 403 — l'auteur d'un post ou d'un réel n'en voit que les
  *   nombres (décision porteur 2026-10-09), et seuls l'auteur d'une story et
- *   ADMIN/BIGBOSS lisent une liste ;
+ *   MODERATOR, ADMIN et BIGBOSS lisent une liste ;
  * - `AUDIT_UNAVAILABLE` ⇒ 503 — la trace d'une lecture administrateur ne s'est
  *   pas écrite, la lecture n'a pas eu lieu.
  *
