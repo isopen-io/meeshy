@@ -35,7 +35,7 @@ const edit = {
   description: 'Rejoins-nous !',
   maxUses: 50,
   maxConcurrentUsers: 10,
-  expiresAt: '2026-12-31T23:59:59.000Z',
+  expiresAt: '2999-12-31T23:59:59.000Z',
   isActive: true,
   allowAnonymousMessages: false,
   allowAnonymousFiles: true,
