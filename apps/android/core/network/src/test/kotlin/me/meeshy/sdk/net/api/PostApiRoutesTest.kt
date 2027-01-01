@@ -68,6 +68,22 @@ class PostApiRoutesTest {
     }
 
     @Test
+    fun `changer la visibilite nomme le niveau et la raison, et se tait sur une raison absente`() = runTest {
+        val http = RecordingHttp(responseBody = """{"success":true,"data":{"id":"p1","state":"visible","visibility":"CLOSE"}}""")
+
+        val receipt = posts(http).applyPostGesture("p1", PostGestureRequest("set-visibility", "CLOSE", "hors sujet")).data!!
+
+        assertThat(http.only.method).isEqualTo("POST")
+        assertThat(http.only.path).isEqualTo("/api/v1/admin/posts/p1/gestures")
+        assertThat(http.only.body).isEqualTo("""{"gesture":"set-visibility","visibility":"CLOSE","reason":"hors sujet"}""")
+        assertThat(receipt.visibility).isEqualTo("CLOSE")
+
+        val silent = RecordingHttp(responseBody = """{"success":true,"data":{"id":"p1","visibility":"PRIVATE"}}""")
+        posts(silent).applyPostGesture("p1", PostGestureRequest("set-visibility", "PRIVATE"))
+        assertThat(silent.only.body).isEqualTo("""{"gesture":"set-visibility","visibility":"PRIVATE"}""")
+    }
+
+    @Test
     fun `la suppression par son auteur part toujours sans corps`() = runTest {
         val http = RecordingHttp()
 

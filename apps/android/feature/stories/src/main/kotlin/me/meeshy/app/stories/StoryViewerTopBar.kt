@@ -95,6 +95,7 @@ internal fun StoryViewerTopBar(
                 StoryOptionsMenu(
                     state, chrome, videoExport, actions,
                     mayRemove = viewModel.mayRemoveCurrentStory(),
+                    mayChangeVisibility = viewModel.mayChangeCurrentStoryVisibility(),
                     onToggleComments = viewModel::toggleCurrentStoryComments.takeIf { viewModel.mayToggleCurrentStoryComments() },
                 )
             }

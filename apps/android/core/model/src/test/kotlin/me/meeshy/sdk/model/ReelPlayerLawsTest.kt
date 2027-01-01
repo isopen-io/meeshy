@@ -81,6 +81,17 @@ class ReelPlayerLawsTest {
     }
 
     @Test
+    fun `the moderation reads the views of a reel and narrows its visibility, never on its own`() {
+        fun menu(own: Boolean, role: String?, visibility: String?) =
+            ReelMenu.actions(isOwn = own, hasText = false, viewerRole = role, visibility = visibility)
+        assertThat(menu(own = false, role = "MODERATOR", visibility = "PUBLIC").takeLast(3))
+            .containsExactly(ReelMenu.Action.REPORT, ReelMenu.Action.VIEWS, ReelMenu.Action.CHANGE_VISIBILITY).inOrder()
+        assertThat(menu(own = false, role = "ADMIN", visibility = "PRIVATE").last()).isEqualTo(ReelMenu.Action.VIEWS)
+        listOf(menu(own = true, role = "BIGBOSS", visibility = "PUBLIC"), menu(own = false, role = "USER", visibility = "PUBLIC"))
+            .forEach { assertThat(it).containsNoneOf(ReelMenu.Action.VIEWS, ReelMenu.Action.CHANGE_VISIBILITY) }
+    }
+
+    @Test
     fun `Modifier suit Epingler pour son propre reel quand l edition est possible`() {
         assertThat(ReelMenu.actions(isOwn = true, hasText = false, canEdit = true))
             .containsExactly(ReelMenu.Action.OPEN, ReelMenu.Action.SHARE, ReelMenu.Action.PIN, ReelMenu.Action.EDIT, ReelMenu.Action.DELETE).inOrder()

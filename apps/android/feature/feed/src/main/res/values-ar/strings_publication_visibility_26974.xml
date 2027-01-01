@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Visibilité… » au menu d'une publication d'autrui (#26974) : chaînes écrites à la main, hors du catalogue iOS. -->
+<resources>
+    <string name="publication_visibility_entry">مستوى الظهور…</string>
+    <string name="publication_visibility_title">مستوى الظهور</string>
+    <string name="publication_visibility_reason_title">مستوى الظهور: %1$s</string>
+    <string name="publication_visibility_reason_required">السبب (مطلوب، 3 أحرف على الأقل)</string>
+    <string name="publication_visibility_reason_optional">السبب (اختياري، 3 أحرف على الأقل)</string>
+    <string name="publication_visibility_author_reads">سيقرأ صاحب المنشور هذا السبب.</string>
+    <string name="publication_visibility_author_always">سيُبلَّغ صاحب المنشور. ذكر السبب اختياري.</string>
+    <string name="publication_visibility_author_if_reason">مع ذكر سبب يُبلَّغ صاحب المنشور، ومن دونه لا يُبلَّغ.</string>
+    <string name="publication_visibility_accept">قبول</string>
+    <string name="publication_visibility_done">تم تغيير مستوى الظهور</string>
+    <string name="publication_visibility_done_notified">تم تغيير مستوى الظهور، وأُبلِغ صاحب المنشور.</string>
+    <string name="publication_visibility_failed">تعذّر تغيير مستوى الظهور</string>
+</resources>

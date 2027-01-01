@@ -21,6 +21,7 @@ import me.meeshy.sdk.model.StoryEffects
 import me.meeshy.sdk.model.PostStoryEffectsWireSerializer
 import me.meeshy.sdk.model.StoryEditEffectsWireSerializer
 import me.meeshy.sdk.model.StoryEffectsWireSerializer
+import me.meeshy.sdk.net.routes.ApiRoutesAdmin
 import me.meeshy.sdk.net.routes.ApiRoutesPosts
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -260,6 +261,18 @@ data class PublicationModerationRequest(
     val postIds: List<String>,
     val reason: String? = null,
 )
+
+/** Un geste de modération sur UNE publication ; `reason` absente : rien ne part sous ce nom. */
+@Serializable
+data class PostGestureRequest(
+    val gesture: String,
+    val visibility: String,
+    val reason: String? = null,
+)
+
+/** Ce que la passerelle a écrit : l'audience appliquée fait foi. */
+@Serializable
+data class PostGestureReceipt(val id: String, val visibility: String)
 
 /** En-tête d'idempotence des créations : un rejeu du même geste ne crée rien de plus. */
 const val CLIENT_MUTATION_ID_HEADER = "X-Client-Mutation-Id"
@@ -576,4 +589,11 @@ interface PostApi {
         @Path("authorId") authorId: String,
         @Body body: PublicationModerationRequest,
     ): ApiResponse<PublicationModerationReceipt>
+
+    /** « Visibilité… » (#26974) : l'audience d'une publication d'autrui ramenée à un niveau précis. */
+    @POST(ApiRoutesAdmin.POSTS_BY_POST_ID_GESTURES)
+    suspend fun applyPostGesture(
+        @Path("postId") postId: String,
+        @Body body: PostGestureRequest,
+    ): ApiResponse<PostGestureReceipt>
 }

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.app.feed.SocialTranslations
+import me.meeshy.app.feed.publicationVisibilityMessage
 import me.meeshy.feature.feed.R as FeedR
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.cache.CacheClock
@@ -27,6 +28,7 @@ import me.meeshy.sdk.model.ContentRemovalReason
 import me.meeshy.sdk.model.EngagementSessions
 import me.meeshy.sdk.model.EngagementSurface
 import me.meeshy.sdk.model.PublicationKeepingPermission
+import me.meeshy.sdk.model.PublicationVisibilityModeration
 import me.meeshy.sdk.model.PostCommentSettings
 import me.meeshy.sdk.model.QualifiedView
 import me.meeshy.sdk.model.StoryGroup
@@ -45,6 +47,7 @@ import me.meeshy.sdk.model.story.sizedForScreen
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.PostCommentSettingsRepository
+import me.meeshy.sdk.post.PostModerationRepository
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.privacy.PrivacyPreferencesStore
 import me.meeshy.sdk.report.ReportRepository
@@ -88,6 +91,7 @@ class StoryViewerViewModel @Inject constructor(
     translations: SocialTranslations? = null,
     private val screenWidth: StoryScreenWidth = StoryScreenWidth.Unknown,
     private val reactionRefusals: StoryReactionRefusals = StoryReactionRefusals(),
+    private val moderation: PostModerationRepository? = null,
 ) : ViewModel() {
 
     private val userId: String = savedStateHandle.get<String>(USER_ID_ARG).orEmpty()
@@ -747,6 +751,7 @@ class StoryViewerViewModel @Inject constructor(
             commentsClosed = currentItem?.commentsClosed == true,
             offersKeepingPermission = currentItem?.let { PublicationKeepingPermission.isOffered(it, isOwnStory) } == true,
             allowsKeeping = currentItem?.allowKeeping == true,
+            visibility = moderation?.visibilities?.value?.get(currentId)?.wire ?: currentItem?.visibility,
         )
     }
 
@@ -790,17 +795,45 @@ class StoryViewerViewModel @Inject constructor(
      * Optimiste : la slide quitte le plateau tout de suite, le lecteur reste sur le contenu survivant, et le
      * refus du serveur la rétablit avec un toast. La toute dernière slide ferme le lecteur à la confirmation.
      */
-    fun deleteCurrentStory() = retireCurrentStory(reason = null)
+    fun deleteCurrentStory() = retireCurrentStory { storyRepository.delete(it) }
 
     /** Retrait par la modération, avec son motif (#11151) : sans motif valide (3 à 500 caractères), rien ne part. */
     fun removeCurrentStory(reason: String) {
         val normalized = ContentRemovalReason.normalized(reason) ?: return
-        retireCurrentStory(reason = normalized)
+        retireCurrentStory { storyRepository.delete(it, normalized) }
     }
 
     /** « Retirer » s'offre à la modération de la plateforme sur la story d'un autre, jamais sur la sienne. */
     fun mayRemoveCurrentStory(): Boolean =
         ContentRemovalPolicy.mayRemovePublication(_state.value.isOwnStory, sessionRepository.currentUser.value?.role)
+
+    /** Le rôle de plateforme du lecteur : il dit si la raison d'un changement de visibilité est obligatoire (#26974). */
+    val viewerRole: String? get() = sessionRepository.currentUser.value?.role
+
+    /** « Visibilité… » s'offre à la modération sur la story d'un autre, quand un niveau reste à donner. */
+    fun mayChangeCurrentStoryVisibility(): Boolean = moderation != null && _state.value.currentStoryId != null &&
+        PublicationVisibilityModeration.mayChange(_state.value.isOwnStory, viewerRole, _state.value.visibility)
+
+    /** Rendue privée, la story quitte le lecteur ; sinon son audience change sur place. Un refus remet l'état et se dit. */
+    fun changeCurrentStoryVisibility(level: StoryVisibility, reason: PublicationVisibilityModeration.Reason.Accepted) {
+        val repository = moderation ?: return
+        val said = { applied: Boolean ->
+            toastChannel.trySend(FeedbackToastRequest(publicationVisibilityMessage(reason, applied), if (applied) FeedbackKind.Success else FeedbackKind.Error))
+        }
+        if (level == StoryVisibility.PRIVATE) {
+            retireCurrentStory(onSettled = { said(it) }) { storyId ->
+                repository.setVisibility(storyId, level, reason).also { if (it is NetworkResult.Success) storyRepository.removeCachedStory(storyId) }
+            }
+            return
+        }
+        val storyId = _state.value.currentStoryId ?: return
+        viewModelScope.launch {
+            val applied = repository.setVisibility(storyId, level, reason) is NetworkResult.Success
+            emit()
+            said(applied)
+        }
+        emit()
+    }
 
     /** « Désactiver / Réactiver les commentaires » s'offre à l'auteur et à la modération de la plateforme (#16541). */
     fun mayToggleCurrentStoryComments(): Boolean =
@@ -840,7 +873,13 @@ class StoryViewerViewModel @Inject constructor(
         emit()
     }
 
-    private fun retireCurrentStory(reason: String?) {
+    /** La story quitte le lecteur avant la réponse de [send] ; un refus l'y remet, à sa place. */
+    private fun retireCurrentStory(
+        onSettled: (applied: Boolean) -> Unit = { applied ->
+            if (!applied) toastChannel.trySend(FeedbackToastRequest(R.string.my_stories_delete_error, FeedbackKind.Error))
+        },
+        send: suspend (storyId: String) -> NetworkResult<Unit>,
+    ) {
         val storyId = _state.value.currentStoryId ?: return
         val snapshot = playback
         val rawSnapshot = rawItems[storyId]
@@ -853,8 +892,8 @@ class StoryViewerViewModel @Inject constructor(
             emit()
         }
         viewModelScope.launch {
-            val result = if (reason == null) storyRepository.delete(storyId) else storyRepository.delete(storyId, reason)
-            if (result is NetworkResult.Success) {
+            if (send(storyId) is NetworkResult.Success) {
+                onSettled(true)
                 if (lastOne) {
                     playback = next
                     emit()
@@ -866,7 +905,7 @@ class StoryViewerViewModel @Inject constructor(
                 rawSnapshot?.let { rawItems[storyId] = it }
                 emit()
             }
-            toastChannel.trySend(FeedbackToastRequest(R.string.my_stories_delete_error, FeedbackKind.Error))
+            onSettled(false)
         }
     }
 

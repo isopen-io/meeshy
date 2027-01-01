@@ -19,6 +19,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import me.meeshy.app.stories.StoryVideoExportMenuEntries
+import me.meeshy.app.stories.StoryViewersSheet
+import me.meeshy.app.feed.PublicationVisibilitySheet
 import me.meeshy.app.feed.LocalPostCardImager
 import me.meeshy.app.stories.rememberSceneVideoExport
 import me.meeshy.feature.reels.R
@@ -31,6 +33,7 @@ import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.icon
 import me.meeshy.ui.component.kernel.rememberKeepingPermission
 import me.meeshy.ui.component.kernel.rememberKernelLinkKeep
+import me.meeshy.ui.component.presentation.MeeshySheetPresence
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -74,6 +77,9 @@ internal fun ReelTopChrome(
     }
 }
 
+/** L'accent de marque, comme la feuille des vues ouverte depuis le détail d'un post. */
+private const val VIEWERS_ACCENT = "6366F1"
+
 @Composable
 private fun ReelMenuButton(
     reel: ReelPresentation,
@@ -83,6 +89,8 @@ private fun ReelMenuButton(
     onEdit: ((String) -> Unit)?,
 ) {
     var reporting by remember(reel.id) { mutableStateOf(false) }
+    var viewing by remember(reel.id) { mutableStateOf(false) }
+    var changingVisibility by remember(reel.id) { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     val haptics = rememberMeeshyHaptics()
     val context = LocalContext.current
@@ -99,6 +107,18 @@ private fun ReelMenuButton(
             viewModel.report(reel.id, reason)
         },
     )
+    if (viewing) StoryViewersSheet(storyId = reel.id, accentHex = VIEWERS_ACCENT, onDismiss = { viewing = false })
+    MeeshySheetPresence(Unit.takeIf { changingVisibility }) {
+        PublicationVisibilitySheet(
+            visibility = viewModel.visibility(reel),
+            viewerRole = viewModel.viewerRole,
+            onDismiss = { changingVisibility = false },
+            onAccept = { level, reason ->
+                changingVisibility = false
+                viewModel.changeVisibility(reel.id, level, reason)
+            },
+        )
+    }
     Box {
         FullscreenChromeButton(
             icon = FullscreenChromeSymbol.More.icon,
@@ -117,6 +137,7 @@ private fun ReelMenuButton(
                 canToggleComments = viewModel.canToggleComments,
                 canKeepInKernel = keepLink != null,
                 canAllowKeeping = permission != null,
+                visibility = viewModel.visibility(reel),
             ).forEach { action ->
                 if (action == ReelMenu.Action.EXPORT) {
                     StoryVideoExportMenuEntries(
@@ -160,6 +181,14 @@ private fun ReelMenuButton(
                             haptics.medium()
                             reporting = true
                         }
+                        ReelMenu.Action.VIEWS -> {
+                            haptics.light()
+                            viewing = true
+                        }
+                        ReelMenu.Action.CHANGE_VISIBILITY -> {
+                            haptics.medium()
+                            changingVisibility = true
+                        }
                         ReelMenu.Action.EDIT -> {
                             haptics.light()
                             onEdit?.invoke(reel.id)
@@ -197,6 +226,8 @@ private fun ReelMenuEntry(action: ReelMenu.Action, checked: Boolean? = null, onC
             ReelMenu.Action.ALLOW_KEEPING -> me.meeshy.ui.R.string.publication_keeping_allow
             ReelMenu.Action.DELETE -> R.string.reels_menu_delete
             ReelMenu.Action.REPORT -> R.string.reels_menu_report
+            ReelMenu.Action.VIEWS -> FeedR.string.post_detail_viewers
+            ReelMenu.Action.CHANGE_VISIBILITY -> FeedR.string.publication_visibility_entry
         },
     )
     val destructive = action == ReelMenu.Action.DELETE
@@ -216,6 +247,8 @@ private fun ReelMenuEntry(action: ReelMenu.Action, checked: Boolean? = null, onC
                     ReelMenu.Action.ALLOW_KEEPING -> MeeshyIcons.Lock
                     ReelMenu.Action.DELETE -> MeeshyIcons.Delete
                     ReelMenu.Action.REPORT -> MeeshyIcons.Warning
+                    ReelMenu.Action.VIEWS -> MeeshyIcons.Eye
+                    ReelMenu.Action.CHANGE_VISIBILITY -> MeeshyIcons.Lock
                 },
                 contentDescription = null,
                 tint = if (destructive) MeeshyPalette.Error else androidx.compose.material3.LocalContentColor.current,

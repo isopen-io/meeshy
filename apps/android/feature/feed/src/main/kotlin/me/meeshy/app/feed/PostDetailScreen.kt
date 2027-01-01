@@ -175,9 +175,8 @@ fun PostDetailScreen(
                     },
                     actions = {
                         state.post?.let { shown ->
-                            PostDetailMenu(shown, rememberPostDetailMenuActions(shown, viewModel) {
-                                scope.launch { snackbar.showSnackbar(linkCopied) }
-                            })
+                            val menu = rememberPostDetailMenuActions(shown, viewModel) { scope.launch { snackbar.showSnackbar(linkCopied) } }
+                            PostDetailMenu(shown, menu, onWithdrawn = onBack)
                         }
                     },
                 )
