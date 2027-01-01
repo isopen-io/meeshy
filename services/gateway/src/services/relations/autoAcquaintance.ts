@@ -297,33 +297,41 @@ export function revisitAutoAcquaintancesOnAgeDeclared(
   );
 }
 
+const COUNTER_PAGE_SIZE = 500;
+
+/** Chaque paire comptée de cette personne, une fois ; lue par pages, un compte très vu en porte des milliers. */
+async function countedPairsOf(prisma: AutoAcquaintanceDeps['prisma'], userId: string) {
+  const pairs = new Map<string, ReturnType<typeof relationPairKey>>();
+  let after: string | undefined;
+  for (;;) {
+    const page = await prisma.pairInteractionDay.findMany({
+      where: { OR: [{ userLowId: userId }, { userHighId: userId }], ...(after ? { id: { gt: after } } : {}) },
+      select: { id: true, userLowId: true, userHighId: true },
+      orderBy: { id: 'asc' },
+      take: COUNTER_PAGE_SIZE,
+    });
+    page.forEach(({ userLowId, userHighId }) => pairs.set(`${userLowId}|${userHighId}`, { userLowId, userHighId }));
+    if (page.length < COUNTER_PAGE_SIZE) return [...pairs.values()];
+    after = page[page.length - 1].id;
+  }
+}
+
 /**
  * À l'opposition (#14682) : efface les compteurs de chaque paire de l'auteur
  * sans lien choisi. Les paires à lien choisi gardent les leurs ; le relèvement
  * ultérieur ne restaure rien, le comptage repart de zéro.
+ *
+ * L'effacement est sans retour : chaque paire est jugée puis effacée AUSSITÔT — un
+ * lien accepté pendant le parcours des autres garde ses compteurs — et une paire en
+ * panne n'empêche pas les suivantes.
  */
 async function erasePairCountersWithoutChosenLink(prisma: AutoAcquaintanceDeps['prisma'], userId: string): Promise<void> {
-  const rows = await prisma.pairInteractionDay.findMany({
-    where: { OR: [{ userLowId: userId }, { userHighId: userId }] },
-    select: { userLowId: true, userHighId: true },
-  });
-  const seen = new Set<string>();
-  const pairs: Array<{ userLowId: string; userHighId: string }> = [];
-  for (const row of rows) {
-    const key = `${row.userLowId}|${row.userHighId}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      pairs.push({ userLowId: row.userLowId, userHighId: row.userHighId });
+  for (const pair of await countedPairsOf(prisma, userId)) {
+    try {
+      if (!(await lienChoisi(prisma, pair))) await prisma.pairInteractionDay.deleteMany({ where: pair });
+    } catch (error: unknown) {
+      logger.warn('pair counters not erased after opposition', { error });
     }
-  }
-  const toErase: Array<{ userLowId: string; userHighId: string }> = [];
-  for (const pair of pairs) {
-    if (!(await lienChoisi(prisma, pair))) toErase.push(pair);
-  }
-  if (toErase.length > 0) {
-    await prisma.pairInteractionDay.deleteMany({
-      where: { OR: toErase.map((pair) => ({ userLowId: pair.userLowId, userHighId: pair.userHighId })) },
-    });
   }
 }
 
@@ -346,10 +354,10 @@ export async function revisitAutoAcquaintancesOnPrivacyWrite(
     if (!user) return;
     const now = (params.now ?? (() => new Date()))();
     if ((await stanceOf({ prisma }, [{ id: user.id, ageClass: declaredAgeClass(user.birthDate, now) }])) !== 'refused') return;
-    await erasePairCountersWithoutChosenLink(prisma, params.userId).catch((error: unknown) =>
-      logger.warn('pair counters not erased after opposition', { error }),
+    await revisitAutoAcquaintancesOf(prisma, params.userId, params.now).catch((error: unknown) =>
+      logger.warn('acquaintances not revisited after privacy write', { error }),
     );
-    await revisitAutoAcquaintancesOf(prisma, params.userId, params.now);
+    await erasePairCountersWithoutChosenLink(prisma, params.userId);
   } catch (error: unknown) {
     logger.warn('acquaintances not revisited after privacy write', { error });
   }

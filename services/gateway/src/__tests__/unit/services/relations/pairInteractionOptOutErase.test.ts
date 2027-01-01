@@ -174,6 +174,64 @@ describe('opposition à l’écriture : effacement des compteurs sans lien chois
     expect(store.days()).toHaveLength(1);
   });
 
+  it('une amitié acceptée pendant le parcours des autres paires garde ses compteurs', async () => {
+    const { store, setPrivacy, revisit } = world({
+      days: [
+        dayRow('dd0000000000000000000001', ME, NO_LINK, '2026-11-01', { byLowMessage: 1 }),
+        dayRow('dd0000000000000000000002', ME, FRIEND, '2026-11-01', { byLowMessage: 3 }),
+      ],
+      relations: [link('aa0000000000000000000001', ME, FRIEND, 'PUBLIC', 'PUBLIC', 'request')],
+    });
+    const db = store.prisma as unknown as {
+      userRelation: { findUnique: (args: unknown) => Promise<unknown> };
+      pairInteractionDay: { deleteMany: (args: unknown) => Promise<unknown> };
+    };
+    const [read, erase] = [db.userRelation.findUnique, db.pairInteractionDay.deleteMany];
+    let accepted = false;
+    db.pairInteractionDay.deleteMany = async (args) => { const out = await erase(args); accepted = true; return out; };
+    db.userRelation.findUnique = async (args) => {
+      const row = (await read(args)) as Record<string, unknown> | null;
+      return row && accepted ? { ...row, grantedByLow: 'FRIEND', grantedByHigh: 'FRIEND' } : row;
+    };
+
+    setPrivacy(ME, false);
+    await revisit(ME);
+
+    expect(pairKeys(store)).toEqual([`${ME}|${FRIEND}|2026-11-01T00:00:00.000Z`]);
+  });
+
+  it('une paire illisible garde ses compteurs sans empêcher l’effacement des autres', async () => {
+    const { store, setPrivacy, revisit } = world({
+      days: [
+        dayRow('dd0000000000000000000001', ME, FRIEND, '2026-11-01', { byLowMessage: 3 }),
+        dayRow('dd0000000000000000000002', ME, NO_LINK, '2026-11-01', { byLowMessage: 1 }),
+      ],
+    });
+    const db = store.prisma as unknown as { userRelation: { findUnique: (args: unknown) => Promise<unknown> } };
+    const read = db.userRelation.findUnique;
+    db.userRelation.findUnique = async (args) => {
+      if (JSON.stringify(args).includes(FRIEND)) throw new Error('mongo');
+      return read(args);
+    };
+
+    setPrivacy(ME, false);
+    await revisit(ME);
+
+    expect(pairKeys(store)).toEqual([`${ME}|${FRIEND}|2026-11-01T00:00:00.000Z`]);
+  });
+
+  it('au-delà d’une page de jours, toutes les paires sont lues', async () => {
+    const hex = (n: number) => n.toString(16).padStart(4, '0');
+    const { store, setPrivacy, revisit } = world({
+      days: Array.from({ length: 1001 }, (_, n) => dayRow(`dd00000000000000000${hex(n)}0`, ME, `6f00000000000000000${hex(n)}0`, '2026-11-01', { byHighPostView: 1 })),
+    });
+
+    setPrivacy(ME, false);
+    await revisit(ME);
+
+    expect(store.days()).toHaveLength(0);
+  });
+
   it('un effacement en panne n’empêche pas le retrait de la Connaissance automatique', async () => {
     const { store, setPrivacy, revisit } = world({
       days: [dayRow('dd0000000000000000000001', ME, AUTO_PEER, '2026-11-01', { byLowMessage: 3 })],

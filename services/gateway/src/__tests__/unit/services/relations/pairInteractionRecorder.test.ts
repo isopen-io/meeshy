@@ -271,6 +271,17 @@ describe('recordPairInteraction — opposition à la Connaissance automatique (#
     expect(store.days()).toHaveLength(1);
   });
 
+  it('une opposition posée et effacée pendant l’écriture : la ligne créée ensuite ne survit pas', async () => {
+    const store = pairInteractionStore();
+    let reads = 0;
+    (store.prisma as unknown as { userPreferences: unknown }).userPreferences = {
+      findMany: async () => (reads++ === 0 ? [] : [pref(LOW, false)]),
+    };
+
+    expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('ignored');
+    expect(store.days()).toHaveLength(0);
+  });
+
   it('notePairInteraction avec opposition et sans lien choisi : rien n’est compté', async () => {
     const store = pairInteractionStore({ preferences: [pref(LOW, false)] });
 

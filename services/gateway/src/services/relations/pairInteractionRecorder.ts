@@ -56,6 +56,7 @@ export interface PairInteractionDb extends PairOppositionDb {
       where: { userLowId_userHighId_day: PairKey };
       data: Record<string, { increment: number }>;
     }): PromiseLike<unknown>;
+    deleteMany(args: { where: PairKey }): PromiseLike<unknown>;
     create(args: { data: PairKey & { expiresAt: Date } & Record<string, unknown> }): PromiseLike<unknown>;
   };
 }
@@ -128,7 +129,11 @@ export async function recordPairInteraction(
       await db.pairInteractionDay.create({
         data: { ...key, [column]: 1, expiresAt: addUtcDays(day, PAIR_INTERACTION_RETENTION_DAYS) },
       });
-      return 'recorded';
+      // Une opposition posée depuis la première lecture a pu effacer la paire AVANT cette création, seule écriture
+      // qui ressuscite une ligne (`update` d'une ligne effacée échoue) : elle se relit, et la ligne repart.
+      if (!(await optedOutWithoutChosenLink(db, pair))) return 'recorded';
+      await db.pairInteractionDay.deleteMany({ where: key });
+      return 'ignored';
     } catch (error) {
       if (errorCode(error) !== 'P2002') throw error;
     }
