@@ -343,6 +343,8 @@ nonisolated enum KernelPinPadLook {
     static let holdToClear: Duration = .milliseconds(500)
     /// Un doigt qui part ailleurs ne demande plus rien à la touche.
     static func leavesKey(_ move: CGSize) -> Bool { hypot(move.width, move.height) > smallestKey }
+    /// Dans un pavé qui défile, un doigt qui bouge d'autant fait défiler : il n'écrit rien.
+    static func scrollsAway(_ move: CGSize) -> Bool { hypot(move.width, move.height) > 10 }
     /// L'onde : un tour par période, chaque point en retard sur le précédent.
     static let wavePeriod: Double = 0.9
     static let waveLag: Double = 0.12
@@ -409,7 +411,9 @@ nonisolated enum KernelPinPadLook {
 /// annonce chaque pose une fois et une seule, même deux coups sur la même touche dans la même image, qu'un geste SwiftUI
 /// confondait. Le reconnaisseur reste « possible » : il ne gagne aucun geste, n'en retarde aucun, et chaque touche a le sien.
 final class KernelKeyTouchRecognizer: UIGestureRecognizer {
-    var onDown: () -> Void = {}
+    var onKey: () -> Void = {}
+    /// Faux quand le pavé défile : le chiffre attend que le doigt se lève, et un doigt qui a glissé n'écrit rien.
+    var countsOnTouchDown = true
     /// Ce que fait la touche gardée enfoncée ; `nil` : rien de plus.
     var onHold: (() -> Void)?
     private(set) var hold: Task<Void, Never>?
@@ -427,14 +431,14 @@ final class KernelKeyTouchRecognizer: UIGestureRecognizer {
     nonisolated deinit {}
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        for touch in touches { down(at: touch.location(in: view)) }
+        for touch in touches { down(at: touch.location(in: nil)) }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        if let touch = touches.first { move(to: touch.location(in: view)) }
+        if let touch = touches.first { move(to: touch.location(in: nil)) }
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift() }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { release() }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift() }
 
@@ -446,17 +450,26 @@ final class KernelKeyTouchRecognizer: UIGestureRecognizer {
     func down(at point: CGPoint) {
         lift()
         origin = point
-        onDown()
+        if countsOnTouchDown { onKey() }
         guard onHold != nil else { return }
         hold = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: KernelPinPadLook.holdToClear) } catch { return }
+            self?.origin = nil
             self?.onHold?()
         }
     }
 
     func move(to point: CGPoint) {
-        guard let origin, KernelPinPadLook.leavesKey(CGSize(width: point.x - origin.x, height: point.y - origin.y)) else { return }
+        guard let origin else { return }
+        let travel = CGSize(width: point.x - origin.x, height: point.y - origin.y)
+        if countsOnTouchDown ? KernelPinPadLook.leavesKey(travel) : KernelPinPadLook.scrollsAway(travel) { lift() }
+    }
+
+    /// Le doigt se lève sur sa touche.
+    func release() {
+        let stayed = origin != nil
         lift()
+        if stayed, !countsOnTouchDown { onKey() }
     }
 
     func lift() {
@@ -468,7 +481,8 @@ final class KernelKeyTouchRecognizer: UIGestureRecognizer {
 
 @available(iOS 18.0, *)
 private struct KernelKeyTouchGesture: UIGestureRecognizerRepresentable {
-    let onDown: () -> Void
+    let countsOnTouchDown: Bool
+    let onKey: () -> Void
     let onHold: (() -> Void)?
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> ElasticPressDelegate { ElasticPressDelegate() }
@@ -481,7 +495,8 @@ private struct KernelKeyTouchGesture: UIGestureRecognizerRepresentable {
     }
 
     func updateUIGestureRecognizer(_ recognizer: KernelKeyTouchRecognizer, context: Context) {
-        recognizer.onDown = onDown
+        recognizer.onKey = onKey
+        recognizer.countsOnTouchDown = countsOnTouchDown
         recognizer.onHold = onHold
     }
 
@@ -490,7 +505,8 @@ private struct KernelKeyTouchGesture: UIGestureRecognizerRepresentable {
 
 /// iOS 16 et 17 ne posent pas de reconnaisseur sur une vue SwiftUI : une surface claire le porte.
 private struct KernelKeyTouchSurface: UIViewRepresentable {
-    let onDown: () -> Void
+    let countsOnTouchDown: Bool
+    let onKey: () -> Void
     let onHold: (() -> Void)?
 
     func makeUIView(context: Context) -> UIView {
@@ -502,7 +518,8 @@ private struct KernelKeyTouchSurface: UIViewRepresentable {
 
     func updateUIView(_ view: UIView, context: Context) {
         for case let recognizer as KernelKeyTouchRecognizer in view.gestureRecognizers ?? [] {
-            recognizer.onDown = onDown
+            recognizer.onKey = onKey
+            recognizer.countsOnTouchDown = countsOnTouchDown
             recognizer.onHold = onHold
         }
     }
@@ -516,33 +533,29 @@ private struct KernelPinKey<Label: View>: View {
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        // Le bouton ne garde que son verre : dans un pavé qui ne défile pas, son déclenchement au relâché n'écrit rien.
-        Button {
-            if !countsOnTouchDown { action() }
-        } label: {
-            label()
-        }
+        // Le bouton ne garde que son verre : son déclenchement au relâché n'écrit rien. Dans un pavé qui défile, il partait
+        // encore après un glissement lent.
+        Button {} label: { label() }
         .buttonStyle(KernelPinKeyStyle())
-        .modifier(KernelKeyTouches(countsOnTouchDown: countsOnTouchDown, onDown: action, onHold: onHold))
+        .modifier(KernelKeyTouches(countsOnTouchDown: countsOnTouchDown, onKey: action, onHold: onHold))
         // VoiceOver et le contrôle de sélection activent la touche sans la toucher.
         .accessibilityRepresentation { Button(action: action) { label() } }
     }
 }
 
+/// Un pavé devient défilant après sa première mesure : la touche garde alors la MÊME structure, seul ce qu'elle compte
+/// change. En changer au milieu d'un groupe de verre arrête l'app sous iOS 26.1 (#26950).
 private struct KernelKeyTouches: ViewModifier {
     let countsOnTouchDown: Bool
-    let onDown: () -> Void
+    let onKey: () -> Void
     let onHold: (() -> Void)?
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if !countsOnTouchDown {
-            content.simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in onHold?() },
-                                        including: onHold == nil ? .subviews : .all)
-        } else if #available(iOS 18.0, *) {
-            content.gesture(KernelKeyTouchGesture(onDown: onDown, onHold: onHold))
+        if #available(iOS 18.0, *) {
+            content.gesture(KernelKeyTouchGesture(countsOnTouchDown: countsOnTouchDown, onKey: onKey, onHold: onHold))
         } else {
-            content.overlay(KernelKeyTouchSurface(onDown: onDown, onHold: onHold))
+            content.overlay(KernelKeyTouchSurface(countsOnTouchDown: countsOnTouchDown, onKey: onKey, onHold: onHold))
         }
     }
 }
