@@ -41,7 +41,7 @@ import { resolveFileRouteVerdict, type FileRouteVerdictPrisma } from '../fileRou
 import { signReaderAttachmentUrls } from '../signedAttachmentUrls';
 import { readSigningKeys, readerFileUrlSigner } from '../readerFileSignature';
 import { copiedAttachmentFields } from '../../messaging/copiedAttachmentFields';
-import { describeWithFfmpegCapabilities, FFMPEG_BASE_REQUIREMENT, FFMPEG_HDR_REQUIREMENT } from '../../__tests__/helpers/ffmpeg-capabilities';
+import { describeWithFfmpegCapabilities, FFMPEG_BASE_REQUIREMENT, FFMPEG_HDR_REQUIREMENT } from '../../../__tests__/helpers/ffmpeg-capabilities';
 
 const dirs: string[] = [];
 const ORIGINAL_FLAG = process.env.VIDEO_COMPAT_RENDITION;
