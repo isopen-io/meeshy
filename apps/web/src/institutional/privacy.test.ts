@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
 import { PAGE_PRIVACY } from './privacy';
-import { sectionText } from './text';
+import { pageText, sectionText } from './text';
 
 /**
  * LA POLITIQUE DIT CE QUE DEVIENT LE CARNET D'ADRESSES (#8130).
@@ -155,5 +155,14 @@ describe('Politique de confidentialité — les transferts hors UE (#9922)', () 
 
   test('la politique mène aux normes de sécurité des enfants', () => {
     expect(PAGE_PRIVACY.run.links.map((l) => l.href)).toContain('/child-safety');
+  });
+});
+
+describe('Politique de confidentialité — la copie vocale du talkie (#14678)', () => {
+  test('elle énonce que la copie vocale d’un talkie s’efface après 30 jours', () => {
+    const sentences = pageText(PAGE_PRIVACY).split('.');
+    expect(sentences.some((sentence) =>
+      /talkie/i.test(sentence) && /copie vocale/i.test(sentence) && /30 jours/.test(sentence),
+    )).toBe(true);
   });
 });

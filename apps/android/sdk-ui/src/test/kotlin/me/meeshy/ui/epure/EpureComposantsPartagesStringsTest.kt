@@ -257,6 +257,20 @@ class EpureComposantsPartagesStringsTest {
     }
 
     @Test
+    fun `la note du talkie dit que la copie vocale s efface apres 30 jours, dans chaque langue`() {
+        val thirty = mapOf(
+            "en" to "thirty", "fr" to "trente", "es" to "treinta", "pt" to "trinta",
+            "de" to "dreißig", "it" to "trenta", "ar" to "ثلاثون",
+        )
+        folders.keys.forEach { language ->
+            val note = text(language, "talkie_info_note")
+            assertWithMessage("$language : la note dit la durée de 30 jours")
+                .that(note.lowercase().contains(thirty.getValue(language)) || Regex("""\b30\b""").containsMatchIn(note))
+                .isTrue()
+        }
+    }
+
+    @Test
     fun `les vides du selecteur de stickers vouvoient en francais`() {
         assertThat(text("fr", "sticker_library_empty")).isEqualTo("Collez une image pour commencer votre bibliothèque")
         assertThat(text("fr", "sticker_flat_search_empty")).isEqualTo("Aucun sticker ne répond à cette recherche")

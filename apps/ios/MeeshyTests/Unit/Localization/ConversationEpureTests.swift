@@ -986,4 +986,18 @@ final class ConversationEpureTests: XCTestCase {
                           "« Plus » dit au lecteur d'écran s'il est déplié : sans cela, rien n'annonce que Supprimer et Quitter viennent d'apparaître")
         }
     }
+
+    /// #14678 : la note du talkie dit que la copie vocale s'efface après 30 jours, dans les sept langues.
+    func test_talkieInfoText_saysTheVoiceCopyErasesAfterThirtyDays_inEveryLanguage() throws {
+        let app = try Self.catalog(Self.appCatalogPath)
+        let served = try XCTUnwrap(app["talkie.info.text"])
+        let thirty: [String: String] = [
+            "fr": "trente", "en": "thirty", "es": "treinta", "pt-BR": "trinta",
+            "de": "dreißig", "it": "trenta", "ar": "ثلاثون",
+        ]
+        for (language, word) in thirty {
+            let text = try XCTUnwrap(served[language], language)
+            XCTAssertTrue(text.lowercased().contains(word) || text.contains("30"), language)
+        }
+    }
 }

@@ -85,6 +85,25 @@ describe('le catalogue « Mes cercles »', () => {
     expect(french['talkie.send.limit']).not.toContain('arrêt');
   });
 
+  test('la note du talkie dit que la copie vocale s’efface après 30 jours, dans les sept langues', async () => {
+    const thirty: Readonly<Record<InterfaceLanguage, string>> = {
+      fr: 'trente',
+      en: 'thirty',
+      es: 'treinta',
+      pt: 'trinta',
+      de: 'dreißig',
+      it: 'trenta',
+      ar: 'ثلاثون',
+    };
+    expect(Object.keys(thirty).sort()).toEqual([...SUPPORTED_INTERFACE_LANGUAGES].sort());
+    for (const [language, catalog] of await loadAll()) {
+      const info = catalog['talkie.send.info'];
+      expect({ language, info: info.trim() !== '' }).toEqual({ language, info: true });
+      expect({ language, saysThirty: info.toLowerCase().includes(thirty[language]) || /\b30\b/.test(info) })
+        .toEqual({ language, saysThirty: true });
+    }
+  });
+
   test('les paramètres se posent là où la langue le veut', async () => {
     await loadCirclesCatalog('de');
     expect(translateCircles('de', 'circles.action.request', { level: 'Vertrauter' })).toBe('Vertrauter anfragen');
