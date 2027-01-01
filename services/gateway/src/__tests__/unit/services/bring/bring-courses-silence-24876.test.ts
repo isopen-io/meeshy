@@ -104,12 +104,12 @@ describe('#24876 — les courses de la marque de silence', () => {
     const statuses: number[] = [];
     let blocked = false;
     const deps = withCache(w, {
-      del: async (k: string) => {
-        if (k === `bring:${w.bringId}` && !blocked) {
+      swapUnlessStrict: async (k: string, v: string, keep: readonly string[]) => {
+        if (k === `bring:phase:${w.bringId}` && !blocked) {
           blocked = true;
           await block(w.deps);
         }
-        return w.cache.del(k);
+        return w.cache.swapUnlessStrict(k, v, keep);
       },
     });
 
@@ -247,7 +247,10 @@ describe('#24876 — contre-audit : la première décision reste écrite, la pai
   it('un arrêt qui PERD la phase ne la réécrit pas : un troisième arrêt en silence garde la marque du blocage gagnant', async () => {
     const w = await ringing();
     const pausedAt = (gate: ReturnType<typeof latch>, reached: ReturnType<typeof latch>) => withCache(w, {
-      del: async (k: string) => { if (k === `bring:${w.bringId}`) { reached.open(); await gate.opened; } return w.cache.del(k); },
+      swapUnlessStrict: async (k: string, v: string, keep: readonly string[]) => {
+        if (k === `bring:phase:${w.bringId}`) { reached.open(); await gate.opened; }
+        return w.cache.swapUnlessStrict(k, v, keep);
+      },
     });
     const [gateStop, reachedStop, gateCut, reachedCut] = [latch(), latch(), latch(), latch()];
     const stop = stopBring(pausedAt(gateStop, reachedStop), AUTRE, w.bringId);

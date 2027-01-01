@@ -70,6 +70,7 @@ import { CANCELLED, NOT_ALLOWED, NOT_FOUND, QUOTA, UNAVAILABLE, judge, reception
 import { buildBringRingPushes, buildBringStoppedPushes } from './bringPush';
 import { rememberLinkable } from './bringSendLink';
 import { markOf, takeSilenceMark, type TakenSilence } from './bringSilenceMark';
+import { failureOf, rememberStop, replayedStop } from './bringStopTrace';
 
 export type BringDb = BringLawDeps['prisma'] & Pick<PrismaClient, 'conversation' | 'participant'>;
 
@@ -85,7 +86,7 @@ export type BringDeps = {
    * Les opérations `…Strict` : la phase (#14469, #23346), la réclamation de la paire et la lecture qui retrouve un
    * Bring à arrêter ne retombent jamais sur la mémoire d'un seul processus.
    */
-  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setStrict' | 'setnx' | 'setnxStrict' | 'swapStrict' | 'swapUnlessStrict' | 'advanceStrict' | 'del'>;
+  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setStrict' | 'setnx' | 'setnxStrict' | 'swapStrict' | 'swapUnlessStrict' | 'advanceStrict' | 'del' | 'delStrict'>;
   /** Qui a un Bring en vol vers qui (#14474) : sans lui, couper « Recevoir des Bring » ne retrouve pas ce qui sonne. */
   readonly recipients: BringRecipientIndex;
   readonly quota: BringQuota;
@@ -180,7 +181,6 @@ const phaseKey = (bringId: string) => `bring:phase:${bringId}`;
 const silenceKey = (bringId: string) => `bring:silence:${bringId}`;
 /** Le Bring que cet expéditeur croit en vol vers ce destinataire (#24869), tant que la fenêtre de sonnerie court. */
 const silentPairKey = (fromUserId: string, toUserId: string) => `bring:silence:pair:${fromUserId}:${toUserId}`;
-const endedKey = (bringId: string) => `bring:ended:${bringId}`;
 const PHASE_WAITING = 'attente';
 const PHASE_RUNG = 'sonne';
 const PHASE_STOPPED = 'stoppe';
@@ -242,11 +242,6 @@ const parseState = (raw: string | null): BringState | null => {
     return null;
   }
 };
-
-/** Le Bring EN VOL d'une paire orientée : l'index de paire PORTE l'état entier (posé d'un seul `SETNX`). */
-async function inFlight(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringState | null> {
-  return parseState(await deps.cache.get(pairKey(fromUserId, toUserId)));
-}
 
 /**
  * Le Bring en vol, lu sur Redis seul (#23346) : un arrêt qui ne peut pas le lire LÈVE (journalisé par l'appelant),
@@ -373,9 +368,10 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
   await deps.recipients.unpin(state.toUserId, state.fromUserId, state.bringId).catch((error: unknown) => deps.report('Bring pin not removed', error));
   await deps.cache.del(stateKey(state.bringId));
   await deps.cache.del(rangKey(state.bringId));
-  await releasePairIfMine(deps, state);
+  const pairFailure = await failureOf(() => releasePairIfMine(deps, state));
   await deps.cache.del(phaseKey(state.bringId));
   if (counted && state.perDay !== null) await deps.quota.release(state.perDay, state.quotaKey);
+  if (pairFailure) throw pairFailure.error;
 }
 
 /**
@@ -501,10 +497,10 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
   }
 
   try {
-    await deps.cache.set(stateKey(state.bringId), JSON.stringify(state), WINDOW_SECONDS);
-  } catch (error) {
+    await deps.cache.setStrict(stateKey(state.bringId), JSON.stringify(state), WINDOW_SECONDS);
+  } catch {
     await withdraw(deps, state, true).catch(() => undefined);
-    throw error;
+    return UNAVAILABLE;
   }
 
   const still = await judge(deps, fromUserId, toUserId);
@@ -602,13 +598,18 @@ async function mayHaveRungBeforeStop(deps: BringDeps, state: BringState, audienc
   return { rang: audience === 'both' || state.marked !== true || (await mayHaveRung(deps, state)) };
 }
 
-/** Deux essais : sans « arrêté » ÉCRIT, l'envoi peut encore passer à « a sonné » — l'échec remonte alors à l'appelant. */
+/**
+ * Deux essais : sans « arrêté » ÉCRIT, l'envoi peut encore passer à « a sonné » — l'échec remonte alors à l'appelant.
+ * Au second, relire SA phase ne prouve pas qu'un autre arrêt a décidé : le premier a pu l'écrire et perdre sa réponse
+ * (#14470). Dans le doute, l'ancienne valeur est inconnue et l'arrêt s'annonce.
+ */
 async function swapToStopped(deps: BringDeps, state: BringState, phase: string): Promise<{ ok: true; previous: string | null } | { ok: false; error: unknown }> {
   try {
     return { ok: true, previous: await deps.cache.swapUnlessStrict(phaseKey(state.bringId), phase, DECIDED_PHASES, WINDOW_SECONDS) };
   } catch {
     try {
-      return { ok: true, previous: await deps.cache.swapUnlessStrict(phaseKey(state.bringId), phase, DECIDED_PHASES, WINDOW_SECONDS) };
+      const previous = await deps.cache.swapUnlessStrict(phaseKey(state.bringId), phase, DECIDED_PHASES, WINDOW_SECONDS);
+      return { ok: true, previous: previous === phase ? null : previous };
     } catch (error) {
       return { ok: false, error };
     }
@@ -622,20 +623,34 @@ async function swapToStopped(deps: BringDeps, state: BringState, phase: string):
  * Rend la réponse RETENUE (#26042) : celle de l'arrêt qui a gagné, une seule fois. Elle n'est DITE que si la loi de la
  * paire est toujours ouverte, et son identifiant ne quitte pas cette fonction si le serveur ne doit pas l'apprendre.
  */
-async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }, answer?: AdmittedReply): Promise<{ readonly rang: boolean; readonly reply?: BringStopReply }> {
+async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }, answer?: AdmittedReply): Promise<Settled> {
   const silencing = audience !== 'both' && audience.blockerId !== state.fromUserId;
   const silence = silencing ? silenceSeconds(deps, state) : 0;
   if (silence > 0) await keepSenderInSilence(deps, state, silence);
   if (silence > 0) await holdSilentPairOnce(deps, state, silence);
-  await deps.cache.del(stateKey(state.bringId));
-  if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
-    await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
-  }
+  const pairFailure = await failureOf(async () => {
+    if ((await inFlightStrict(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) await deps.cache.delStrict(pairKey(state.fromUserId, state.toUserId));
+  });
   const verdict = await mayHaveRungBeforeStop(deps, state, audience, silencing);
   await settleSilence(deps, state, { reason, audience, silence, verdict });
   await deps.cache.del(rangKey(state.bringId));
   await deps.recipients.unpin(state.toUserId, state.fromUserId, state.bringId).catch((error: unknown) => deps.report('Bring pin not removed', error));
-  if (!verdict.rang) return { rang: false };
+  const settled = verdict.rang ? await announceStop(deps, state, { reason, audience, answer }) : { rang: false };
+  // L'état part en DERNIER, une fois l'arrêt annoncé et sa trace écrite (#14470) : un effacement en panne ne retient
+  // jamais l'annonce, et un rejeu retrouve l'état — ou la trace, quand le `DEL` a pris et que sa réponse s'est perdue.
+  if (pairFailure) throw pairFailure.error;
+  await deps.cache.delStrict(stateKey(state.bringId));
+  if (verdict.unsealed === undefined) return settled;
+  if (audience !== 'both') throw verdict.unsealed;
+  deps.report('Bring stop not sealed', verdict.unsealed);
+  return settled;
+}
+
+type Settled = { readonly rang: boolean; readonly reply?: BringStopReply };
+type StopAnnouncement = { readonly reason: BringStopReason; readonly audience: 'both' | { readonly blockerId: string }; readonly answer?: AdmittedReply };
+
+/** Dit l'arrêt d'un Bring qui a sonné — socket, pushes, phrase — et en garde la trace pour le destinataire qui le rejoue. */
+async function announceStop(deps: BringDeps, state: BringState, { reason, audience, answer }: StopAnnouncement): Promise<Settled> {
 
   const admission = await answer?.admission;
   const kept = admission?.learnable ? { reply: answer.reply } : {};
@@ -647,11 +662,8 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   rooms.forEach((userId) => safely(() => deps.io?.to(ROOMS.user(userId)).emit(SERVER_EVENTS.BRING_STOPPED, stopped)));
   dispatch(deps, buildBringStoppedPushes({ bringId: state.bringId, toUserId: state.toUserId, reason, ...replied, language: await stopLanguage(deps, state.toUserId) }));
   if (admission?.allowed) say(deps, { bringId: state.bringId, direction: 'reply', phrase: replied.reply, fromUserId: state.fromUserId, toUserId: state.toUserId });
-  const settled = { rang: true, ...kept };
-  if (verdict.unsealed === undefined) return settled;
-  if (audience !== 'both') throw verdict.unsealed;
-  deps.report('Bring stop not sealed', verdict.unsealed);
-  return settled;
+  if (audience === 'both' && reason === 'recipient') await rememberStop(deps, state, kept);
+  return { rang: true, ...kept };
 }
 
 /** La loi de la paire ET le régime de sa conversation, relus à la réponse ; une lecture en panne ferme. */
@@ -897,7 +909,12 @@ const takeSilence = (deps: BringDeps, bringId: string, actorId: string): Promise
  */
 export async function stopBring(deps: BringDeps, actorId: string, bringId: string, reply?: BringStopReply): Promise<BringOutcome<{ bringId: string; stopped: true; reply?: BringStopReply }>> {
   if (!BRING_ID.test(bringId)) return NOT_FOUND;
-  const state = parseState(await deps.cache.get(stateKey(bringId)));
+  let state: BringState | null;
+  try {
+    state = parseState(await deps.cache.getStrict(stateKey(bringId)));
+  } catch {
+    return UNAVAILABLE;
+  }
   if (!state) {
     const silence = await takeSilence(deps, bringId, actorId);
     if (!silence) return replayedStop(deps, actorId, bringId);
@@ -907,29 +924,19 @@ export async function stopBring(deps: BringDeps, actorId: string, bringId: strin
   }
   if (actorId !== state.toUserId && actorId !== state.fromUserId) return NOT_FOUND;
 
-  if (actorId !== state.toUserId) {
-    await settle(deps, state, 'sender', 'both');
-    return { ok: true, status: 200, data: { bringId, stopped: true } };
+  try {
+    if (actorId !== state.toUserId) {
+      await settle(deps, state, 'sender', 'both');
+      return { ok: true, status: 200, data: { bringId, stopped: true } };
+    }
+    const { rang, ...kept } = await settle(deps, state, 'recipient', 'both', reply && { reply, admission: admitReply(deps, state) });
+    // Déjà décidé : l'arrêt précédent a pu l'annoncer puis échouer à tout effacer ; sa trace rend la même réponse.
+    const replayed = rang ? null : await replayedStop(deps, actorId, bringId);
+    return replayed?.ok ? replayed : { ok: true, status: 200, data: { bringId, stopped: true, ...kept } };
+  } catch (error) {
+    deps.report('Bring stop incomplete', error);
+    return UNAVAILABLE;
   }
-  const { rang, ...kept } = await settle(deps, state, 'recipient', 'both', reply && { reply, admission: admitReply(deps, state) });
-  if (rang) await rememberStop(deps, state, kept);
-  return { ok: true, status: 200, data: { bringId, stopped: true, ...kept } };
-}
-
-/** L'arrêt du destinataire, gardé le temps d'une sonnerie : sa réponse HTTP a pu se perdre, et l'app le rejoue. */
-type StoppedTrace = { readonly toUserId: string; readonly reply?: BringStopReply };
-
-async function rememberStop(deps: BringDeps, { bringId, toUserId }: BringState, kept: { readonly reply?: BringStopReply }): Promise<void> {
-  const trace: StoppedTrace = { toUserId, ...kept };
-  await deps.cache.set(endedKey(bringId), JSON.stringify(trace), WINDOW_SECONDS).catch((error: unknown) => deps.report('Bring stop not remembered', error));
-}
-
-/** Le même succès au même destinataire, sans rien écrire ni annoncer une seconde fois ; à tout autre, 404. */
-async function replayedStop(deps: BringDeps, actorId: string, bringId: string): Promise<BringOutcome<{ bringId: string; stopped: true; reply?: BringStopReply }>> {
-  const raw = await deps.cache.get(endedKey(bringId));
-  const trace = raw === null ? null : (JSON.parse(raw) as StoppedTrace);
-  if (trace?.toUserId !== actorId) return NOT_FOUND;
-  return { ok: true, status: 200, data: { bringId, stopped: true, ...(trace.reply ? { reply: trace.reply } : {}) } };
 }
 
 /**
