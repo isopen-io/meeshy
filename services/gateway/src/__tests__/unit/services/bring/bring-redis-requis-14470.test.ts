@@ -49,6 +49,17 @@ describe('#14470 — envoi : l’état doit vivre dans le magasin partagé', () 
     expect([...w.cache.store.keys()]).toEqual([]);
   });
 
+  it('l’état non écrit puis la paire illisible ⇒ 503, et le décompte est rendu quand même', async () => {
+    const w = world();
+    const failing = { ...w.cache,
+      setStrict: async (k: string, v: string) => { if (STATE_KEY.test(k)) throw new Error('redis'); await w.cache.setStrict(k, v); },
+      getStrict: async (k: string) => { if (k.startsWith(PAIR_PREFIX)) throw new Error('redis'); return w.cache.getStrict(k); },
+    };
+
+    expect(await sendBring({ ...w.deps, cache: failing }, MOI, AUTRE)).toMatchObject({ ok: false, status: 503 });
+    expect(w.released).toHaveLength(1);
+  });
+
   it('paire déjà tenue mais lecture partagée en panne ⇒ 503 BRING_UNAVAILABLE, pas le même Bring en 200', async () => {
     const w = world();
     expect(await sendBring(w.deps, MOI, AUTRE)).toMatchObject({ ok: true, status: 201 });
@@ -117,6 +128,8 @@ describe('#14470 — arrêt : une lecture ou un effacement impossible rend 503, 
 
     expect(await stopBring({ ...w.deps, cache: { ...w.cache, ...fail(w.cache) } }, MOI, w.bringId)).toMatchObject({ ok: false, status: 503 });
     expect(stopped(w.emits)).toEqual([`user:${AUTRE}:bring:stopped`, `user:${MOI}:bring:stopped`]);
+    await stopBring(w.deps, MOI, w.bringId);
+    expect(stopped(w.emits)).toHaveLength(2);
   });
 
   it.each(failures)('%s, le destinataire bloque ⇒ sa sonnerie s’arrête, l’échec remonte, le bloqué n’apprend rien', async (_cas, fail) => {
@@ -132,6 +145,29 @@ describe('#14470 — arrêt : une lecture ou un effacement impossible rend 503, 
     const prisma = { ...w.deps.prisma, userPreferences: { findUnique: async () => ({ notification: { bringEnabled: false } }) } } as never;
 
     await expect(stopBringsOnReceptionCut({ ...w.deps, prisma, cache: { ...w.cache, ...fail(w.cache) } }, AUTRE)).rejects.toThrow('redis');
+    expect(stopped(w.emits)).toEqual([`user:${AUTRE}:bring:stopped`]);
+  });
+
+  const phaseWrittenAnswerLost = (cache: Cache): Partial<Cache> => {
+    let lost = false;
+    return { swapUnlessStrict: async (k, v, keep) => {
+      const previous = await cache.swapUnlessStrict(k, v, keep);
+      if (!lost) { lost = true; redis(); }
+      return previous;
+    } };
+  };
+
+  it('la phase écrite, réponse perdue : l’arrêt du destinataire est annoncé quand même', async () => {
+    const w = await rung();
+
+    expect(await stopBring({ ...w.deps, cache: { ...w.cache, ...phaseWrittenAnswerLost(w.cache) } }, AUTRE, w.bringId)).toMatchObject({ ok: true, status: 200 });
+    expect(stopped(w.emits)).toEqual([`user:${AUTRE}:bring:stopped`, `user:${MOI}:bring:stopped`]);
+  });
+
+  it('la phase écrite, réponse perdue : un blocage fait taire le téléphone, sans rien dire au bloqué', async () => {
+    const w = await rung();
+
+    await stopBringsOnBlock({ ...w.deps, cache: { ...w.cache, ...phaseWrittenAnswerLost(w.cache) } }, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
     expect(stopped(w.emits)).toEqual([`user:${AUTRE}:bring:stopped`]);
   });
 

@@ -182,9 +182,9 @@ describe('#23346 — l’arrêt ne dépend ni d’un effacement ni d’une lectu
     const stuck = {
       ...cache,
       del: async (k: string) => { if (!k.startsWith('bring:pair:')) cache.store.delete(k); },
-      delStrict: async (k: string) => { if (!k.startsWith('bring:pair:')) cache.store.delete(k); },
+      delStrict: async (k: string) => { if (k.startsWith('bring:pair:')) throw new Error('redis'); cache.store.delete(k); },
       setStrict: async (k: string, v: string) => {
-        if (k.startsWith('bring:rang:')) await stopBringsOnBlock({ ...deps, cache: stuck }, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+        if (k.startsWith('bring:rang:')) await expect(stopBringsOnBlock({ ...deps, cache: stuck }, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' })).rejects.toThrow('redis');
         await cache.setStrict(k, v);
       },
     };

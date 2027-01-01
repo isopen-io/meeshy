@@ -368,9 +368,10 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
   await deps.recipients.unpin(state.toUserId, state.fromUserId, state.bringId).catch((error: unknown) => deps.report('Bring pin not removed', error));
   await deps.cache.del(stateKey(state.bringId));
   await deps.cache.del(rangKey(state.bringId));
-  await releasePairIfMine(deps, state);
+  const pairFailure = await failureOf(() => releasePairIfMine(deps, state));
   await deps.cache.del(phaseKey(state.bringId));
   if (counted && state.perDay !== null) await deps.quota.release(state.perDay, state.quotaKey);
+  if (pairFailure) throw pairFailure.error;
 }
 
 /**
@@ -597,13 +598,18 @@ async function mayHaveRungBeforeStop(deps: BringDeps, state: BringState, audienc
   return { rang: audience === 'both' || state.marked !== true || (await mayHaveRung(deps, state)) };
 }
 
-/** Deux essais : sans « arrêté » ÉCRIT, l'envoi peut encore passer à « a sonné » — l'échec remonte alors à l'appelant. */
+/**
+ * Deux essais : sans « arrêté » ÉCRIT, l'envoi peut encore passer à « a sonné » — l'échec remonte alors à l'appelant.
+ * Au second, relire SA phase ne prouve pas qu'un autre arrêt a décidé : le premier a pu l'écrire et perdre sa réponse
+ * (#14470). Dans le doute, l'ancienne valeur est inconnue et l'arrêt s'annonce.
+ */
 async function swapToStopped(deps: BringDeps, state: BringState, phase: string): Promise<{ ok: true; previous: string | null } | { ok: false; error: unknown }> {
   try {
     return { ok: true, previous: await deps.cache.swapUnlessStrict(phaseKey(state.bringId), phase, DECIDED_PHASES, WINDOW_SECONDS) };
   } catch {
     try {
-      return { ok: true, previous: await deps.cache.swapUnlessStrict(phaseKey(state.bringId), phase, DECIDED_PHASES, WINDOW_SECONDS) };
+      const previous = await deps.cache.swapUnlessStrict(phaseKey(state.bringId), phase, DECIDED_PHASES, WINDOW_SECONDS);
+      return { ok: true, previous: previous === phase ? null : previous };
     } catch (error) {
       return { ok: false, error };
     }
