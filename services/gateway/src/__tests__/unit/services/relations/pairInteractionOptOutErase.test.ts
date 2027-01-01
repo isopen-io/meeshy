@@ -121,9 +121,9 @@ describe('opposition à l’écriture : effacement des compteurs sans lien chois
     await revisit(ME);
 
     expect(pairKeys(store)).toEqual([
-      `${ME}|${EXPLICIT_PEER}|2026-11-01T00:00:00.000Z`,
       `${ME}|${FRIEND}|2026-10-31T00:00:00.000Z`,
       `${ME}|${FRIEND}|2026-11-01T00:00:00.000Z`,
+      `${ME}|${EXPLICIT_PEER}|2026-11-01T00:00:00.000Z`,
       `${NO_LINK}|${FRIEND}|2026-11-01T00:00:00.000Z`,
     ]);
     const friendDay = store.days().find((d) => d.userHighId === FRIEND && (d.day as Date).toISOString() === '2026-11-01T00:00:00.000Z');
