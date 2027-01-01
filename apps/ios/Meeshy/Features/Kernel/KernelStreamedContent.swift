@@ -80,7 +80,7 @@ actor KernelStreamedContent {
     }
 
     /// Au plus `length` octets depuis `offset`, sans sortir de leur part ; la suivante se prépare.
-    func bytes(from offset: Int, atMost length: Int) async throws -> Data {
+    func slice(from offset: Int, atMost length: Int) async throws -> Data {
         let index = offset / KernelCrypto.partPlainSize, start = offset % KernelCrypto.partPlainSize
         let plain = try await part(index)
         guard start < plain.count else { throw KernelCrypto.Failure.malformed }
@@ -176,7 +176,7 @@ nonisolated final class KernelStreamResourceLoader: NSObject, AVAssetResourceLoa
                                                            fragmented: fragmented)
             var offset = start
             while offset < end {
-                let bytes = try await content.bytes(from: offset, atMost: min(KernelMemoryResourceLoader.chunk, end - offset))
+                let bytes = try await content.slice(from: offset, atMost: min(KernelMemoryResourceLoader.chunk, end - offset))
                 guard await answer(id, { $0.dataRequest?.respond(with: bytes) }) else { return }
                 offset += bytes.count
             }

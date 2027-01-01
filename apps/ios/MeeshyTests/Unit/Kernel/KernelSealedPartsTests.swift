@@ -230,7 +230,7 @@ final class KernelSealedPartsTests: XCTestCase {
         gateway.forgetTape()
         try await stream.prepare()
         XCTAssertEqual(reads(gateway).count, 3, "la première, et les deux dernières : la fin est trop courte pour l'index")
-        let middle = try await stream.bytes(from: Self.partBytes * 4 + 5, atMost: 100)
+        let middle = try await stream.slice(from: Self.partBytes * 4 + 5, atMost: 100)
         XCTAssertEqual(middle, incoming.data.subdata(in: (Self.partBytes * 4 + 5)..<(Self.partBytes * 4 + 105)))
     }
 
