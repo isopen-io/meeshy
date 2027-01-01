@@ -52,6 +52,7 @@ import { emitRelationLevelRaised, type RelationIo } from '../../socketio/relatio
 import { evictReadersFromPostRoomsTheyLostInProcess } from '../../socketio/postRoomAccess.js';
 import {
   isAutomaticAcquaintance,
+  isChosenLink,
   recordAcquaintance,
   resetFriendship,
   wasEverAutomatic,
@@ -297,6 +298,37 @@ export function revisitAutoAcquaintancesOnAgeDeclared(
 }
 
 /**
+ * À l'opposition (#14682) : efface les compteurs de chaque paire de l'auteur
+ * sans lien choisi. Les paires à lien choisi gardent les leurs ; le relèvement
+ * ultérieur ne restaure rien, le comptage repart de zéro.
+ */
+async function erasePairCountersWithoutChosenLink(prisma: AutoAcquaintanceDeps['prisma'], userId: string): Promise<void> {
+  const rows = await prisma.pairInteractionDay.findMany({
+    where: { OR: [{ userLowId: userId }, { userHighId: userId }] },
+    select: { userLowId: true, userHighId: true },
+  });
+  const seen = new Set<string>();
+  const pairs: Array<{ userLowId: string; userHighId: string }> = [];
+  for (const row of rows) {
+    const key = `${row.userLowId}|${row.userHighId}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      pairs.push({ userLowId: row.userLowId, userHighId: row.userHighId });
+    }
+  }
+  const toErase: Array<{ userLowId: string; userHighId: string }> = [];
+  for (const pair of pairs) {
+    const row = await prisma.userRelation.findUnique({ where: { userLowId_userHighId: pair } });
+    if (!isChosenLink(row as UserRelationRow | null)) toErase.push(pair);
+  }
+  if (toErase.length > 0) {
+    await prisma.pairInteractionDay.deleteMany({
+      where: { OR: toErase.map((pair) => ({ userLowId: pair.userLowId, userHighId: pair.userHighId })) },
+    });
+  }
+}
+
+/**
  * Ses réglages de confidentialité viennent d'être écrits (#14406, RGPD art. 21) :
  * s'il a REFUSÉ explicitement la Connaissance automatique, chacune de ses
  * Connaissances nées toutes seules est retirée TOUT DE SUITE, en silence et de
@@ -315,6 +347,7 @@ export async function revisitAutoAcquaintancesOnPrivacyWrite(
     if (!user) return;
     const now = (params.now ?? (() => new Date()))();
     if ((await stanceOf({ prisma }, [{ id: user.id, ageClass: declaredAgeClass(user.birthDate, now) }])) !== 'refused') return;
+    await erasePairCountersWithoutChosenLink(prisma, params.userId);
     await revisitAutoAcquaintancesOf(prisma, params.userId, params.now);
   } catch (error: unknown) {
     logger.warn('acquaintances not revisited after privacy write', { error });

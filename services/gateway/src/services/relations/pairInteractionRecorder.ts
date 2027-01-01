@@ -29,6 +29,7 @@ import {
   type PairInteractionNature,
 } from '@meeshy/shared/utils/relation-interactions';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
+import { isChosenLink, type UserRelationRow } from './userRelationWriter.js';
 
 const logger = enhancedLogger.child({ module: 'PairInteractionRecorder' });
 
@@ -47,6 +48,17 @@ export interface PairInteractionDb {
     }): PromiseLike<unknown>;
     create(args: { data: PairKey & { expiresAt: Date } & Record<string, unknown> }): PromiseLike<unknown>;
   };
+  readonly userPreferences: {
+    findMany(args: {
+      where: { userId: { in: string[] } };
+      select: { userId: true; privacy: true };
+    }): PromiseLike<ReadonlyArray<{ readonly userId: string; readonly privacy: unknown }>>;
+  };
+  readonly userRelation: {
+    findUnique(args: {
+      where: { userLowId_userHighId: { readonly userLowId: string; readonly userHighId: string } };
+    }): PromiseLike<UserRelationRow | null>;
+  };
 }
 
 export type PairInteractionRecord = {
@@ -64,6 +76,32 @@ const errorCode = (error: unknown): unknown =>
 const isKnownNature = (nature: unknown): nature is PairInteractionNature =>
   (PAIR_INTERACTION_NATURES as readonly unknown[]).includes(nature);
 
+/**
+ * Opposition stockée (#14682, RGPD art. 21) sans lien choisi : seul
+ * `privacy.autoAcquaintance === false` explicite compte (absence, `true` et
+ * non-booléen ne sont pas une opposition ; le défaut mineur sans choix
+ * non plus). Le lien n'est lu que si un `false` est stocké. Une lecture en
+ * échec jette : `notePairInteraction` avale, rien n'est compté.
+ */
+async function optedOutWithoutChosenLink(
+  db: PairInteractionDb,
+  pair: { readonly userLowId: string; readonly userHighId: string },
+): Promise<boolean> {
+  const documents = await db.userPreferences.findMany({
+    where: { userId: { in: [pair.userLowId, pair.userHighId] } },
+    select: { userId: true, privacy: true },
+  });
+  const refused = documents.some(
+    (document) =>
+      document.privacy !== null &&
+      typeof document.privacy === 'object' &&
+      !Array.isArray(document.privacy) &&
+      (document.privacy as Record<string, unknown>).autoAcquaintance === false,
+  );
+  if (!refused) return false;
+  return !isChosenLink(await db.userRelation.findUnique({ where: { userLowId_userHighId: pair } }));
+}
+
 export async function recordPairInteraction(
   db: PairInteractionDb,
   record: PairInteractionRecord,
@@ -74,6 +112,7 @@ export async function recordPairInteraction(
   const pair = relationPairKey(actorId, otherId);
   const side = relationSideOf(pair, actorId);
   if (!side) return 'ignored';
+  if (await optedOutWithoutChosenLink(db, pair)) return 'ignored';
 
   const day = utcDayStart(at);
   const key: PairKey = { ...pair, day };

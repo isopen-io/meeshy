@@ -144,6 +144,11 @@ export function pairInteractionStore(
       const keys = args.select ? Object.keys(args.select) : null;
       return Promise.resolve(page.map((row) => (keys ? Object.fromEntries(keys.map((k) => [k, row[k]])) : { ...row })));
     },
+    deleteMany: (args: { where?: Row }): Promise<{ count: number }> => {
+      const before = state.days.length;
+      state.days = state.days.filter((row) => !matchesMongoWhere(row, args.where));
+      return Promise.resolve({ count: before - state.days.length });
+    },
     /** SET du rattrapage (#14033) : la ligne existante est remplacée, jamais incrémentée ; l'unique (paire, jour) est respectée. */
     upsert: (args: {
       where: { userLowId_userHighId_day: { userLowId: string; userHighId: string; day: Date } };
