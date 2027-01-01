@@ -414,7 +414,7 @@ final class KernelSendFromPanelTests: XCTestCase {
         for name in names.dropFirst() { XCTAssertTrue(screen.activate(labeled: name)) }
         XCTAssertEqual(host.reveals, 0, "cocher ne bouge pas le panneau")
         XCTAssertEqual(host.sending, [true], "le Kernel porte l'envoi : le panneau retire le sien")
-        XCTAssertTrue(screen.activate(labeled: ComposerAddPanelVerbLaw.Action.send(count: 3).title))
+        XCTAssertTrue(screen.activate(labeled: ComposerAddPanelVerbLaw.Action.attach(count: 3).title))
 
         XCTAssertEqual(host.reveals, 1)
         XCTAssertEqual(host.sending, [true, false])

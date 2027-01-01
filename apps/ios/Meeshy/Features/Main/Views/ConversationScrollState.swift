@@ -52,4 +52,29 @@ struct ConversationScrollState {
     // output goes through the camera-capture pipeline, never the original).
     var recentImageToEdit: UIImage? = nil
     var recentVideoToEdit: URL? = nil
+    /// Le média de la photothèque en cours de retouche : la pièce rendue lui sera liée.
+    private(set) var recentEditAssetId: String? = nil
+
+    /// `staged` : la pièce de la zone déjà venue de ce média. C'est elle qui s'ouvre, avec ses retouches, et elle se
+    /// remplace à sa place ; la copie temporaire d'une vidéo, devenue inutile, s'efface.
+    mutating func openRecentEdit(_ pick: RecentMediaPick, from assetId: String, staged: ComposerRetouchPiece?) {
+        if let staged {
+            if case .video(let url) = pick {
+                FileManager.default.removeItemLogging(at: url, context: "recent-media edit of a staged piece")
+            }
+            pieceToRetouch = staged
+            return
+        }
+        recentEditAssetId = assetId
+        switch pick {
+        case .image(let image): recentImageToEdit = image
+        case .video(let url): recentVideoToEdit = url
+        }
+    }
+
+    /// Une seule fois : la pose suivante n'hérite pas de ce média.
+    mutating func takeRecentEditAsset() -> String? {
+        defer { recentEditAssetId = nil }
+        return recentEditAssetId
+    }
 }

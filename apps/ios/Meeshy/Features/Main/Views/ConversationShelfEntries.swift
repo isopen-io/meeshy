@@ -4,10 +4,13 @@ import SwiftUI
 
 /// Les entrées de rangement, au-dessus de World (#26776) : « Archives » et « Chats protégés » changent ce que la liste
 /// montre et se referment au second toucher ; « Kernel » ouvre le coffre, derrière son code (#26777).
+/// Un appui long sur « Chats protégés » ouvre le Kernel entier, en plein écran.
 struct ConversationShelfEntries: View {
     @ObservedObject var model: ConversationShelfModel
     let conversations: [Conversation]
     @Binding var selectedFilters: Set<ConversationFilter>
+    /// L'appui long se relâche sur le bouton : ce toucher-là n'ouvre pas aussi l'entrée.
+    @State private var hold = ComposerHoldLatch()
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
@@ -25,7 +28,7 @@ struct ConversationShelfEntries: View {
 
     private func row(_ shelf: ConversationShelf) -> some View {
         let line = ConversationShelfLine.of(shelf, conversations: conversations, scope: model.scope, isOpen: isOpen(shelf))
-        return MeeshyPersonRow(title: line.title, subtitle: line.subtitle, showsDivider: false, label: line.spoken, onPress: { open(shelf) }) {
+        return MeeshyPersonRow(title: line.title, subtitle: line.subtitle, showsDivider: false, label: line.spoken, onPress: { press(shelf) }) {
             MeeshyMedallion(systemImage: line.symbol, kind: isOpen(shelf) ? .accent : .neutral, shape: .squircle, size: .s44)
         } trailing: {
             Group {
@@ -41,6 +44,12 @@ struct ConversationShelfEntries: View {
         }
         .accessibilityAddTraits(isOpen(shelf) ? .isSelected : [])
         .accessibilityIdentifier("conversation.shelf.\(shelf)")
+        .modifier(KernelFromShelf(isOffered: shelf == .protected && ConversationKernelMove.isOffered, hold: $hold))
+    }
+
+    private func press(_ shelf: ConversationShelf) {
+        guard !hold.consumesTap() else { return }
+        open(shelf)
     }
 
     private func isOpen(_ shelf: ConversationShelf) -> Bool {
@@ -55,6 +64,33 @@ struct ConversationShelfEntries: View {
             selectedFilters = shelf == .archives && opens ? [.archived] : ConversationFilterComposition.neutral
         }
     }
+}
+
+/// L'appui long de « Chats protégés » : le Kernel en plein écran, sans passer par le panneau d'ajout. Absent là où le
+/// serveur ou ce build n'ouvre pas de Kernel.
+private struct KernelFromShelf: ViewModifier {
+    let isOffered: Bool
+    @Binding var hold: ComposerHoldLatch
+
+    func body(content: Content) -> some View {
+        if isOffered {
+            content
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.4)
+                        .onChanged { _ in hold.pressBegan() }
+                        .onEnded { _ in
+                            hold.fire()
+                            HapticFeedback.medium()
+                            openKernel()
+                        }
+                )
+                .accessibilityAction(named: Text(String(localized: "kernel.entry.open", defaultValue: "Ouvrir My Kernel", bundle: .main))) { openKernel() }
+        } else {
+            content
+        }
+    }
+
+    private func openKernel() { KernelOpenPresenter.shared.open(as: .fullScreen) }
 }
 
 /// Une entrée ouverte sur rien. Comment y ranger un chat se lit sur l'entrée elle-même, juste au-dessus.
