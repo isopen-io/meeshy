@@ -46,6 +46,7 @@ import { relationThresholdsNow } from './relationThresholdsNow';
 import { acquaintanceProgress, pairDayFromRow } from '@meeshy/shared/utils/relation-interactions';
 import { isBlockedBetween } from '../../utils/blocking.js';
 import { getCacheStore } from '../CacheStore.js';
+import { lienChoisi } from '../friendship.js';
 import { invalidateFeedFriends } from '../posts/feedFriends.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { emitRelationLevelRaised, type RelationIo } from '../../socketio/relationEvents.js';
@@ -81,7 +82,7 @@ export type AutoAcquaintanceOutcome =
   | 'ignored';
 
 export type AutoAcquaintanceDeps = {
-  readonly prisma: Pick<PrismaClient, 'pairInteractionDay' | 'user' | 'userRelation' | 'userPreferences'>;
+  readonly prisma: Pick<PrismaClient, 'pairInteractionDay' | 'user' | 'userRelation' | 'userPreferences' | 'friendRequest'>;
   readonly notify?: AcquaintanceNotifier;
   /**
    * Le lien né tout seul APPARAÎT chez les deux (#19538) : `relation:level-raised`
@@ -296,6 +297,44 @@ export function revisitAutoAcquaintancesOnAgeDeclared(
   );
 }
 
+const COUNTER_PAGE_SIZE = 500;
+
+/** Chaque paire comptée de cette personne, une fois ; lue par pages, un compte très vu en porte des milliers. */
+async function countedPairsOf(prisma: AutoAcquaintanceDeps['prisma'], userId: string) {
+  const pairs = new Map<string, ReturnType<typeof relationPairKey>>();
+  let after: string | undefined;
+  for (;;) {
+    const page = await prisma.pairInteractionDay.findMany({
+      where: { OR: [{ userLowId: userId }, { userHighId: userId }], ...(after ? { id: { gt: after } } : {}) },
+      select: { id: true, userLowId: true, userHighId: true },
+      orderBy: { id: 'asc' },
+      take: COUNTER_PAGE_SIZE,
+    });
+    page.forEach(({ userLowId, userHighId }) => pairs.set(`${userLowId}|${userHighId}`, { userLowId, userHighId }));
+    if (page.length < COUNTER_PAGE_SIZE) return [...pairs.values()];
+    after = page[page.length - 1].id;
+  }
+}
+
+/**
+ * À l'opposition (#14682) : efface les compteurs de chaque paire de l'auteur
+ * sans lien choisi. Les paires à lien choisi gardent les leurs ; le relèvement
+ * ultérieur ne restaure rien, le comptage repart de zéro.
+ *
+ * L'effacement est sans retour : chaque paire est jugée puis effacée AUSSITÔT — un
+ * lien accepté pendant le parcours des autres garde ses compteurs — et une paire en
+ * panne n'empêche pas les suivantes.
+ */
+async function erasePairCountersWithoutChosenLink(prisma: AutoAcquaintanceDeps['prisma'], userId: string): Promise<void> {
+  for (const pair of await countedPairsOf(prisma, userId)) {
+    try {
+      if (!(await lienChoisi(prisma, pair))) await prisma.pairInteractionDay.deleteMany({ where: pair });
+    } catch (error: unknown) {
+      logger.warn('pair counters not erased after opposition', { error });
+    }
+  }
+}
+
 /**
  * Ses réglages de confidentialité viennent d'être écrits (#14406, RGPD art. 21) :
  * s'il a REFUSÉ explicitement la Connaissance automatique, chacune de ses
@@ -315,7 +354,10 @@ export async function revisitAutoAcquaintancesOnPrivacyWrite(
     if (!user) return;
     const now = (params.now ?? (() => new Date()))();
     if ((await stanceOf({ prisma }, [{ id: user.id, ageClass: declaredAgeClass(user.birthDate, now) }])) !== 'refused') return;
-    await revisitAutoAcquaintancesOf(prisma, params.userId, params.now);
+    await revisitAutoAcquaintancesOf(prisma, params.userId, params.now).catch((error: unknown) =>
+      logger.warn('acquaintances not revisited after privacy write', { error }),
+    );
+    await erasePairCountersWithoutChosenLink(prisma, params.userId);
   } catch (error: unknown) {
     logger.warn('acquaintances not revisited after privacy write', { error });
   }
