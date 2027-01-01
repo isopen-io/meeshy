@@ -117,6 +117,30 @@ describe('stampProvedAutoAcquaintancePassages — preuve par les deux notificati
     expect(isAutomaticAcquaintance({ ...row('aa0000000000000000000001', result ?? []), transitions: result ?? [] } as never)).toBe(true);
   });
 
+  it('notifications d’une autre paire partageant un membre : ignorées, la paire reste prouvée', () => {
+    const withOtherPairs = [
+      ...provedNotifications(),
+      // LOW a aussi eu une Connaissance automatique avec LOW2 (Carol) : la
+      // requête ramène ces notifications, elles ne sont pas la preuve de
+      // LOW/HIGH et ne doivent pas faire basculer la ligne en non prouvée.
+      notification(LOW, LOW2, '2026-10-05T03:07:00Z'),
+      notification(LOW2, LOW, '2026-10-05T03:08:00Z'),
+      notification(HIGH, LOW2, '2026-10-05T03:09:00Z'),
+    ];
+    const result = stampProvedAutoAcquaintancePassages(row('aa0000000000000000000001', rise()), withOtherPairs);
+
+    expect(result).toEqual(stamped(rise()));
+    expect(isAutomaticAcquaintance({ ...row('aa0000000000000000000001', result ?? []), transitions: result ?? [] } as never)).toBe(true);
+  });
+
+  it('paire prouvée mais suivie d’un passage causé : non prouvé, les derniers passages ne sont plus la montée', () => {
+    const transitions: Passage[] = [
+      ...rise(),
+      passage(LOW, 'ACQUAINTANCE', 'FRIEND', '2026-10-06T10:00:00Z', 'explicit'),
+    ];
+    expect(stampProvedAutoAcquaintancePassages(row('aa0000000000000000000001', transitions), provedNotifications())).toBeNull();
+  });
+
   it('une seule notification : non prouvé', () => {
     expect(stampProvedAutoAcquaintancePassages(row('aa0000000000000000000001', rise()), provedNotifications().slice(0, 1))).toBeNull();
   });
@@ -361,6 +385,41 @@ describe('backfillRequestOriginAutoAcquaintances — balayage', () => {
     expect(await run(world, false)).toEqual({ candidates: 2, proved: 2, unproven: 0, stamped: 2 });
     expect(world.updateCalls).toHaveLength(2);
     expect(world.rows().map((r) => r.transitions)).toEqual([stamped(rise()), stamped(rise(RISE, LOW2, HIGH2))]);
+  });
+
+  it('deux paires partageant un membre : les deux sont estampées malgré les notifications croisées', async () => {
+    const world = backfillDb(
+      [
+        row('aa0000000000000000000001', rise()),
+        row('aa0000000000000000002', rise(RISE, LOW, LOW2), { userLowId: LOW, userHighId: LOW2 }),
+      ],
+      [...provedNotifications(), ...notificationsFor(LOW, LOW2, '2026-10-05T03:05:00Z')],
+    );
+
+    expect(await run(world, false)).toEqual({ candidates: 2, proved: 2, unproven: 0, stamped: 2 });
+    expect(world.updateCalls).toHaveLength(2);
+    expect(world.rows().map((r) => r.transitions)).toEqual([stamped(rise()), stamped(rise(RISE, LOW, LOW2))]);
+    // La requête ne filtre que sur le destinataire et le type (Prisma/Mongo
+    // ne descend pas dans `metadata` par `path`) : la restriction à la paire
+    // se fait après lecture, donc chaque appel ramène les deux paires.
+    expect(world.notificationCalls[0]).toEqual({
+      where: { userId: { in: [LOW, HIGH] }, type: 'relation_acquaintance' },
+    });
+    expect(world.notificationCalls[1]).toEqual({
+      where: { userId: { in: [LOW, LOW2] }, type: 'relation_acquaintance' },
+    });
+  });
+
+  it('paire prouvée mais suivie d’un passage causé : comptée non prouvée, intouchée', async () => {
+    const transitions: Passage[] = [
+      ...rise(),
+      passage(HIGH, 'ACQUAINTANCE', 'PUBLIC', '2026-10-06T10:00:00Z', 'explicit'),
+    ];
+    const world = backfillDb([row('aa0000000000000000000001', transitions)], provedNotifications());
+
+    expect(await run(world, false)).toEqual({ candidates: 1, proved: 0, unproven: 1, stamped: 0 });
+    expect(world.updateCalls).toHaveLength(0);
+    expect(world.rows()[0].transitions).toEqual(transitions);
   });
 
   it('rejoué, la seconde passe réelle n’écrit rien : les passages causés ne sont plus candidats', async () => {

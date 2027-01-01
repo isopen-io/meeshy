@@ -122,18 +122,40 @@ export function stampProvedAutoAcquaintancePassages(
   }
   const riseAt = first.at.getTime();
 
+  // Derniers passages, par acteur : un passage causé postérieur à la montée
+  // d'un des deux fait que l'estampillage ne rendrait pas la ligne
+  // automatique (`isAutomaticAcquaintance` lit le dernier passage de chacun).
+  for (const actorId of [row.userLowId, row.userHighId]) {
+    let lastIndex = -1;
+    transitions.forEach((t, index) => {
+      if (t.actorId === actorId) lastIndex = index;
+    });
+    if (!uncausedIndexes.includes(lastIndex)) return null;
+  }
+
   const next = transitions[Math.max(uncausedIndexes[0], uncausedIndexes[1]) + 1];
   if (next !== undefined && !(next.at instanceof Date)) return null;
   const nextAt = next?.at instanceof Date ? next.at.getTime() : null;
 
-  if (notifications.length !== 2) return null;
+  // La preuve est PAR PAIRE : la requête ne filtre que sur le destinataire et
+  // le type, donc un membre ayant eu une autre Connaissance automatique
+  // ramène aussi ses notifications. On ne retient, avant d'exiger exactement
+  // deux, que celles dont `metadata.userId` est l'autre membre de la paire ;
+  // les autres sont ignorées, pas une ambiguïté.
+  const pairNotifications = notifications.filter(
+    (notification): notification is Record<string, unknown> => {
+      if (!isRecord(notification) || typeof notification.userId !== 'string') return false;
+      if (notification.userId !== row.userLowId && notification.userId !== row.userHighId) return false;
+      if (!isRecord(notification.metadata)) return false;
+      const otherId = notification.userId === row.userLowId ? row.userHighId : row.userLowId;
+      return notification.metadata.userId === otherId;
+    },
+  );
+  if (pairNotifications.length !== 2) return null;
   const recipients = new Set<string>();
-  for (const notification of notifications) {
-    if (!isRecord(notification) || notification.type !== NOTIFICATION_TYPE) return null;
-    if (typeof notification.userId !== 'string' || (notification.userId !== row.userLowId && notification.userId !== row.userHighId)) {
-      return null;
-    }
-    if (recipients.has(notification.userId)) return null;
+  for (const notification of pairNotifications) {
+    if (notification.type !== NOTIFICATION_TYPE) return null;
+    if (typeof notification.userId !== 'string' || recipients.has(notification.userId)) return null;
     recipients.add(notification.userId);
     const otherId = notification.userId === row.userLowId ? row.userHighId : row.userLowId;
     if (!isRecord(notification.metadata)) return null;
@@ -163,6 +185,9 @@ const settleRow = async (
   let current = initial;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     if (!isCandidate(current)) return attempt === 0 ? 'skipped' : 'unproven';
+    // Pas de filtre sur `metadata.userId` en requête : Prisma/Mongo ne descend
+    // pas dans un champ Json par `path`. La restriction à la paire se fait
+    // après lecture, dans `stampProvedAutoAcquaintancePassages`.
     const notifications = await db.notification.findMany({
       where: { userId: { in: [current.userLowId, current.userHighId] }, type: NOTIFICATION_TYPE },
     });
