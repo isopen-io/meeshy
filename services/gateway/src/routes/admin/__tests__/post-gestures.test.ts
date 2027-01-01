@@ -357,14 +357,26 @@ describe("une mise hors ligne depuis la liste prévient l'auteur (#11158)", () =
     await app.close();
   });
 
-  it.each([undefined, 'Raison pour le journal'])("le BIGBOSS passe en PRIVÉ sans prévenir l'auteur, raison : %s (#26974)", async (reason) => {
+  it("le BIGBOSS passe en PRIVÉ sans raison : l'auteur n'est pas prévenu (#26974)", async () => {
     reads([row()], [viewRow({ visibility: 'PRIVATE' })]);
     const app = await buildApp('BIGBOSS');
-    expect((await one(app, P1, { gesture: 'set-visibility', visibility: 'PRIVATE', reason })).statusCode).toBe(200);
+    expect((await one(app, P1, { gesture: 'set-visibility', visibility: 'PRIVATE' })).statusCode).toBe(200);
     await flush();
     expect(notified()).toEqual([]);
     await app.close();
   });
+
+  it.each([['PRIVATE', { madePrivate: true }], ['CLOSE', { audienceChanged: true }]] as const)(
+    "le BIGBOSS passe à %s AVEC une raison : l'auteur est prévenu et la lit (#26974)",
+    async (visibility, mark) => {
+      reads([row()], [viewRow({ visibility })]);
+      const app = await buildApp('BIGBOSS');
+      expect((await one(app, P1, { gesture: 'set-visibility', visibility, reason: 'Hors sujet' })).statusCode).toBe(200);
+      await flush();
+      expect(notified()).toEqual([expect.objectContaining({ userId: AUTHOR, content: 'Motif : Hors sujet', metadata: { contentType: 'post', contentId: P1, postId: P1, reason: 'Hors sujet', ...mark } })]);
+      await app.close();
+    },
+  );
 
   it("le BIGBOSS qui met HORS LIGNE prévient toujours l'auteur", async () => {
     reads([row()], [viewRow({ visibility: 'PRIVATE', moderationHiddenAt: UPDATED })]);
