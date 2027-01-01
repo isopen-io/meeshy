@@ -17,6 +17,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 }));
 
 import { dataExportRoutes } from '../../../../routes/me/export';
+import { relationsExportSchema } from '../../../../routes/me/export-relations';
 import { sealPoint } from '../../../../services/bloodLocation/bloodLocationSeal';
 
 const ME = '507f1f77bcf86cd799439011';
@@ -92,9 +93,11 @@ function relationTables() {
   };
 }
 
-async function build(): Promise<FastifyInstance> {
+async function build(userRelations?: MongoDocument[]): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-  app.decorate('prisma', relationTables() as never);
+  const tables = relationTables();
+  if (userRelations) tables.userRelation = table(userRelations);
+  app.decorate('prisma', tables as never);
   app.decorate('authenticate', async (req: FastifyRequest) => {
     (req as any).authContext = { isAuthenticated: true, userId: ME, registeredUser: { id: ME } };
   });
@@ -116,7 +119,7 @@ describe('GET /export?types=relations', () => {
     expect(relations.links).toEqual([
       {
         userId: OTHER, grantedByMe: 'CLOSE', origin: 'request', createdAt: BORN.toISOString(),
-        myTransitions: [{ from: 'PUBLIC', to: 'CLOSE', at: ROSE.toISOString() }],
+        myTransitions: [{ from: 'PUBLIC', to: 'CLOSE', at: ROSE.toISOString(), cause: null }],
       },
       { userId: THIRD, grantedByMe: 'ACQUAINTANCE', origin: 'auto-acquaintance', createdAt: BORN.toISOString(), myTransitions: [] },
     ]);
@@ -190,5 +193,68 @@ describe('GET /export?types=relations', () => {
 
     expect(relations.links.map((link: { userId: string }) => link.userId)).toEqual([OTHER]);
     expect(relations.hasMore).toEqual({ links: true, interactionDays: true, consents: false, bloodLocationPoints: false, bloodLocationConsultations: true });
+  });
+
+  it('myTransitions porte la cause stockée (auto, explicite, système) et null pour l’héritage sans cause, jamais les passages de l’autre (#14607)', async () => {
+    const app = await build([
+      {
+        userLowId: ME, userHighId: OTHER, grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC', origin: 'auto-acquaintance', createdAt: BORN,
+        transitions: [
+          { actorId: ME, from: 'PUBLIC', to: 'ACQUAINTANCE', at: ROSE, cause: 'auto-acquaintance' },
+          { actorId: OTHER, from: 'PUBLIC', to: 'ACQUAINTANCE', at: ROSE, cause: 'auto-acquaintance' },
+          { actorId: ME, from: 'ACQUAINTANCE', to: 'PUBLIC', at: DAY, cause: 'system' },
+          { actorId: OTHER, from: 'ACQUAINTANCE', to: 'PUBLIC', at: DAY, cause: 'system' },
+        ],
+      },
+      {
+        userLowId: THIRD, userHighId: ME, grantedByLow: 'FRIEND', grantedByHigh: 'PUBLIC', origin: 'request', createdAt: BORN,
+        transitions: [
+          { actorId: ME, from: 'PUBLIC', to: 'FRIEND', at: ROSE, cause: 'explicit' },
+          { actorId: THIRD, from: 'PUBLIC', to: 'FRIEND', at: ROSE, cause: 'explicit' },
+          { actorId: ME, from: 'FRIEND', to: 'PUBLIC', at: DAY },
+        ],
+      },
+    ]);
+
+    const relations = (await app.inject({ method: 'GET', url: '/export?types=relations' })).json().data.relations;
+
+    expect(relations.links).toEqual([
+      {
+        userId: OTHER, grantedByMe: 'PUBLIC', origin: 'auto-acquaintance', createdAt: BORN.toISOString(),
+        myTransitions: [
+          { from: 'PUBLIC', to: 'ACQUAINTANCE', at: ROSE.toISOString(), cause: 'auto-acquaintance' },
+          { from: 'ACQUAINTANCE', to: 'PUBLIC', at: DAY.toISOString(), cause: 'system' },
+        ],
+      },
+      {
+        userId: THIRD, grantedByMe: 'PUBLIC', origin: 'request', createdAt: BORN.toISOString(),
+        myTransitions: [
+          { from: 'PUBLIC', to: 'FRIEND', at: ROSE.toISOString(), cause: 'explicit' },
+          { from: 'FRIEND', to: 'PUBLIC', at: DAY.toISOString(), cause: null },
+        ],
+      },
+    ]);
+  });
+
+  it('après un retrait système, grantedByMe PUBLIC suit le dernier passage « system » de mes transitions', async () => {
+    const app = await build([
+      {
+        userLowId: ME, userHighId: OTHER, grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC', origin: 'auto-acquaintance', createdAt: BORN,
+        transitions: [
+          { actorId: ME, from: 'PUBLIC', to: 'ACQUAINTANCE', at: ROSE, cause: 'auto-acquaintance' },
+          { actorId: ME, from: 'ACQUAINTANCE', to: 'PUBLIC', at: DAY, cause: 'system' },
+        ],
+      },
+    ]);
+
+    const relations = (await app.inject({ method: 'GET', url: '/export?types=relations' })).json().data.relations;
+
+    expect(relations.links[0].grantedByMe).toBe('PUBLIC');
+    expect(relations.links[0].myTransitions.at(-1)).toEqual({ from: 'ACQUAINTANCE', to: 'PUBLIC', at: DAY.toISOString(), cause: 'system' });
+  });
+
+  it('le schéma de la section déclare cause, nullable, sur chaque passage de myTransitions', () => {
+    const items = relationsExportSchema.properties.links.items.properties.myTransitions.items.properties as Record<string, unknown>;
+    expect(items.cause).toEqual({ type: 'string', nullable: true });
   });
 });

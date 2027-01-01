@@ -7,12 +7,23 @@ import {
   maxRelationLevel,
   minRelationLevel,
   parseRelationLevel,
+  relationEntryDate,
   relationPairKey,
   relationSideOf,
   visibleRelationTransitions,
   type RelationLevel,
   type RelationTransition,
 } from '../types/relation';
+
+type CausedTransition = RelationTransition & { readonly cause?: 'auto-acquaintance' | 'explicit' | 'system' };
+
+const caused = (
+  actorId: string,
+  from: RelationLevel,
+  to: RelationLevel,
+  iso: string,
+  cause?: 'auto-acquaintance' | 'explicit' | 'system',
+): CausedTransition => ({ actorId, from, to, at: new Date(iso), ...(cause ? { cause } : {}) });
 
 const LOW = '5f0000000000000000000001';
 const HIGH = '5f0000000000000000000002';
@@ -120,5 +131,76 @@ describe('[audit #13926] l’historique servi ne trahit pas une baisse par sa di
     expect(served.map((t) => `${t.actorId === LOW ? 'low' : 'high'}:${t.from}>${t.to}`)).toEqual([
       'low:PUBLIC>FRIEND', 'high:PUBLIC>FRIEND', 'low:FRIEND>CLOSE',
     ]);
+  });
+});
+
+describe('relationEntryDate — une baisse « system » redédate, une baisse volontaire conserve (#14607, N12)', () => {
+  const birth = (iso: string) => [
+    caused(LOW, 'PUBLIC', 'ACQUAINTANCE', iso, 'auto-acquaintance'),
+    caused(HIGH, 'PUBLIC', 'ACQUAINTANCE', iso, 'auto-acquaintance'),
+  ];
+  const systemDrops = (iso: string) => [
+    caused(LOW, 'ACQUAINTANCE', 'PUBLIC', iso, 'system'),
+    caused(HIGH, 'ACQUAINTANCE', 'PUBLIC', iso, 'system'),
+  ];
+
+  it('baisse « system » puis remontée : la date rendue est la remontée, pas la première naissance', () => {
+    const transitions = [
+      ...birth('2026-10-01T10:00:00Z'),
+      ...systemDrops('2026-10-02T10:00:00Z'),
+      caused(LOW, 'PUBLIC', 'ACQUAINTANCE', '2026-10-03T10:00:00Z', 'auto-acquaintance'),
+      caused(HIGH, 'PUBLIC', 'ACQUAINTANCE', '2026-10-04T10:00:00Z', 'auto-acquaintance'),
+    ];
+    expect(relationEntryDate(transitions, 'ACQUAINTANCE')).toEqual(new Date('2026-10-04T10:00:00Z'));
+  });
+
+  it('par acteur : seule la dernière baisse « system » de chaque acteur redédate, puis le plus tardif des deux', () => {
+    const transitions = [
+      caused(LOW, 'PUBLIC', 'ACQUAINTANCE', '2026-10-01T10:00:00Z', 'auto-acquaintance'),
+      caused(HIGH, 'PUBLIC', 'ACQUAINTANCE', '2026-10-01T10:00:00Z', 'auto-acquaintance'),
+      caused(LOW, 'ACQUAINTANCE', 'PUBLIC', '2026-10-02T10:00:00Z', 'system'),
+      caused(LOW, 'PUBLIC', 'ACQUAINTANCE', '2026-10-03T10:00:00Z', 'auto-acquaintance'),
+    ];
+    expect(relationEntryDate(transitions, 'ACQUAINTANCE')).toEqual(new Date('2026-10-03T10:00:00Z'));
+  });
+
+  it('une remontée au-dessus du niveau compte aussi après une baisse « system »', () => {
+    const transitions = [
+      caused(LOW, 'PUBLIC', 'FRIEND', '2026-10-01T10:00:00Z', 'explicit'),
+      caused(HIGH, 'PUBLIC', 'FRIEND', '2026-10-01T10:00:00Z', 'explicit'),
+      caused(LOW, 'FRIEND', 'PUBLIC', '2026-10-02T10:00:00Z', 'system'),
+      caused(HIGH, 'FRIEND', 'PUBLIC', '2026-10-02T10:00:00Z', 'system'),
+      caused(LOW, 'PUBLIC', 'FRIEND', '2026-10-05T10:00:00Z', 'explicit'),
+      caused(HIGH, 'PUBLIC', 'FRIEND', '2026-10-05T10:00:00Z', 'explicit'),
+    ];
+    expect(relationEntryDate(transitions, 'FRIEND')).toEqual(new Date('2026-10-05T10:00:00Z'));
+  });
+
+  it('baisse explicite puis remontée : la première naissance est conservée', () => {
+    const transitions = [
+      ...birth('2026-10-01T10:00:00Z'),
+      caused(LOW, 'ACQUAINTANCE', 'PUBLIC', '2026-10-02T10:00:00Z', 'explicit'),
+      caused(HIGH, 'ACQUAINTANCE', 'PUBLIC', '2026-10-02T10:00:00Z', 'explicit'),
+      caused(LOW, 'PUBLIC', 'ACQUAINTANCE', '2026-10-03T10:00:00Z', 'auto-acquaintance'),
+      caused(HIGH, 'PUBLIC', 'ACQUAINTANCE', '2026-10-03T10:00:00Z', 'auto-acquaintance'),
+    ];
+    expect(relationEntryDate(transitions, 'ACQUAINTANCE')).toEqual(new Date('2026-10-01T10:00:00Z'));
+  });
+
+  it('baisse sans cause (héritée) puis remontée : la première naissance est conservée, fail-closed', () => {
+    const transitions = [
+      caused(LOW, 'PUBLIC', 'ACQUAINTANCE', '2026-10-01T10:00:00Z'),
+      caused(HIGH, 'PUBLIC', 'ACQUAINTANCE', '2026-10-01T10:00:00Z'),
+      caused(LOW, 'ACQUAINTANCE', 'PUBLIC', '2026-10-02T10:00:00Z'),
+      caused(HIGH, 'ACQUAINTANCE', 'PUBLIC', '2026-10-02T10:00:00Z'),
+      caused(LOW, 'PUBLIC', 'ACQUAINTANCE', '2026-10-03T10:00:00Z', 'auto-acquaintance'),
+      caused(HIGH, 'PUBLIC', 'ACQUAINTANCE', '2026-10-03T10:00:00Z', 'auto-acquaintance'),
+    ];
+    expect(relationEntryDate(transitions, 'ACQUAINTANCE')).toEqual(new Date('2026-10-01T10:00:00Z'));
+  });
+
+  it('aucune remontée après la dernière baisse « system » : null, pas la première naissance', () => {
+    const transitions = [...birth('2026-10-01T10:00:00Z'), ...systemDrops('2026-10-02T10:00:00Z')];
+    expect(relationEntryDate(transitions, 'ACQUAINTANCE')).toBeNull();
   });
 });

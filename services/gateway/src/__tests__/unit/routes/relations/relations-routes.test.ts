@@ -137,6 +137,46 @@ describe('#13933 — GET /relations', () => {
 
     expect(new Date(res.body.data[0].since).getTime()).toBe(montee.getTime());
   });
+
+  it('une baisse « system » puis une renaissance redatent `since` : la date est celle de la renaissance, pas de la première naissance', async () => {
+    const ilYa = (jours: number) => new Date(NOW.getTime() - jours * DAY);
+    const app = await appli({
+      liens: [lien('ACQUAINTANCE', 'ACQUAINTANCE', {
+        levelSince: ilYa(5),
+        transitions: [
+          { actorId: MOI, from: 'PUBLIC', to: 'ACQUAINTANCE', at: ilYa(40), cause: 'auto-acquaintance' },
+          { actorId: AUTRE, from: 'PUBLIC', to: 'ACQUAINTANCE', at: ilYa(40), cause: 'auto-acquaintance' },
+          { actorId: MOI, from: 'ACQUAINTANCE', to: 'PUBLIC', at: ilYa(20), cause: 'system' },
+          { actorId: AUTRE, from: 'ACQUAINTANCE', to: 'PUBLIC', at: ilYa(20), cause: 'system' },
+          { actorId: MOI, from: 'PUBLIC', to: 'ACQUAINTANCE', at: ilYa(10), cause: 'auto-acquaintance' },
+          { actorId: AUTRE, from: 'PUBLIC', to: 'ACQUAINTANCE', at: ilYa(5), cause: 'auto-acquaintance' },
+        ],
+      })],
+    });
+    const res = await app.call('GET', PREFIXE);
+    await app.close();
+
+    expect(res.body.data[0].since).toBe(ilYa(5).toISOString());
+  });
+
+  it('par acteur : une seule baisse « system » redédate `since` à la remontée de cet acteur, l’autre gardant sa première naissance', async () => {
+    const ilYa = (jours: number) => new Date(NOW.getTime() - jours * DAY);
+    const app = await appli({
+      liens: [lien('ACQUAINTANCE', 'ACQUAINTANCE', {
+        levelSince: ilYa(10),
+        transitions: [
+          { actorId: MOI, from: 'PUBLIC', to: 'ACQUAINTANCE', at: ilYa(40), cause: 'auto-acquaintance' },
+          { actorId: AUTRE, from: 'PUBLIC', to: 'ACQUAINTANCE', at: ilYa(40), cause: 'auto-acquaintance' },
+          { actorId: MOI, from: 'ACQUAINTANCE', to: 'PUBLIC', at: ilYa(20), cause: 'system' },
+          { actorId: MOI, from: 'PUBLIC', to: 'ACQUAINTANCE', at: ilYa(10), cause: 'auto-acquaintance' },
+        ],
+      })],
+    });
+    const res = await app.call('GET', PREFIXE);
+    await app.close();
+
+    expect(res.body.data[0].since).toBe(ilYa(10).toISOString());
+  });
 });
 
 describe('#26659 — GET /relations : une liste coupée garde d’abord les plus proches', () => {

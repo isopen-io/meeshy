@@ -250,11 +250,66 @@ describe('evaluateAutoAcquaintance — une annulation par la préférence est R�
     expect(second.notify).toHaveBeenCalledTimes(2);
   });
 
-  it('l’annulation système ne grave aucune sortie : l’historique n’attribue de baisse à personne', async () => {
+  it('le refus grave le retrait système : deux baisses « system » datées du refus, accords à PUBLIC', async () => {
     const { store, evaluate } = setup({ relations: [autoRow()], preferences: [choice(HIGH, false)] });
-    await evaluate();
 
-    expect(store.relations()[0].transitions).toEqual([]);
+    expect(await evaluate()).toBe('cancelled');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC', levelSince: NOW });
+    expect(store.relations()[0].transitions).toEqual([
+      { actorId: LOW, from: 'ACQUAINTANCE', to: 'PUBLIC', at: NOW, cause: 'system' },
+      { actorId: HIGH, from: 'ACQUAINTANCE', to: 'PUBLIC', at: NOW, cause: 'system' },
+    ]);
+  });
+
+  it('renaissance après retrait système : remonte, sans notification, « depuis » redaté à la renaissance', async () => {
+    const born = new Date('2026-10-20T00:00:00Z');
+    const reborn = new Date('2026-11-05T10:00:00Z');
+    const autoBorn = {
+      ...autoRow(),
+      transitions: [
+        { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at: born, cause: 'auto-acquaintance' },
+        { actorId: HIGH, from: 'PUBLIC', to: 'ACQUAINTANCE', at: born, cause: 'auto-acquaintance' },
+      ],
+    };
+    const first = setup({ relations: [autoBorn], preferences: [choice(LOW, false)] });
+    expect(await first.evaluate()).toBe('cancelled');
+    expect(first.store.relations()[0].transitions).toEqual([
+      ...autoBorn.transitions,
+      { actorId: LOW, from: 'ACQUAINTANCE', to: 'PUBLIC', at: NOW, cause: 'system' },
+      { actorId: HIGH, from: 'ACQUAINTANCE', to: 'PUBLIC', at: NOW, cause: 'system' },
+    ]);
+    expect(first.notify).not.toHaveBeenCalled();
+
+    const second = setup({ relations: first.store.relations() as unknown[], preferences: [choice(LOW, true)] });
+    const outcome = await evaluateAutoAcquaintance(
+      { prisma: second.store.prisma, notify: second.notify, now: () => reborn },
+      { userA: HIGH, userB: LOW },
+    );
+
+    expect(outcome).toBe('raised');
+    expect(second.store.relations()[0]).toMatchObject({
+      grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE', levelSince: reborn,
+    });
+    expect(second.notify).not.toHaveBeenCalled();
+    expect(second.store.relations()[0].transitions).toEqual([
+      ...autoBorn.transitions,
+      { actorId: LOW, from: 'ACQUAINTANCE', to: 'PUBLIC', at: NOW, cause: 'system' },
+      { actorId: HIGH, from: 'ACQUAINTANCE', to: 'PUBLIC', at: NOW, cause: 'system' },
+      { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at: reborn, cause: 'auto-acquaintance' },
+      { actorId: HIGH, from: 'PUBLIC', to: 'ACQUAINTANCE', at: reborn, cause: 'auto-acquaintance' },
+    ]);
+  });
+
+  it('une baisse explicite reste respectée : la préférence rallumée ne la défait pas', async () => {
+    const dropped = {
+      ...autoRow(), grantedByLow: 'PUBLIC',
+      transitions: [{ actorId: LOW, from: 'ACQUAINTANCE', to: 'PUBLIC', at: new Date('2026-10-25T00:00:00Z'), cause: 'explicit' }],
+    };
+    const { store, notify, evaluate } = setup({ relations: [dropped], preferences: [choice(LOW, true)] });
+
+    expect(await evaluate()).toBe('unchanged');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'ACQUAINTANCE' });
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('une sortie VOLONTAIRE reste respectée : la préférence rallumée ne la défait pas', async () => {

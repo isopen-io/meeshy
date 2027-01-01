@@ -10,12 +10,15 @@
  */
 import { describe, it, expect } from '@jest/globals';
 import {
+  acquaintancePlan,
   backfillFriendship,
+  friendshipBackfillPlan,
   lowerGrant,
   recordAcquaintance,
   recordFriendship,
   recordLevel,
   resetFriendship,
+  withdrawAutoAcquaintance,
 } from '../../../../services/relations/userRelationWriter';
 import { relationStore } from '../../../helpers/user-relation-store';
 
@@ -23,6 +26,7 @@ const LOW = '5f0000000000000000000001';
 const HIGH = '5f0000000000000000000002';
 const NOW = new Date('2026-10-31T10:00:00Z');
 const LATER = new Date('2026-11-05T10:00:00Z');
+const REBORN = new Date('2026-11-10T10:00:00Z');
 
 const relation = (overrides: Record<string, unknown> = {}) => ({
   id: 'aa0000000000000000000099',
@@ -319,5 +323,200 @@ describe('compaction à l’écriture (#14405) — l’historique stocké reste 
     expect(await recordAcquaintance(store.prisma, { userA: LOW, userB: HIGH, at: day(5) })).toBe('unchanged');
     expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
     expect(store.relations()[0].transitions).toHaveLength(4);
+  });
+});
+
+describe('withdrawAutoAcquaintance — le retrait par refus grave deux baisses système (#14607, N12)', () => {
+  const autoBirth = (at: Date) => [
+    { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at, cause: 'auto-acquaintance' },
+    { actorId: HIGH, from: 'PUBLIC', to: 'ACQUAINTANCE', at, cause: 'auto-acquaintance' },
+  ];
+  const autoRow = (overrides: Record<string, unknown> = {}) =>
+    relation({
+      grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE', origin: 'auto-acquaintance',
+      levelSince: NOW, transitions: autoBirth(NOW), ...overrides,
+    });
+  const systemDrops = (at: Date) => [
+    { actorId: LOW, from: 'ACQUAINTANCE', to: 'PUBLIC', at, cause: 'system' },
+    { actorId: HIGH, from: 'ACQUAINTANCE', to: 'PUBLIC', at, cause: 'system' },
+  ];
+
+  it('ramène les deux accords à PUBLIC, date le retrait et grave une baisse « system » par côté', async () => {
+    const store = relationStore({ relations: [autoRow()] });
+
+    expect(await withdrawAutoAcquaintance(store.prisma, { userA: LOW, userB: HIGH, at: LATER })).toBe('reset');
+    const [row] = store.relations();
+    expect(row).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC', levelSince: LATER });
+    expect(row.transitions).toEqual([...autoBirth(NOW), ...systemDrops(LATER)]);
+  });
+
+  it('grave aussi le retrait d’une ligne née automatique sans historique de passage', async () => {
+    const store = relationStore({ relations: [autoRow({ transitions: [] })] });
+
+    expect(await withdrawAutoAcquaintance(store.prisma, { userA: HIGH, userB: LOW, at: LATER })).toBe('reset');
+    expect(store.relations()[0].transitions).toEqual(systemDrops(LATER));
+  });
+
+  it('rejoué, ne grave pas une seconde fois : unchanged, aucun passage de plus', async () => {
+    const store = relationStore({ relations: [autoRow()] });
+    await withdrawAutoAcquaintance(store.prisma, { userA: LOW, userB: HIGH, at: LATER });
+
+    expect(await withdrawAutoAcquaintance(store.prisma, { userA: LOW, userB: HIGH, at: REBORN })).toBe('unchanged');
+    expect(store.relations()[0].transitions).toEqual([...autoBirth(NOW), ...systemDrops(LATER)]);
+  });
+
+  it('ne touche pas une Connaissance choisie (derniers passages explicites)', async () => {
+    const chosen = autoRow({
+      origin: 'request',
+      transitions: [
+        { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW, cause: 'explicit' },
+        { actorId: HIGH, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW, cause: 'explicit' },
+      ],
+    });
+    const store = relationStore({ relations: [chosen] });
+
+    expect(await withdrawAutoAcquaintance(store.prisma, { userA: LOW, userB: HIGH, at: LATER })).toBe('unchanged');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE', levelSince: NOW });
+    expect(store.relations()[0].transitions).toHaveLength(2);
+  });
+
+  it('ne touche ni une paire déjà PUBLIC, ni un lien plus haut', async () => {
+    const publicStore = relationStore({ relations: [relation({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC', transitions: [] })] });
+    expect(await withdrawAutoAcquaintance(publicStore.prisma, { userA: LOW, userB: HIGH, at: LATER })).toBe('unchanged');
+    expect(publicStore.relations()[0].transitions).toEqual([]);
+
+    const friendStore = relationStore({ relations: [relation({ grantedByLow: 'FRIEND', grantedByHigh: 'FRIEND', transitions: [] })] });
+    expect(await withdrawAutoAcquaintance(friendStore.prisma, { userA: LOW, userB: HIGH, at: LATER })).toBe('unchanged');
+    expect(friendStore.relations()[0].transitions).toEqual([]);
+  });
+
+  it('refuse un lien d’une personne avec elle-même, sans rien écrire', async () => {
+    const store = relationStore();
+    expect(await withdrawAutoAcquaintance(store.prisma, { userA: LOW, userB: LOW, at: LATER })).toBe('ignored');
+    expect(store.relations()).toEqual([]);
+  });
+
+  it('ligne modifiée entre lecture et écriture : le retrait abandonne, aucun passage en double', async () => {
+    const store = relationStore({ relations: [autoRow()] });
+    let changed = false;
+    const racing = {
+      userRelation: {
+        ...store.prisma.userRelation,
+        updateMany: (async (args: Parameters<typeof store.prisma.userRelation.updateMany>[0]) => {
+          if (!changed) {
+            changed = true;
+            await store.prisma.userRelation.updateMany({
+              where: { id: 'aa0000000000000000000099' },
+              data: { grantedByLow: 'FRIEND', grantedByHigh: 'FRIEND' },
+            } as never);
+            return { count: 0 };
+          }
+          return store.prisma.userRelation.updateMany(args);
+        }) as never,
+      },
+    };
+
+    expect(await withdrawAutoAcquaintance(racing, { userA: LOW, userB: HIGH, at: LATER })).toBe('unchanged');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'FRIEND', grantedByHigh: 'FRIEND' });
+    expect(store.relations()[0].transitions).toEqual(autoBirth(NOW));
+  });
+
+  it('perte de course : la première écriture gardée échoue, il reprend et grave une seule fois', async () => {
+    const store = relationStore({ relations: [autoRow()] });
+    let lost = true;
+    const racing = {
+      userRelation: {
+        ...store.prisma.userRelation,
+        updateMany: (async (args: Parameters<typeof store.prisma.userRelation.updateMany>[0]) => {
+          if (lost) { lost = false; return { count: 0 }; }
+          return store.prisma.userRelation.updateMany(args);
+        }) as never,
+      },
+    };
+
+    expect(await withdrawAutoAcquaintance(racing, { userA: LOW, userB: HIGH, at: LATER })).toBe('reset');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC', levelSince: LATER });
+    expect(store.relations()[0].transitions).toEqual([...autoBirth(NOW), ...systemDrops(LATER)]);
+  });
+});
+
+describe('renaissance après une baisse système — elle ne bloque ni recordAcquaintance ni le rattrapage (#14607)', () => {
+  const withdrawn = (overrides: Record<string, unknown> = {}) => relation({
+    grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC', origin: 'auto-acquaintance', levelSince: LATER,
+    transitions: [
+      { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW, cause: 'auto-acquaintance' },
+      { actorId: HIGH, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW, cause: 'auto-acquaintance' },
+      { actorId: LOW, from: 'ACQUAINTANCE', to: 'PUBLIC', at: LATER, cause: 'system' },
+      { actorId: HIGH, from: 'ACQUAINTANCE', to: 'PUBLIC', at: LATER, cause: 'system' },
+    ],
+    ...overrides,
+  });
+
+  it('recordAcquaintance remonte à ACQUAINTANCE et grave la renaissance « auto-acquaintance »', async () => {
+    const store = relationStore({ relations: [withdrawn()] });
+
+    expect(await recordAcquaintance(store.prisma, { userA: LOW, userB: HIGH, at: REBORN })).toBe('raised');
+    const [row] = store.relations();
+    expect(row).toMatchObject({ grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE', levelSince: REBORN });
+    expect(row.transitions).toEqual([
+      { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW, cause: 'auto-acquaintance' },
+      { actorId: HIGH, from: 'PUBLIC', to: 'ACQUAINTANCE', at: NOW, cause: 'auto-acquaintance' },
+      { actorId: LOW, from: 'ACQUAINTANCE', to: 'PUBLIC', at: LATER, cause: 'system' },
+      { actorId: HIGH, from: 'ACQUAINTANCE', to: 'PUBLIC', at: LATER, cause: 'system' },
+      { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at: REBORN, cause: 'auto-acquaintance' },
+      { actorId: HIGH, from: 'PUBLIC', to: 'ACQUAINTANCE', at: REBORN, cause: 'auto-acquaintance' },
+    ]);
+  });
+
+  it('les plans voient une relève, pas un « keep » : la baisse système n’est pas volontaire', () => {
+    expect(acquaintancePlan(withdrawn() as never)).toBe('raise');
+    expect(friendshipBackfillPlan(withdrawn() as never, NOW)).toBe('raise');
+    expect(friendshipBackfillPlan(withdrawn() as never, null)).toBe('raise');
+  });
+
+  it('le rattrapage relève à FRIEND malgré une baisse système postérieure à l’acceptation', async () => {
+    const store = relationStore({ relations: [withdrawn()] });
+
+    expect(await backfillFriendship(store.prisma, { userA: LOW, userB: HIGH, acceptedAt: NOW, now: LATER })).toBe('raised');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'FRIEND', grantedByHigh: 'FRIEND', levelSince: NOW });
+  });
+
+  it('le rattrapage relève aussi sans date d’acceptation : la baisse système ne vaut pas fail-closed', async () => {
+    const store = relationStore({ relations: [withdrawn()] });
+
+    expect(await backfillFriendship(store.prisma, { userA: LOW, userB: HIGH, acceptedAt: null, now: LATER })).toBe('raised');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'FRIEND', grantedByHigh: 'FRIEND' });
+  });
+
+  it('une baisse explicite reste bloquante : ni renaissance ni rattrapage', async () => {
+    const explicitDrop = relation({
+      grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC', levelSince: LATER,
+      transitions: [
+        { actorId: LOW, from: 'FRIEND', to: 'PUBLIC', at: LATER, cause: 'explicit' },
+        { actorId: HIGH, from: 'FRIEND', to: 'PUBLIC', at: LATER, cause: 'explicit' },
+      ],
+    });
+    const acquaintanceStore = relationStore({ relations: [explicitDrop] });
+    expect(await recordAcquaintance(acquaintanceStore.prisma, { userA: LOW, userB: HIGH, at: REBORN })).toBe('unchanged');
+    expect(acquaintanceStore.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
+
+    const backfillStore = relationStore({ relations: [explicitDrop] });
+    expect(await backfillFriendship(backfillStore.prisma, { userA: LOW, userB: HIGH, acceptedAt: NOW, now: LATER })).toBe('unchanged');
+    expect(backfillStore.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
+  });
+
+  it('une baisse sans cause reste bloquante (fail-closed) : la renaissance ne défait pas un geste hérité', async () => {
+    const legacyDrop = relation({
+      grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC', levelSince: LATER,
+      transitions: [
+        { actorId: LOW, from: 'ACQUAINTANCE', to: 'PUBLIC', at: LATER },
+        { actorId: HIGH, from: 'ACQUAINTANCE', to: 'PUBLIC', at: LATER },
+      ],
+    });
+    const store = relationStore({ relations: [legacyDrop] });
+
+    expect(await recordAcquaintance(store.prisma, { userA: LOW, userB: HIGH, at: REBORN })).toBe('unchanged');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
+    expect(store.relations()[0].transitions).toHaveLength(2);
   });
 });

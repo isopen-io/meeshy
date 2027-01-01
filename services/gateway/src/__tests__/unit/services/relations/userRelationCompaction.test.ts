@@ -40,6 +40,17 @@ const passage = (actorId: string, from: RelationLevel, to: RelationLevel, iso: s
 const dated = (list: ReadonlyArray<Passage>): RelationTransition[] =>
   list.flatMap((t) => (t.at instanceof Date ? [{ actorId: t.actorId, from: t.from, to: t.to, at: t.at }] : []));
 
+type CausedTransition = RelationTransition & { readonly cause?: 'auto-acquaintance' | 'explicit' | 'system' };
+
+const datedWithCause = (list: ReadonlyArray<Passage>): CausedTransition[] =>
+  list.flatMap((t) =>
+    t.at instanceof Date && (t.cause === 'auto-acquaintance' || t.cause === 'explicit' || t.cause === 'system')
+      ? [{ actorId: t.actorId, from: t.from, to: t.to, at: t.at, cause: t.cause }]
+      : t.at instanceof Date
+        ? [{ actorId: t.actorId, from: t.from, to: t.to, at: t.at }]
+        : [],
+  );
+
 const rowOf = (transitions: ReadonlyArray<Passage>, origin: string, granted: RelationLevel = 'ACQUAINTANCE'): UserRelationRow => ({
   id: 'aa0000000000000000000099', userLowId: LOW, userHighId: HIGH,
   grantedByLow: granted, grantedByHigh: granted, origin, transitions,
@@ -256,5 +267,48 @@ describe('compactRelationTransitions — les lectures existantes ne changent pas
       passage(HIGH, 'FRIEND', 'PUBLIC', '2026-10-02T10:00:00Z'),
     ];
     expect(compactRelationTransitions(already, 'request')).toEqual(already);
+  });
+});
+
+describe('compactRelationTransitions — une baisse « system » réinitialise les premières montées (#14607)', () => {
+  it('baisse « system » + première remontée après elle gardées, « Connaissance depuis » identique avant et après', () => {
+    const input = [
+      passage(LOW, 'PUBLIC', 'ACQUAINTANCE', '2026-10-01T10:00:00Z', 'auto-acquaintance'),
+      passage(HIGH, 'PUBLIC', 'ACQUAINTANCE', '2026-10-01T10:00:00Z', 'auto-acquaintance'),
+      passage(LOW, 'ACQUAINTANCE', 'PUBLIC', '2026-10-02T10:00:00Z', 'system'),
+      passage(HIGH, 'ACQUAINTANCE', 'PUBLIC', '2026-10-02T10:00:00Z', 'system'),
+      passage(LOW, 'PUBLIC', 'ACQUAINTANCE', '2026-10-03T10:00:00Z', 'auto-acquaintance'),
+      passage(HIGH, 'PUBLIC', 'ACQUAINTANCE', '2026-10-04T10:00:00Z', 'auto-acquaintance'),
+      passage(LOW, 'ACQUAINTANCE', 'FRIEND', '2026-10-05T10:00:00Z', 'explicit'),
+      passage(HIGH, 'ACQUAINTANCE', 'FRIEND', '2026-10-05T10:00:00Z', 'explicit'),
+    ];
+
+    const compacted = compactRelationTransitions(input, 'auto-acquaintance');
+
+    expect(compacted).toEqual(input);
+    expect(relationEntryDate(datedWithCause(input), 'ACQUAINTANCE')).toEqual(at('2026-10-04T10:00:00Z'));
+    expect(relationEntryDate(datedWithCause(compacted), 'ACQUAINTANCE')).toEqual(at('2026-10-04T10:00:00Z'));
+  });
+
+  it('une baisse explicite ne réinitialise pas : la remontée vers un niveau déjà servi est écartée', () => {
+    const input = [
+      passage(LOW, 'PUBLIC', 'ACQUAINTANCE', '2026-10-01T10:00:00Z', 'explicit'),
+      passage(HIGH, 'PUBLIC', 'ACQUAINTANCE', '2026-10-01T10:00:00Z', 'explicit'),
+      passage(LOW, 'ACQUAINTANCE', 'PUBLIC', '2026-10-02T10:00:00Z', 'explicit'),
+      passage(HIGH, 'ACQUAINTANCE', 'PUBLIC', '2026-10-02T10:00:00Z', 'explicit'),
+      passage(LOW, 'PUBLIC', 'ACQUAINTANCE', '2026-10-03T10:00:00Z', 'explicit'),
+      passage(HIGH, 'PUBLIC', 'ACQUAINTANCE', '2026-10-03T10:00:00Z', 'explicit'),
+      passage(LOW, 'ACQUAINTANCE', 'FRIEND', '2026-10-04T10:00:00Z', 'explicit'),
+      passage(HIGH, 'ACQUAINTANCE', 'FRIEND', '2026-10-04T10:00:00Z', 'explicit'),
+    ];
+
+    expect(compactRelationTransitions(input, 'request')).toEqual([
+      passage(LOW, 'PUBLIC', 'ACQUAINTANCE', '2026-10-01T10:00:00Z', 'explicit'),
+      passage(HIGH, 'PUBLIC', 'ACQUAINTANCE', '2026-10-01T10:00:00Z', 'explicit'),
+      passage(LOW, 'ACQUAINTANCE', 'PUBLIC', '2026-10-02T10:00:00Z', 'explicit'),
+      passage(HIGH, 'ACQUAINTANCE', 'PUBLIC', '2026-10-02T10:00:00Z', 'explicit'),
+      passage(LOW, 'ACQUAINTANCE', 'FRIEND', '2026-10-04T10:00:00Z', 'explicit'),
+      passage(HIGH, 'ACQUAINTANCE', 'FRIEND', '2026-10-04T10:00:00Z', 'explicit'),
+    ]);
   });
 });
