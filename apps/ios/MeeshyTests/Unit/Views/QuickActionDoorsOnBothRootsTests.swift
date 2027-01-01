@@ -58,7 +58,7 @@ final class QuickActionDoorsOnBothRootsTests: XCTestCase {
         let feed = try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedView.swift")
         XCTAssertTrue(feed.contains("router.consumePendingFeedComposer()"),
                       "La racine iPad ramasse la demande : sans elle, « Publier un post » est inerte.")
-        XCTAssertTrue(feed.contains("isPresented = true"),
+        XCTAssertTrue(feed.contains("goal = .automatic"),
                       "Et elle l'ouvre sur le composeur que cette racine possède déjà.")
     }
 

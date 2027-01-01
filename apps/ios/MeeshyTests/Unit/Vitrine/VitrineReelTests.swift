@@ -294,8 +294,8 @@ final class VitrineReelTests: XCTestCase {
     func test_dispatchCreatePost_isOverriddenOnlyInsideDebug() throws {
         let envoi = try source("apps/ios/Meeshy/Features/Main/Services/OutboxDispatcher+Publications.swift")
         XCTAssertTrue(envoi.contains("let sessionDeLaVitrine = await VitrineReel.sessionDeTeleversement"))
-        XCTAssertTrue(envoi.contains("let uploader = TusUploadManager(baseURL: baseURL, urlSession: sessionDeLaVitrine ?? .shared)"))
-        XCTAssertTrue(envoi.contains("#else\n            let uploader = TusUploadManager(baseURL: baseURL)\n            #endif"))
+        XCTAssertTrue(envoi.contains("return TusUploadManager(baseURL: baseURL, urlSession: sessionDeLaVitrine ?? .shared)"))
+        XCTAssertTrue(envoi.contains("#else\n        return TusUploadManager(baseURL: baseURL)\n        #endif"))
         XCTAssertTrue(envoi.contains("try await VitrineReel.creerSiInstallee(body, televerses:"))
         XCTAssertTrue(envoi.contains("let reply: APIResponse<PublishedPostReply> = try await APIClient.shared.requestWithHeaders("))
         let story = try source("apps/ios/Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpload.swift")

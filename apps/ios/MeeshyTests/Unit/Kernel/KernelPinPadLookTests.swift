@@ -67,7 +67,7 @@ final class KernelPinPadLookTests: XCTestCase {
     func test_touch_countsOnce_whateverTheFingerDoesNext() {
         let key = KernelKeyTouchRecognizer()
         var count = 0
-        key.onDown = { count += 1 }
+        key.onKey = { count += 1 }
         key.down(at: CGPoint(x: 20, y: 30))
         key.move(to: CGPoint(x: 24, y: 28))
         key.lift()
@@ -79,7 +79,7 @@ final class KernelPinPadLookTests: XCTestCase {
     func test_twoQuickTouchesOnTheSameKey_countTwice() {
         let key = KernelKeyTouchRecognizer(), point = CGPoint(x: 20, y: 30)
         var count = 0
-        key.onDown = { count += 1 }
+        key.onKey = { count += 1 }
         key.down(at: point)
         key.down(at: point)
         XCTAssertEqual(count, 2)
@@ -93,12 +93,23 @@ final class KernelPinPadLookTests: XCTestCase {
         var previous: KernelKeyTouchRecognizer?
         for digit in "284917" {
             let key = KernelKeyTouchRecognizer()
-            key.onDown = { submitted = entry.tap(String(digit), minimumLength: 6) }
+            key.onKey = { submitted = entry.tap(String(digit), minimumLength: 6) }
             key.down(at: .zero)
             previous?.lift()
             previous = key
         }
         XCTAssertEqual(submitted, "284917")
+    }
+
+    /// Un pavé devient défilant APRÈS sa première mesure. Une touche qui change alors de structure, dans un groupe de verre,
+    /// arrête l'app sous iOS 26.1 : `KernelKeepListTests` y plantait. Sous une autre version, rien ne le montre : ceci le dit.
+    func test_keyTouches_keepOneStructure_whetherThePadScrollsOrNot() throws {
+        let pad = try AppSourceGuard.unit("Meeshy/Features/Kernel/KernelPinPad.swift")
+        let start = try XCTUnwrap(pad.range(of: "struct KernelKeyTouches: ViewModifier"))
+        let end = try XCTUnwrap(pad.range(of: "struct KernelClearAllAction", range: start.upperBound..<pad.endIndex))
+        let touches = String(pad[start.upperBound..<end.lowerBound])
+        XCTAssertFalse(touches.contains("if countsOnTouchDown"))
+        XCTAssertFalse(touches.contains("if !countsOnTouchDown"))
     }
 
     /// Gardée enfoncée, la touche agit une fois ; levée ou quittée avant, elle n'agit pas.
@@ -115,6 +126,42 @@ final class KernelPinPadLookTests: XCTestCase {
         left.move(to: CGPoint(x: 0, y: 90))
         for wait in waits { await wait.value }
         XCTAssertEqual(held, ["gardée"])
+    }
+
+    /// Dans un pavé qui défile, le chiffre attend le relâché ; un doigt qui a fait défiler, ou un toucher annulé, n'écrit rien.
+    @MainActor
+    func test_scrollingPad_countsTheLiftedFinger_neverTheSlide() {
+        let key = KernelKeyTouchRecognizer()
+        var count = 0
+        key.onKey = { count += 1 }
+        key.countsOnTouchDown = false
+        key.down(at: .zero)
+        XCTAssertEqual(count, 0)
+        key.move(to: CGPoint(x: 3, y: 4))
+        key.release()
+        XCTAssertEqual(count, 1)
+        key.down(at: .zero)
+        key.move(to: CGPoint(x: 0, y: 30))
+        key.move(to: .zero)
+        key.release()
+        XCTAssertEqual(count, 1)
+        key.down(at: .zero)
+        key.lift()
+        XCTAssertEqual(count, 1)
+    }
+
+    /// ⌫ gardée enfoncée dans un pavé qui défile efface tout, et le relâché n'ajoute rien.
+    @MainActor
+    func test_scrollingPad_afterTheHold_theLiftWritesNothing() async {
+        let key = KernelKeyTouchRecognizer()
+        var heard: [String] = []
+        key.onKey = { heard.append("touche") }
+        key.onHold = { heard.append("tenue") }
+        key.countsOnTouchDown = false
+        key.down(at: .zero)
+        await key.hold?.value
+        key.release()
+        XCTAssertEqual(heard, ["tenue"])
     }
 
     /// Un doigt qui tremble garde ⌫ enfoncée ; un doigt parti ailleurs ne demande plus rien.

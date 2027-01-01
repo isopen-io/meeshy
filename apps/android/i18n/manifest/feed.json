@@ -96,7 +96,7 @@
         },
         {
           "catalog": "app",
-          "iosKey": "a11y.feed.compose.open",
+          "iosKey": "composer.placeholder.share",
           "androidName": "feed_composer_open_label",
           "status": "adopted"
         },
