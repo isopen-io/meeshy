@@ -219,7 +219,11 @@ describe('GET /conversations — la boîte de demandes (#14107)', () => {
     const row = res.json().data[0];
     expect(row.messageRequest).toEqual({ since: null, filtered: false, mediaBlurred: true, answered: true });
     expect(JSON.stringify(row.participants ?? row.members ?? [])).not.toContain('messageRequest');
-    const seatCall = prisma.participant.findMany.mock.calls.find(([args]: any[]) => args?.where?.userId === viewerId);
+    // La lecture des sièges, pas celle du périmètre qui précède (`rolesByConversation`,
+    // `select: { conversationId, role }`, et les lectures par rang) : `conversationId: { in }`
+    // avec `isActive`, sans `role` ni clause `AND`/`OR`.
+    const seatCall = prisma.participant.findMany.mock.calls.find(([args]: any[]) =>
+      args?.where?.userId === viewerId && Array.isArray(args?.where?.conversationId?.in) && args.where.isActive === true && !('role' in args.where) && !('AND' in args.where));
     expect(seatCall?.[0].select).toMatchObject({ messageRequestAt: true, messageRequestRisk: true, messageRequestFromId: true });
     await app.close();
   });
