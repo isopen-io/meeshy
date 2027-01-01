@@ -9,9 +9,16 @@ final class ProfileActionsHierarchyTests: XCTestCase {
 
     func test_sections_followThePlanche_fromTalkToSafety() {
         XCTAssertEqual(ProfileActionsSection.order, [
-            .talk, .part(.compose), .part(.talkie), .part(.together), .whereTheyAre, .circle, .part(.phone), .part(.nextCircle),
+            .talk, .part(.compose), .part(.talkie), .part(.together), .whereTheyAre, .circle, .part(.phone),
+            .part(.receptionBlocks), .part(.nextCircle),
             .card, .safety,
         ])
+    }
+
+    /// #16643 — les blocages de réception d'un collègue sans lien se posent juste après « Son téléphone ».
+    func test_receptionBlocks_sitRightAfterPhone() {
+        let order = ProfileActionsSection.order
+        XCTAssertEqual(order.firstIndex(of: .part(.receptionBlocks)), order.firstIndex(of: .part(.phone)).map { $0 + 1 })
     }
 
     /// #21921 — écrire et joindre se fait sur place, juste sous les icônes pour appeler.

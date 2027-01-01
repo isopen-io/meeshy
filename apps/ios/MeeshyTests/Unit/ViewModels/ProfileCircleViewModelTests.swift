@@ -358,6 +358,64 @@ final class ProfileCircleViewModelTests: XCTestCase {
         XCTAssertFalse(rig.sut.offersTogether)
     }
 
+    // MARK: - Bloquer ce qu'accessLevel ouvre, sans lien (#16643)
+
+    func test_receptionBlocksOnProfile_aServedAccessLevelOfBloodWithoutALink_offersTheThree_withoutShowingACircle() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([])
+        rig.relations.linkResult = .success(RelationLink(userId: "a", effectiveLevel: .public, grantedByMe: .public, accessLevel: .blood))
+
+        await rig.sut.load()
+
+        XCTAssertEqual(rig.sut.toolLevel, .blood)
+        XCTAssertEqual(rig.sut.receptionBlocksOnProfile, [.blockBring, .talkie, .together])
+        XCTAssertNil(rig.sut.shownLevel, "aucun lien n'est fabriqué")
+    }
+
+    func test_receptionBlocksOnProfile_aServedAccessLevelOfFriendWithoutALink_offersBringOnly() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([])
+        rig.relations.linkResult = .success(RelationLink(userId: "a", effectiveLevel: .public, grantedByMe: .public, accessLevel: .friend))
+
+        await rig.sut.load()
+
+        XCTAssertEqual(rig.sut.receptionBlocksOnProfile, [.blockBring])
+        XCTAssertNil(rig.sut.shownLevel)
+    }
+
+    func test_receptionBlocksOnProfile_withoutAServedDetail_offersNothing() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([])
+
+        await rig.sut.load()
+
+        XCTAssertNil(rig.sut.toolLevel, "aucun verdict lu : rien n'est proposé")
+        XCTAssertTrue(rig.sut.receptionBlocksOnProfile.isEmpty)
+    }
+
+    func test_receptionBlocksOnProfile_aCloseLinkWithABloodAccessLevel_offersNothing() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([link("a", .close)])
+        rig.relations.linkResult = .success(RelationLink(userId: "a", effectiveLevel: .close, grantedByMe: .close, accessLevel: .blood))
+
+        await rig.sut.load()
+
+        XCTAssertEqual(rig.sut.shownLevel, .close)
+        XCTAssertTrue(rig.sut.receptionBlocksOnProfile.isEmpty, "le lien ouvre déjà tout : la feuille du lien seule")
+    }
+
+    func test_receptionBlocksOnProfile_aFriendLinkWithABloodAccessLevel_offersTheWholeSetOpenedByAccessLevel() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([link("a", .friend)])
+        rig.relations.linkResult = .success(RelationLink(userId: "a", effectiveLevel: .friend, grantedByMe: .friend, accessLevel: .blood))
+
+        await rig.sut.load()
+
+        XCTAssertEqual(rig.sut.shownLevel, .friend)
+        XCTAssertEqual(rig.sut.receptionBlocksOnProfile, [.blockBring, .talkie, .together],
+                       "tout l'ensemble ouvert par accessLevel, pas seulement le surplus")
+    }
+
     /// #18870 — la face Actions ne montre jamais une opération à la fois offerte et verrouillée : ce qui reste fermé
     /// se juge au même cercle que ce que le profil propose.
     func test_toolGateLevel_aFriend_locksExactlyWhatIsNotOffered() async {
