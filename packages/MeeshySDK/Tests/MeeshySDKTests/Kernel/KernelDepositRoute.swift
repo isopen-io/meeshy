@@ -16,6 +16,14 @@ actor FakeDepositRoute: KernelDepositSending {
 
     private(set) var rows: [Row] = []
     private(set) var calls: [Call] = []
+    /// Les appels, les parts d'un même envoi rangées par numéro : elles partent ensemble, leur ordre d'arrivée n'est pas promis.
+    var callsWithPartsInOrder: [Call] {
+        calls.reduce(into: []) { ordered, call in
+            guard case .part(let number) = call else { return ordered.append(call) }
+            let place = ordered.lastIndex { if case .part(let other) = $0 { other <= number } else { true } }
+            ordered.insert(call, at: place.map { $0 + 1 } ?? 0)
+        }
+    }
     private var failures: [(after: Call, error: any Error, isDone: Bool, times: Int)] = []
     private var tokens = 0
     private var onStart: @Sendable () async -> Void = {}
