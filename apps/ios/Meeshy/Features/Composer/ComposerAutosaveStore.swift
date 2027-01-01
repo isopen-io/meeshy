@@ -21,6 +21,21 @@ nonisolated protocol ComposerAutosaveProviding: AnyObject, Sendable {
     func move(account: ComposerAutosaveAccount, from: ComposerAutosaveSlot, to: ComposerAutosaveSlot)
     /// Les tiroirs de publication acceptée encore présents sous ce compte.
     func publicationSlots(account: ComposerAutosaveAccount) -> [ComposerAutosaveSlot]
+    /// Ce que chaque tiroir contient, du plus récent au plus ancien, sans rien
+    /// copier ni décoder d'image (#26958).
+    func summaries(account: ComposerAutosaveAccount) -> [ComposerAutosaveSummary]
+}
+
+/// Un tiroir tel qu'une liste le montre (#26958).
+nonisolated struct ComposerAutosaveSummary: Equatable, Sendable, Identifiable {
+    let slot: ComposerAutosaveSlot
+    let format: ComposerFormat
+    let text: String
+    let savedAt: Date
+    /// Une image à montrer : la couverture d'une vidéo, sinon la photo.
+    let previewURL: URL?
+
+    var id: String { slot.directoryName }
 }
 
 /// `Application Support/ComposerAutosave/<compte+environnement>/<slot>/` :
@@ -30,6 +45,14 @@ nonisolated protocol ComposerAutosaveProviding: AnyObject, Sendable {
 nonisolated final class ComposerAutosaveStore: ComposerAutosaveProviding, @unchecked Sendable {
 
     static let shared = ComposerAutosaveStore()
+
+    /// Un tiroir vient d'être écrit, déplacé ou effacé (#26958) : la zone de
+    /// création recompte ce qui attend.
+    static let didChange = Notification.Name("me.meeshy.composer.autosave.didChange")
+
+    private func announceChange() {
+        NotificationCenter.default.post(name: Self.didChange, object: nil)
+    }
 
     private let root: URL
     private let sessionRoot: URL
@@ -55,6 +78,7 @@ nonisolated final class ComposerAutosaveStore: ComposerAutosaveProviding, @unche
     func save(_ write: ComposerAutosaveWrite, account: ComposerAutosaveAccount, slot: ComposerAutosaveSlot) {
         queue.async { [self] in
             persist(write, directory: directory(account: account, slot: slot))
+            announceChange()
         }
     }
 
@@ -76,6 +100,7 @@ nonisolated final class ComposerAutosaveStore: ComposerAutosaveProviding, @unche
             let dossier = directory(account: account, slot: slot)
             forgetBitmaps(under: dossier)
             try? fileManager.removeItem(at: dossier)
+            announceChange()
         }
     }
 
@@ -83,6 +108,7 @@ nonisolated final class ComposerAutosaveStore: ComposerAutosaveProviding, @unche
         queue.async { [self] in
             writtenBitmaps.removeAll()
             try? fileManager.removeItem(at: root)
+            announceChange()
         }
     }
 
@@ -99,6 +125,7 @@ nonisolated final class ComposerAutosaveStore: ComposerAutosaveProviding, @unche
             } catch {
                 logger.error("autosave: tiroir non déplacé — \(error.localizedDescription, privacy: .public)")
             }
+            announceChange()
         }
     }
 
@@ -110,6 +137,29 @@ nonisolated final class ComposerAutosaveStore: ComposerAutosaveProviding, @unche
                 .sorted()
                 .map(ComposerAutosaveSlot.init(directoryName:))
         }
+    }
+
+    func summaries(account: ComposerAutosaveAccount) -> [ComposerAutosaveSummary] {
+        queue.sync { [self] in
+            let compte = root.appendingPathComponent(account.directoryName, isDirectory: true)
+            let noms = (try? fileManager.contentsOfDirectory(atPath: compte.path)) ?? []
+            return noms.compactMap { summary(of: ComposerAutosaveSlot(directoryName: $0), in: compte) }
+                .sorted { $0.savedAt > $1.savedAt }
+        }
+    }
+
+    private func summary(of slot: ComposerAutosaveSlot, in compte: URL) -> ComposerAutosaveSummary? {
+        let dossier = compte.appendingPathComponent(slot.directoryName, isDirectory: true)
+        guard let data = try? Data(contentsOf: dossier.appendingPathComponent("snapshot.json")),
+              let snapshot = try? MeeshyCoders.decoder(.persistence).decode(ComposerAutosaveSnapshot.self, from: data)
+        else { return nil }
+        let photos = snapshot.localMedia.filter { $0.mimeType.hasPrefix("image/") }.map(\.file)
+        let images = snapshot.images.values.sorted() + snapshot.slideImages.values.sorted() + photos
+        let preview = images.map { dossier.appendingPathComponent("media").appendingPathComponent($0) }
+            .first { fileManager.fileExists(atPath: $0.path) }
+        return ComposerAutosaveSummary(slot: slot,
+                                       format: ComposerAutosaveFormatCode.format(snapshot.format) ?? .post,
+                                       text: snapshot.text, savedAt: snapshot.savedAt, previewURL: preview)
     }
 
     /// Pour les témoins : rend la main une fois toutes les écritures en vol

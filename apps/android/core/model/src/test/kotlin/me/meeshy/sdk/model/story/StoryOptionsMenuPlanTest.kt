@@ -12,7 +12,8 @@ class StoryOptionsMenuPlanTest {
         transcript: Boolean = false,
         compose: Boolean = true,
         remove: Boolean = false,
-    ) = StoryOptionsMenuPlan.resolve(hasStory, isOwn, transcript, compose, remove)
+        visibility: Boolean = false,
+    ) = StoryOptionsMenuPlan.resolve(hasStory, isOwn, transcript, compose, remove, canChangeVisibility = visibility)
 
     @Test
     fun `la story d un autre se signale`() {
@@ -27,13 +28,19 @@ class StoryOptionsMenuPlanTest {
     }
 
     @Test
-    fun `la moderation retire ou rend privee la story d un autre avec un motif`() {
-        assertThat(plan(remove = true).sections[2]).containsExactly(Report, MakePrivate, Remove).inOrder()
+    fun `la moderation lit les vues, change la visibilite et retire la story d un autre`() {
+        assertThat(plan(remove = true, visibility = true).sections[2]).containsExactly(Report, Viewers, ChangeVisibility, Remove).inOrder()
+    }
+
+    @Test
+    fun `sans niveau plus etroit, Visibilite disparait et le reste demeure`() {
+        assertThat(plan(remove = true).sections[2]).containsExactly(Report, Viewers, Remove).inOrder()
+        assertThat(plan(visibility = true).sections[2]).containsExactly(Report)
     }
 
     @Test
     fun `la moderation ne retire jamais sa propre story`() {
-        assertThat(plan(isOwn = true, remove = true).sections[2]).containsExactly(Delete)
+        assertThat(plan(isOwn = true, remove = true, visibility = true).sections[2]).containsExactly(Delete)
     }
 
     @Test

@@ -33,11 +33,12 @@ public object ReelScrub {
  * juste après « Partager », l'export : Enregistrer, Partager et Imager la vidéo (#13896). « Modifier » (rang iOS : après Épingler) n'est offert que si l'hôte sait ouvrir l'édition.
  */
 public object ReelMenu {
-    public enum class Action { OPEN, COPY_TEXT, SHARE, EXPORT, KEEP_IN_KERNEL, PIN, EDIT, DISABLE_COMMENTS, ENABLE_COMMENTS, ALLOW_KEEPING, DELETE, REPORT }
+    public enum class Action { OPEN, COPY_TEXT, SHARE, EXPORT, KEEP_IN_KERNEL, PIN, EDIT, DISABLE_COMMENTS, ENABLE_COMMENTS, ALLOW_KEEPING, DELETE, REPORT, VIEWS, CHANGE_VISIBILITY }
 
     /**
      * Fermer ou rouvrir les commentaires (#16541) s'offre à l'auteur, avant « Supprimer », et à la modération de la
      * plateforme, avant « Signaler » ([PostCommentSettings.mayToggle]) — quand l'hôte sait le faire ([canToggleComments]).
+     * « Vues » et « Visibilité… » (#26973, #26974) suivent « Signaler » pour la modération, sur le réel d'un autre.
      */
     public fun actions(
         isOwn: Boolean,
@@ -49,6 +50,7 @@ public object ReelMenu {
         canToggleComments: Boolean = false,
         canKeepInKernel: Boolean = false,
         canAllowKeeping: Boolean = false,
+        visibility: String? = null,
     ): List<Action> = buildList {
         add(Action.OPEN)
         if (hasText) add(Action.COPY_TEXT)
@@ -66,6 +68,8 @@ public object ReelMenu {
         } else {
             toggle?.let(::add)
             add(Action.REPORT)
+            if (PublicationViewersAccess.readsEveryList(viewerRole)) add(Action.VIEWS)
+            if (PublicationVisibilityModeration.mayChange(isOwn, viewerRole, visibility)) add(Action.CHANGE_VISIBILITY)
         }
     }
 }

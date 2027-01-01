@@ -576,3 +576,193 @@ describe('#23353 — un rituel qui ferme la proximité retire les alertes « tou
     expect(app.notifications().map((n) => n.id).sort()).toEqual(['n1', 'n3']);
   });
 });
+
+describe('#14586 — le scellement n’écrase pas un retrait fait entre les deux confirmations', () => {
+  const ligne = (ownerId: string, otherId: string, extra: Record<string, unknown> = {}) => ({
+    ownerId, otherId,
+    listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true,
+    listeningTitleWithdrawnAt: null, locationWithdrawnAt: null, locationHistoryWithdrawnAt: null, proximityWithdrawnAt: null,
+    updatedAt: new Date(NOW.getTime() - DAY),
+    ...extra,
+  });
+  const ligneMoi = (extra: Record<string, unknown> = {}) => ligne(MOI, AUTRE, extra);
+  const ligneAutre = (extra: Record<string, unknown> = {}) => ligne(AUTRE, MOI, extra);
+  const updateMany = (app: TestApp) => app.prisma.relationFeatureSetting.updateMany as (args: unknown) => Promise<unknown>;
+  const upsertReglage = (app: TestApp) => app.prisma.relationFeatureSetting.upsert as (args: unknown) => Promise<unknown>;
+
+  const attendRefus = (app: TestApp, res: Awaited<ReturnType<TestApp['call']>>) => {
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('RELATION_RITUAL_SETTINGS_CHANGED');
+    expect(app.store.friendRequests()[0]).toMatchObject({ status: 'pending' });
+    expect(app.store.relations()[0]).toMatchObject({ grantedByLow: 'CLOSE', grantedByHigh: 'CLOSE' });
+    expect(app.consents).toEqual([]);
+    expect(app.emissions.filter((e) => e.event === 'relation:ritual-completed' || e.event === 'relation:level-raised')).toEqual([]);
+  };
+
+  it('un retrait PUT entre la première et la seconde confirmation refuse le scellement et reste intact', async () => {
+    const app = await appli(pret({ reglages: [ligneMoi()] }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    const premiere = await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const retrait = await app.call('PUT', `${PREFIXE}/${AUTRE}/settings`, { locationShared: false }, MOI);
+    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    expect(premiere.body.data).toMatchObject({ completed: false });
+    expect(retrait.status).toBe(200);
+    attendRefus(app, fin);
+    const ligneApres = app.reglages().find((r) => r.ownerId === MOI && r.otherId === AUTRE);
+    expect(ligneApres).toMatchObject({ locationShared: false });
+    expect(ligneApres?.locationWithdrawnAt).toEqual(expect.any(Date));
+  });
+
+  it('après un refus, le rituel se refait par start', async () => {
+    const app = await appli(pret({ reglages: [ligneMoi()] }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    await app.call('PUT', `${PREFIXE}/${AUTRE}/settings`, { locationShared: false }, MOI);
+    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    const recommence = await moi(app, { phase: 'start' });
+    await app.close();
+
+    expect(fin.status).toBe(409);
+    expect(fin.body.code).toBe('RELATION_RITUAL_SETTINGS_CHANGED');
+    expect(recommence.status).toBe(200);
+    expect(recommence.body.data.token).toEqual(expect.any(String));
+  });
+
+  it('sans modification entre les deux confirmations, le scellement est normal', async () => {
+    const app = await appli(pret({ reglages: [ligneMoi(), ligneAutre()] }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    expect(fin.status).toBe(200);
+    expect(fin.body.data).toMatchObject({ completed: true, level: 'BLOOD' });
+    expect(app.store.relations()[0]).toMatchObject({ grantedByLow: 'BLOOD', grantedByHigh: 'BLOOD' });
+    expect(app.store.friendRequests()[0]).toMatchObject({ status: 'accepted' });
+    expect(app.consents).toHaveLength(2);
+    expect(app.reglages().every((r) => r.locationShared === true && r.proximityShared === true)).toBe(true);
+  });
+
+  it('seul updatedAt a bougé entre les deux confirmations : le scellement est refusé', async () => {
+    const app = await appli(pret({ reglages: [ligneMoi()] }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const plusTard = new Date(NOW.getTime() + DAY);
+    await updateMany(app)({ where: { ownerId: MOI, otherId: AUTRE }, data: { updatedAt: plusTard } });
+    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    attendRefus(app, fin);
+    const ligneApres = app.reglages().find((r) => r.ownerId === MOI && r.otherId === AUTRE);
+    expect(ligneApres).toMatchObject({ listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true, updatedAt: plusTard });
+  });
+
+  it('seule une date *WithdrawnAt a bougé entre les deux confirmations : le scellement est refusé', async () => {
+    const app = await appli(pret({ reglages: [ligneMoi()] }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const retraitDate = new Date(NOW.getTime() + 1000);
+    await updateMany(app)({ where: { ownerId: MOI, otherId: AUTRE }, data: { locationWithdrawnAt: retraitDate } });
+    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    attendRefus(app, fin);
+    const ligneApres = app.reglages().find((r) => r.ownerId === MOI && r.otherId === AUTRE);
+    expect(ligneApres).toMatchObject({ locationShared: true, locationWithdrawnAt: retraitDate, updatedAt: new Date(NOW.getTime() - DAY) });
+  });
+
+  it('seul un partage a bougé entre les deux confirmations : le scellement est refusé et le retrait reste sans date', async () => {
+    const app = await appli(pret({ reglages: [ligneMoi()] }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    await updateMany(app)({ where: { ownerId: MOI, otherId: AUTRE }, data: { proximityShared: false } });
+    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    attendRefus(app, fin);
+    const ligneApres = app.reglages().find((r) => r.ownerId === MOI && r.otherId === AUTRE);
+    expect(ligneApres).toMatchObject({ proximityShared: false, proximityWithdrawnAt: null, updatedAt: new Date(NOW.getTime() - DAY) });
+  });
+
+  it('la ligne apparaît entre les deux confirmations : le scellement est refusé', async () => {
+    const app = await appli(pret());
+    const { token } = await jusquAuxDeuxHolds(app);
+    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    await upsertReglage(app)({ where: { ownerId_otherId: { ownerId: MOI, otherId: AUTRE } }, create: ligneMoi(), update: {} });
+    const consentsAvant = app.consents.length;
+    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    expect(fin.status).toBe(409);
+    expect(fin.body.code).toBe('RELATION_RITUAL_SETTINGS_CHANGED');
+    expect(app.store.friendRequests()[0]).toMatchObject({ status: 'pending' });
+    expect(app.store.relations()[0]).toMatchObject({ grantedByLow: 'CLOSE', grantedByHigh: 'CLOSE' });
+    expect(app.consents).toHaveLength(consentsAvant);
+    expect(app.emissions.filter((e) => e.event === 'relation:ritual-completed' || e.event === 'relation:level-raised')).toEqual([]);
+  });
+
+  it('la ligne disparaît entre les deux confirmations : le scellement est refusé', async () => {
+    const app = await appli(pret({ reglages: [ligneMoi()] }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const lectureDorigine = app.prisma.relationFeatureSetting.findUnique as (args: unknown) => Promise<unknown>;
+    app.prisma.relationFeatureSetting.findUnique = (async (args: unknown) => {
+      const where = (args as { where: { ownerId_otherId: { ownerId: string } } }).where.ownerId_otherId;
+      return where.ownerId === MOI ? null : lectureDorigine(args);
+    }) as never;
+    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    attendRefus(app, fin);
+  });
+
+  it('une capture illisible à la première confirmation ne la confirme pas et le rejeu aboutit', async () => {
+    const app = await appli(pret({ reglages: [ligneMoi()] }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    jest.spyOn(app.prisma.relationFeatureSetting as { findUnique: (args: unknown) => Promise<unknown> }, 'findUnique')
+      .mockRejectedValueOnce(new Error('lecture illisible'));
+    const premiere = await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const autreSeul = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    const rejeu = await moi(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    expect(premiere.status).toBeGreaterThanOrEqual(400);
+    expect(autreSeul.status).toBe(200);
+    expect(autreSeul.body.data).toMatchObject({ completed: false });
+    expect(rejeu.status).toBe(200);
+    expect(rejeu.body.data).toMatchObject({ completed: true, level: 'BLOOD' });
+    expect(app.store.relations()[0]).toMatchObject({ grantedByLow: 'BLOOD', grantedByHigh: 'BLOOD' });
+  });
+
+  it('un retrait AVANT la confirmation du concerné est remplacé par sa confirmation fraîche', async () => {
+    const app = await appli(pret({ reglages: [ligneMoi()] }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    const retrait = await app.call('PUT', `${PREFIXE}/${AUTRE}/settings`, { locationShared: false }, MOI);
+    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    expect(retrait.status).toBe(200);
+    expect(fin.status).toBe(200);
+    expect(fin.body.data).toMatchObject({ completed: true, level: 'BLOOD' });
+    expect(app.reglages().find((r) => r.ownerId === MOI && r.otherId === AUTRE)).toMatchObject({ locationShared: true });
+  });
+
+  it('une reconfirmation recapture : un retrait entre deux confirmations du même ne bloque plus', async () => {
+    const app = await appli(pret({ reglages: [ligneMoi()] }));
+    const { token } = await jusquAuxDeuxHolds(app);
+    await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const retrait = await app.call('PUT', `${PREFIXE}/${AUTRE}/settings`, { locationShared: false }, MOI);
+    const reconfirmation = await moi(app, { phase: 'confirm', token, consents: TOUS });
+    const fin = await autre(app, { phase: 'confirm', token, consents: TOUS });
+    await app.close();
+
+    expect(retrait.status).toBe(200);
+    expect(reconfirmation.body.data).toMatchObject({ completed: false });
+    expect(fin.status).toBe(200);
+    expect(fin.body.data).toMatchObject({ completed: true, level: 'BLOOD' });
+    expect(app.reglages().find((r) => r.ownerId === MOI && r.otherId === AUTRE)).toMatchObject({ locationShared: true });
+  });
+});

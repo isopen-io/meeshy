@@ -226,7 +226,7 @@ struct UniversalComposerBar: View {
     /// Called when the user picks "Éditer" on a recent-media thumbnail (long
     /// press). The host opens its media editor with the resolved photo/video
     /// and stages the edited result. When nil the action is hidden.
-    var onRecentMediaEdit: ((RecentMediaPick) -> Void)? = nil
+    var onRecentMediaEdit: ((RecentMediaPick, String) -> Void)? = nil
 
     /// Hôte à zone d'attachement LIÉE (#9683) : reçoit le média de la grille
     /// avec son `localIdentifier`, à la place d'`onRecentMediaSelected`.
@@ -235,8 +235,10 @@ struct UniversalComposerBar: View {
     /// Les assets déjà dans la zone d'attachement, dérivés d'elle par l'hôte :
     /// la grille les marque et refuse de les reprendre (#9683).
     var recentAttachedAssetIds: [String] = []
-    /// L'hôte qui sait envoyer attend ici ses pièces en préparation : « Envoyer (n) » de la Galerie existe (#25154).
-    var awaitHostPreparations: (@MainActor () async -> Void)? = nil
+    /// Un second toucher sur le cercle d'un média joint le retire de la zone de l'hôte.
+    var onDetachRecentAsset: ((String) -> Void)? = nil
+    /// Les pièces que l'hôte prépare encore : l'envoi les attend, puis part avec elles.
+    var hostPreparations: ComposerHostPreparations? = nil
 
     /// Called when the user opens the full photo library from the recent-media
     /// strip, carrying the asset identifiers already multi-selected there so
@@ -357,10 +359,6 @@ struct UniversalComposerBar: View {
     @FocusState var isFocused: Bool
     @State var focusBounce = false
     @State var showAttachOptions = false
-    /// Dernière sélection multiple reportée par `RecentMediaStrip`, pour que le
-    /// raccourci photothèque de la poignée préselectionne les mêmes assets.
-    /// Non-`private` : muté depuis `UniversalComposerBar+Attachments.swift`.
-    @State var recentStripSelectionIds: [String] = []
     /// La tête de photothèque du panneau (+), tenue AU-DESSUS de lui (#22104) :
     /// le rouvrir sert la dernière tête aussitôt, puis la revalide une fois,
     /// hors du fil principal. Tenue dans une boîte qui ne publie rien : la

@@ -47,6 +47,18 @@ nonisolated struct ComposerAutosaveSlot: Hashable, Sendable {
 
     static let publicationPrefix = "publication-"
 
+    /// #26958 — un brouillon RANGÉ : reprendre une autre publication libère la
+    /// création sans effacer ce qui s'y composait.
+    static func draft(_ id: String) -> ComposerAutosaveSlot {
+        ComposerAutosaveSlot(directoryName: draftPrefix + id)
+    }
+
+    static let draftPrefix = "draft-"
+
+    /// Ce que l'auteur voit comme un brouillon : la création en cours et les
+    /// brouillons rangés — jamais la copie gardée d'une publication en file.
+    var isDraft: Bool { self == .creation || directoryName.hasPrefix(Self.draftPrefix) }
+
     var publicationId: String? {
         directoryName.hasPrefix(Self.publicationPrefix)
             ? String(directoryName.dropFirst(Self.publicationPrefix.count)) : nil

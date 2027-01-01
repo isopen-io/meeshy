@@ -42,9 +42,12 @@ private final class SpyShareDispatcher: ShareDispatching {
     private(set) var linkMints = 0
     /// Ce que le test veut observer PENDANT la frappe du lien.
     var duringMint: (() -> Void)?
+    /// Ce que le test veut observer PENDANT un envoi.
+    var duringDelivery: ((ShareRecipient) -> Void)?
 
     func deliver(_ request: ShareSendRequest, to recipient: ShareRecipient) async -> ShareDeliveryOutcome {
         delivered.append((recipient, request))
+        duringDelivery?(recipient)
         return outcomes[recipient.id] ?? .sent(conversationId: recipient.conversationId ?? "created-\(recipient.id)")
     }
     func createGroup(with people: [ShareRecipient]) async -> ShareRecipient? {
@@ -199,6 +202,42 @@ final class ShareSheetViewModelTests: XCTestCase {
 
         XCTAssertEqual(sut.deliveries[ana.id], .queued)
         XCTAssertEqual(dispatcher.delivered.count, 2)
+    }
+
+    /// #26952 — l'hôte garde ses fichiers tant qu'une destination attend encore : « Tout réessayer » les annonce toutes.
+    func test_retryAll_keepsEveryRecipientUnderWayUntilItsTurn() async {
+        let (sut, _, dispatcher) = makeSUT()
+        let ana = person("ana"), bob = person("bob")
+        sut.toggle(ana)
+        sut.toggle(bob)
+        for id in [ana.id, bob.id] { dispatcher.outcomes[id] = .failed(reason: "réseau") }
+        await sut.send()
+        var seen: [String: ShareDeliveryState?] = [:]
+        dispatcher.duringDelivery = { recipient in if recipient.id == ana.id { seen[bob.id] = sut.deliveries[bob.id] } }
+
+        await sut.retryAll()
+
+        XCTAssertEqual(seen[bob.id], .sending)
+        XCTAssertEqual(dispatcher.delivered.count, 4)
+        await sut.sendingEnds()
+    }
+
+    /// Une feuille fermée pendant l'envoi attend sa fin avant de laisser partir les fichiers.
+    func test_sendingEnds_waitsForTheLastDelivery() async {
+        let (sut, _, dispatcher) = makeSUT()
+        sut.toggle(person("ana"))
+        var ended = false, endedDuring = false
+        var waiting: Task<Void, Never>?
+        dispatcher.duringDelivery = { _ in
+            waiting = Task { await sut.sendingEnds(); ended = true }
+            endedDuring = ended
+        }
+
+        await sut.send()
+        await waiting?.value
+
+        XCTAssertFalse(endedDuring)
+        XCTAssertTrue(ended)
     }
 
     // MARK: - D6 : le protégé est retiré, le reste part dans l'ordre

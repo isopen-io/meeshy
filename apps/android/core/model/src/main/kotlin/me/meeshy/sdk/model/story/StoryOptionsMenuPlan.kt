@@ -13,7 +13,9 @@ enum class StoryOptionsMenuEntry {
     KeepInKernel,
     Imager,
     Report,
-    MakePrivate,
+    /** « Vues » (#26973) et « Visibilité… » (#26974) : la modération, sur la story d'un autre. */
+    Viewers,
+    ChangeVisibility,
     /** « Désactiver / Réactiver les commentaires » (#16541) : l'auteur, et la modération de la plateforme. */
     ToggleComments,
     /** « Autoriser à garder dans le Kernel » (#22821) : la coche de MA story. */
@@ -26,8 +28,8 @@ enum class StoryOptionsMenuEntry {
 /**
  * **La composition du menu ⋮ du lecteur** — miroir de `StoryOptionsMenuPlan` (iOS) : le même menu pour toute story,
  * en sections (lecture · fabrication · action sur la story · Fermer). Pas de bouton X dans l'en-tête : le glissé bas
- * ferme et « Fermer » est TOUJOURS la dernière entrée (accessibilité). La modération voit en plus « Rendre privée »
- * et « Retirer » sur la story d'un autre.
+ * ferme et « Fermer » est TOUJOURS la dernière entrée (accessibilité). La modération voit en plus « Vues »,
+ * « Visibilité… » et « Retirer » sur la story d'un autre.
  *
  * [onlyWired] masque les entrées dont l'action n'est pas branchée (un autre lot la branche par callback) : une
  * section vidée disparaît, jamais de séparateur seul.
@@ -54,6 +56,7 @@ data class StoryOptionsMenuPlan(val sections: List<List<StoryOptionsMenuEntry>>)
             canKeepInKernel: Boolean = false,
             canAllowKeeping: Boolean = false,
             canTranslate: Boolean = false,
+            canChangeVisibility: Boolean = false,
         ): StoryOptionsMenuPlan {
             val reading = listOfNotNull(
                 StoryOptionsMenuEntry.Fullscreen,
@@ -72,7 +75,11 @@ data class StoryOptionsMenuPlan(val sections: List<List<StoryOptionsMenuEntry>>)
             val toggle = listOfNotNull(StoryOptionsMenuEntry.ToggleComments.takeIf { canToggleComments })
             val acting = when {
                 isOwnStory -> toggle + listOfNotNull(StoryOptionsMenuEntry.AllowKeeping.takeIf { canAllowKeeping }) + StoryOptionsMenuEntry.Delete
-                canRemove -> listOf(StoryOptionsMenuEntry.Report, StoryOptionsMenuEntry.MakePrivate) + toggle + StoryOptionsMenuEntry.Remove
+                canRemove -> listOfNotNull(
+                    StoryOptionsMenuEntry.Report,
+                    StoryOptionsMenuEntry.Viewers,
+                    StoryOptionsMenuEntry.ChangeVisibility.takeIf { canChangeVisibility },
+                ) + toggle + StoryOptionsMenuEntry.Remove
                 else -> toggle + StoryOptionsMenuEntry.Report
             }
             return StoryOptionsMenuPlan(listOf(reading, making, acting, close))

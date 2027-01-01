@@ -43,6 +43,10 @@ const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
  * confirmation est offerte d'emblée, et le motif se réécrit sans geste de plus ; vidé, c'est
  * encore le motif proposé qui part. La passerelle n'exemptant que BIGBOSS, il part ÉCRIT.
  *
+ * **CHANGER UNE VISIBILITÉ FAIT EXCEPTION** (`motive.explicit`, #26974) : la raison est
+ * proposée à BIGBOSS, qui peut confirmer sans l'écrire, et aucun motif n'est prérempli
+ * pour les autres rangs, qui doivent l'écrire.
+ *
  * Une NOTE n'est pas un motif (`motive.kind === 'note'`) : les notes d'un
  * dossier de signalement sont son CONTENU, pas une justification du geste —
  * elles restent offertes à tous les rangs, souverain compris, et rien n'y est proposé.
@@ -83,6 +87,8 @@ export function AdminConfirmSheet({
     readonly kind?: 'motive' | 'note';
     /** La borne de la passerelle : la saisie s'y arrête, et le compteur la dit une fois le minimum atteint (#25549). */
     readonly maxLength?: number;
+    /** La raison se PROPOSE au rang souverain, facultative, et s'écrit à la main pour tous les autres : aucun motif prérempli (#26974). */
+    readonly explicit?: boolean;
   };
   readonly busy: boolean;
   readonly error?: string | null;
@@ -92,8 +98,10 @@ export function AdminConfirmSheet({
 }) {
   const rank = useAdminMotive(language);
   const isNote = requested?.kind === 'note';
-  const motive = rank.sovereign && !isNote ? undefined : requested;
-  const fallback = motive === undefined || isNote ? undefined : rank.fallback;
+  const explicit = requested?.explicit === true;
+  const offersSovereign = rank.sovereign && explicit;
+  const motive = rank.sovereign && !isNote && !explicit ? undefined : requested;
+  const fallback = motive === undefined || isNote || explicit ? undefined : rank.fallback;
   const [text, setText] = useState(fallback ?? '');
   const field = useRef<HTMLTextAreaElement>(null);
   const actions = useRef<HTMLDivElement>(null);
@@ -108,18 +116,18 @@ export function AdminConfirmSheet({
   }, [motive]);
 
   /* La règle du motif est celle du kit (`motiveState`, #9463) ; le rang souverain est déjà
-     tranché plus haut (`motive` absent), d'où `sovereign: false` ici. */
+     tranché plus haut (`motive` absent), sauf quand la raison lui est proposée. */
   const state = motiveState({
     text,
     minLength: motive?.minLength ?? 0,
     required: motive?.required ?? false,
-    sovereign: false,
+    sovereign: offersSovereign,
     whenSovereign: 'optional',
     fallback,
   });
   const trimmed = state.trimmed;
   const tooShort = motive !== undefined && state.tooShort;
-  const sent = motive === undefined ? null : fallback === undefined ? trimmed : state.sent;
+  const sent = motive === undefined ? null : fallback === undefined && !offersSovereign ? trimmed : state.sent;
   const maxLength = motive?.maxLength;
   const bounded = (value: string) => (maxLength === undefined ? value : value.slice(0, maxLength));
 
@@ -158,7 +166,7 @@ export function AdminConfirmSheet({
         {motive === undefined ? null : (
           <label htmlFor={motiveId} className="grid gap-1">
             <span className="text-caption font-medium" style={{ color: INK2 }}>
-              {fallback === undefined ? motive.label : translateAdmin(language, 'admin.kit.motiveProposed')}
+              {offersSovereign ? translateAdmin(language, 'admin.kit.motiveOptional') : fallback === undefined ? motive.label : translateAdmin(language, 'admin.kit.motiveProposed')}
             </span>
             <textarea
               id={motiveId}

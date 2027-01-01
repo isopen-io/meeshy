@@ -77,7 +77,8 @@ struct RecentMediaStrip: View {
     /// When wired, the long-press menu offers "Éditer" — the resolved media is
     /// handed to the host, which opens its editor before staging the result.
     /// `nil` hides the action (hosts without an editor flow).
-    var onEdit: ((RecentMediaPick) -> Void)? = nil
+    /// L'identifiant de l'asset l'accompagne : la pièce retouchée remplace l'originale dans la zone au lieu de s'y ajouter.
+    var onEdit: ((RecentMediaPick, String) -> Void)? = nil
     /// Mirrors the multi-selection outwards so a host that offers its OWN
     /// shortcut to the full library (the panel grab handle) can preselect the
     /// same assets — same invariant as `onOpenLibrary`: leaving the strip for
@@ -109,21 +110,18 @@ struct RecentMediaStrip: View {
     @ObservedObject var session: RecentMediaGridSession
     /// La vidéo jouée en ligne à une image par rangée (#25156) ; `nil`, pas de lecture en ligne.
     var inline: RecentMediaInlinePlayer? = nil
-    /// Le panneau pose la bande au-dessus de ses puces : la grille ne rend plus sa barre de sélection.
-    var servesBand = false
-    /// La détente qu'une sélection demande au panneau (au moins 4/5 de la fenêtre, #25154).
-    var selectionDetent: ComposerPanelDetent? = nil
-    /// « Envoyer (n) » : la sélection jointe, l'hôte envoie le message ; `nil`, l'option est absente.
-    var onSendSelection: (() -> Void)? = nil
+    /// Retire de la zone la pièce venue de ce média ; `nil` : l'hôte ne sait pas, le cercle d'une tuile jointe s'efface.
+    var onDetachAsset: ((String) -> Void)? = nil
 
     /// Les médias choisis qui se résolvent (iCloud, copie) : chacun porte son anneau dès le choix (#26812).
     @State private var resolvingIds: Set<String> = []
     @State private var lane = BoundedLane()
+    /// La dernière pièce en route vers la zone : la suivante se pose après elle, dans l'ordre des touchers.
+    @State private var lastJoin: Task<Void, Never>?
     @State private var pendingJump: RecentMediaJump?
     @State private var pinchScale: CGFloat = 1
     @State private var pinchAnchor: RecentMediaPinchAnchor?
     @State private var rankFrames = RecentMediaRankFrames()
-    @Environment(\.composerPanelNeeds) private var panelNeeds
     @State private var visible = RecentMediaVisibleWindowBox()
     /// G5 (#22800) : les médias résolus que la feuille « Ajouter au Kernel » attend.
     @State private var kernelPending: RecentMediaKernelPick?
@@ -166,11 +164,6 @@ struct RecentMediaStrip: View {
     var body: some View {
         let kernel = offersKernel
         VStack(spacing: 0) {
-            RecentMediaStripHeaderBar(
-                header: RecentMediaStripHeader.of(confirmsWithHostVerb: confirmsWithHostVerb,
-                                                  selectionActive: session.selection.isActive, servesBand: servesBand),
-                selectionBar: { selectionBar(offersKernel: kernel) }
-            )
             Group {
                 if model.needsAuthorization {
                     VStack(alignment: .leading, spacing: 0) {
@@ -262,78 +255,6 @@ struct RecentMediaStrip: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("composer.recent.pickWithoutAccess")
-    }
-
-    /// Shown while multi-selecting: cancel on the left, a counting "Ajouter"
-    /// confirm on the right that stages every selected item in tap order.
-    /// iOS 26 renders both pills in native Liquid Glass (regular / tinted
-    /// prominent) via the SDK Compatibility wrappers, grouped in a glass
-    /// container so the adjacent shapes blend; earlier versions degrade to
-    /// `.ultraThinMaterial` / solid accent — same layout, no behavior change.
-    private func selectionBar(offersKernel: Bool) -> some View {
-        AdaptiveGlassContainer(spacing: 12) {
-            HStack(spacing: MeeshySpacing.smPlus) {
-                Button {
-                    exitSelection()
-                } label: {
-                    Text(String(localized: "composer.recent.cancelSelection", defaultValue: "Annuler", bundle: .main))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.secondary)
-                        .padding(.horizontal, MeeshySpacing.md)
-                        .padding(.vertical, MeeshySpacing.xsPlus)
-                }
-                .buttonStyle(.plain)
-                .adaptiveGlass(in: Capsule(), interactive: true)
-                .accessibilityLabel(String(localized: "composer.a11y.cancelSelection", defaultValue: "Annuler la sélection", bundle: .main))
-
-                Spacer()
-
-                if offersKernel {
-                    Button {
-                        keepSelectionInKernel()
-                    } label: {
-                        Label(String(localized: "composer.recent.keepSelection", defaultValue: "Kernel", bundle: .main),
-                              systemImage: MessageActionVerb.keepInKernel.symbol)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.primary)
-                            .padding(.horizontal, MeeshySpacing.md)
-                            .padding(.vertical, MeeshySpacing.xsPlus)
-                    }
-                    .buttonStyle(.plain)
-                    .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
-                    .disabled(session.selection.isEmpty || session.isBusy)
-                    .accessibilityLabel(String(localized: "composer.a11y.keepSelection", defaultValue: "Ajouter la sélection au Kernel", bundle: .main))
-                }
-
-                Button {
-                    confirmSelection()
-                } label: {
-                    HStack(spacing: MeeshySpacing.xsPlus) {
-                        if session.isBusy {
-                            ProgressView()
-                                .tint(.white)
-                                .scaleEffect(0.7)
-                        } else {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.caption)
-                        }
-                        Text(String(localized: "composer.recent.addSelected", defaultValue: "Ajouter (\(session.selection.count))", bundle: .main))
-                            .font(.caption.weight(.bold))
-                    }
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, MeeshySpacing.mdPlus)
-                    .padding(.vertical, MeeshySpacing.xsPlus)
-                }
-                .buttonStyle(.plain)
-                .adaptiveGlassProminent(in: Capsule(), tint: Color(hex: accentColor))
-                .disabled(session.selection.isEmpty || session.isBusy)
-                .opacity(session.selection.isEmpty ? 0.5 : 1)
-                .accessibilityLabel(String(localized: "composer.a11y.addSelection", defaultValue: "Ajouter la sélection", bundle: .main))
-            }
-            .padding(.horizontal, hPadding)
-            .padding(.top, MeeshySpacing.sm)
-            .padding(.bottom, MeeshySpacing.xxs)
-        }
     }
 
     /// One layout for every idiom (#8869): a vertical grid sized to the REAL
@@ -435,18 +356,18 @@ struct RecentMediaStrip: View {
             model: model,
             cell: size,
             accentColor: accentColor,
-            isResolving: resolvingIds.contains(asset.localIdentifier),
+            isResolving: resolvingIds.contains(asset.localIdentifier) || session.joiningIds.contains(asset.localIdentifier),
             isAttached: attachedAssetIds.contains(asset.localIdentifier),
             badge: RecentMediaBadge.of(asset.localIdentifier, attached: attachedAssetIds, selection: session.selection.ids),
             canEdit: onEdit != nil,
             onTap: { tap(asset) },
             onAdd: { addSingle(asset) },
-            onToggleSelect: { toggleSelection(asset) },
+            onToggleSelect: confirmsWithHostVerb ? { toggleSelection(asset) } : nil,
             onEditTap: { edit(asset) },
             onKeepInKernel: offersKernel ? { keepInKernel([asset], from: .tile) } : nil,
             editsLibrary: RecentMediaLibrary.mayEdit(model.status),
             onDeleteFromPhotos: { deleteFromPhotos(asset.localIdentifier) },
-            onCircle: confirmsWithHostVerb ? nil : { tapCircle(asset) },
+            onCircle: confirmsWithHostVerb ? nil : circleAction(asset),
             inline: RecentMediaDensity.servesVideoControls(columns: columns, isVideo: asset.mediaType == .video) ? inline : nil
         )
     }
@@ -462,24 +383,18 @@ struct RecentMediaStrip: View {
         }
     }
 
-    /// **Le cercle sélectionne, il ne joint rien** (#25154) : il entre en
-    /// sélection avec ce média ou le bascule, et monte le panneau à au moins 4/5.
-    private func tapCircle(_ asset: PHAsset) {
-        guard !attachedAssetIds.contains(asset.localIdentifier) else { return }
-        let entering = !session.selection.isActive
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            session.selection.tapCircle(asset.localIdentifier)
-        }
-        if entering, let selectionDetent { panelNeeds?(selectionDetent) }
+    /// **Choisir, c'est joindre** : le cercle pose le média dans la zone comme le reste de la tuile, et un second toucher
+    /// sur LUI l'en retire. Aucune sélection à valider : l'envoi est celui de la barre, le seul.
+    private func circleAction(_ asset: PHAsset) -> (() -> Void)? {
+        let id = asset.localIdentifier
+        guard attachedAssetIds.contains(id) else { return { addSingle(asset) } }
+        return onDetachAsset.map { detach in { detach(id) } }
     }
 
-    /// Une option touchée dans la bande du panneau.
+    /// Ce que le panneau demande à la sélection d'une feuille.
     private func perform(_ option: RecentMediaSelectionOption) {
         switch option {
-        case .send: confirmSelection(then: onSendSelection)
-        case .add: confirmSelection()
         case .kernel: keepSelectionInKernel()
-        case .cancel: exitSelection()
         }
     }
 
@@ -488,10 +403,9 @@ struct RecentMediaStrip: View {
     }
 
     /// Une tuile déjà jointe REFUSE d'être reprise, et ne retire rien (#9683) :
-    /// la pièce de la zone peut avoir été retouchée, et un toucher sur la
-    /// grille ne doit jamais défaire ce travail en silence. On la retire
-    /// depuis la zone d'attachement — le geste qui existe déjà —, ce qui
-    /// libère la tuile.
+    /// la pièce de la zone peut avoir été retouchée, et un toucher à côté ne
+    /// doit jamais défaire ce travail. On la retire par son cercle, ou depuis
+    /// la zone d'attachement, ce qui libère la tuile.
     ///
     /// Plain tap: stages the media in normal mode, toggles membership while
     /// multi-selecting.
@@ -525,22 +439,25 @@ struct RecentMediaStrip: View {
         )
     }
 
-    private func deliver(_ asset: PHAsset) async -> Bool {
-        await model.deliver(asset, linked: onSelectAsset, plain: onSelect)
-    }
-
-    /// The "Ajouter" path. Un média lent à venir n'empêche pas d'en toucher un autre ; le même ne se prend qu'une fois.
+    /// Un toucher joint. Un média lent à venir n'empêche pas d'en toucher un autre ; le même ne se prend qu'une fois, et
+    /// chacun se pose dans l'ordre des touchers. L'envoi attend ceux qui sont en route (`session.joiningIds`).
     private func addSingle(_ asset: PHAsset) {
         let id = asset.localIdentifier
-        guard !resolvingIds.contains(id), !session.isBusy, !attachedAssetIds.contains(id) else { return }
-        resolvingIds.insert(id)
-        Task {
-            await lane.run {
-                let delivered = await deliver(asset)
-                resolvingIds.remove(id)
-                if !delivered { announceResolutionFailure() }
-            }
+        guard !resolvingIds.contains(id), !session.isBusy, !attachedAssetIds.contains(id),
+              session.joiningIds.insert(id).inserted else { return }
+        let previous = lastJoin
+        lastJoin = Task {
+            let hand = await handover(asset)
+            await previous?.value
+            if let hand { hand() } else { announceResolutionFailure() }
+            session.joiningIds.remove(id)
         }
+    }
+
+    private func handover(_ asset: PHAsset) async -> (() -> Void)? {
+        var hand: (() -> Void)?
+        await lane.run { hand = await model.handover(asset, linked: onSelectAsset, plain: onSelect) }
+        return hand
     }
 
     /// "Sélectionner" from the context menu: enters (or extends) the
@@ -565,10 +482,10 @@ struct RecentMediaStrip: View {
     /// Stages every selected item in tap order, then leaves selection mode.
     /// Chaque média choisi porte son anneau aussitôt ; plusieurs se résolvent de front, et chacun rejoint la zone
     /// d'attachement dès que son tour vient, dans l'ordre choisi (#26812).
-    private func confirmSelection(then finish: (() -> Void)? = nil) {
+    private func confirmSelection() {
         guard !session.selection.isEmpty, !session.isBusy else { return }
         session.isBusy = true
-        let taken = Set(attachedAssetIds).union(resolvingIds)
+        let taken = Set(attachedAssetIds).union(resolvingIds).union(session.joiningIds)
         let chosen = RecentMediaAttachmentLink.fresh(session.selection.ids, excluding: taken)
             .compactMap { samples.asset(withId: $0) }
         resolvingIds.formUnion(chosen.map(\.localIdentifier))
@@ -586,7 +503,6 @@ struct RecentMediaStrip: View {
             // Un seul message pour le lot : un toast par échec noierait les
             // médias qui, eux, sont bien arrivés dans la barre de pièces jointes.
             if failures > 0 { announceResolutionFailure(count: failures) }
-            finish?()
         }
     }
 
@@ -631,7 +547,7 @@ struct RecentMediaStrip: View {
         Task {
             let pick = await model.resolve(asset)
             resolvingIds.remove(asset.localIdentifier)
-            if let pick { onEdit(pick) } else { announceResolutionFailure() }
+            if let pick { onEdit(pick, asset.localIdentifier) } else { announceResolutionFailure() }
         }
     }
 
@@ -658,22 +574,5 @@ struct RecentMediaStrip: View {
             .frame(width: size, height: size)
         }
         .accessibilityLabel(String(localized: "composer.a11y.openFullLibrary", defaultValue: "Ouvrir toute la photothèque", bundle: .main))
-    }
-}
-
-/// L'en-tête de la grille : rend EXACTEMENT le cas que `RecentMediaStripHeader`
-/// a tranché — la barre de sélection, ou rien.
-struct RecentMediaStripHeaderBar<SelectionBar: View>: View {
-    let header: RecentMediaStripHeader
-    @ViewBuilder let selectionBar: () -> SelectionBar
-
-    var body: some View {
-        switch header {
-        case .selectionBar:
-            selectionBar()
-                .transition(.move(edge: .top).combined(with: .opacity))
-        case .none:
-            EmptyView()
-        }
     }
 }

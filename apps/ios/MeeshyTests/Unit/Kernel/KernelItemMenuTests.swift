@@ -7,44 +7,44 @@ import MeeshySDK
 @MainActor
 final class KernelItemMenuTests: XCTestCase {
 
-    func test_managing_aPhoto_isEditedSentPosedSelectedSavedExportedOrDeleted() {
+    func test_managing_aPhoto_hasOneOptionPerIntent() {
         XCTAssertEqual(KernelItemMenuLaw.actions(picking: false, mimeType: "image/jpeg", exports: true),
-                       [.edit, .send, .scene, .select, .savePhotos, .export, .delete])
+                       [.edit, .scene, .select, .export, .delete])
     }
 
     func test_picking_posesWhereThePanelIsOpen_insteadOfAskingWhere() {
         XCTAssertEqual(KernelItemMenuLaw.actions(picking: true, mimeType: "video/mp4", exports: true),
-                       [.place, .edit, .select, .savePhotos, .export, .delete])
+                       [.place, .edit, .select, .export, .delete])
     }
 
-    func test_aDocument_isNeitherEditedNorPosedNorSavedToTheGallery() {
-        XCTAssertEqual(KernelItemMenuLaw.actions(picking: false, mimeType: "application/pdf", exports: true), [.send, .select, .export, .delete])
+    func test_aDocument_isNeitherEditedNorPublished() {
+        XCTAssertEqual(KernelItemMenuLaw.actions(picking: false, mimeType: "application/pdf", exports: true), [.select, .export, .delete])
     }
 
-    func test_anAnimatedImage_isNotRetouched_butStaysSavable() {
+    func test_anAnimatedImage_isNotRetouched_butStaysExportable() {
         let actions = KernelItemMenuLaw.actions(picking: false, mimeType: "image/gif", exports: true)
         XCTAssertFalse(actions.contains(.edit))
-        XCTAssertTrue(actions.contains(.savePhotos))
+        XCTAssertTrue(actions.contains(.export))
     }
 
-    /// Comme dans la galerie : trois ou quatre actions en rangée, puis le menu, et rien deux fois.
+    /// Comme dans la galerie : quatre actions au plus en rangée, puis le menu, et rien deux fois.
     func test_theMainActions_leadTheMenu_andNothingIsLost() {
         for picking in [true, false] {
             for type in ["image/jpeg", "image/gif", "video/mp4", "audio/m4a", "application/pdf"] {
                 let (head, items) = KernelItemMenuLaw.arranged(picking: picking, mimeType: type, exports: true)
-                XCTAssertTrue((3...4).contains(head.count), "\(type) \(head)")
+                XCTAssertTrue((2...4).contains(head.count), "\(type) \(head)")
                 XCTAssertEqual(Set(head + items), Set(KernelItemMenuLaw.actions(picking: picking, mimeType: type, exports: true)))
                 XCTAssertEqual(Set(head + items).count, head.count + items.count)
                 XCTAssertEqual(items.last, .delete, "ce qui détruit reste en bas")
             }
         }
-        XCTAssertEqual(KernelItemMenuLaw.arranged(picking: false, mimeType: "image/jpeg", exports: true).head, [.edit, .send, .scene, .select])
+        XCTAssertEqual(KernelItemMenuLaw.arranged(picking: false, mimeType: "image/jpeg", exports: true).head, [.edit, .scene, .select])
         XCTAssertEqual(KernelItemMenuLaw.arranged(picking: true, mimeType: "image/jpeg", exports: true).head, [.place, .edit, .select])
     }
 
-    /// Encore en route (#26945) : il se modifie, s'envoie et s'exporte ; il ne se coche ni ne se supprime.
+    /// Encore en route (#26945) : il se modifie, se publie et s'exporte ; il ne se coche ni ne se supprime.
     func test_anItemStillOnItsWay_isNeitherSelectedNorDeleted() {
-        XCTAssertEqual(KernelItemMenuLaw.actions(picking: false, mimeType: "image/jpeg", exports: true, isUnderWay: true), [.edit, .send, .scene, .savePhotos, .export])
+        XCTAssertEqual(KernelItemMenuLaw.actions(picking: false, mimeType: "image/jpeg", exports: true, isUnderWay: true), [.edit, .scene, .export])
     }
 
     /// #26949 — sans le droit d'exporter, aucune sortie n'est proposée ; le reste du menu ne bouge pas.
@@ -52,7 +52,7 @@ final class KernelItemMenuTests: XCTestCase {
         for picking in [true, false] {
             for type in ["image/jpeg", "image/gif", "video/mp4", "audio/m4a", "application/pdf"] {
                 let allowed = KernelItemMenuLaw.actions(picking: picking, mimeType: type, exports: true)
-                let kept = allowed.filter { $0 != .export && $0 != .savePhotos }
+                let kept = allowed.filter { $0 != .export }
                 XCTAssertEqual(KernelItemMenuLaw.actions(picking: picking, mimeType: type, exports: false), kept)
                 let (head, items) = KernelItemMenuLaw.arranged(picking: picking, mimeType: type, exports: false)
                 XCTAssertEqual(Set(head + items), Set(kept))

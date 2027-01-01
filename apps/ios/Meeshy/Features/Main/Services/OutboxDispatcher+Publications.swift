@@ -37,14 +37,11 @@ extension OutboxDispatcher {
                     userInfo: [NSLocalizedDescriptionKey: "No baseURL or auth token to upload post media"]
                 )
             }
-            #if DEBUG
-            // La vitrine (#9820) : le VRAI téléverseur, servi par le serveur TUS de la vitrine — aucune requête ne part.
-            let sessionDeLaVitrine = await VitrineReel.sessionDeTeleversement
-            let uploader = TusUploadManager(baseURL: baseURL, urlSession: sessionDeLaVitrine ?? .shared)
-            #else
-            let uploader = TusUploadManager(baseURL: baseURL)
-            #endif
+            let uploader = await Self.publicationUploader(baseURL: baseURL)
             let outboxId = record.id
+            let suivi = PublicationUploadProgressStore.follow(
+                uploader.progressPublisher, publicationId: payload.clientMutationId, meter: PublicationUploadMeter(payload: payload))
+            defer { suivi.cancel() }
             montes = try await PublicationMediaUploader.uploadAll(
                 storedPaths: pendingMediaPaths,
                 alreadyUploaded: payload.uploadedMedia ?? [],
@@ -175,7 +172,18 @@ extension OutboxDispatcher {
             try await sendCreatePost(body, clientMutationId: payload.clientMutationId)
         }
         PublicationMediaUploader.discardUploadedFiles(uploadedLocalPaths)
+        await PublicationUploadProgressStore.shared.finish(payload.clientMutationId)
         logger.info("createPost dispatched cmid=\(payload.clientMutationId, privacy: .public)")
+    }
+
+    private static func publicationUploader(baseURL: URL) async -> TusUploadManager {
+        #if DEBUG
+        // La vitrine (#9820) : le VRAI téléverseur, servi par le serveur TUS de la vitrine — aucune requête ne part.
+        let sessionDeLaVitrine = await VitrineReel.sessionDeTeleversement
+        return TusUploadManager(baseURL: baseURL, urlSession: sessionDeLaVitrine ?? .shared)
+        #else
+        return TusUploadManager(baseURL: baseURL)
+        #endif
     }
 
     /// `POST /posts`, puis l'id serveur rendu aux cartes optimistes (#13443) sans attendre l'écho du socket.

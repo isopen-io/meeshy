@@ -52,8 +52,8 @@ export type PostMenuImaging = PostImagingInput & Pick<FeedCardModel, 'isReel'>;
  */
 export type PostMenuHost = {
   readonly viewerId: string | null;
-  /** ADMIN/BIGBOSS (#9727) — absent ⇒ non : « Vues » ne s'offre pas. */
-  readonly viewerIsAdministrator?: boolean;
+  /** MODERATOR/ADMIN/BIGBOSS (#9727, #26973) — absent ⇒ non : « Vues » ne s'offre pas. */
+  readonly viewerReadsViewers?: boolean;
   /** MODERATOR/ADMIN/BIGBOSS (#11150) — absent ⇒ non : « Retirer » ne s'offre pas. */
   readonly viewerModerates?: boolean;
   readonly onCopyText: (text: string) => void;
@@ -170,7 +170,7 @@ export function FeedPostMenu({
     canShare: onShare !== undefined,
     canSave: onGesture !== undefined,
     canKeep: door !== null && link !== null,
-    viewerIsAdministrator: menu.viewerIsAdministrator === true,
+    viewerReadsViewers: menu.viewerReadsViewers === true,
     viewerModerates: menu.viewerModerates === true && menu.onRemove !== undefined,
     canSaveScene: sceneExport?.scene !== undefined && labelsLoaded,
     canImage: imageRequest !== null && labelsLoaded,

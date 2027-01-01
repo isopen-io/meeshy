@@ -48,7 +48,14 @@ final class MockComposerAutosaveStore: ComposerAutosaveProviding, @unchecked Sen
         publicationSlotsResult
     }
 
+    var summariesResult: [ComposerAutosaveSummary] = []
+
+    func summaries(account: ComposerAutosaveAccount) -> [ComposerAutosaveSummary] {
+        summariesResult
+    }
+
     func reset() {
+        summariesResult = []
         loadResult = nil
         hasDraftResult = false
         saveCallCount = 0

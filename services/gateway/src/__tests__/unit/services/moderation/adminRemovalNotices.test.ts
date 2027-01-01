@@ -26,7 +26,7 @@ const callsOf = (deps: ReturnType<typeof buildDeps>) =>
 const plan = (over: Record<string, unknown> = {}) => ({
   row: { id: 'p1', authorId: AUTHOR, type: 'REEL' },
   before: { visibility: 'PUBLIC', moderationHiddenAt: null },
-  after: { visibility: 'PRIVATE', moderationHiddenAt: HIDDEN_AT },
+  after: { visibility: 'PRIVATE', moderationHiddenAt: HIDDEN_AT, moderationPriorVisibility: 'PUBLIC' },
   ...over,
 });
 
@@ -69,7 +69,7 @@ describe('noticeWithdrawals — les publications mises hors ligne ou en privé',
   it("prévient l'auteur de chaque publication NOUVELLEMENT mise hors ligne, avec son type", async () => {
     const deps = buildDeps();
 
-    noticeWithdrawals(deps, [plan(), plan({ row: { id: 'p2', authorId: AUTHOR, type: 'STORY' } })], { actorUserId: ACTOR, reason: 'Nudité' });
+    noticeWithdrawals(deps, [plan(), plan({ row: { id: 'p2', authorId: AUTHOR, type: 'STORY' } })], { actorUserId: ACTOR, actorRole: 'MODERATOR', reason: 'Nudité' });
     await flushDetached();
 
     expect(callsOf(deps).map((call) => call.metadata)).toEqual([
@@ -81,7 +81,7 @@ describe('noticeWithdrawals — les publications mises hors ligne ou en privé',
   it("une publication passée en PRIVÉ prévient son auteur, avec le libellé « rendu privé » et madePrivate", async () => {
     const deps = buildDeps();
 
-    noticeWithdrawals(deps, [plan({ row: { id: 'p3', authorId: AUTHOR, type: 'POST' }, after: { visibility: 'PRIVATE', moderationHiddenAt: null } })], { actorUserId: ACTOR, reason: 'Hors sujet' });
+    noticeWithdrawals(deps, [plan({ row: { id: 'p3', authorId: AUTHOR, type: 'POST' }, after: { visibility: 'PRIVATE', moderationHiddenAt: null, moderationPriorVisibility: 'PUBLIC' } })], { actorUserId: ACTOR, actorRole: 'MODERATOR', reason: 'Hors sujet' });
     await flushDetached();
 
     const [call] = callsOf(deps) as unknown as [{ title: string; content: string; metadata: Record<string, unknown> }];
@@ -90,17 +90,17 @@ describe('noticeWithdrawals — les publications mises hors ligne ou en privé',
     expect(call.metadata).toEqual({ contentType: 'post', contentId: 'p3', postId: 'p3', reason: 'Hors sujet', madePrivate: true });
   });
 
-  it("ne prévient ni d'une copie, ni d'une remise en ligne, ni d'un resserrement à FRIENDS, ni d'une publication déjà hors ligne ou déjà privée", async () => {
+  it("ne prévient ni d'une copie, ni d'une remise en ligne, ni du retour à l'audience de l'auteur, ni d'une publication déjà hors ligne ou déjà privée", async () => {
     const deps = buildDeps();
 
     noticeWithdrawals(deps, [
       plan({ copyOf: 'p0' }),
-      plan({ before: { visibility: 'PRIVATE', moderationHiddenAt: HIDDEN_AT }, after: { visibility: 'PUBLIC', moderationHiddenAt: null } }),
-      plan({ after: { visibility: 'FRIENDS', moderationHiddenAt: null } }),
+      plan({ before: { visibility: 'PRIVATE', moderationHiddenAt: HIDDEN_AT }, after: { visibility: 'PUBLIC', moderationHiddenAt: null, moderationPriorVisibility: null } }),
+      plan({ before: { visibility: 'PRIVATE', moderationHiddenAt: null }, after: { visibility: 'FRIENDS', moderationHiddenAt: null, moderationPriorVisibility: null } }),
       plan({ before: { visibility: 'PRIVATE', moderationHiddenAt: HIDDEN_AT } }),
-      plan({ before: { visibility: 'PRIVATE', moderationHiddenAt: null }, after: { visibility: 'PRIVATE', moderationHiddenAt: null } }),
+      plan({ before: { visibility: 'PRIVATE', moderationHiddenAt: null }, after: { visibility: 'PRIVATE', moderationHiddenAt: null, moderationPriorVisibility: 'PUBLIC' } }),
       plan({ after: null }),
-    ], { actorUserId: ACTOR, reason: 'Nudité' });
+    ], { actorUserId: ACTOR, actorRole: 'MODERATOR', reason: 'Nudité' });
     await flushDetached();
 
     expect(callsOf(deps)).toEqual([]);

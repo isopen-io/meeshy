@@ -93,6 +93,8 @@ export type ContentRemovalNotice = {
   readonly reason?: string;
   /** Une publication passée en PRIVÉ par la modération, pas retirée : le libellé le dit. */
   readonly madePrivate?: boolean;
+  /** Une publication servie par la modération à une autre audience que celle de son auteur (#26974). */
+  readonly audienceChanged?: boolean;
 };
 
 type Notifier = Pick<NotificationService, 'createNotification'>;
@@ -118,6 +120,7 @@ const MADE_PRIVATE_KEY: Readonly<Partial<Record<RemovedContentType, Notification
 };
 
 const titleOf = (lang: string, notice: ContentRemovalNotice): string => {
+  if (notice.audienceChanged) return notificationString(lang, 'moderation.audienceChanged');
   const madePrivateKey = notice.madePrivate ? MADE_PRIVATE_KEY[notice.contentType] : undefined;
   return madePrivateKey ? notificationString(lang, madePrivateKey) : removedTitleOf(lang, notice);
 };
@@ -135,6 +138,7 @@ const metadataOf = (notice: ContentRemovalNotice): ContentRemovedNotificationMet
   ...(notice.postId ? { postId: notice.postId } : {}),
   ...(notice.reason ? { reason: notice.reason } : {}),
   ...(notice.madePrivate && MADE_PRIVATE_KEY[notice.contentType] ? { madePrivate: true as const } : {}),
+  ...(notice.audienceChanged ? { audienceChanged: true as const } : {}),
 });
 
 export async function notifyContentRemoved(

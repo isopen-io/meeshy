@@ -338,7 +338,13 @@ final class FeedViewModelPendingPublicationTests: XCTestCase {
         XCTAssertFalse(entete.contains("clock.arrow.circlepath"), "aucun libellé « En attente d'envoi » sur la carte")
     }
 
-    func test_theFeeds_mountNoUnsentPublicationsRow() throws {
+    /// #26958 (porteur, 2026-12-31) : la ZONE DE CRÉATION dit ce qui part et
+    /// mène à la liste. Le fil, lui, n'a toujours aucune rangée à part.
+    func test_theCreationZone_saysWhatIsLeaving_andTheFeedsMountNoExtraRow() throws {
+        let zone = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedComposerPlaceholder.swift"))
+        XCTAssertTrue(zone.contains("FeedPublicationStatusLine(publication: publication"))
+        XCTAssertTrue(zone.contains("UnsentPublicationsView(viewModel: pending)"))
         for fil in ["Meeshy/Features/Main/Views/FeedView.swift", "Meeshy/Features/Main/Views/RootViewComponents.swift"] {
             let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(fil))
             XCTAssertFalse(source.contains("UnsentPublicationsEntry"), "\(fil) : aucune rangée « N publication(s) non envoyée(s) »")

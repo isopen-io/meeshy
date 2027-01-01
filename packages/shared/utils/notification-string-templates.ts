@@ -131,6 +131,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'moderation.madePrivatePost': 'Votre publication a été rendue privée par la modération',
     'moderation.madePrivateReel': 'Votre réel a été rendu privé par la modération',
     'moderation.madePrivateStory': 'Votre story a été rendue privée par la modération',
+    'moderation.audienceChanged': "La modération a changé l'audience de votre publication",
   },
   en: {
     'reaction.message': 'reacted {emoji} to your message',
@@ -239,6 +240,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'moderation.madePrivatePost': 'Your post was made private by the moderation team',
     'moderation.madePrivateReel': 'Your reel was made private by the moderation team',
     'moderation.madePrivateStory': 'Your story was made private by the moderation team',
+    'moderation.audienceChanged': 'The moderation team changed who can see your post',
   },
   es: {
     'reaction.message': 'reaccionó {emoji} a tu mensaje',
@@ -347,6 +349,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'moderation.madePrivatePost': 'Tu publicación fue hecha privada por la moderación',
     'moderation.madePrivateReel': 'Tu reel fue hecho privado por la moderación',
     'moderation.madePrivateStory': 'Tu historia fue hecha privada por la moderación',
+    'moderation.audienceChanged': 'La moderación cambió quién puede ver tu publicación',
   },
   pt: {
     'reaction.message': 'reagiu {emoji} à sua mensagem',
@@ -455,6 +458,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'moderation.madePrivatePost': 'Sua publicação foi tornada privada pela moderação',
     'moderation.madePrivateReel': 'Seu reel foi tornado privado pela moderação',
     'moderation.madePrivateStory': 'Sua story foi tornada privada pela moderação',
+    'moderation.audienceChanged': 'A moderação mudou quem pode ver sua publicação',
   },
   de: {
     'reaction.message': 'hat {emoji} auf deine Nachricht reagiert',
@@ -563,6 +567,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'moderation.madePrivatePost': 'Dein Beitrag wurde von der Moderation auf privat gestellt',
     'moderation.madePrivateReel': 'Dein Reel wurde von der Moderation auf privat gestellt',
     'moderation.madePrivateStory': 'Deine Story wurde von der Moderation auf privat gestellt',
+    'moderation.audienceChanged': 'Die Moderation hat geändert, wer deinen Beitrag sehen kann',
   },
   it: {
     'reaction.message': 'ha reagito {emoji} al tuo messaggio',
@@ -671,6 +676,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'moderation.madePrivatePost': 'Il tuo post è stato reso privato dalla moderazione',
     'moderation.madePrivateReel': 'Il tuo reel è stato reso privato dalla moderazione',
     'moderation.madePrivateStory': 'La tua storia è stata resa privata dalla moderazione',
+    'moderation.audienceChanged': 'La moderazione ha cambiato chi può vedere il tuo post',
   },
   ar: {
     'reaction.message': 'تفاعل {emoji} مع رسالتك',
@@ -779,6 +785,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'moderation.madePrivatePost': 'جعل فريق الإشراف منشورك خاصًا',
     'moderation.madePrivateReel': 'جعل فريق الإشراف ريلك خاصًا',
     'moderation.madePrivateStory': 'جعل فريق الإشراف قصتك خاصة',
+    'moderation.audienceChanged': 'غيّر فريق الإشراف من يمكنه رؤية منشورك',
   },
   'zh-Hans': {
     'reaction.message': '用 {emoji} 回应了你的消息',
@@ -887,5 +894,6 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'moderation.madePrivatePost': '你的帖子已被审核团队设为私密',
     'moderation.madePrivateReel': '你的短视频已被审核团队设为私密',
     'moderation.madePrivateStory': '你的快拍已被审核团队设为私密',
+    'moderation.audienceChanged': '审核团队已更改可查看你帖子的人',
   },
 };

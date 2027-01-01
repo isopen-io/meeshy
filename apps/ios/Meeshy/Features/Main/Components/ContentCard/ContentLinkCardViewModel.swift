@@ -141,7 +141,7 @@ final class ContentLinkCardViewModel: ObservableObject {
     /// toucher tombe sur la carte et ouvre la feuille.
     static func viewsOpenViewers(card: ContentCard, viewerId: String?, viewerRole: String?) -> Bool {
         let isAuthor = viewerId.map { !$0.isEmpty && $0 == card.ownerId } ?? false
-        guard isAuthor || PublicationViewersAccess.isAdministrator(role: viewerRole) else { return false }
+        guard isAuthor || PublicationViewersAccess.readsEveryList(role: viewerRole) else { return false }
         return PublicationViewersAccess.mayList(postType: card.kind.rawValue, isAuthor: isAuthor, viewerRole: viewerRole)
     }
 

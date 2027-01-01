@@ -134,48 +134,20 @@ nonisolated enum RecentMediaRollLaw {
 }
 
 // ============================================================================
-// MARK: - RecentMediaSelectionOptions
+// MARK: - RecentMediaBandLaw
 // ============================================================================
 
-/// **Ce que la sélection offre** (#25154), à droite du champ de recherche :
-/// Envoyer (n) quand l'hôte sait envoyer, Ajouter (n), Ajouter au Kernel quand
-/// le Kernel est servi, Annuler la sélection. Une option que l'hôte ne sert
-/// pas est ABSENTE, jamais grisée.
+/// Ce que le panneau demande à la grille d'une feuille : ranger sa sélection dans le Kernel (#22960).
 nonisolated enum RecentMediaSelectionOption: Equatable, Sendable {
-    case send
-    case add
     case kernel
-    case cancel
 }
 
-nonisolated struct RecentMediaSelectionOptions: Equatable, Sendable {
-    let options: [RecentMediaSelectionOption]
-    let primary: RecentMediaSelectionOption
-    /// Envoyer, Ajouter et le Kernel attendent un média choisi et aucun travail en cours.
-    let actsOnSelection: Bool
-
-    static func of(count: Int, offersKernel: Bool, offersSend: Bool, isBusy: Bool) -> Self {
-        let options: [RecentMediaSelectionOption] = (offersSend ? [.send] : []) + [.add]
-            + (offersKernel ? [.kernel] : []) + [.cancel]
-        return Self(options: options, primary: offersSend ? .send : .add, actsOnSelection: count > 0 && !isBusy)
-    }
-
-    func isEnabled(_ option: RecentMediaSelectionOption) -> Bool {
-        option == .cancel || actsOnSelection
-    }
-}
-
-/// **Quand la bande de la Galerie paraît** (#25154, #25156) : en sélection, ou
-/// la feuille agrandie — la recherche et la densité sont alors à portée.
+/// **Quand la bande de la Galerie paraît** (#25156) : la feuille agrandie — la recherche et la densité sont alors à portée.
 nonisolated enum RecentMediaBandLaw {
-    static func shows(selectionActive: Bool, expanded: Bool) -> Bool {
-        selectionActive || expanded
-    }
+    static func shows(expanded: Bool) -> Bool { expanded }
 
     /// Ce qui se tient à droite de la recherche prend la place de la densité : la bande garde UNE rangée (#26511).
-    static func showsDensity(selectionActive: Bool, hasVerb: Bool) -> Bool {
-        !selectionActive && !hasVerb
-    }
+    static func showsDensity(hasVerb: Bool) -> Bool { !hasVerb }
 }
 
 // ============================================================================

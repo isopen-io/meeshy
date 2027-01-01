@@ -71,7 +71,8 @@ export type RitualCode =
   | 'RELATION_BLOOD_BUNDLE_OUTDATED'
   | 'RELATION_PHASE_SKIP'
   | 'RELATION_NOT_ELIGIBLE'
-  | 'RELATION_RITUAL_BUSY';
+  | 'RELATION_RITUAL_BUSY'
+  | 'RELATION_RITUAL_SETTINGS_CHANGED';
 
 export type RitualOutcome =
   | { readonly ok: true; readonly data: Record<string, unknown> }
@@ -94,12 +95,31 @@ export type RitualDeps = {
   readonly reportAfterSeal: (error: unknown) => void;
 };
 
+/**
+ * #14586 — l'instantané des réglages du confirmant, pris à SA confirmation : `updatedAt`,
+ * les quatre partages et leurs dates de retrait. `null` = pas de ligne à ce moment-là.
+ * Les dates sont en ISO : l'état vit en JSON dans le cache.
+ */
+type SettingsSnapshot = {
+  readonly updatedAt: string | null;
+  readonly listeningTitleShared: boolean;
+  readonly locationShared: boolean;
+  readonly locationHistoryShared: boolean;
+  readonly proximityShared: boolean;
+  readonly listeningTitleWithdrawnAt: string | null;
+  readonly locationWithdrawnAt: string | null;
+  readonly locationHistoryWithdrawnAt: string | null;
+  readonly proximityWithdrawnAt: string | null;
+};
+
 type RitualState = {
   readonly token: string;
   readonly requestId: string;
   readonly expiresAt: number;
   readonly holds: Readonly<Record<string, number>>;
   readonly confirms: Readonly<Record<string, RelationRitualConfirmation>>;
+  /** Un instantané par confirmant, recapturé à chaque confirmation : le scellement les compare à la relecture. */
+  readonly settingsSnapshots?: Readonly<Record<string, SettingsSnapshot | null>>;
   /** Ouvert sur une demande refusée, pour son seul émetteur : rien n'en part vers l'autre. */
   readonly muted?: boolean;
 };
@@ -361,11 +381,92 @@ async function withdrawIfSealLost(deps: RitualDeps, actorId: string, otherId: st
   }
 }
 
+const SETTINGS_SNAPSHOT_SELECT = {
+  updatedAt: true,
+  listeningTitleShared: true,
+  locationShared: true,
+  locationHistoryShared: true,
+  proximityShared: true,
+  listeningTitleWithdrawnAt: true,
+  locationWithdrawnAt: true,
+  locationHistoryWithdrawnAt: true,
+  proximityWithdrawnAt: true,
+} as const;
+
+const isoOrNull = (value: Date | string | null | undefined): string | null =>
+  value instanceof Date ? value.toISOString() : typeof value === 'string' ? value : null;
+
+/** L'instantané des réglages de `ownerId` pour `otherId` ; `null` quand il n'y a pas de ligne. */
+async function captureSettings(deps: RitualDeps, ownerId: string, otherId: string): Promise<SettingsSnapshot | null> {
+  const row = await deps.prisma.relationFeatureSetting.findUnique({
+    where: { ownerId_otherId: { ownerId, otherId } },
+    select: SETTINGS_SNAPSHOT_SELECT,
+  });
+  if (!row) return null;
+  return {
+    updatedAt: isoOrNull(row.updatedAt),
+    listeningTitleShared: row.listeningTitleShared === true,
+    locationShared: row.locationShared === true,
+    locationHistoryShared: row.locationHistoryShared === true,
+    proximityShared: row.proximityShared === true,
+    listeningTitleWithdrawnAt: isoOrNull(row.listeningTitleWithdrawnAt),
+    locationWithdrawnAt: isoOrNull(row.locationWithdrawnAt),
+    locationHistoryWithdrawnAt: isoOrNull(row.locationHistoryWithdrawnAt),
+    proximityWithdrawnAt: isoOrNull(row.proximityWithdrawnAt),
+  };
+}
+
+/** La capture (`undefined` : jamais capturée) ou la relecture diffère de l'instantané — fail-closed. */
+function settingsSnapshotChanged(captured: SettingsSnapshot | null | undefined, current: SettingsSnapshot | null): boolean {
+  if (captured === undefined) return true;
+  if (captured === null || current === null) return captured !== current;
+  return captured.updatedAt !== current.updatedAt
+    || captured.listeningTitleShared !== current.listeningTitleShared
+    || captured.locationShared !== current.locationShared
+    || captured.locationHistoryShared !== current.locationHistoryShared
+    || captured.proximityShared !== current.proximityShared
+    || captured.listeningTitleWithdrawnAt !== current.listeningTitleWithdrawnAt
+    || captured.locationWithdrawnAt !== current.locationWithdrawnAt
+    || captured.locationHistoryWithdrawnAt !== current.locationHistoryWithdrawnAt
+    || captured.proximityWithdrawnAt !== current.proximityWithdrawnAt;
+}
+
+/** Les deux instantanés, relus au scellement : tout écart — ou une lecture en échec — refuse le scellement. */
+async function settingsStillCaptured(deps: RitualDeps, state: RitualState, actorId: string, otherId: string): Promise<boolean> {
+  try {
+    const [actorCurrent, otherCurrent] = await Promise.all([
+      captureSettings(deps, actorId, otherId),
+      captureSettings(deps, otherId, actorId),
+    ]);
+    return !settingsSnapshotChanged(state.settingsSnapshots?.[actorId], actorCurrent)
+      && !settingsSnapshotChanged(state.settingsSnapshots?.[otherId], otherCurrent);
+  } catch {
+    return false;
+  }
+}
+
+/** L'état avec l'instantané du confirmant ; `null` quand la capture échoue : la confirmation n'est pas enregistrée. */
+async function withSettingsSnapshot(deps: RitualDeps, state: RitualState, actorId: string, otherId: string): Promise<RitualState | null> {
+  try {
+    const snapshot = await captureSettings(deps, actorId, otherId);
+    return { ...state, settingsSnapshots: { ...(state.settingsSnapshots ?? {}), [actorId]: snapshot } };
+  } catch {
+    return null;
+  }
+}
+
 async function complete(deps: RitualDeps, key: string, state: RitualState, actorId: string, otherId: string): Promise<RitualOutcome> {
   const checked = await checkPreconditions(deps, actorId, otherId);
   if (checked.ok === false) {
     await deps.cache.del(key);
     return checked.outcome;
+  }
+
+  // #14586 — un retrait (ou toute autre modification) entre les deux confirmations n'est
+  // pas écrasé par le scellement : rien n'est écrit, le rituel se refait.
+  if (!(await settingsStillCaptured(deps, state, actorId, otherId))) {
+    await deps.cache.del(key);
+    return refuse(409, 'RELATION_RITUAL_SETTINGS_CHANGED', 'Les réglages ont changé depuis la confirmation : recommence le rituel');
   }
 
   const at = deps.now();
@@ -425,11 +526,15 @@ async function advance(
       }
       return step.outcome;
     }
-    if (step.kind === 'complete') {
+    if (step.kind === 'save' && phase === 'hold') {
       await writeState(deps.cache, key, step.state, now);
-      return complete(deps, key, step.state, actorId, otherId);
+      if (!state.muted) emitRitualProgress(deps.io, { toUserId: otherId, fromUserId: actorId, token: state.token, stage: step.stage });
+      return { ok: true, data: step.data };
     }
-    await writeState(deps.cache, key, step.state, now);
+    const captured = await withSettingsSnapshot(deps, step.state, actorId, otherId);
+    if (!captured) return refuse(409, 'RELATION_RITUAL_BUSY', 'Le rituel est en cours de mise à jour, réessayez');
+    await writeState(deps.cache, key, captured, now);
+    if (step.kind === 'complete') return complete(deps, key, captured, actorId, otherId);
     if (!state.muted) emitRitualProgress(deps.io, { toUserId: otherId, fromUserId: actorId, token: state.token, stage: step.stage });
     return { ok: true, data: step.data };
   });

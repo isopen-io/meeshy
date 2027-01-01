@@ -126,7 +126,7 @@ class PostCommentSettingsTest {
         val own = ReelMenu.actions(isOwn = true, hasText = false, canToggleComments = true)
         assertThat(own.takeLast(2)).containsExactly(ReelMenu.Action.DISABLE_COMMENTS, ReelMenu.Action.DELETE).inOrder()
         val moderated = ReelMenu.actions(isOwn = false, hasText = false, viewerRole = "ADMIN", commentsDisabled = true, canToggleComments = true)
-        assertThat(moderated.takeLast(2)).containsExactly(ReelMenu.Action.ENABLE_COMMENTS, ReelMenu.Action.REPORT).inOrder()
+        assertThat(moderated.takeLast(3)).containsExactly(ReelMenu.Action.ENABLE_COMMENTS, ReelMenu.Action.REPORT, ReelMenu.Action.VIEWS).inOrder()
         assertThat(ReelMenu.actions(isOwn = false, hasText = false, viewerRole = "USER", canToggleComments = true))
             .containsNoneOf(ReelMenu.Action.DISABLE_COMMENTS, ReelMenu.Action.ENABLE_COMMENTS)
         assertThat(ReelMenu.actions(isOwn = true, hasText = false)).containsNoneOf(ReelMenu.Action.DISABLE_COMMENTS, ReelMenu.Action.ENABLE_COMMENTS)

@@ -67,7 +67,8 @@ fun rememberProfilePostsItems(
 ): LazyListScope.() -> Unit {
     val viewModel: ProfilePostsViewModel = hiltViewModel(key = "profile-posts-$userId")
     LaunchedEffect(userId) { viewModel.bind(userId) }
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val served by viewModel.state.collectAsStateWithLifecycle()
+    val state = served.copy(posts = rememberVisiblePosts(served.posts))
     val context = LocalContext.current
     val failure = stringResource(R.string.profile_posts_load_error)
     LaunchedEffect(viewModel, failure) {

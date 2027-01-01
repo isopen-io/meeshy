@@ -66,7 +66,8 @@ fun rememberCommunityPostsItems(
     val viewModel: CommunityPostsViewModel = hiltViewModel(key = "community-posts-$communityId")
     val unsent: UnsentPublicationsViewModel = hiltViewModel()
     LaunchedEffect(communityId) { viewModel.bind(communityId) }
-    val bare by viewModel.state.collectAsStateWithLifecycle()
+    val served by viewModel.state.collectAsStateWithLifecycle()
+    val bare = served.copy(posts = rememberVisiblePosts(served.posts))
     val queued by unsent.cards.collectAsStateWithLifecycle()
     val pending = CommunityPendingCards.of(queued, communityId, bare.settledSends)
     val state = bare.alongsidePending(pending.size)

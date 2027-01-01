@@ -1,4 +1,4 @@
-import { isGlobalAdmin } from '@meeshy/shared/types/role-types';
+import { GlobalUserRole, globalRoleLevel } from '@meeshy/shared/types/role-types';
 import { isAuthorListedViewerType } from '../../config/viewer-activity-disclosure';
 
 /*
@@ -23,11 +23,12 @@ export type InteractionsReader = {
  *
  * - `'author'` — l'auteur d'une story ou d'un statut lit SES spectateurs, sans
  *   trace (la liste « Vu par » existait avant #9727) ;
- * - `'admin'` — ADMIN/BIGBOSS, pour tout contenu, PAR LEUR RÔLE : la lecture
+ * - `'admin'` — MODERATOR, ADMIN et BIGBOSS (décision porteur 2027-01-01, #26973),
+ *   pour tout contenu, PAR LEUR RÔLE : la lecture
  *   écrit sa ligne d'audit avant de rien lire. Un administrateur auteur d'un
  *   post y passe aussi — comme auteur, il n'y aurait pas droit ;
  * - `'denied'` — tout le reste : l'auteur d'un post ou d'un réel (il n'en voit
- *   que les nombres), MODERATOR, AUDIT, ANALYST, et tout autre lecteur.
+ *   que les nombres), AUDIT, ANALYST, et tout autre lecteur.
  */
 export type ViewerListAccess = 'author' | 'admin' | 'denied';
 
@@ -36,6 +37,6 @@ export function viewerListAccess(
   reader: InteractionsReader,
 ): ViewerListAccess {
   if (post.authorId === reader.id && isAuthorListedViewerType(post.type)) return 'author';
-  if (typeof reader.role === 'string' && isGlobalAdmin(reader.role)) return 'admin';
+  if (typeof reader.role === 'string' && globalRoleLevel(reader.role) >= globalRoleLevel(GlobalUserRole.MODERATOR)) return 'admin';
   return 'denied';
 }

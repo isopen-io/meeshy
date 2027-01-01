@@ -13,15 +13,15 @@ actor KernelStreamedContent {
     nonisolated let plainSize: Int
     nonisolated let mimeType: String
     nonisolated var partCount: Int { KernelCrypto.partCount(plainSize: plainSize) }
-    private let open: @Sendable (Int) async throws -> Data
-    private let isKept: @Sendable (Int) async -> Bool
+    private let open: @Sendable @concurrent (Int) async throws -> Data
+    private let isKept: @Sendable @concurrent (Int) async -> Bool
     private var held: [(index: Int, plain: Data)] = []
     private var reading: [Int: Task<Data, any Error>] = [:]
     private(set) var isClosed = false
 
     /// `open` rend une part en clair ; `isKept` dit si elle est déjà sur l'iPhone, scellée.
-    init(plainSize: Int, mimeType: String, isKept: @escaping @Sendable (Int) async -> Bool = { _ in false },
-         open: @escaping @Sendable (Int) async throws -> Data) {
+    init(plainSize: Int, mimeType: String, isKept: @escaping @Sendable @concurrent (Int) async -> Bool = { _ in false },
+         open: @escaping @Sendable @concurrent (Int) async throws -> Data) {
         self.plainSize = plainSize
         self.mimeType = mimeType
         self.isKept = isKept
@@ -80,7 +80,7 @@ actor KernelStreamedContent {
     }
 
     /// Au plus `length` octets depuis `offset`, sans sortir de leur part ; la suivante se prépare.
-    func bytes(from offset: Int, atMost length: Int) async throws -> Data {
+    func slice(from offset: Int, atMost length: Int) async throws -> Data {
         let index = offset / KernelCrypto.partPlainSize, start = offset % KernelCrypto.partPlainSize
         let plain = try await part(index)
         guard start < plain.count else { throw KernelCrypto.Failure.malformed }
@@ -176,7 +176,7 @@ nonisolated final class KernelStreamResourceLoader: NSObject, AVAssetResourceLoa
                                                            fragmented: fragmented)
             var offset = start
             while offset < end {
-                let bytes = try await content.bytes(from: offset, atMost: min(KernelMemoryResourceLoader.chunk, end - offset))
+                let bytes = try await content.slice(from: offset, atMost: min(KernelMemoryResourceLoader.chunk, end - offset))
                 guard await answer(id, { $0.dataRequest?.respond(with: bytes) }) else { return }
                 offset += bytes.count
             }

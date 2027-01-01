@@ -38,7 +38,7 @@ struct FeedView: View {
     /// Source UNIQUE de « quel réel joue ». `@State` et NON `@StateObject` (#7010) :
     /// ce body n'en lit rien, et l'abonnement re-diffait tout `FeedView` au scroll.
     @State private var reelAutoplay = ReelFeedAutoplayCoordinator()
-    @State var showComposer = false
+    @State var composerGoal: ComposerOpeningGoal?
     @State var composerText = ""
     @State var postVisibility: String = "PUBLIC"
     /// Audience nommée de la publication en cours (EXCEPT/ONLY). Vide tant que
@@ -178,7 +178,7 @@ struct FeedView: View {
         // la MÊME que celle du fil iPhone (`.feedComposer`) — une origine « iPad »
         // aurait fabriqué une seconde vérité à tenir d'accord avec la première.
         .relayingMeeshyRouter(meeshyRouter) { $0.feedPostComposer(
-            isPresented: $showComposer, router: $1, viewModel: viewModel,
+            goal: $composerGoal, router: $1, viewModel: viewModel,
             storyViewModel: storyViewModel, statusViewModel: statusViewModel,
             conversationListViewModel: conversationListViewModel
         ) }
@@ -283,14 +283,14 @@ struct FeedView: View {
     }
 
     // MARK: - Composer Placeholder
-    private func openComposer() {
+    private func openComposer(_ goal: ComposerOpeningGoal) {
         meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
-            showComposer = true
+            composerGoal = goal
         }
     }
 
-    /// La porte du composeur. Une publication en attente ne se signale que par
-    /// l'horloge de sa carte (décision du porteur, #14879).
+    /// La porte du composeur. Ce qui attend ou part s'y lit et s'y retrouve
+    /// (#26958).
     private var composerPlaceholder: some View {
         FeedComposerPlaceholder(onCompose: openComposer, onRecordAudio: openAudioComposer)
             .padding(.bottom, MeeshySpacing.sm)
@@ -536,7 +536,7 @@ struct FeedView: View {
     //
     // Partage, commentaires de réel, édition et citation sont déclenchés depuis
     // les CARTES du feed — jamais depuis le composer. Ces présentations vivaient
-    // pourtant sur l'overlay inline iPad, monté sous `if showComposer` :
+    // pourtant sur l'overlay inline iPad, monté sous un `if` :
     // composer fermé, la vue portant le `.sheet` n'existait pas, donc
     // « Partager » et « Citer » ne produisaient rien. Pire, l'item restait armé
     // et bloquait les présentations suivantes du feed jusqu'au redémarrage.

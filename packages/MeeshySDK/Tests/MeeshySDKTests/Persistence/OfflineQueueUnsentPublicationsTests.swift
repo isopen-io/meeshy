@@ -43,6 +43,28 @@ final class OfflineQueueUnsentPublicationsTests: XCTestCase {
         XCTAssertTrue(unsent.isEmpty)
     }
 
+    /// #26958 — la ligne annulée en vol ne se liste pas, mais la file la tient encore.
+    func test_snapshot_namesEveryQueuedPublication_evenTheOnesItDoesNotList() async throws {
+        try await insert(cmid: "cmid_a", type: "POST", status: .pending, createdAt: Date(), lastError: nil)
+        try await insert(cmid: "cmid_b", type: "POST", status: .inflight, createdAt: Date(), lastError: nil,
+                         cancelRequestedAt: Date())
+
+        let read = await queue.unsentPublicationsSnapshot()
+        let snapshot = try XCTUnwrap(read)
+
+        XCTAssertEqual(snapshot.publications.map(\.id), ["cmid_a"])
+        XCTAssertEqual(snapshot.queuedIds, ["cmid_a", "cmid_b"])
+    }
+
+    /// #26958 — une file illisible n'est pas une file vide.
+    func test_snapshot_ofAnUnreadableQueue_isNil() async throws {
+        try await pool.write { try $0.execute(sql: "ALTER TABLE outbox RENAME TO outbox_away") }
+        let snapshot = await queue.unsentPublicationsSnapshot()
+        try await pool.write { try $0.execute(sql: "ALTER TABLE outbox_away RENAME TO outbox") }
+
+        XCTAssertNil(snapshot)
+    }
+
     /// #13824 — une ligne restée `.inflight` sans envoi vivant dans ce
     /// processus (écriture d'issue refusée par la base suspendue, application
     /// tuée) n'est PAS en cours : elle se dit en échec, avec « Réessayer ».
