@@ -35,6 +35,8 @@
  *   un jour mélangé). Une ligne déjà conforme n'est pas réécrite ; les
  *   lignes hors fenêtre et les jours sans source ne sont jamais touchés.
  *   Deux passes donnent le même état.
+ * - Une paire dont l'un s'oppose à la Connaissance automatique, sans lien choisi,
+ *   n'est pas reconstituée (#14682) : même règle que le direct, ses jours sont ignorés.
  * - `dryRun` : même calcul et même rapport, zéro écriture.
  * - Aucun contenu n'est lu ni stocké : seuls ids, dates, types et MIME.
  *
@@ -49,7 +51,7 @@ import {
   type PairInteractionNature,
   type PairInteractionSide,
 } from '@meeshy/shared/utils/relation-interactions';
-import { PAIR_INTERACTION_RETENTION_DAYS } from './pairInteractionRecorder.js';
+import { PAIR_INTERACTION_RETENTION_DAYS, optedOutWithoutChosenLink, type PairOppositionDb } from './pairInteractionRecorder.js';
 import { recipients, type MessageInteraction } from './messageInteractions.js';
 import { BORN_MASKED_SELECT, isBornMasked } from '../../socketio/maskedReaders.js';
 
@@ -175,7 +177,7 @@ type CallSessionRow = { readonly id: string; readonly answeredAt: Date | null };
 
 type ExistingDayRow = { readonly day: Date; readonly expiresAt: Date } & Readonly<Record<string, unknown>>;
 
-export interface PairInteractionBackfillDb {
+export interface PairInteractionBackfillDb extends PairOppositionDb {
   readonly message: {
     findMany(args: PageArgs & {
       readonly where: { readonly createdAt: { readonly gte: Date; readonly lte: Date } };
@@ -650,12 +652,24 @@ const withLiveShares = (entry: DayEntry, existing: ExistingDayRow | undefined): 
 
 async function writeDays(
   db: PairInteractionBackfillDb, entries: ReadonlyArray<DayEntry>, dryRun: boolean,
-): Promise<{ readonly joursÉcrits: number; readonly joursDéjàConformes: number }> {
+): Promise<{ readonly joursÉcrits: number; readonly joursDéjàConformes: number; readonly joursOpposés: number }> {
+  const opposed = new Map<string, boolean>();
+  const isOpposed = async ({ userLowId, userHighId }: DayEntry): Promise<boolean> => {
+    const key = `${userLowId}|${userHighId}`;
+    const known = opposed.get(key) ?? (await optedOutWithoutChosenLink(db, { userLowId, userHighId }));
+    opposed.set(key, known);
+    return known;
+  };
+  let joursOpposés = 0;
   const sorted = [...entries].sort((a, b) =>
     a.userLowId.localeCompare(b.userLowId) || a.userHighId.localeCompare(b.userHighId) || a.day.getTime() - b.day.getTime());
   let joursÉcrits = 0;
   let joursDéjàConformes = 0;
   for (const entry of sorted) {
+    if (await isOpposed(entry)) {
+      joursOpposés += 1;
+      continue;
+    }
     const existing = await db.pairInteractionDay.findMany({
       where: { userLowId: entry.userLowId, userHighId: entry.userHighId },
       select: DAY_SELECT,
@@ -675,7 +689,7 @@ async function writeDays(
       update: { expiresAt, ...effective.counters },
     });
   }
-  return { joursÉcrits, joursDéjàConformes };
+  return { joursÉcrits, joursDéjàConformes, joursOpposés };
 }
 
 export async function backfillPairInteractionDays(
@@ -724,6 +738,6 @@ export async function backfillPairInteractionDays(
     },
     joursÉcrits: written.joursÉcrits,
     joursDéjàConformes: written.joursDéjàConformes,
-    ignorés,
+    ignorés: ignorés + written.joursOpposés,
   };
 }

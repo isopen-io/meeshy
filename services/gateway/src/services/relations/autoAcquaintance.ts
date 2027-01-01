@@ -46,13 +46,13 @@ import { relationThresholdsNow } from './relationThresholdsNow';
 import { acquaintanceProgress, pairDayFromRow } from '@meeshy/shared/utils/relation-interactions';
 import { isBlockedBetween } from '../../utils/blocking.js';
 import { getCacheStore } from '../CacheStore.js';
+import { lienChoisi } from '../friendship.js';
 import { invalidateFeedFriends } from '../posts/feedFriends.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { emitRelationLevelRaised, type RelationIo } from '../../socketio/relationEvents.js';
 import { evictReadersFromPostRoomsTheyLostInProcess } from '../../socketio/postRoomAccess.js';
 import {
   isAutomaticAcquaintance,
-  isChosenLink,
   recordAcquaintance,
   resetFriendship,
   wasEverAutomatic,
@@ -82,7 +82,7 @@ export type AutoAcquaintanceOutcome =
   | 'ignored';
 
 export type AutoAcquaintanceDeps = {
-  readonly prisma: Pick<PrismaClient, 'pairInteractionDay' | 'user' | 'userRelation' | 'userPreferences'>;
+  readonly prisma: Pick<PrismaClient, 'pairInteractionDay' | 'user' | 'userRelation' | 'userPreferences' | 'friendRequest'>;
   readonly notify?: AcquaintanceNotifier;
   /**
    * Le lien né tout seul APPARAÎT chez les deux (#19538) : `relation:level-raised`
@@ -318,8 +318,7 @@ async function erasePairCountersWithoutChosenLink(prisma: AutoAcquaintanceDeps['
   }
   const toErase: Array<{ userLowId: string; userHighId: string }> = [];
   for (const pair of pairs) {
-    const row = await prisma.userRelation.findUnique({ where: { userLowId_userHighId: pair } });
-    if (!isChosenLink(row as UserRelationRow | null)) toErase.push(pair);
+    if (!(await lienChoisi(prisma, pair))) toErase.push(pair);
   }
   if (toErase.length > 0) {
     await prisma.pairInteractionDay.deleteMany({
@@ -347,7 +346,9 @@ export async function revisitAutoAcquaintancesOnPrivacyWrite(
     if (!user) return;
     const now = (params.now ?? (() => new Date()))();
     if ((await stanceOf({ prisma }, [{ id: user.id, ageClass: declaredAgeClass(user.birthDate, now) }])) !== 'refused') return;
-    await erasePairCountersWithoutChosenLink(prisma, params.userId);
+    await erasePairCountersWithoutChosenLink(prisma, params.userId).catch((error: unknown) =>
+      logger.warn('pair counters not erased after opposition', { error }),
+    );
     await revisitAutoAcquaintancesOf(prisma, params.userId, params.now);
   } catch (error: unknown) {
     logger.warn('acquaintances not revisited after privacy write', { error });

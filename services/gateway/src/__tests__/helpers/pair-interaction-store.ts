@@ -72,6 +72,7 @@ export function pairInteractionStore(
     days?: readonly Row[];
     users?: readonly Row[];
     relations?: readonly Row[];
+    friendRequests?: readonly Row[];
     notifications?: readonly Row[];
     conversations?: readonly Row[];
     /** `UserPreferences` : { userId, privacy } — le document JSON des réglages. */
@@ -89,7 +90,7 @@ export function pairInteractionStore(
     failCreate?: Error;
   } = {},
 ) {
-  const base = relationStore({ relations: seed.relations });
+  const base = relationStore({ relations: seed.relations, friendRequests: seed.friendRequests });
   const state = {
     days: [...(seed.days ?? [])].map((r) => ({ ...r })) as Row[],
     users: [...(seed.users ?? [])].map((r) => ({ ...r })) as Row[],

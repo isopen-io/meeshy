@@ -7,7 +7,7 @@ import {
   RELATION_LEVELS,
   type RelationLevel,
 } from '@meeshy/shared/types/relation';
-import { friendshipBackfillProjection, type UserRelationRow } from './relations/userRelationWriter';
+import { friendshipBackfillProjection, isChosenLink, type UserRelationRow } from './relations/userRelationWriter';
 
 /**
  * LE SITE UNIQUE DU NIVEAU EFFECTIF entre deux comptes (#13927, cercles).
@@ -168,6 +168,16 @@ export async function niveauEffectifUniforme(prisma: RelationLevelDb, a: string,
   ]);
 
   return servedLevel(ligne, a, b, acceptee);
+}
+
+/**
+ * Un lien CHOISI unit-il la paire (#14682) ? Une Connaissance acceptée ou au-dessus, lue comme partout ailleurs :
+ * une amitié acceptée que le rattrapage n'a pas encore gravée en ligne EST un lien choisi. Une Connaissance née
+ * toute seule n'en est pas un.
+ */
+export async function lienChoisi(prisma: RelationLevelDb, pair: { readonly userLowId: string; readonly userHighId: string }): Promise<boolean> {
+  const ligne: UserRelationRow | null = await prisma.userRelation.findUnique({ where: { userLowId_userHighId: pair } });
+  return isChosenLink(ligne) || isFriendLevel(await niveauEffectif(prisma, pair.userLowId, pair.userHighId));
 }
 
 /** Ce que chacun des deux côtés accorde à l'autre, dans le sens du LECTEUR. */

@@ -29,7 +29,7 @@ import {
   type PairInteractionNature,
 } from '@meeshy/shared/utils/relation-interactions';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
-import { isChosenLink, type UserRelationRow } from './userRelationWriter.js';
+import { lienChoisi, type RelationLevelDb } from '../friendship.js';
 
 const logger = enhancedLogger.child({ module: 'PairInteractionRecorder' });
 
@@ -40,24 +40,23 @@ const MAX_ATTEMPTS = 3;
 
 type PairKey = { readonly userLowId: string; readonly userHighId: string; readonly day: Date };
 
-export interface PairInteractionDb {
-  readonly pairInteractionDay: {
-    update(args: {
-      where: { userLowId_userHighId_day: PairKey };
-      data: Record<string, { increment: number }>;
-    }): PromiseLike<unknown>;
-    create(args: { data: PairKey & { expiresAt: Date } & Record<string, unknown> }): PromiseLike<unknown>;
-  };
+/** Ce que lit l'opposition d'une paire : les deux choix stockés, puis le lien. */
+export interface PairOppositionDb extends RelationLevelDb {
   readonly userPreferences: {
     findMany(args: {
       where: { userId: { in: string[] } };
       select: { userId: true; privacy: true };
     }): PromiseLike<ReadonlyArray<{ readonly userId: string; readonly privacy: unknown }>>;
   };
-  readonly userRelation: {
-    findUnique(args: {
-      where: { userLowId_userHighId: { readonly userLowId: string; readonly userHighId: string } };
-    }): PromiseLike<UserRelationRow | null>;
+}
+
+export interface PairInteractionDb extends PairOppositionDb {
+  readonly pairInteractionDay: {
+    update(args: {
+      where: { userLowId_userHighId_day: PairKey };
+      data: Record<string, { increment: number }>;
+    }): PromiseLike<unknown>;
+    create(args: { data: PairKey & { expiresAt: Date } & Record<string, unknown> }): PromiseLike<unknown>;
   };
 }
 
@@ -83,8 +82,8 @@ const isKnownNature = (nature: unknown): nature is PairInteractionNature =>
  * non plus). Le lien n'est lu que si un `false` est stocké. Une lecture en
  * échec jette : `notePairInteraction` avale, rien n'est compté.
  */
-async function optedOutWithoutChosenLink(
-  db: PairInteractionDb,
+export async function optedOutWithoutChosenLink(
+  db: PairOppositionDb,
   pair: { readonly userLowId: string; readonly userHighId: string },
 ): Promise<boolean> {
   const documents = await db.userPreferences.findMany({
@@ -99,7 +98,7 @@ async function optedOutWithoutChosenLink(
       (document.privacy as Record<string, unknown>).autoAcquaintance === false,
   );
   if (!refused) return false;
-  return !isChosenLink(await db.userRelation.findUnique({ where: { userLowId_userHighId: pair } }));
+  return !(await lienChoisi(db, pair));
 }
 
 export async function recordPairInteraction(

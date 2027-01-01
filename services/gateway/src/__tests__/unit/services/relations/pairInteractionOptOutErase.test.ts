@@ -70,11 +70,13 @@ function world(params: {
   readonly myBirthDate?: Date;
   readonly days?: readonly Record<string, unknown>[];
   readonly relations?: readonly Record<string, unknown>[];
+  readonly friendRequests?: readonly Record<string, unknown>[];
 } = {}) {
   const store = pairInteractionStore({
     users: [user(ME, params.myBirthDate ?? ADULT), user(NO_LINK), user(FRIEND), user(AUTO_PEER), user(EXPLICIT_PEER), user(UNILATERAL_PEER)],
     days: params.days as never,
     relations: params.relations as never,
+    friendRequests: params.friendRequests as never,
   });
   const table: Record<string, Record<string, unknown>> = {};
   (store.prisma as unknown as { userPreferences: unknown }).userPreferences = {
@@ -158,6 +160,31 @@ describe('opposition à l’écriture : effacement des compteurs sans lien chois
     expect(store.days()).toHaveLength(1);
     expect(store.days()[0]).toMatchObject({ userLowId: ME, userHighId: NO_LINK, day: new Date('2026-11-02T00:00:00Z'), byLowMessage: 1 });
     expect(store.days()[0].byHighMessage).toBeUndefined();
+  });
+
+  it('une amitié acceptée sans ligne de lien garde ses compteurs', async () => {
+    const { store, setPrivacy, revisit } = world({
+      days: [dayRow('dd0000000000000000000001', ME, FRIEND, '2026-11-01', { byLowMessage: 3 })],
+      friendRequests: [{ id: 'fa0000000000000000000001', senderId: ME, receiverId: FRIEND, status: 'accepted', respondedAt: NOW, updatedAt: NOW }],
+    });
+
+    setPrivacy(ME, false);
+    await revisit(ME);
+
+    expect(store.days()).toHaveLength(1);
+  });
+
+  it('un effacement en panne n’empêche pas le retrait de la Connaissance automatique', async () => {
+    const { store, setPrivacy, revisit } = world({
+      days: [dayRow('dd0000000000000000000001', ME, AUTO_PEER, '2026-11-01', { byLowMessage: 3 })],
+      relations: [link('aa0000000000000000000001', ME, AUTO_PEER, 'ACQUAINTANCE', 'ACQUAINTANCE', 'auto-acquaintance', autoPassages(ME, AUTO_PEER))],
+    });
+    (store.prisma as unknown as { pairInteractionDay: { deleteMany: () => Promise<never> } }).pairInteractionDay.deleteMany = async () => { throw new Error('mongo'); };
+
+    setPrivacy(ME, false);
+    await revisit(ME);
+
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
   });
 
   it('mineur déclaré sans choix : rien n’est effacé', async () => {

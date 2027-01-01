@@ -211,6 +211,24 @@ describe('recordPairInteraction — opposition à la Connaissance automatique (#
     expect(store.days()[0]).toMatchObject({ userLowId: LOW, userHighId: HIGH, byLowMessage: 1 });
   });
 
+  it('false avec une amitié acceptée que le rattrapage n’a pas encore gravée en ligne : un lien choisi, le comptage continue', async () => {
+    const store = pairInteractionStore({
+      preferences: [pref(LOW, false)],
+      friendRequests: [{ id: 'fa0000000000000000000001', senderId: HIGH, receiverId: LOW, status: 'accepted', respondedAt: NOW, updatedAt: NOW }],
+    });
+
+    expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('recorded');
+  });
+
+  it('false avec une demande seulement en attente : aucun lien choisi, ignored', async () => {
+    const store = pairInteractionStore({
+      preferences: [pref(LOW, false)],
+      friendRequests: [{ id: 'fa0000000000000000000001', senderId: HIGH, receiverId: LOW, status: 'pending', respondedAt: null, updatedAt: NOW }],
+    });
+
+    expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('ignored');
+  });
+
   it('false avec une Connaissance explicite (demande acceptée) : le comptage continue', async () => {
     const store = pairInteractionStore({
       preferences: [pref(LOW, false)],
