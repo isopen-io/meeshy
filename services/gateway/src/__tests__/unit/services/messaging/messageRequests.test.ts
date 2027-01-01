@@ -5,7 +5,7 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { FOUNDING_MEMBER_PERMISSIONS } from '../../../../services/participantRights';
 import {
@@ -19,6 +19,7 @@ import {
   servedMessageRequest,
   decideOpenings,
 } from '../../../../services/messaging/messageRequests';
+import { loadReaderSeats, resolveReaderStandings } from '../../../../routes/conversations/utils/list-row-reader';
 import { noteMessageInteractions } from '../../../../services/relations/messageInteractions';
 import { cacheParticipant, getCachedParticipant } from '../../../../utils/participant-lookup-cache';
 import { ADULT_BIRTH, MINOR_BIRTH, messagingWorld, type CircleLink, type Row } from '../../../helpers/messaging-circle-world';
@@ -317,11 +318,12 @@ describe('acceptMessageRequest — accepter fait passer l\'expéditeur au moins 
 
 describe('answerMessageRequest — dans un GROUPE, une réponse ne débloque rien (RG-22)', () => {
   const GROUPE = '6200000000000000000000d2';
-  const groupe = () => {
+  const groupe = (recipient: string = BOB) => {
+    const recipientParticipantId = recipient === MINEUR ? 'g-mineur' : 'g-bob';
     const world = monde({
       participants: [
         { id: 'g-alice', conversationId: GROUPE, userId: ALICE, role: 'admin', isActive: true, permissions: { canSendImages: false } },
-        { id: 'g-bob', conversationId: GROUPE, userId: BOB, role: 'member', isActive: true, messageRequestAt: new Date('2026-11-01T08:00:00.000Z'), messageRequestRisk: 10, messageRequestFromId: ALICE },
+        { id: recipientParticipantId, conversationId: GROUPE, userId: recipient, role: 'member', isActive: true, messageRequestAt: new Date('2026-11-01T08:00:00.000Z'), messageRequestRisk: 10, messageRequestFromId: ALICE },
       ],
     });
     world.conversation.rows.push({ id: GROUPE, type: 'group' });
@@ -340,6 +342,72 @@ describe('answerMessageRequest — dans un GROUPE, une réponse ne débloque rie
     const world = groupe();
     await answerMessageRequest(db(world), { conversationId: GROUPE, userId: BOB, now: NOW });
     await expect(answerMessageRequest(db(world), { conversationId: GROUPE, userId: BOB, now: NOW })).resolves.toEqual({ answered: false, requesterParticipantId: null });
+  });
+
+  it.each<[string, string]>([
+    ['un majeur', BOB],
+    ['un mineur déclaré', MINEUR],
+  ])('après une réponse en groupe, %s : la ligne répondue sert answered: true, mediaBlurred: true, et « Accepter » reste la sortie (#14681, #14532)', async (_label, recipient) => {
+    const world = groupe(recipient);
+    await expect(answerMessageRequest(db(world), { conversationId: GROUPE, userId: recipient, now: NOW })).resolves.toEqual({ answered: true, requesterParticipantId: null });
+
+    const recipientRow = world.participant.rows.find((p) => p.userId === recipient);
+    expect(recipientRow).toMatchObject({ messageRequestAt: null, messageRequestRisk: null, messageRequestFromId: ALICE });
+    expect(servedMessageRequest({
+      messageRequestAt: recipientRow?.messageRequestAt as Date | null | undefined,
+      messageRequestRisk: recipientRow?.messageRequestRisk as number | null | undefined,
+      messageRequestFromId: recipientRow?.messageRequestFromId as string | null | undefined,
+    })).toEqual({ since: null, filtered: false, mediaBlurred: true, answered: true });
+    expect(world.participant.rows.find((p) => p.id === 'g-alice')?.permissions).toEqual({ canSendImages: false });
+    expect(world.relations.relations().some((r) => [r.userLowId, r.userHighId].includes(recipient))).toBe(false);
+
+    await expect(acceptMessageRequest(db(world), { conversationId: GROUPE, userId: recipient, now: NOW })).resolves.toEqual({ kind: 'accepted', requesterId: ALICE, requesterParticipantId: null, levelRaised: true });
+    const acceptedRow = world.participant.rows.find((p) => p.userId === recipient);
+    expect(acceptedRow).toMatchObject({ messageRequestAt: null, messageRequestRisk: null, messageRequestFromId: null });
+    expect(servedMessageRequest({
+      messageRequestAt: acceptedRow?.messageRequestAt as Date | null | undefined,
+      messageRequestRisk: acceptedRow?.messageRequestRisk as number | null | undefined,
+      messageRequestFromId: acceptedRow?.messageRequestFromId as string | null | undefined,
+    })).toBeNull();
+    expect(world.participant.rows.find((p) => p.id === 'g-alice')?.permissions).toEqual({ canSendImages: false });
+    expect(world.relations.relations()).toEqual(expect.arrayContaining([expect.objectContaining({ grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE' })]));
+  });
+});
+
+describe('resolveReaderStandings — groupe de plus de cinq, lecteur hors des cinq premiers (#14681)', () => {
+  const GROUPE = '6200000000000000000000d2';
+
+  it.each<[string, string]>([
+    ['un majeur', BOB],
+    ['un mineur déclaré', MINEUR],
+  ])('après une réponse en groupe, %s : la ligne du lecteur, lue hors des cinq premiers, sert answered: true, mediaBlurred: true', async (_label, recipient) => {
+    const seat = {
+      id: 'g-lecteur',
+      conversationId: GROUPE,
+      userId: recipient,
+      role: 'member',
+      joinedAt: new Date('2026-01-01T00:00:00.000Z'),
+      leftAt: null,
+      bannedAt: null,
+      historyVisibleFrom: null,
+      shareLinkId: null,
+      permissions: { canViewHistory: true },
+      anonymousSession: null,
+      user: { role: 'USER' },
+      messageRequestAt: null,
+      messageRequestRisk: null,
+      messageRequestFromId: ALICE,
+    };
+    const findMany = jest.fn(async (args: { where?: { userId?: string } }) => (args?.where?.userId === recipient ? [seat] : []));
+    const prisma = {
+      participant: { findMany },
+      conversationShareLink: { findMany: async () => [] },
+    };
+    const reader = { authContext: { type: 'registered' }, viewerId: recipient, roleIn: new Map() } as never;
+    const seats = await loadReaderSeats(prisma as never, [GROUPE], reader);
+    const rows = [{ id: GROUPE, participants: Array.from({ length: 5 }, (_, index) => ({ id: `g-autre-${index}`, userId: `autre-${index}` })) }] as never;
+    expect(resolveReaderStandings(rows, seats, reader).get(GROUPE)?.request).toEqual({ since: null, filtered: false, mediaBlurred: true, answered: true });
+    expect(findMany.mock.calls[0]?.[0]?.select).toMatchObject({ messageRequestAt: true, messageRequestRisk: true, messageRequestFromId: true });
   });
 });
 

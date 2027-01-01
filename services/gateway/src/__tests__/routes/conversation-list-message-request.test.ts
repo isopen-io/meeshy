@@ -26,6 +26,10 @@ const USER_ID = '507f1f77bcf86cd799439001';
 const CONV_ID = '507f1f77bcf86cd799439101';
 const PARTICIPANT_ID = '507f1f77bcf86cd799439201';
 const OTHER_ID = '507f1f77bcf86cd799439002';
+const ADULT_VIEWER_ID = '507f1f77bcf86cd799439003';
+const MINOR_VIEWER_ID = '507f1f77bcf86cd799439004';
+const ADULT_BIRTH = new Date('1990-01-01T00:00:00.000Z');
+const MINOR_BIRTH = new Date('2011-06-01T00:00:00.000Z');
 
 jest.mock('../../utils/logger-enhanced', () => ({
   enhancedLogger: {
@@ -51,7 +55,7 @@ jest.mock('../../services/ConversationBridgeService', () => ({
   })),
 }));
 
-function makeConversation(overrides: Record<string, unknown> = {}) {
+function makeConversation(overrides: Record<string, unknown> = {}, viewerId: string = USER_ID, birthDate: Date | null = null) {
   return {
     id: CONV_ID,
     title: 'Groupe',
@@ -74,7 +78,8 @@ function makeConversation(overrides: Record<string, unknown> = {}) {
       {
         id: PARTICIPANT_ID,
         conversationId: CONV_ID,
-        userId: USER_ID,
+        userId: viewerId,
+        birthDate,
         type: 'user',
         displayName: 'Moi',
         avatar: null,
@@ -85,7 +90,7 @@ function makeConversation(overrides: Record<string, unknown> = {}) {
         isActive: true,
         isOnline: true,
         lastActiveAt: null,
-        user: { id: USER_ID, username: 'moi', displayName: 'Moi', firstName: null, lastName: null, isOnline: true, lastActiveAt: null },
+        user: { id: viewerId, username: 'moi', displayName: 'Moi', firstName: null, lastName: null, isOnline: true, lastActiveAt: null },
       },
     ],
     userPreferences: [],
@@ -112,15 +117,15 @@ function makePrisma(conversations: any[]): any {
   };
 }
 
-async function buildApp(prisma: PrismaClient): Promise<FastifyInstance> {
+async function buildApp(prisma: PrismaClient, viewerId: string = USER_ID): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   const optionalAuth = async (request: FastifyRequest, _reply: FastifyReply): Promise<void> => {
     (request as unknown as Record<string, unknown>).authContext = {
       type: 'registered',
       isAuthenticated: true,
       isAnonymous: false,
-      userId: USER_ID,
-      registeredUser: { id: USER_ID },
+      userId: viewerId,
+      registeredUser: { id: viewerId },
       hasFullAccess: true,
     };
   };
@@ -154,6 +159,68 @@ describe('GET /conversations — la boîte de demandes (#14107)', () => {
     const app = await buildApp(makePrisma([{ ...base, participants: [viewerRow] }]));
     const res = await app.inject({ method: 'GET', url: '/conversations', headers: { authorization: 'Bearer x' } });
     expect(res.json().data[0].messageRequest).toEqual({ since: null, filtered: false, mediaBlurred: true, answered: true });
+    await app.close();
+  });
+
+  it.each<[string, string, Date]>([
+    ['un majeur', ADULT_VIEWER_ID, ADULT_BIRTH],
+    ['un mineur déclaré', MINOR_VIEWER_ID, MINOR_BIRTH],
+  ])('en GROUPE, après une réponse, %s : le fil sert la même charge answered: true, mediaBlurred: true (#14681, #14532)', async (_label, viewerId, birthDate) => {
+    const base = makeConversation({ type: 'group' }, viewerId, birthDate);
+    const viewerRow = { ...base.participants[0], messageRequestAt: null, messageRequestRisk: null, messageRequestFromId: OTHER_ID };
+    const app = await buildApp(makePrisma([{ ...base, participants: [viewerRow] }]), viewerId);
+    const res = await app.inject({ method: 'GET', url: '/conversations', headers: { authorization: 'Bearer x' } });
+    expect(res.statusCode).toBe(200);
+    const row = res.json().data[0];
+    expect(row.messageRequest).toEqual({ since: null, filtered: false, mediaBlurred: true, answered: true });
+    expect(JSON.stringify(row.participants ?? row.members ?? [])).not.toContain('messageRequest');
+    await app.close();
+  });
+
+  it.each<[string, string, Date]>([
+    ['un majeur', ADULT_VIEWER_ID, ADULT_BIRTH],
+    ['un mineur déclaré', MINOR_VIEWER_ID, MINOR_BIRTH],
+  ])('en GROUPE de six, lecteur SIXIÈME (hors des cinq premiers servis), après une réponse, %s : le fil sert la même charge answered: true, mediaBlurred: true (#14681, #14532)', async (_label, viewerId, birthDate) => {
+    const base = makeConversation({ type: 'group', _count: { participants: 6 } }, viewerId, birthDate);
+    const others = Array.from({ length: 5 }, (_, index) => ({
+      ...base.participants[0],
+      id: `507f1f77bcf86cd799439${String(210 + index)}`,
+      userId: `507f1f77bcf86cd799439${String(110 + index)}`,
+      role: 'member',
+      user: { ...base.participants[0].user, id: `507f1f77bcf86cd799439${String(110 + index)}`, username: `autre${index}` },
+    }));
+    const prisma = makePrisma([{ ...base, participants: others }]);
+    // La ligne du lecteur, lue par le repli hors des cinq premiers : répondue
+    // (date et score effacés, provenance conservée).
+    prisma.participant.findMany = jest.fn(async (args: any) =>
+      args?.where?.userId === viewerId
+        ? [{
+            id: '507f1f77bcf86cd7994396aa',
+            conversationId: CONV_ID,
+            userId: viewerId,
+            role: 'member',
+            joinedAt: new Date('2026-01-01T00:00:00Z'),
+            leftAt: null,
+            bannedAt: null,
+            historyVisibleFrom: null,
+            shareLinkId: null,
+            permissions: { canViewHistory: true },
+            anonymousSession: null,
+            user: { role: 'USER' },
+            messageRequestAt: null,
+            messageRequestRisk: null,
+            messageRequestFromId: OTHER_ID,
+          }]
+        : [],
+    );
+    const app = await buildApp(prisma, viewerId);
+    const res = await app.inject({ method: 'GET', url: '/conversations', headers: { authorization: 'Bearer x' } });
+    expect(res.statusCode).toBe(200);
+    const row = res.json().data[0];
+    expect(row.messageRequest).toEqual({ since: null, filtered: false, mediaBlurred: true, answered: true });
+    expect(JSON.stringify(row.participants ?? row.members ?? [])).not.toContain('messageRequest');
+    const seatCall = prisma.participant.findMany.mock.calls.find(([args]: any[]) => args?.where?.userId === viewerId);
+    expect(seatCall?.[0].select).toMatchObject({ messageRequestAt: true, messageRequestRisk: true, messageRequestFromId: true });
     await app.close();
   });
 
