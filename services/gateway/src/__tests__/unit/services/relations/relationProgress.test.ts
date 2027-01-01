@@ -4,8 +4,9 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect } from '@jest/globals';
-import { loadRelationProgress } from '../../../../services/relations/relationProgress';
+import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { loadProgressByPartner, loadRelationProgress } from '../../../../services/relations/relationProgress';
+import { RELATION_THRESHOLDS } from '@meeshy/shared/utils/relation-levels';
 import { pairInteractionStore } from '../../../helpers/pair-interaction-store';
 
 const LOW = '5f0000000000000000000001';
@@ -80,5 +81,70 @@ describe('loadRelationProgress', () => {
     });
 
     expect(progress.series.activeWeeks).toBe(0);
+  });
+});
+
+describe('loadRelationProgress — l’interrupteur serveur (#14680)', () => {
+  const ENV_KEY = 'AUTO_ACQUAINTANCE_ENABLED';
+  let saved: string | undefined;
+
+  const qualifyingToday = {
+    id: 'dd-qualifying-today',
+    userLowId: LOW,
+    userHighId: HIGH,
+    day: new Date(Date.UTC(2026, 9, 31)),
+    byLowMessage: 4, byLowReaction: 2, byLowPostView: 2, byLowAudio: 2,
+    byHighMessage: 4, byHighReaction: 2, byHighPostView: 2, byHighAudio: 2,
+  };
+  const REQUIRED = ['message', 'reaction', 'postView', 'audio'] as const;
+  const NOT_REACHED = {
+    met: false,
+    missing: [...REQUIRED],
+    low: { total: 0, missing: [...REQUIRED] },
+    high: { total: 0, missing: [...REQUIRED] },
+  };
+
+  beforeEach(() => {
+    saved = process.env[ENV_KEY];
+    delete process.env[ENV_KEY];
+  });
+
+  afterEach(() => {
+    if (saved === undefined) delete process.env[ENV_KEY];
+    else process.env[ENV_KEY] = saved;
+  });
+
+  it('éteint : la Connaissance est servie non atteinte, à forme inchangée et sans détail de seuils, la série intacte', async () => {
+    const store = pairInteractionStore({ days: [...weeks(4), qualifyingToday] });
+
+    const progress = await loadRelationProgress(store.prisma, {
+      userA: LOW, userB: HIGH, level: 'FRIEND', levelSince: null, now: NOW, thresholds: RELATION_THRESHOLDS,
+    });
+
+    expect(progress.acquaintance).toEqual(NOT_REACHED);
+    expect(progress.series).toMatchObject({ activeWeeks: 4, needed: 4, eligibleFor: 'CLOSE' });
+  });
+
+  it('éteint : le progrès par partenaire sert la même Connaissance non atteinte', async () => {
+    const store = pairInteractionStore({ days: [qualifyingToday] });
+
+    const byPartner = await loadProgressByPartner(store.prisma, {
+      userId: LOW, targets: [{ otherId: HIGH, level: 'FRIEND', levelSince: null }], now: NOW, thresholds: RELATION_THRESHOLDS,
+    });
+
+    expect(byPartner.get(HIGH)?.acquaintance).toEqual(NOT_REACHED);
+  });
+
+  it('rallumé : le calcul de la Connaissance est inchangé', async () => {
+    process.env[ENV_KEY] = 'true';
+    const store = pairInteractionStore({ days: [qualifyingToday] });
+
+    const progress = await loadRelationProgress(store.prisma, {
+      userA: LOW, userB: HIGH, level: 'FRIEND', levelSince: null, now: NOW, thresholds: RELATION_THRESHOLDS,
+    });
+
+    expect(progress.acquaintance).toMatchObject({ met: true, missing: [] });
+    expect(progress.acquaintance.low.total).toBe(10);
+    expect(progress.acquaintance.high.total).toBe(10);
   });
 });

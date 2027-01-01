@@ -3,7 +3,7 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
 import { runRelationCatchUp } from '../../../../services/relations/relationCatchUp';
 import { pairInteractionStore } from '../../../helpers/pair-interaction-store';
 
@@ -128,5 +128,79 @@ describe('runRelationCatchUp — toutes les paires actives de la semaine glissan
 
     expect(report).toMatchObject({ pairs: 1, skipped: 1, created: 0, raised: 0 });
     expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
+  });
+});
+
+describe('runRelationCatchUp — l’interrupteur serveur (#14680)', () => {
+  const ENV_KEY = 'AUTO_ACQUAINTANCE_ENABLED';
+  let saved: string | undefined;
+
+  beforeEach(() => {
+    saved = process.env[ENV_KEY];
+    delete process.env[ENV_KEY];
+  });
+
+  afterEach(() => {
+    if (saved === undefined) delete process.env[ENV_KEY];
+    else process.env[ENV_KEY] = saved;
+  });
+
+  it('éteint par défaut : le rattrapage ne crée rien, sans notification, mais conserve les lignes de paires', async () => {
+    const notices: string[] = [];
+    const store = pairInteractionStore({ days: [qualifyingRow(A, B), qualifyingRow(C, D)], users });
+
+    const report = await runRelationCatchUp({
+      prisma: store.prisma,
+      now: () => NOW,
+      notify: async (n: { recipientId: string }) => {
+        notices.push(n.recipientId);
+      },
+    });
+
+    expect(report).toMatchObject({ pairs: 2, created: 0, raised: 0, cancelled: 0 });
+    expect(store.relations()).toHaveLength(0);
+    expect(notices).toHaveLength(0);
+    expect(store.days()).toHaveLength(2);
+  });
+
+  it('éteint, un lien automatique préexistant est conservé et aucune nouvelle paire ne naît', async () => {
+    const auto = {
+      id: 'aa0000000000000000000099', userLowId: A, userHighId: B, grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE',
+      levelSince: new Date('2026-10-20T00:00:00Z'), origin: 'auto-acquaintance', transitions: [],
+    };
+    const store = pairInteractionStore({ days: [qualifyingRow(A, B), qualifyingRow(C, D)], users, relations: [auto] });
+
+    const report = await runRelationCatchUp({ prisma: store.prisma, now: () => NOW });
+
+    expect(report).toMatchObject({ pairs: 2, created: 0 });
+    expect(store.relations()).toHaveLength(1);
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE' });
+  });
+
+  it('éteint, un blocage retire toujours un lien automatique préexistant', async () => {
+    const auto = {
+      id: 'aa0000000000000000000099', userLowId: A, userHighId: B, grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE',
+      levelSince: new Date('2026-10-20T00:00:00Z'), origin: 'auto-acquaintance', transitions: [],
+    };
+    const store = pairInteractionStore({
+      days: [qualifyingRow(A, B)],
+      users: users.map((u) => (u.id === A ? { ...u, blockedUserIds: [B] } : u)),
+      relations: [auto],
+    });
+
+    const report = await runRelationCatchUp({ prisma: store.prisma, now: () => NOW });
+
+    expect(report.cancelled).toBe(1);
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
+  });
+
+  it('rallumé : le rattrapage crée à nouveau les paires qualifiées', async () => {
+    process.env[ENV_KEY] = 'true';
+    const store = pairInteractionStore({ days: [qualifyingRow(A, B), qualifyingRow(C, D)], users });
+
+    const report = await runRelationCatchUp({ prisma: store.prisma, now: () => NOW });
+
+    expect(report).toMatchObject({ pairs: 2, created: 2 });
+    expect(store.relations()).toHaveLength(2);
   });
 });

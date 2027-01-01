@@ -5,7 +5,7 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect, jest } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import {
   evaluateAutoAcquaintance,
   type AcquaintanceNotice,
@@ -413,5 +413,138 @@ describe('evaluateAutoAcquaintance — elle monte, elle ne baisse jamais', () =>
 
     expect(await evaluate()).toBe('created');
     expect(store.relations()).toHaveLength(1);
+  });
+});
+
+describe('evaluateAutoAcquaintance — l’interrupteur serveur (#14680)', () => {
+  const ENV_KEY = 'AUTO_ACQUAINTANCE_ENABLED';
+  let saved: string | undefined;
+
+  const setSwitch = (value?: string): void => {
+    if (value === undefined) delete process.env[ENV_KEY];
+    else process.env[ENV_KEY] = value;
+  };
+
+  beforeEach(() => {
+    saved = process.env[ENV_KEY];
+    setSwitch(undefined);
+  });
+
+  afterEach(() => {
+    if (saved === undefined) delete process.env[ENV_KEY];
+    else process.env[ENV_KEY] = saved;
+  });
+
+  it('éteint par défaut (variable absente) : une paire qualifiée ne devient jamais Connaissance, sans notification', async () => {
+    const { store, notify, evaluate } = setup();
+
+    expect(await evaluate()).toBe('disabled');
+    expect(store.relations()).toHaveLength(0);
+    expect(notify).not.toHaveBeenCalled();
+    expect(store.days()).toHaveLength(1);
+  });
+
+  it('éteint explicitement (`false`) : même résultat, le comptage de la paire est conservé', async () => {
+    setSwitch('false');
+    const { store, notify, evaluate } = setup();
+
+    expect(await evaluate()).toBe('disabled');
+    expect(store.relations()).toHaveLength(0);
+    expect(notify).not.toHaveBeenCalled();
+    expect(store.days()).toHaveLength(1);
+  });
+
+  it('rallumé (`true`) : la même paire qualifiée crée le lien et prévient les deux', async () => {
+    setSwitch('true');
+    const { store, notices, evaluate } = setup();
+
+    expect(await evaluate()).toBe('created');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE', origin: 'auto-acquaintance' });
+    expect(notices).toHaveLength(2);
+  });
+
+  it('rallumé après une passe éteinte : la paire déjà qualifiée crée le lien, sans purge ni réinitialisation', async () => {
+    const { store, evaluate } = setup();
+
+    expect(await evaluate()).toBe('disabled');
+    expect(store.relations()).toHaveLength(0);
+
+    setSwitch('true');
+    expect(await evaluate()).toBe('created');
+    expect(store.relations()).toHaveLength(1);
+    expect(store.days()).toHaveLength(1);
+  });
+
+  it('éteint, un lien automatique préexistant n’est ni retiré ni défait', async () => {
+    const { store, notify, evaluate } = setup({ relations: [autoRow()] });
+    const before = store.relations();
+
+    expect(await evaluate()).toBe('disabled');
+    expect(store.relations()).toEqual(before);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('éteint, il ne relève pas non plus un côté sous ACQUAINTANCE', async () => {
+    const mixed = {
+      id: 'aa0000000000000000000099', userLowId: LOW, userHighId: HIGH, grantedByLow: 'CLOSE', grantedByHigh: 'PUBLIC',
+      levelSince: new Date('2026-10-20T00:00:00Z'), origin: 'request', transitions: [],
+    };
+    const { store, notify, evaluate } = setup({ relations: [mixed] });
+
+    expect(await evaluate()).toBe('disabled');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'CLOSE', grantedByHigh: 'PUBLIC' });
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('éteint, il n’émet aucun événement de niveau', async () => {
+    const { store } = setup();
+    const emissions: Array<{ room: string; event: string }> = [];
+    const io = {
+      to: (room: string) => ({
+        emit: (event: string) => {
+          emissions.push({ room, event });
+          return true;
+        },
+      }),
+    } as never;
+    const notify = jest.fn(async () => undefined);
+
+    const outcome = await evaluateAutoAcquaintance(
+      { prisma: store.prisma, io, notify, now: () => NOW },
+      { userA: HIGH, userB: LOW },
+    );
+
+    expect(outcome).toBe('disabled');
+    expect(emissions).toEqual([]);
+    expect(notify).not.toHaveBeenCalled();
+    expect(store.relations()).toHaveLength(0);
+  });
+
+  it('éteint, un blocage retire toujours un lien automatique préexistant (les gardes amont restent inchangées)', async () => {
+    const { store, notify, evaluate } = setup({
+      relations: [autoRow()],
+      users: [user(LOW, { blockedUserIds: [HIGH] }), user(HIGH)],
+    });
+
+    expect(await evaluate()).toBe('cancelled');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('éteint, un âge séparé retire toujours un lien automatique préexistant', async () => {
+    const { store, evaluate } = setup({
+      relations: [autoRow()],
+      users: [user(LOW, { birthDate: MINOR }), user(HIGH)],
+    });
+
+    expect(await evaluate()).toBe('cancelled');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
+  });
+
+  it('éteint, un refus explicite retire toujours un lien automatique préexistant', async () => {
+    const { store, evaluate } = setup({ relations: [autoRow()], preferences: [choice(LOW, false)] });
+
+    expect(await evaluate()).toBe('cancelled');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
   });
 });
