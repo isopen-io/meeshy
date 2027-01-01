@@ -109,7 +109,7 @@ describe('resolveRelationAccess — la matrice niveau -> feature', () => {
     ['dm.readReceipts', 'ACQUAINTANCE'],
     ['dm.typing', 'ACQUAINTANCE'],
     ['presence.dnd', 'ACQUAINTANCE'],
-    ['call.ring', 'PUBLIC'],
+    ['call.ring', 'FRIEND'],
     ['views.identity', 'COMMUNITY'],
     ['audience.acquaintances', 'ACQUAINTANCE'],
     ['audience.close', 'CLOSE'],
@@ -371,8 +371,11 @@ describe('resolveRelationAccess — le bouclier des mineurs (RG-21)', () => {
     expect(access({ ...both('CLOSE'), feature: 'call.ring', targetMinor: 'minor' }).allowed).toBe(true);
     expect(access({ ...both('FRIEND'), feature: 'call.ring', targetMinor: 'minor' }).allowed).toBe(true);
     expect(access({ ...both('ACQUAINTANCE'), feature: 'call.ring', targetMinor: 'minor' })).toMatchObject({ allowed: false, reason: 'level' });
-    expect(access({ feature: 'call.ring', viewerMinor: 'minor', targetMinor: 'minor' }).allowed).toBe(true);
-    expect(access({ feature: 'call.ring' }).allowed).toBe(true);
+    // La règle générale Ami+ s'applique aussi mineur vers mineur : le bouclier
+    // ne relève que l'adulte vers le mineur, il ne dispense pas du seuil.
+    expect(access({ ...both('FRIEND'), feature: 'call.ring', viewerMinor: 'minor', targetMinor: 'minor' }).allowed).toBe(true);
+    expect(access({ feature: 'call.ring', viewerMinor: 'minor', targetMinor: 'minor' }).allowed).toBe(false);
+    expect(access({ feature: 'call.ring' }).allowed).toBe(false);
   });
 
   it('le bouclier ne relève que les features qu\'il nomme', () => {

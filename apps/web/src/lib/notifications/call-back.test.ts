@@ -42,6 +42,15 @@ describe('rappeler depuis une notification d’appel manqué', () => {
     });
   });
 
+  test('une demande d’appel (call_request) rappelle, avec la session encore joignable (#14687)', () => {
+    const request = served({ type: 'call_request', content: '📞 Ada souhaite t’appeler' });
+    expect(notificationCallBack(request)).toMatchObject({
+      conversationId: 'c-ada',
+      media: 'video',
+      callSessionId: 'call-1',
+    });
+  });
+
   test('aucune autre notification ne rappelle ; sans conversation, rien', () => {
     expect(notificationCallBack(served({ type: 'new_message' }))).toBeNull();
     expect(notificationCallBack(served({ type: 'incoming_call' }))).toBeNull();

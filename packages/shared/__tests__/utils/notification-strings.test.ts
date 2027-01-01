@@ -68,6 +68,19 @@ describe('notificationString — interpolation', () => {
       { actor: 'Alice', emoji: '❤️' }))
       .toBe('Alice a réagi ❤️ à votre commentaire');
   });
+  it('localise call.request dans les huit langues du catalogue, audio comme vidéo (#14687)', () => {
+    const key = 'call.request' as (typeof NOTIFICATION_STRING_KEYS)[number];
+    expect(NOTIFICATION_STRING_KEYS).toContain(key);
+    for (const lang of NOTIFICATION_LANGUAGES) {
+      const audio = notificationString(lang, key, { callIcon: '📞', callType: 'audio' });
+      const video = notificationString(lang, key, { callIcon: '📹', callType: 'video' });
+      expect(audio.length).toBeGreaterThan(0);
+      expect(video.length).toBeGreaterThan(0);
+      expect(audio).toContain('📞');
+      expect(video).toContain('📹');
+      expect(audio).not.toBe(video);
+    }
+  });
   it('localise call.missed avec icône et type', () => {
     expect(notificationString('en', 'call.missed', { callIcon: '📞', callType: 'audio' }))
       .toBe('📞 Missed audio call');

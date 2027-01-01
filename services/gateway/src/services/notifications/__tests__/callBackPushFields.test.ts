@@ -25,6 +25,15 @@ describe('callBackPushFields', () => {
     ).resolves.toEqual({ callType: 'audio', isVideo: 'false', callBackLabel: 'Call back' });
   });
 
+  it('une demande d’appel (call_request) voyage comme un appel manqué : type et libellé « Rappeler » (#14687)', async () => {
+    await expect(
+      callBackPushFields({ type: 'call_request', metadata: { callType: 'video' }, language: language('fr').resolve }),
+    ).resolves.toEqual({ callType: 'video', isVideo: 'true', callBackLabel: 'Rappeler' });
+    await expect(
+      callBackPushFields({ type: 'call_request', metadata: {}, language: language('en').resolve }),
+    ).resolves.toEqual({ callType: 'audio', isVideo: 'false', callBackLabel: 'Call back' });
+  });
+
   it('une autre notification ne porte aucune clé et ne résout aucune langue', async () => {
     const lang = language('fr');
     await expect(

@@ -1,8 +1,10 @@
 /**
- * #14108 (CAL-01/02, colonne « Règle mineurs ») — un majeur qui n'est pas Ami ne
- * fait pas sonner un mineur déclaré, même quand le mineur accepte les appels hors
- * contacts ; un Ami, si. Ce n'est pas un refus : l'appel ressemble à un appel sans
- * réponse, rien ne distingue un mineur (audit #14107, B2).
+ * #14108 (CAL-01/02, colonne « Règle mineurs ») et #14687 — un majeur qui
+ * n'est pas Ami ne fait pas sonner un mineur déclaré, même quand le mineur
+ * accepte les appels hors contacts ; un Ami, si. La Connaissance majeure ne
+ * reçoit pas non plus de demande : le bouclier reste silencieux. Ce n'est pas
+ * un refus distinct : l'appel ressemble à un appel sans réponse, rien ne
+ * distingue un mineur (audit #14107, B2).
  *
  * @jest-environment node
  */
@@ -26,6 +28,7 @@ function monde(): PrismaClient {
     links: [
       [MAJEUR, MINEUR_CONNU, 'ACQUAINTANCE'],
       [MAJEUR, MINEUR_AMI, 'FRIEND'],
+      [AUTRE_MINEUR, MINEUR_CONNU, 'FRIEND'],
     ],
     users: [
       { id: MAJEUR, birthDate: ADULT_BIRTH },
@@ -41,15 +44,19 @@ function monde(): PrismaClient {
   return { ...world.prisma, userPreferences } as unknown as PrismaClient;
 }
 
-describe('partitionRingableCallees — le bouclier des mineurs (#14108)', () => {
-  it('un majeur Connaissance ne fait pas sonner un mineur, sans refus ; un majeur Ami, si ; un adulte inconnu sonne comme avant', async () => {
+describe('partitionRingableCallees — le bouclier des mineurs (#14108, #14687)', () => {
+  it('un majeur Connaissance ne fait pas sonner ni demander un mineur ; un Ami, si ; un adulte inconnu ne reçoit rien', async () => {
     const partition = await partitionRingableCallees(monde(), { callerUserId: MAJEUR, calleeUserIds: [MINEUR_CONNU, MINEUR_AMI, ADULTE_INCONNU] });
-    expect(partition.refused).toEqual([]);
-    expect([...partition.ringable].sort()).toEqual([ADULTE_INCONNU, MINEUR_AMI].sort());
+    expect(partition.ringable).toEqual([MINEUR_AMI]);
+    expect(partition.requestable).toEqual([]);
+    expect([...partition.refused].sort()).toEqual([ADULTE_INCONNU, MINEUR_CONNU].sort());
   });
 
-  it('un mineur fait sonner un autre mineur', async () => {
-    const partition = await partitionRingableCallees(monde(), { callerUserId: AUTRE_MINEUR, calleeUserIds: [MINEUR_CONNU] });
-    expect(partition.refused).toEqual([]);
+  it('un mineur Ami fait sonner un autre mineur ; un mineur inconnu ne fait ni sonner ni demander', async () => {
+    const ami = await partitionRingableCallees(monde(), { callerUserId: AUTRE_MINEUR, calleeUserIds: [MINEUR_CONNU] });
+    expect(ami).toEqual({ ringable: [MINEUR_CONNU], requestable: [], refused: [] });
+
+    const inconnu = await partitionRingableCallees(monde(), { callerUserId: AUTRE_MINEUR, calleeUserIds: [ADULTE_INCONNU] });
+    expect(inconnu).toEqual({ ringable: [], requestable: [], refused: [ADULTE_INCONNU] });
   });
 });

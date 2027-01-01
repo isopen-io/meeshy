@@ -1,162 +1,166 @@
 /**
- * « Appels hors contacts » (#8073) — qui a le droit de faire SONNER qui.
- *
- * Réglage coupé : un non-contact ne fait plus sonner, un ami si. La garde est
- * fail-closed : une lecture qui échoue ne fait sonner personne de gardé.
+ * La sonnerie directe part d'Ami (#14687) : Ami et au-dessus sonnent, la
+ * Connaissance reçoit une demande, Public et Communauté ne reçoivent rien.
+ * La préférence `acceptCallsFromNonContacts` ne fait que restreindre en plus.
+ * La garde est fail-closed : une lecture qui échoue ne fait sonner ni ne
+ * demander à personne.
  *
  * @jest-environment node
  */
 
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
-import { CALL_ERROR_CODES } from '@meeshy/shared/types/video-call';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import {
   assertDirectCalleeReachable,
   partitionRingableCallees,
 } from '../callRingPolicy';
 import { clearPrivacyPreferencesCache } from '../../preferences/privacy-cache';
+import {
+  ADULT_BIRTH,
+  messagingWorld,
+  table,
+} from '../../../__tests__/helpers/messaging-circle-world';
 
 jest.mock('../../../utils/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
 
 const CALLER = '507f1f77bcf86cd799439001';
-const FRIEND = '507f1f77bcf86cd799439002';
-const STRANGER = '507f1f77bcf86cd799439003';
-const OPEN_DOOR = '507f1f77bcf86cd799439004';
-const SILENT = '507f1f77bcf86cd799439005';
+const AMI = '507f1f77bcf86cd799439002';
+const PROCHE = '507f1f77bcf86cd799439003';
+const CONNAISSANCE = '507f1f77bcf86cd799439004';
+const COMMUNAUTAIRE = '507f1f77bcf86cd799439005';
+const INCONNU = '507f1f77bcf86cd799439006';
 
-type PrivacyDoc = { userId: string; privacy: Record<string, unknown> };
-
-const fakePrisma = (opts: {
-  documents?: ReadonlyArray<PrivacyDoc>;
-  friendsOfCaller?: ReadonlyArray<string>;
-  members?: ReadonlyArray<string>;
-  failFriendship?: boolean;
-}) => {
-  const friendRequestFindMany = jest.fn(async () => {
-    if (opts.failFriendship) throw new Error('db down');
-    return (opts.friendsOfCaller ?? []).map((id) => ({ senderId: CALLER, receiverId: id }));
+/** `true` = porte ouverte (défaut), `false` = réglage coupé. */
+const monde = (prefs: Readonly<Record<string, boolean>> = {}): PrismaClient => {
+  clearPrivacyPreferencesCache();
+  const world = messagingWorld({
+    links: [
+      [CALLER, AMI, 'FRIEND'],
+      [CALLER, PROCHE, 'CLOSE'],
+      [CALLER, CONNAISSANCE, 'ACQUAINTANCE'],
+    ],
+    users: [CALLER, AMI, PROCHE, CONNAISSANCE, COMMUNAUTAIRE, INCONNU].map((id) => ({ id, birthDate: ADULT_BIRTH })),
+    communityMembers: [
+      { userId: CALLER, communityId: 'comm-1', leftAt: null },
+      { userId: COMMUNAUTAIRE, communityId: 'comm-1', leftAt: null },
+    ],
   });
-  return {
-    userPreferences: { findMany: jest.fn(async () => opts.documents ?? []) },
-    userPreference: { findMany: jest.fn(async () => []) },
-    userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
-    user: { findMany: jest.fn(async () => []) },
-    friendRequest: { findMany: friendRequestFindMany },
-    participant: {
-      findMany: jest.fn(async () => (opts.members ?? []).map((userId) => ({ userId }))),
-    },
-  };
+  const userPreferences = table(
+    [AMI, PROCHE, CONNAISSANCE, COMMUNAUTAIRE, INCONNU].map((userId) => ({
+      userId,
+      privacy: { acceptCallsFromNonContacts: prefs[userId] ?? true },
+    })),
+  );
+  return { ...world.prisma, userPreferences } as unknown as PrismaClient;
 };
 
-const refusing = (userId: string): PrivacyDoc => ({ userId, privacy: { acceptCallsFromNonContacts: false } });
-const allowing = (userId: string): PrivacyDoc => ({ userId, privacy: { acceptCallsFromNonContacts: true } });
-
-describe('partitionRingableCallees', () => {
+describe('partitionRingableCallees — la sonnerie part d’Ami (#14687)', () => {
   beforeEach(() => clearPrivacyPreferencesCache());
 
-  it("ne fait pas sonner un non-contact qui a coupé le réglage", async () => {
-    const prisma = fakePrisma({ documents: [refusing(STRANGER)] });
+  it('un Ami et un Proche sonnent, porte ouverte comme fermée', async () => {
+    const ouvert = await partitionRingableCallees(monde(), { callerUserId: CALLER, calleeUserIds: [AMI, PROCHE] });
+    expect(ouvert).toEqual({ ringable: [AMI, PROCHE], requestable: [], refused: [] });
 
-    const result = await partitionRingableCallees(prisma as never, {
+    const ferme = await partitionRingableCallees(monde({ [AMI]: false, [PROCHE]: false }), {
       callerUserId: CALLER,
-      calleeUserIds: [STRANGER],
+      calleeUserIds: [AMI, PROCHE],
     });
-
-    expect(result).toEqual({ ringable: [], refused: [STRANGER] });
+    expect(ferme).toEqual({ ringable: [AMI, PROCHE], requestable: [], refused: [] });
   });
 
-  it('fait sonner un ami accepté malgré le réglage coupé', async () => {
-    const prisma = fakePrisma({ documents: [refusing(FRIEND)], friendsOfCaller: [FRIEND] });
-
-    const result = await partitionRingableCallees(prisma as never, {
-      callerUserId: CALLER,
-      calleeUserIds: [FRIEND],
-    });
-
-    expect(result).toEqual({ ringable: [FRIEND], refused: [] });
+  it('une Connaissance à la porte ouverte ne sonne pas : elle est demandable', async () => {
+    const result = await partitionRingableCallees(monde(), { callerUserId: CALLER, calleeUserIds: [CONNAISSANCE] });
+    expect(result).toEqual({ ringable: [], requestable: [CONNAISSANCE], refused: [] });
   });
 
-  it('fait sonner tout le monde quand le réglage est ouvert, sans lire les amitiés', async () => {
-    const prisma = fakePrisma({ documents: [allowing(OPEN_DOOR)] });
-
-    const result = await partitionRingableCallees(prisma as never, {
+  it('une Connaissance à la porte fermée ne reçoit ni sonnerie ni demande', async () => {
+    const result = await partitionRingableCallees(monde({ [CONNAISSANCE]: false }), {
       callerUserId: CALLER,
-      calleeUserIds: [OPEN_DOOR],
+      calleeUserIds: [CONNAISSANCE],
     });
-
-    expect(result).toEqual({ ringable: [OPEN_DOOR], refused: [] });
-    expect(prisma.friendRequest.findMany).not.toHaveBeenCalled();
+    expect(result).toEqual({ ringable: [], requestable: [], refused: [CONNAISSANCE] });
   });
 
-  it("fait sonner un non-contact quand la préférence est absente — le défaut ouvre à tous", async () => {
-    const prisma = fakePrisma({ documents: [] });
-
-    const result = await partitionRingableCallees(prisma as never, {
+  it('Public et Communauté ne reçoivent rien, même à la porte ouverte', async () => {
+    const result = await partitionRingableCallees(monde(), {
       callerUserId: CALLER,
-      calleeUserIds: [SILENT],
+      calleeUserIds: [COMMUNAUTAIRE, INCONNU],
     });
-
-    expect(result).toEqual({ ringable: [SILENT], refused: [] });
+    expect(result).toEqual({ ringable: [], requestable: [], refused: [COMMUNAUTAIRE, INCONNU] });
   });
 
-  it("ignore l'ancienne clé allowCallsFromNonContacts : un false que personne n'a choisi ne ferme rien", async () => {
-    const prisma = fakePrisma({ documents: [{ userId: SILENT, privacy: { allowCallsFromNonContacts: false } }] });
-
-    const result = await partitionRingableCallees(prisma as never, {
+  it('un groupe est classé appelé par appelé : Ami sonne, Connaissance demande, les autres rien', async () => {
+    const result = await partitionRingableCallees(monde(), {
       callerUserId: CALLER,
-      calleeUserIds: [SILENT],
+      calleeUserIds: [CALLER, AMI, CONNAISSANCE, COMMUNAUTAIRE, INCONNU],
     });
-
-    expect(result).toEqual({ ringable: [SILENT], refused: [] });
+    expect(result).toEqual({
+      ringable: [AMI],
+      requestable: [CONNAISSANCE],
+      refused: [COMMUNAUTAIRE, INCONNU],
+    });
   });
 
-  it('partage un groupe : seuls les non-contacts gardés sont retirés', async () => {
-    const prisma = fakePrisma({
-      documents: [refusing(FRIEND), refusing(STRANGER), allowing(OPEN_DOOR)],
-      friendsOfCaller: [FRIEND],
-    });
-
-    const result = await partitionRingableCallees(prisma as never, {
+  it('une lecture en échec vide les trois seaux (fail-closed)', async () => {
+    const prisma = monde();
+    (prisma as unknown as { userPreferences: { findMany: jest.Mock } }).userPreferences.findMany = jest
+      .fn(async () => {
+        throw new Error('db down');
+      });
+    const result = await partitionRingableCallees(prisma, {
       callerUserId: CALLER,
-      calleeUserIds: [CALLER, FRIEND, STRANGER, OPEN_DOOR],
+      calleeUserIds: [AMI, CONNAISSANCE],
     });
-
-    expect(result).toEqual({ ringable: [FRIEND, OPEN_DOOR], refused: [STRANGER] });
-  });
-
-  it('refuse tous les gardés quand la lecture des amitiés échoue (fail-closed)', async () => {
-    const prisma = fakePrisma({
-      documents: [refusing(FRIEND), allowing(OPEN_DOOR)],
-      friendsOfCaller: [FRIEND],
-      failFriendship: true,
-    });
-
-    const result = await partitionRingableCallees(prisma as never, {
-      callerUserId: CALLER,
-      calleeUserIds: [FRIEND, OPEN_DOOR],
-    });
-
-    expect(result).toEqual({ ringable: [], refused: [FRIEND, OPEN_DOOR] });
+    expect(result).toEqual({ ringable: [], requestable: [], refused: [] });
   });
 });
 
-describe('assertDirectCalleeReachable', () => {
+describe('assertDirectCalleeReachable — plus de refus pour un non-Ami (#14687)', () => {
   beforeEach(() => clearPrivacyPreferencesCache());
 
-  it("rejette avec CALLEE_REFUSES_NON_CONTACTS quand l'interlocuteur refuse", async () => {
-    const prisma = fakePrisma({ documents: [refusing(STRANGER)], members: [CALLER, STRANGER] });
-
+  it('laisse passer un Public et une Connaissance : la session se crée, l’issue sera « sans réponse »', async () => {
+    const prisma = monde({ [INCONNU]: false, [CONNAISSANCE]: false });
+    const withMembers = {
+      ...prisma,
+      participant: {
+        findMany: jest.fn(async () => [
+          { userId: CALLER, messageRequestAt: null },
+          { userId: INCONNU, messageRequestAt: null },
+        ]),
+      },
+    } as unknown as PrismaClient;
     await expect(
-      assertDirectCalleeReachable(prisma as never, { conversationId: 'conv', callerUserId: CALLER }),
-    ).rejects.toThrow(`${CALL_ERROR_CODES.CALLEE_REFUSES_NON_CONTACTS}:`);
+      assertDirectCalleeReachable(withMembers, { conversationId: 'conv', callerUserId: CALLER }),
+    ).resolves.toBeUndefined();
+
+    const withConnaissance = {
+      ...prisma,
+      participant: {
+        findMany: jest.fn(async () => [
+          { userId: CALLER, messageRequestAt: null },
+          { userId: CONNAISSANCE, messageRequestAt: null },
+        ]),
+      },
+    } as unknown as PrismaClient;
+    await expect(
+      assertDirectCalleeReachable(withConnaissance, { conversationId: 'conv', callerUserId: CALLER }),
+    ).resolves.toBeUndefined();
   });
 
-  it('laisse passer un ami', async () => {
-    const prisma = fakePrisma({ documents: [refusing(FRIEND)], members: [CALLER, FRIEND], friendsOfCaller: [FRIEND] });
-
+  it('laisse passer un Ami, comme avant', async () => {
+    const prisma = {
+      ...monde({ [AMI]: false }),
+      participant: {
+        findMany: jest.fn(async () => [
+          { userId: CALLER, messageRequestAt: null },
+          { userId: AMI, messageRequestAt: null },
+        ]),
+      },
+    } as unknown as PrismaClient;
     await expect(
-      assertDirectCalleeReachable(prisma as never, { conversationId: 'conv', callerUserId: CALLER }),
+      assertDirectCalleeReachable(prisma, { conversationId: 'conv', callerUserId: CALLER }),
     ).resolves.toBeUndefined();
   });
 });
