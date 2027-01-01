@@ -61,6 +61,7 @@ private final class CuttingFileServer: URLProtocol, @unchecked Sendable {
             return Self.files[url] ?? File(body: Data(), status: 500)
         }
         let total = file.body.count
+        let alreadyThere = Self.filesWritten()
         let honoured = file.ignoresRange || (ifRange != nil && ifRange != file.etag) ? nil : range
         let start = honoured.flatMap { Int($0.dropFirst("bytes=".count).split(separator: "-").first ?? "") } ?? 0
         let status = file.status ?? (honoured == nil ? 200 : 206)
@@ -80,7 +81,7 @@ private final class CuttingFileServer: URLProtocol, @unchecked Sendable {
         if cut > 0 { client?.urlProtocol(self, didLoad: served.prefix(cut)) }
         guard !file.hangs else { return }
         Thread.detachNewThread { [self] in
-            waitUntilWritten(start + cut)
+            waitUntilWritten(start + cut, besides: alreadyThere)
             guard !stop.withLock({ isStopped }) else { return }
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
         }
@@ -90,21 +91,30 @@ private final class CuttingFileServer: URLProtocol, @unchecked Sendable {
     /// vient de lui remettre : le réseau ne tombe qu'une fois ceux-ci écrits.
     /// L'attente vit HORS du fil de `startLoading`, qui rend la main d'abord :
     /// bloqué, il peut retenir la remise des octets qu'elle guette (#26937).
-    private nonisolated func waitUntilWritten(_ count: Int) {
-        guard let folder = Self.lock.withLock({ Self.landing }) else { return }
+    /// Un fichier écrit AVANT cette requête ne compte pas : celui d'un téléchargement précédent,
+    /// assez gros, faisait tomber le réseau trop tôt, et les octets en route étaient perdus.
+    private nonisolated func waitUntilWritten(_ count: Int, besides alreadyThere: Set<Written>) {
+        guard Self.lock.withLock({ Self.landing }) != nil else { return }
         let deadline = Date().addingTimeInterval(30)
-        while Date() < deadline, !Self.holdsAFile(of: count, under: folder) {
+        while Date() < deadline, !Self.filesWritten().subtracting(alreadyThere).contains(where: { $0.size >= count }) {
             if stop.withLock({ isStopped }) { return }
             Thread.sleep(forTimeInterval: 0.001)
         }
     }
 
-    private nonisolated static func holdsAFile(of count: Int, under folder: URL) -> Bool {
+    private struct Written: Hashable {
+        let path: String
+        let size: Int
+        let modified: Date?
+    }
+
+    private nonisolated static func filesWritten() -> Set<Written> {
+        guard let folder = lock.withLock({ landing }) else { return [] }
         let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
-        return files.contains { file in
-            let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber
-            return !file.hasDirectoryPath && (size?.intValue ?? 0) >= count
-        }
+        return Set(files.filter { !$0.hasDirectoryPath }.compactMap { file in
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path) else { return nil }
+            return Written(path: file.path, size: (attributes[.size] as? NSNumber)?.intValue ?? 0, modified: attributes[.modificationDate] as? Date)
+        })
     }
 
     override nonisolated func stopLoading() { stop.withLock { isStopped = true } }

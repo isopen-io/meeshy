@@ -3,8 +3,9 @@ Meeshy 1.3.3: la rete cade, i tuoi download riprendono.
 • Download: una foto, un video, un messaggio vocale o un file interrotto riprende da dove si era fermato, anche settimane dopo, finché non svuoti la cache dell'app.
 • Documenti: quando ne apri uno, vedi a che punto è il download. Puoi annullarlo e poi riprenderlo.
 • Storie: reagisci alle storie che vedi con l'emoji che preferisci.
+• Pubblicazioni: un pulsante nel feed ritrova le bozze e gli invii in attesa, e mostra a che punto è ogni invio.
 • Risposte: la risposta a un messaggio vocale mostra ciò che dice quando è trascritto, e la risposta a un file ne mostra il nome.
-• My Kernel: un'aggiunta interrotta aspetta, cifrata, sul tuo dispositivo. Riprende quando riapri il Kernel con il tuo codice. Puoi conservarci anche le tue storie.
+• My Kernel: un'aggiunta interrotta aspetta, cifrata, sul tuo dispositivo. Riprende quando riapri il Kernel con il tuo codice. Puoi conservarci anche le tue storie. Un elemento conservato sul tuo dispositivo si apre senza un nuovo download, anche durante l'invio, e la sua miniatura ne mostra l'avanzamento.
 • Conversazioni protette da un codice: un nuovo messaggio si annuncia come «Conversazione protetta», senza nome né testo. Uscire dall'account non cancella più questi codici: conservali bene, un codice dimenticato non si recupera.
 • Suoni: un file audio pubblicato mantiene il suo nome e non appare più come messaggio vocale.
 • Foto di iCloud: un cerchio mostra a che punto è l'arrivo di una foto o di un video conservato su iCloud.
