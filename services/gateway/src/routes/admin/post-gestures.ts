@@ -1,3 +1,4 @@
+import { GlobalUserRole } from '@meeshy/shared/types/role-types';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Prisma } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
@@ -55,7 +56,7 @@ import {
 const MOTIF_MINIMAL = 3;
 const requireModeration = requirePermission('canModerateContent');
 
-export type GestureRefusal = 'NOT_FOUND' | 'SELF_MODERATION' | 'FORBIDDEN' | 'MODERATION_OUTRANKED' | 'AUDIENCE_WIDENING' | 'CONFLICT';
+export type GestureRefusal = 'NOT_FOUND' | 'SELF_MODERATION' | 'FORBIDDEN' | 'MODERATION_OUTRANKED' | 'AUDIENCE_WIDENING' | 'REASON_REQUIRED' | 'CONFLICT';
 
 export type GestureOutcome =
   | { readonly postId: string; readonly outcome: 'applied' | 'unchanged'; readonly view: AdminPostModerationView | null }
@@ -142,19 +143,26 @@ export async function applyPostGesture(
   const widening = new Set(
     gesture.gesture === 'set-visibility' ? others.filter((row) => widensAuthorAudience(stateOf(row), gesture.visibility)).map((row) => row.id) : [],
   );
+  // Changer l'audience d'une publication HORS LIGNE lève sa mise hors ligne : c'est une
+  // remise en ligne, dont la raison n'est facultative que pour le rang souverain (#26974).
+  const unexplained = new Set(
+    gesture.gesture === 'set-visibility' && input.reason === null && actor.role !== GlobalUserRole.BIGBOSS
+      ? others.filter((row) => stateOf(row).moderationHiddenAt !== null).map((row) => row.id)
+      : [],
+  );
   const plans: ModerationPlan[] = others.map((row) => ({ row, before: stateOf(row), after: afterOf(gesture, stateOf(row), { now, actorId: actor.id }) }));
   const manageable = await withinHierarchy(fastify, plans, actor);
   const manageableIds = new Set(manageable.plans.map((plan) => plan.row.id));
   const inReach = plans.filter((plan) => manageableIds.has(plan.row.id));
   const outranked = await outrankedPlans(fastify, inReach, actor);
-  const candidates = inReach.filter((plan) => plan.after !== null && !outranked.has(plan.row.id) && !widening.has(plan.row.id));
+  const candidates = inReach.filter((plan) => plan.after !== null && !outranked.has(plan.row.id) && !widening.has(plan.row.id) && !unexplained.has(plan.row.id));
   const copies = gesture.gesture === 'set-visibility' ? { plans: [], outranked: 0 } : await copyPlans(fastify, gesture.gesture, candidates, { now, actor });
 
   // Ce que le geste engage À CÔTÉ (le statut d'un signalement) ne s'écrit que si le geste
   // s'applique à au moins une publication — jamais sur un refus — et s'annule avec lui :
   // une écriture attendue qui n'a pas eu lieu (publication changée entre-temps) avorte la
   // transaction entière, le signalement compris.
-  const acceptable = inReach.filter((plan) => !outranked.has(plan.row.id) && !widening.has(plan.row.id));
+  const acceptable = inReach.filter((plan) => !outranked.has(plan.row.id) && !widening.has(plan.row.id) && !unexplained.has(plan.row.id));
   const extra = input.extra;
   const guardedExtra =
     extra === undefined || acceptable.length === 0
@@ -180,7 +188,7 @@ export async function applyPostGesture(
     throw error;
   });
   announceWithdrawals(fastify, withdraws(gesture), applied);
-  noticeWithdrawals({ prisma: fastify.prisma }, applied, { actorUserId: actor.id, actorRole: actor.role, reason: input.reason, fromReport: input.fromReport });
+  noticeWithdrawals({ prisma: fastify.prisma }, applied, { actorUserId: actor.id, actorRole: actor.role, reason: input.reason, fromReport: input.fromReport, visibilityChosen: gesture.gesture === 'set-visibility' });
   if (input.fromReport) noticeReportedRestrictions({ prisma: fastify.prisma }, acceptable.filter((plan) => plan.after === null), { actorUserId: actor.id, reason: input.reason });
 
   const found = new Set(rows.map((row) => row.id));
@@ -198,6 +206,7 @@ export async function applyPostGesture(
     if (!manageableIds.has(postId)) return refuse('FORBIDDEN');
     if (outranked.has(postId)) return refuse('MODERATION_OUTRANKED');
     if (widening.has(postId)) return refuse('AUDIENCE_WIDENING');
+    if (unexplained.has(postId)) return refuse('REASON_REQUIRED');
     if (appliedIds.has(postId)) return { postId, outcome: 'applied', view };
     if (planById.get(postId)?.after === null) return { postId, outcome: 'unchanged', view };
     return refuse('CONFLICT');
@@ -227,17 +236,19 @@ const postIdParams = {
   required: ['postId'],
 } as const;
 
-const REFUSAL_STATUS: Readonly<Record<GestureRefusal, { readonly status: 403 | 404 | 409; readonly message: string }>> = {
+const REFUSAL_STATUS: Readonly<Record<GestureRefusal, { readonly status: 400 | 403 | 404 | 409; readonly message: string }>> = {
   NOT_FOUND: { status: 404, message: 'Publication introuvable' },
   SELF_MODERATION: { status: 403, message: 'Self moderation is not allowed' },
   FORBIDDEN: { status: 403, message: "Rang insuffisant sur l'auteur de cette publication" },
   MODERATION_OUTRANKED: { status: 403, message: 'Ce retrait a été posé par un rang supérieur' },
   AUDIENCE_WIDENING: { status: 403, message: "L'administration n'ouvre jamais une publication au-delà de l'audience choisie par son auteur" },
+  REASON_REQUIRED: { status: 400, message: 'Une raison est requise pour lever une mise hors ligne' },
   CONFLICT: { status: 409, message: 'La publication a changé pendant le geste' },
 };
 
 function sendRefusal(reply: FastifyReply, code: GestureRefusal): void {
   const { status, message } = REFUSAL_STATUS[code];
+  if (status === 400) return sendBadRequest(reply, message, { code });
   if (status === 404) return sendNotFound(reply, message, { code });
   if (status === 409) return sendConflict(reply, message, { code });
   return sendForbidden(reply, message, { code });
@@ -286,7 +297,7 @@ export async function adminPostGestureRoutes(fastify: FastifyInstance): Promise<
     async (request, reply) => {
       const body = adminPostBatchGestureSchema.safeParse(request.body ?? {});
       if (!body.success) return sendBadRequest(reply, body.error.issues[0]?.message ?? 'Invalid body', { code: 'VALIDATION_ERROR' });
-      const verdict = judgeReason(request, body.data.reason, MOTIF_MINIMAL);
+      const verdict = judgeReason(request, body.data.reason, MOTIF_MINIMAL, body.data.gesture === 'set-visibility' ? 'administration' : 'sovereign');
       if (!verdict.ok) return sendReasonRefusal(reply, verdict.problem, { source: 'body', min: MOTIF_MINIMAL });
       try {
         const { postIds, ...gesture } = body.data;
@@ -329,7 +340,7 @@ export async function adminPostGestureRoutes(fastify: FastifyInstance): Promise<
       if (!isValidObjectId(request.params.postId)) return sendBadRequest(reply, 'Identifiant de publication invalide', { code: 'VALIDATION_ERROR' });
       const body = adminPostGestureSchema.safeParse(request.body ?? {});
       if (!body.success) return sendBadRequest(reply, body.error.issues[0]?.message ?? 'Invalid body', { code: 'VALIDATION_ERROR' });
-      const verdict = judgeReason(request, body.data.reason, MOTIF_MINIMAL);
+      const verdict = judgeReason(request, body.data.reason, MOTIF_MINIMAL, body.data.gesture === 'set-visibility' ? 'administration' : 'sovereign');
       if (!verdict.ok) return sendReasonRefusal(reply, verdict.problem, { source: 'body', min: MOTIF_MINIMAL });
       try {
         const [outcome] = await applyPostGesture(fastify, request, {

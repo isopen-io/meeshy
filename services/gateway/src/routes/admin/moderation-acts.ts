@@ -140,16 +140,18 @@ const commentAudit = (request: FastifyRequest, removal: Extract<CommentRemoval, 
 const noticeCommentRemoval = (fastify: FastifyInstance, request: FastifyRequest, removal: Extract<CommentRemoval, { ok: true }>, reason: string | null) =>
   noticeAdminRemoval({ prisma: fastify.prisma }, { actorUserId: actorOf(request).id, authorUserId: removal.authorId, contentType: 'comment', contentId: removal.commentId, postId: removal.postId, reason });
 
-const REFUSAL: Readonly<Record<GestureRefusal, 403 | 404 | 409>> = {
+const REFUSAL: Readonly<Record<GestureRefusal, 400 | 403 | 404 | 409>> = {
   NOT_FOUND: 404,
   SELF_MODERATION: 403,
   FORBIDDEN: 403,
   MODERATION_OUTRANKED: 403,
   AUDIENCE_WIDENING: 403,
+  REASON_REQUIRED: 400,
   CONFLICT: 409,
 };
 
-function sendRefused(reply: FastifyReply, status: 403 | 404 | 409, code: string): void {
+function sendRefused(reply: FastifyReply, status: 400 | 403 | 404 | 409, code: string): void {
+  if (status === 400) return sendBadRequest(reply, 'Une raison est requise', { code });
   if (status === 404) return sendNotFound(reply, 'Contenu introuvable', { code });
   if (status === 409) return sendConflict(reply, 'Le contenu a changé pendant le geste', { code });
   return sendForbidden(reply, 'Geste refusé sur ce contenu', { code });

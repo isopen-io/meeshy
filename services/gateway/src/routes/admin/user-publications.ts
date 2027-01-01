@@ -238,7 +238,7 @@ export function registerUserPublicationRoutes(fastify: FastifyInstance): void {
     async (request: FastifyRequest<{ Params: { userId: string }; Body: unknown }>, reply: FastifyReply) => {
       const body = moderationBodySchema.safeParse(request.body ?? {});
       if (!body.success) return sendBadRequest(reply, body.error.issues[0]?.message ?? 'Invalid body', { code: 'VALIDATION_ERROR' });
-      const verdict = judgeReason(request, body.data.reason, MOTIF_MINIMAL);
+      const verdict = judgeReason(request, body.data.reason, MOTIF_MINIMAL, body.data.action === 'make-private' ? 'administration' : 'sovereign');
       if (!verdict.ok) return sendReasonRefusal(reply, verdict.problem, { source: 'body', min: MOTIF_MINIMAL });
 
       try {
