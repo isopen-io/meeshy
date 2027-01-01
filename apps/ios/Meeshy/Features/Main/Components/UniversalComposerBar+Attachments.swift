@@ -68,9 +68,9 @@ extension UniversalComposerBar {
             mediaFilter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),
             onMediaFilter: { drawerSelection.chooseMediaFilter($0) },
             recents: .bar(pages: drawerPages, offer: offer, selection: $drawerSelection, sources: .init(media: recentMediaHolder.head, attachedAssetIds: recentAttachedAssetIds,
-                linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer, onInteraction: { onAnyInteraction?() })),
+                linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer, onInteraction: { onAnyInteraction?() }, joining: recentMediaHolder.grid)),
             gallery: .bar(index: gallery, selection: $drawerSelection, band: .bar(
-                session: recentMediaHolder.grid, expanded: panelDetent >= .large, sendsSelection: sendRecentSelection != nil,
+                session: recentMediaHolder.grid, expanded: panelDetent >= .large,
                 collections: gallery.collections, selection: $drawerSelection)),
             files: .bar(offer: offer, model: recentMediaHolder.files, onIngest: onIngest, onInteraction: onAnyInteraction),
             meeshy: .bar(offer: offer, selection: $drawerSelection),
@@ -92,7 +92,7 @@ extension UniversalComposerBar {
         }
     }
 
-    /// La grille des récents, à sélection numérotée : ce qu'on choisit rejoint la zone, le tiroir reste ouvert.
+    /// La grille des récents : ce qu'on touche rejoint la zone et y prend son numéro, le tiroir reste ouvert.
     @ViewBuilder
     private var recentMediaPage: some View {
         if let onRecentMediaSelected {
@@ -102,7 +102,6 @@ extension UniversalComposerBar {
                 onOpenLibrary: { openFullPhotoLibrary(preselecting: $0) },
                 onSelect: onRecentMediaSelected,
                 onEdit: onRecentMediaEdit,
-                onSelectionChanged: { recentStripSelectionIds = $0 },
                 onSelectAsset: onRecentLibraryAssetSelected,
                 attachedAssetIds: recentAttachedAssetIds,
                 selectionCap: addPanelSeed.selection.limit,
@@ -110,16 +109,10 @@ extension UniversalComposerBar {
                 collection: drawerSelection.galleryCollection,
                 jump: drawerSelection.galleryJump,
                 onTopDate: recentMediaHolder.gallery.topDateRelay,
-                session: recentMediaHolder.grid, inline: recentMediaHolder.inline, servesBand: true,
-                selectionDetent: attachmentPanelDetents.selectionDetent, onSendSelection: sendRecentSelection
+                session: recentMediaHolder.grid, inline: recentMediaHolder.inline, onDetachAsset: onDetachRecentAsset
             )
             .modifier(ComposerGalleryLoading(holder: recentMediaHolder, selection: $drawerSelection, seed: addPanelSeed))
         }
-    }
-
-    /// « Envoyer (n) » de la Galerie : la sélection jointe, l'hôte finit ses préparations, puis le message part.
-    private var sendRecentSelection: (() -> Void)? {
-        awaitHostPreparations.map { awaitHost in { Task { await awaitHost(); handleSend(); closeAttachMenu() } } }
     }
 
     // MARK: - Grab Handle
@@ -129,9 +122,6 @@ extension UniversalComposerBar {
               grownTitle: ComposerWholeGallery.grownTitle(chosen: drawerSelection.tab, seed: addPanelSeed, offer: drawerOffer),
               reduceMotion: reduceMotion)
     }
-
-    /// Le relais de « Toute la photothèque » (porte Galerie) : la photothèque, la sélection en cours des récents comprise.
-    func openFullPhotoLibraryKeepingRecentSelection() { openFullPhotoLibrary(preselecting: recentStripSelectionIds) }
 
     /// Point unique d'ouverture de la photothèque système (tuile « + », « Toute la photothèque ») : le panneau
     /// s'étire vers le haut, la feuille prolonge le geste et, à son retour, le tiroir est là (#22110,
@@ -173,7 +163,7 @@ extension UniversalComposerBar {
     /// La porte d'un onglet laisse le panneau ouvert, la feuille montant par-dessus (#22110).
     private func carouselDoor(for tab: ComposerDrawerTab) -> () -> Void {
         switch tab {
-        case .gallery where onRecentMediaSelected != nil: return { openFullPhotoLibraryKeepingRecentSelection() }
+        case .gallery where onRecentMediaSelected != nil: return { openFullPhotoLibrary(preselecting: []) }
         case .gallery: return { onPhotoLibrary?() }
         case .meeshy: return { onFilePicker?() }
         case .contact: return { onContactPicker?() }

@@ -17,6 +17,8 @@ struct ComposerOneLineState: Equatable {
     var reduceProgress: CGFloat = 0
     /// Un appui long vient d'ouvrir la caméra depuis (+) : son relâcher n'ouvre pas AUSSI le panneau (G5).
     var plusHold = ComposerHoldLatch()
+    /// Un envoi touché attend les pièces qui se préparent.
+    var piecesWait = ComposerPiecesWait()
 }
 
 /// **Un menu de la ligne garde le focus du champ** (#24546). Le menu système (langue, baguette, membres les

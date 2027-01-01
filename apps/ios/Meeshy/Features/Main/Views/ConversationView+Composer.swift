@@ -139,7 +139,7 @@ extension ConversationView {
             externalRecordingDuration: recordingDuration,
             addPanelSeed: seed,
             externalAudioLevels: audioLevels, recordingLimit: CaptureLimits.voiceRecordingMax,
-            externalHasContent: !composerState.pendingAttachments.isEmpty || !composerState.pendingStickers.isEmpty
+            externalHasContent: !composerState.pendingAttachments.isEmpty || !composerState.preparingAttachments.isEmpty || !composerState.pendingStickers.isEmpty
                 || isRecording || composerState.pendingPlace != nil,
             onPhotoLibrary: guestDoor(doors.photoLibrary) { openPhotoLibraryPreselecting([]) },
             onCamera: guestDoor(allowance.offersVisualMedia) { composerState.showCamera = true },
@@ -152,7 +152,8 @@ extension ConversationView {
             onRecentMediaEdit: recentMediaEditDoor(allowance),
             onRecentLibraryAssetSelected: recentLibraryAssetDoor(allowance),
             recentAttachedAssetIds: composerState.attachedLibraryAssetIds,
-            awaitHostPreparations: { [preparing = $composerState.preparingAttachments] in await PreparationTracking.awaitAll(preparing) },
+            onDetachRecentAsset: { detachPendingPieces(composerState.pieceIds(ofAsset: $0)) },
+            hostPreparations: ComposerHostPreparations($composerState.preparingAttachments),
             onPhotoLibraryPreselecting: photoLibraryPreselectingDoor(allowance),
             ephemeralChoice: $viewModel.composerEphemeralChoice, hideEphemeral: isEditing,
             isBlurEnabled: $viewModel.composerBlurEnabled,
@@ -225,15 +226,6 @@ extension ConversationView {
             prep = handleCameraVideo(url)
         }
         composerState.linkLibraryAsset(asset.assetId, to: prep.id)
-    }
-
-    /// "Éditer" from the strip's long-press menu: opens the media editor on the
-    /// resolved pick; the edited result is staged like a camera capture.
-    func editRecentMediaPick(_ pick: RecentMediaPick) {
-        switch pick {
-        case .image(let image): scrollState.recentImageToEdit = image
-        case .video(let url): scrollState.recentVideoToEdit = url
-        }
     }
 
     /// Opens the full photo library with the strip's multi-selection already
