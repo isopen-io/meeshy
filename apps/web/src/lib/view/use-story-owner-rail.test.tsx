@@ -84,7 +84,14 @@ function anchorHost(delivered: string[]): FileDeliveryHost {
   };
 }
 
-function mountProbe(host?: FileDeliveryHost, gallerySaver: GallerySaver | null = null, sceneExporter?: StorySceneExporter, exportLauncher?: StoryExportLauncher, branding?: StoryBrandingContext): Probe {
+function mountProbe(
+  host?: FileDeliveryHost,
+  gallerySaver: GallerySaver | null = null,
+  sceneExporter?: StorySceneExporter,
+  exportLauncher?: StoryExportLauncher,
+  branding?: StoryBrandingContext,
+  makeAudioContext?: () => AudioContext | null,
+): Probe {
   const announced: string[] = [];
   const delivered: string[] = [];
   const deliveryHost = host ?? anchorHost(delivered);
@@ -92,7 +99,21 @@ function mountProbe(host?: FileDeliveryHost, gallerySaver: GallerySaver | null =
   const announce = (message: string) => announced.push(message);
 
   function Harness({ story, online }: { readonly story: StoryPlaybackStory | undefined; readonly online: boolean }) {
-    seen.push(useStoryOwnerRail({ story, online, announce, language: 'fr', deliveryHost, gallerySaver, preferredLanguages: ['es', 'fr'], ...(sceneExporter !== undefined ? { sceneExporter } : {}), ...(exportLauncher !== undefined ? { exportLauncher } : {}), ...(branding !== undefined ? { branding } : {}) }));
+    seen.push(
+      useStoryOwnerRail({
+        story,
+        online,
+        announce,
+        language: 'fr',
+        deliveryHost,
+        gallerySaver,
+        preferredLanguages: ['es', 'fr'],
+        ...(sceneExporter !== undefined ? { sceneExporter } : {}),
+        ...(exportLauncher !== undefined ? { exportLauncher } : {}),
+        ...(branding !== undefined ? { branding } : {}),
+        ...(makeAudioContext !== undefined ? { makeAudioContext } : {}),
+      }),
+    );
     return null;
   }
 
@@ -260,6 +281,54 @@ describe('useStoryOwnerRail — « Vues » ouvre la feuille de CETTE story ; « 
     probe = mountProbe();
     probe.render(storyOf('st-texte', false));
     expect(probe.rail().imager).toBeUndefined();
+  });
+});
+
+/** Une fabrique de contexte audio comptée, dont chaque instance dit si elle a été fermée (#16436). */
+const audioFactory = () => {
+  const instances: { closed: boolean; close: () => Promise<void> }[] = [];
+  let calls = 0;
+  const make = (): AudioContext => {
+    calls += 1;
+    const instance = {
+      closed: false,
+      close: async () => {
+        instance.closed = true;
+      },
+    };
+    instances.push(instance);
+    return instance as unknown as AudioContext;
+  };
+  return { make, instances, calls: () => calls };
+};
+
+describe('useStoryOwnerRail — « Imager » : le contexte audio naît dans le geste, avant l’import dynamique (#16436)', () => {
+  test('imager() appelle la fabrique avant l’import, et la demande publiée porte le contexte', async () => {
+    const factory = audioFactory();
+    probe = mountProbe(undefined, null, undefined, undefined, undefined, factory.make);
+    probe.render({ ...storyOf('st-a'), storyEffects: SCENE });
+    act(() => probe?.rail().imager?.());
+    expect(factory.calls()).toBe(1);
+    await settle(200);
+    expect(publicationImageRequest()?.key).toBe('story:st-a');
+    expect(publicationImageRequest()?.audioContext).toBe(factory.instances[0]);
+    expect(factory.instances[0]?.closed).toBe(false);
+    closePublicationImage();
+  });
+
+  test('sans Web Audio (fabrique en null), la story s’image quand même, sans contexte', async () => {
+    let calls = 0;
+    probe = mountProbe(undefined, null, undefined, undefined, undefined, () => {
+      calls += 1;
+      return null;
+    });
+    probe.render({ ...storyOf('st-a'), storyEffects: SCENE });
+    act(() => probe?.rail().imager?.());
+    expect(calls).toBe(1);
+    await settle(200);
+    expect(publicationImageRequest()?.key).toBe('story:st-a');
+    expect(publicationImageRequest()?.audioContext ?? null).toBeNull();
+    closePublicationImage();
   });
 });
 

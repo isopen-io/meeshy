@@ -42,6 +42,14 @@ const requestOf = (scene: PublicationImageRequest['scene']): PublicationImageReq
   scene,
 });
 
+/** Une demande portant le contexte audio né dans le geste (#16436) — champ à venir sur `PublicationImageRequest`. */
+const requestWithAudio = (scene: PublicationImageRequest['scene'], audioContext: AudioContext): PublicationImageRequest => ({
+  ...requestOf(scene),
+  audioContext,
+} as PublicationImageRequest & { readonly audioContext: AudioContext });
+
+const fakeAudioContext = (): AudioContext => ({ close: async () => undefined, resume: async () => undefined }) as unknown as AudioContext;
+
 const deferred = <T,>() => {
   let resolve: (value: T) => void = () => undefined;
   const promise = new Promise<T>((done) => {
@@ -50,11 +58,15 @@ const deferred = <T,>() => {
   return { promise, resolve };
 };
 
-const mountSheet = async (request: PublicationImageRequest, render: (signal: AbortSignal) => Promise<RenderedSceneFile | null>) => {
+const mountSheet = async (
+  request: PublicationImageRequest,
+  render: (scene: PublicationImageRequest['scene'], signal: AbortSignal, audioContext: AudioContext | null) => Promise<RenderedSceneFile | null>,
+) => {
   const painted: MessageCardInput[] = [];
   const loaded: (readonly MessageCardMediaItem[])[] = [];
   const delivered: string[] = [];
   const announced: string[] = [];
+  const renderedWith: (AudioContext | null | undefined)[] = [];
   const ports: PublicationSheetPorts = {
     paint: async (input) => {
       painted.push(input);
@@ -79,13 +91,16 @@ const mountSheet = async (request: PublicationImageRequest, render: (signal: Abo
       onClose={() => undefined}
       announce={(message) => void announced.push(message)}
       ports={ports}
-      renderScene={(_scene, signal) => render(signal)}
+      renderScene={(scene, signal, audioContext) => {
+        renderedWith.push(audioContext);
+        return render(scene, signal, audioContext ?? null);
+      }}
       createObjectURL={() => 'blob:scene-render'}
       revokeObjectURL={() => undefined}
     />,
   );
   await mounter.settle();
-  return { host, painted, loaded, delivered, announced };
+  return { host, painted, loaded, delivered, announced, renderedWith };
 };
 
 describe('PublicationImageSheet — « Imager » une publication dans l’atelier de carte (#16393)', () => {
@@ -130,5 +145,19 @@ describe('PublicationImageSheet — « Imager » une publication dans l’atelie
     const { announced } = await mountSheet(requestOf(SCENE), async () => null);
     await mounter.settle();
     expect(announced).toContain('Impossible de créer l’image');
+  });
+
+  test('le contexte audio né dans le geste est remis tel quel au rendu de la scène (#16436)', async () => {
+    const audioContext = fakeAudioContext();
+    const { renderedWith } = await mountSheet(requestWithAudio(SCENE, audioContext), async () => ({ blob: new Blob(['v'], { type: 'video/webm' }), mimeType: 'video/webm' }));
+    await mounter.settle();
+    expect(renderedWith).toHaveLength(1);
+    expect(renderedWith[0]).toBe(audioContext);
+  });
+
+  test('sans contexte né dans le geste, le rendu reçoit null : la vidéo sort muette mais livrée (#16436)', async () => {
+    const { renderedWith } = await mountSheet(requestOf(SCENE), async () => ({ blob: new Blob(['v'], { type: 'video/webm' }), mimeType: 'video/webm' }));
+    await mounter.settle();
+    expect(renderedWith).toEqual([null]);
   });
 });
