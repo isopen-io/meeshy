@@ -1,5 +1,5 @@
 import type { FastifyRequest, FastifyReply } from 'fastify';
-import { isSovereign } from './authorize';
+import { isAdministration, isSovereign } from './authorize';
 
 /**
  * Le motif écrit d'un geste d'administration : obligatoire pour tous, sauf
@@ -16,7 +16,8 @@ import { isSovereign } from './authorize';
  * ## Les trois règles
  *
  * 1. Un motif absent ou blanc est ABSENT — refusé pour un non-souverain,
- *    admis pour le souverain.
+ *    admis pour le souverain. Changer une VISIBILITÉ l'admet aussi pour ADMIN
+ *    (`optionalFor: 'administration'`, décision porteur 2027-01-01, #26974).
  * 2. Un motif FOURNI est validé, quel que soit le rang : un BIGBOSS qui écrit
  *    « ok » reçoit le même refus qu'un ADMIN. Écrire un motif, c'est accepter
  *    qu'il soit lisible.
@@ -31,10 +32,16 @@ export type ReasonVerdict =
   | { readonly ok: true; readonly reason: string | undefined; readonly problem?: undefined }
   | { readonly ok: false; readonly problem: 'missing' | 'short'; readonly reason?: undefined };
 
-export function judgeReason(request: FastifyRequest, raw: unknown, min: number): ReasonVerdict {
+export function judgeReason(
+  request: FastifyRequest,
+  raw: unknown,
+  min: number,
+  optionalFor: 'sovereign' | 'administration' = 'sovereign',
+): ReasonVerdict {
   const reason = typeof raw === 'string' && raw.trim() !== '' ? raw : undefined;
   if (reason === undefined) {
-    return isSovereign(request) ? { ok: true, reason: undefined } : { ok: false, problem: 'missing' };
+    const mayOmit = optionalFor === 'administration' ? isAdministration(request) : isSovereign(request);
+    return mayOmit ? { ok: true, reason: undefined } : { ok: false, problem: 'missing' };
   }
   if (reason.trim().length < min) return { ok: false, problem: 'short' };
   return { ok: true, reason };

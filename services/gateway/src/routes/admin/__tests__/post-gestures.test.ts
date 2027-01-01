@@ -387,10 +387,44 @@ describe("une mise hors ligne depuis la liste prévient l'auteur (#11158)", () =
     await app.close();
   });
 
-  it.each(['MODERATOR', 'ADMIN'])('un %s ne change pas la visibilité sans raison (#26974)', async (role) => {
+  it('un MODERATOR ne change pas la visibilité sans raison (#26974)', async () => {
     reads([row()], [viewRow({ visibility: 'PRIVATE' })]);
-    const app = await buildApp(role);
+    const app = await buildApp('MODERATOR');
     expect((await one(app, P1, { gesture: 'set-visibility', visibility: 'PRIVATE' })).statusCode).toBe(400);
+    await app.close();
+  });
+
+  it.each([['PRIVATE', { madePrivate: true }], ['CLOSE', { audienceChanged: true }]] as const)(
+    "un ADMIN passe à %s sans raison, et l'auteur est prévenu quand même (#26974)",
+    async (visibility, mark) => {
+      reads([row()], [viewRow({ visibility })]);
+      const app = await buildApp('ADMIN');
+      expect((await one(app, P1, { gesture: 'set-visibility', visibility })).statusCode).toBe(200);
+      await flush();
+      expect(notified()).toEqual([expect.objectContaining({ userId: AUTHOR, content: '', metadata: { contentType: 'post', contentId: P1, postId: P1, ...mark } })]);
+      await app.close();
+    },
+  );
+
+  it('un ADMIN change la visibilité d’une sélection sans raison (#26974)', async () => {
+    reads([row()], [viewRow({ visibility: 'PRIVATE' })]);
+    const app = await buildApp('ADMIN');
+    const response = await app.inject({ method: 'POST', url: '/admin/posts/gestures', payload: { gesture: 'set-visibility', visibility: 'PRIVATE', postIds: [P1] } });
+    expect(response.statusCode).toBe(200);
+    await app.close();
+  });
+
+  it.each(['take-offline', 'restore'])('un ADMIN doit toujours écrire une raison pour %s', async (gesture) => {
+    reads([row()], [viewRow()]);
+    const app = await buildApp('ADMIN');
+    expect((await one(app, P1, { gesture })).statusCode).toBe(400);
+    await app.close();
+  });
+
+  it('une raison trop courte est refusée, jamais ignorée, même à un ADMIN', async () => {
+    reads([row()], [viewRow({ visibility: 'PRIVATE' })]);
+    const app = await buildApp('ADMIN');
+    expect((await one(app, P1, { gesture: 'set-visibility', visibility: 'PRIVATE', reason: 'ok' })).statusCode).toBe(400);
     await app.close();
   });
 
@@ -424,14 +458,51 @@ describe("une mise hors ligne depuis la liste prévient l'auteur (#11158)", () =
     await app.close();
   });
 
-  it('remettre en ligne ou rendre l’audience de l’auteur ne prévient personne', async () => {
+  it('remettre en ligne ne prévient personne', async () => {
     const app = await buildApp('ADMIN');
     reads([row({ visibility: 'PRIVATE', moderationHiddenAt: UPDATED, moderationHiddenById: ACTOR, moderationPriorVisibility: 'PUBLIC' })], [viewRow()]);
     expect((await one(app, P1, { gesture: 'restore', reason: 'Erreur de modération' })).statusCode).toBe(200);
-    reads([row({ visibility: 'FRIENDS', moderationPriorVisibility: 'PUBLIC' })], [viewRow()]);
-    expect((await one(app, P1, { gesture: 'set-visibility', visibility: 'PUBLIC', reason: 'Rendre son audience' })).statusCode).toBe(200);
     await flush();
     expect(notified()).toEqual([]);
+    await app.close();
+  });
+
+  it.each([
+    ['ADMIN', undefined, 1],
+    ['BIGBOSS', 'Votre audience vous est rendue', 1],
+    ['BIGBOSS', undefined, 0],
+  ] as const)("un %s qui rend l'audience de l'auteur avec la raison « %s » envoie %i avis (#26974)", async (role, reason, count) => {
+    reads([row({ visibility: 'FRIENDS', moderationPriorVisibility: 'PUBLIC' })], [viewRow()]);
+    const app = await buildApp(role);
+    expect((await one(app, P1, { gesture: 'set-visibility', visibility: 'PUBLIC', ...(reason ? { reason } : {}) })).statusCode).toBe(200);
+    await flush();
+    expect(notified()).toHaveLength(count);
+    await app.close();
+  });
+
+  const offline = () => row({ visibility: 'PRIVATE', moderationHiddenAt: UPDATED, moderationHiddenById: ACTOR, moderationPriorVisibility: 'PUBLIC' });
+
+  it.each(['PUBLIC', 'FRIENDS', 'PRIVATE'])('un ADMIN ne lève pas une mise hors ligne par la visibilité %s sans raison (#26974)', async (visibility) => {
+    reads([offline()], [viewRow()]);
+    const app = await buildApp('ADMIN');
+    expect((await one(app, P1, { gesture: 'set-visibility', visibility })).statusCode).toBe(400);
+    await flush();
+    expect(postUpdateMany).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('dans une sélection, seule la publication hors ligne est refusée faute de raison (#26974)', async () => {
+    reads([row(), { ...offline(), id: P2 }], [viewRow({ visibility: 'PRIVATE' }), viewRow({ id: P2 })]);
+    const app = await buildApp('ADMIN');
+    const response = await app.inject({ method: 'POST', url: '/admin/posts/gestures', payload: { gesture: 'set-visibility', visibility: 'PRIVATE', postIds: [P1, P2] } });
+    expect(response.json().data.results.map((r: any) => [r.postId, r.outcome, r.code])).toEqual([[P1, 'applied', undefined], [P2, 'refused', 'REASON_REQUIRED']]);
+    await app.close();
+  });
+
+  it('un BIGBOSS lève une mise hors ligne par la visibilité sans raison', async () => {
+    reads([offline()], [viewRow()]);
+    const app = await buildApp('BIGBOSS');
+    expect((await one(app, P1, { gesture: 'set-visibility', visibility: 'PUBLIC' })).statusCode).toBe(200);
     await app.close();
   });
 });

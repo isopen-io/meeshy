@@ -521,6 +521,23 @@ describe("une mise hors ligne depuis la fiche d'un membre le prévient (#11158)"
     await app.close();
   });
 
+  it("un ADMIN met en privé sans raison, et l'auteur est prévenu (#26974)", async () => {
+    postFindMany.mockResolvedValue([row()]);
+    const app = await buildApp('ADMIN');
+    expect((await moderate(app, { action: 'make-private', postIds: [P1] })).statusCode).toBe(200);
+    await flush();
+    expect(notified().map((call) => call.metadata)).toEqual([{ contentType: 'post', contentId: P1, postId: P1, madePrivate: true }]);
+    await app.close();
+  });
+
+  it.each([['MODERATOR', 'make-private'], ['ADMIN', 'take-offline'], ['ADMIN', 'restore']])('un %s doit écrire une raison pour %s (#26974)', async (role, action) => {
+    postFindMany.mockResolvedValue([row()]);
+    const app = await buildApp(role);
+    expect((await moderate(app, { action, postIds: [P1] })).statusCode).toBe(400);
+    expect(postUpdateMany).not.toHaveBeenCalled();
+    await app.close();
+  });
+
   it("le BIGBOSS met en privé sans prévenir l'auteur (#26974)", async () => {
     postFindMany.mockResolvedValue([row()]);
     const app = await buildApp('BIGBOSS');
