@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { PACK_LANGUAGES } from '../../types/content-pack';
 import { packWindowState } from '../../types/pack-availability';
 import {
+  DECORATION_EVENT_NAMES,
   DECORATION_EVENTS,
   GENERATED_WINDOW_REFERENCE,
   MONTHS_AFTER_EVENT,
   MONTHS_BEFORE_EVENT,
   PackEventDeclarationSchema,
+  decorationEventName,
   decorationEventWindow,
   effectiveEventWindow,
   materializePackWindow,
@@ -56,6 +59,37 @@ describe('la fenêtre d’une décoration d’événement (#16447)', () => {
 
   it('un événement inconnu du registre est refusé, jamais deviné', () => {
     expect(() => resolveEventWindow({ id: 'inconnu', recurrence: 'yearly' }, at('2026-11-06T00:00:00Z'))).toThrow(/inconnu/);
+  });
+});
+
+describe('les noms localisés des événements (#16272) : chaque langue du catalogue', () => {
+  it('chaque événement du registre a un nom non vide dans les sept langues du catalogue', () => {
+    expect(Object.keys(DECORATION_EVENT_NAMES).sort()).toEqual(Object.keys(DECORATION_EVENTS).sort());
+    (Object.keys(DECORATION_EVENTS) as readonly (keyof typeof DECORATION_EVENTS)[]).forEach((id) => {
+      expect(Object.keys(DECORATION_EVENT_NAMES[id]).sort()).toEqual([...PACK_LANGUAGES].sort());
+      PACK_LANGUAGES.forEach((language) => expect(DECORATION_EVENT_NAMES[id][language]).not.toBe(''));
+    });
+  });
+
+  it('Noël et le Nouvel An portent leurs noms français et anglais', () => {
+    expect(decorationEventName('christmas', 'fr')).toBe('Noël');
+    expect(decorationEventName('christmas', 'en')).toBe('Christmas');
+    expect(decorationEventName('new-year', 'fr')).toBe('Nouvel An');
+    expect(decorationEventName('new-year', 'en')).toBe('New Year');
+  });
+
+  it('un id inconnu est refusé, jamais remplacé par un repli', () => {
+    expect(() => decorationEventName('inconnu', 'fr')).toThrow(/inconnu/);
+  });
+
+  it('à date simulée, le début est inclus et la fin exclue pour Noël comme pour le Nouvel An', () => {
+    const christmas = resolveEventWindow(CHRISTMAS, at('2026-11-06T00:00:00Z'));
+    expect(packWindowState(christmas, at('2026-10-25T00:00:00Z'))).toBe('open');
+    expect(packWindowState(christmas, at('2027-01-25T00:00:00Z'))).toBe('closed');
+    const newYear = resolveEventWindow(NEW_YEAR, at('2026-11-06T00:00:00Z'));
+    expect(newYear).toEqual({ startsAt: '2026-11-01T00:00:00Z', endsAt: '2027-02-01T00:00:00Z' });
+    expect(packWindowState(newYear, at('2026-11-01T00:00:00Z'))).toBe('open');
+    expect(packWindowState(newYear, at('2027-02-01T00:00:00Z'))).toBe('closed');
   });
 });
 
