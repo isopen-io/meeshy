@@ -124,3 +124,175 @@ describe('notePairInteraction — fire-and-forget, jamais sur le chemin critique
     expect(store.days()).toHaveLength(2);
   });
 });
+
+describe('recordPairInteraction — opposition à la Connaissance automatique (#14682, RGPD art. 21)', () => {
+  const pref = (userId: string, value: unknown) => ({ userId, privacy: { autoAcquaintance: value } });
+  const link = (
+    id: string,
+    grantedByLow: string,
+    grantedByHigh: string,
+    origin: string,
+    transitions: readonly Record<string, unknown>[] = [],
+  ) => ({
+    id, userLowId: LOW, userHighId: HIGH, grantedByLow, grantedByHigh,
+    levelSince: new Date('2026-10-20T00:00:00Z'), origin, transitions: [...transitions],
+  });
+  const explicitPassages = (to: string) => [
+    { actorId: LOW, from: 'PUBLIC', to, at: new Date('2026-10-20T00:00:00Z'), cause: 'explicit' },
+    { actorId: HIGH, from: 'PUBLIC', to, at: new Date('2026-10-20T00:00:00Z'), cause: 'explicit' },
+  ];
+  const autoPassages = () => [
+    { actorId: LOW, from: 'PUBLIC', to: 'ACQUAINTANCE', at: new Date('2026-10-20T00:00:00Z'), cause: 'auto-acquaintance' },
+    { actorId: HIGH, from: 'PUBLIC', to: 'ACQUAINTANCE', at: new Date('2026-10-20T00:00:00Z'), cause: 'auto-acquaintance' },
+  ];
+
+  it('false de l’auteur sans lien : ignored, aucune ligne créée', async () => {
+    const store = pairInteractionStore({ preferences: [pref(LOW, false)] });
+
+    expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('ignored');
+    expect(store.days()).toHaveLength(0);
+  });
+
+  it('false de l’autre sans lien : ignored, symétrique selon l’auteur', async () => {
+    const store = pairInteractionStore({ preferences: [pref(HIGH, false)] });
+
+    expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('ignored');
+    expect(await recordPairInteraction(store.prisma, { actorId: HIGH, otherId: LOW, nature: 'message', at: NOW })).toBe('ignored');
+    expect(store.days()).toHaveLength(0);
+  });
+
+  it('false sans lien choisi : toute nature est ignorée, aucune semaine active ne se gagne', async () => {
+    const store = pairInteractionStore({ preferences: [pref(LOW, false)] });
+
+    for (const nature of ['message', 'reaction', 'postView', 'call', 'audio', 'mention'] as const) {
+      expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature, at: NOW })).toBe('ignored');
+    }
+    expect(store.days()).toHaveLength(0);
+  });
+
+  it('false avec une ligne PUBLIC/PUBLIC : pas de lien choisi, ignored', async () => {
+    const store = pairInteractionStore({
+      preferences: [pref(LOW, false)],
+      relations: [link('aa0000000000000000000001', 'PUBLIC', 'PUBLIC', 'request')],
+    });
+
+    expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('ignored');
+    expect(store.days()).toHaveLength(0);
+  });
+
+  it('false avec un accord unilatéral : l’effectif reste PUBLIC, ignored', async () => {
+    const store = pairInteractionStore({
+      preferences: [pref(LOW, false)],
+      relations: [link('aa0000000000000000000001', 'ACQUAINTANCE', 'PUBLIC', 'request', explicitPassages('ACQUAINTANCE'))],
+    });
+
+    expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('ignored');
+    expect(store.days()).toHaveLength(0);
+  });
+
+  it('false avec une Connaissance automatique seule : pas de lien choisi, ignored', async () => {
+    const store = pairInteractionStore({
+      preferences: [pref(HIGH, false)],
+      relations: [link('aa0000000000000000000001', 'ACQUAINTANCE', 'ACQUAINTANCE', 'auto-acquaintance', autoPassages())],
+    });
+
+    expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('ignored');
+    expect(store.days()).toHaveLength(0);
+  });
+
+  it('false avec un lien FRIEND choisi : le comptage continue', async () => {
+    const store = pairInteractionStore({
+      preferences: [pref(LOW, false)],
+      relations: [link('aa0000000000000000000001', 'FRIEND', 'FRIEND', 'request', explicitPassages('FRIEND'))],
+    });
+
+    expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('recorded');
+    expect(store.days()).toHaveLength(1);
+    expect(store.days()[0]).toMatchObject({ userLowId: LOW, userHighId: HIGH, byLowMessage: 1 });
+  });
+
+  it('false avec une Connaissance explicite (demande acceptée) : le comptage continue', async () => {
+    const store = pairInteractionStore({
+      preferences: [pref(LOW, false)],
+      relations: [link('aa0000000000000000000001', 'ACQUAINTANCE', 'ACQUAINTANCE', 'request', explicitPassages('ACQUAINTANCE'))],
+    });
+
+    expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'reaction', at: NOW })).toBe('recorded');
+    expect(store.days()).toHaveLength(1);
+    expect(store.days()[0]).toMatchObject({ byLowReaction: 1 });
+  });
+
+  it('false avec un lien au-dessus de Connaissance (CLOSE) : le comptage continue', async () => {
+    const store = pairInteractionStore({
+      preferences: [pref(HIGH, false)],
+      relations: [link('aa0000000000000000000001', 'CLOSE', 'CLOSE', 'request', explicitPassages('CLOSE'))],
+    });
+
+    expect(await recordPairInteraction(store.prisma, { actorId: HIGH, otherId: LOW, nature: 'call', at: NOW })).toBe('recorded');
+    expect(store.days()).toHaveLength(1);
+    expect(store.days()[0]).toMatchObject({ byHighCall: 1 });
+  });
+
+  it('sans choix stocké, true stocké ou valeur non booléenne : le comptage continue', async () => {
+    const absent = pairInteractionStore();
+    expect(await recordPairInteraction(absent.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('recorded');
+
+    const enabled = pairInteractionStore({ preferences: [pref(LOW, true)] });
+    expect(await recordPairInteraction(enabled.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('recorded');
+
+    const nonBoolean = pairInteractionStore({ preferences: [pref(LOW, 'false')] });
+    expect(await recordPairInteraction(nonBoolean.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('recorded');
+  });
+
+  it('mineur déclaré sans choix (défaut désactivé) : le comptage continue', async () => {
+    const store = pairInteractionStore({
+      users: [{ id: LOW, birthDate: new Date('2012-01-01T00:00:00Z'), blockedUserIds: [] }],
+    });
+
+    expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('recorded');
+    expect(store.days()).toHaveLength(1);
+  });
+
+  it('notePairInteraction avec opposition et sans lien choisi : rien n’est compté', async () => {
+    const store = pairInteractionStore({ preferences: [pref(LOW, false)] });
+
+    notePairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'mention', at: NOW });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(store.days()).toHaveLength(0);
+  });
+
+  it('lecture de la préférence en échec : fail-closed, rien n’est compté et l’appel avale', async () => {
+    const store = pairInteractionStore();
+    (store.prisma as unknown as { userPreferences: { findMany: () => Promise<never> } }).userPreferences = {
+      findMany: async () => { throw new Error('préférences illisibles'); },
+    };
+
+    expect(() => notePairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).not.toThrow();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(store.days()).toHaveLength(0);
+  });
+
+  it('lecture du lien en échec alors qu’un false est stocké : fail-closed, rien n’est compté', async () => {
+    const store = pairInteractionStore({ preferences: [pref(LOW, false)] });
+    (store.prisma as unknown as { userRelation: { findUnique: () => Promise<never> } }).userRelation = {
+      findUnique: async () => { throw new Error('lien illisible'); },
+    };
+
+    notePairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(store.days()).toHaveLength(0);
+  });
+
+  it('sans opposition, le lien n’est pas lu : un lien illisible ne bloque pas le comptage', async () => {
+    const store = pairInteractionStore();
+    (store.prisma as unknown as { userRelation: { findUnique: () => Promise<never> } }).userRelation = {
+      findUnique: async () => { throw new Error('lien illisible'); },
+    };
+
+    expect(await recordPairInteraction(store.prisma, { actorId: LOW, otherId: HIGH, nature: 'message', at: NOW })).toBe('recorded');
+    expect(store.days()).toHaveLength(1);
+  });
+});
