@@ -26,7 +26,7 @@ struct KernelDepositSenderTests {
 
     @Test func oneItem_goesFromItsRowToItsValidation() async throws {
         #expect(try await send(job()) == .kept(id: "d0"))
-        #expect(await route.calls == [.start, .part(0), .part(1), .commit])
+        #expect(await route.callsWithPartsInOrder == [.start, .part(0), .part(1), .commit])
         #expect(await route.kept.first?.parts == [0: Data([0]), 1: Data([1])])
         let request = try #require(await route.requests.first)
         #expect(request.partCount == 2 && request.folder == "IMAGE" && request.epoch == 1)
@@ -39,7 +39,7 @@ struct KernelDepositSenderTests {
         await #expect(throws: URLError.self) { try await send(job) }
         #expect(try await send(job) == .kept(id: "d0"))
         #expect(await route.rows.count == 1)
-        #expect(await route.calls == [.start, .part(0), .part(1), .commit, .start])
+        #expect(await route.callsWithPartsInOrder == [.start, .part(0), .part(1), .commit, .start])
     }
 
     @Test func aLostToken_isAskedAgainOnce_andTheItemIsKeptOnce() async throws {
@@ -65,7 +65,7 @@ struct KernelDepositSenderTests {
 
     @Test func whatIsWithheldBeforeTheValidation_leavesNothing() async throws {
         #expect(try await send(job(), .init(mayCommit: { false })) == .withheld)
-        #expect(await route.calls == [.start, .part(0), .part(1), .abandon])
+        #expect(await route.callsWithPartsInOrder == [.start, .part(0), .part(1), .abandon])
         #expect(await route.rows.isEmpty)
     }
 
