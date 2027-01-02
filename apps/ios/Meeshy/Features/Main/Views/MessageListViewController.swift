@@ -409,21 +409,11 @@ final class MessageListViewController: UIViewController {
             }
         }
     }
-    /// Estimations de layout — voir `configureCollectionView` pour le
-    /// raisonnement. Rangée plate : en-tête + une ligne de texte + marges.
-    /// Bulle : la valeur historique, inchangée.
-    /// 150 — le point de fonctionnement PROUVÉ stable du solveur self-sizing
-    /// (un abaissement à 120 densifierait la
-    /// réalisation de cellules par frame au fling, pression en plus sur la
-    /// cascade de compensations).
-    private static let estimatedFlatRowLayoutHeight: CGFloat = 150
-    private static let estimatedBubbleRowLayoutHeight: CGFloat = 80
-
     /// **Estimations APPRISES du fil courant**, une par famille de
     /// rangée : la rangée plate (Focal/Script) et la bulle n'ont pas la même
     /// cote, et une bascule de mode ne doit jamais servir celle de l'autre.
     ///
-    /// Les deux constantes ci-dessus sont le point de DÉPART, non la valeur
+    /// Les deux constantes de `+CollectionSetup` sont le point de DÉPART, non la valeur
     /// DÉFINITIVE : 150 est la cote d'une TÊTE DE GROUPE, alors que
     /// la population dominante d'un fil est la rangée DE SUITE (~51 pt
     /// mesurés). Servir 150 à toutes ferait entrer chaque cellule ~100 pt
@@ -435,17 +425,6 @@ final class MessageListViewController: UIViewController {
     /// non mesuré, donc exige le chemin d'invalidation ANCRÉ du layout.
     var learnedFlatRowHeight: CGFloat?
     var learnedBubbleRowHeight: CGFloat?
-
-    /// L'estimation servie au provider de section en cet instant.
-    var currentRowHeightEstimate: CGFloat {
-        readingMode.usesFlatRow
-            ? (learnedFlatRowHeight ?? Self.estimatedFlatRowLayoutHeight)
-            : (learnedBubbleRowHeight ?? Self.estimatedBubbleRowLayoutHeight)
-    }
-
-    /// Point d'accès de test — `internal`, lu par `@testable import
-    /// Meeshy`, jamais par une autre cible app.
-    var rowHeightEstimateForTesting: CGFloat { currentRowHeightEstimate }
 
     /// Zone « près du bas » (en points d'offset) : en dessous, l'utilisateur
     /// SUIT la conversation — bouton « aller au bas » masqué, auto-scroll sur
@@ -633,21 +612,6 @@ final class MessageListViewController: UIViewController {
     /// évite déjà.
     var deferredTargetedReconfigureIds: Set<String> = []
 
-    func flushDeferredReconfigureAtSettle() {
-        if hasDeferredGlobalReconfigure {
-            hasDeferredGlobalReconfigure = false
-            deferredTargetedReconfigureIds.removeAll()
-            let scope = deferredReconfigureScope
-            deferredReconfigureScope = .changedRecords
-            applySnapshot(reconfigure: scope)
-            return
-        }
-        guard !deferredTargetedReconfigureIds.isEmpty else { return }
-        let ids = deferredTargetedReconfigureIds
-        deferredTargetedReconfigureIds.removeAll()
-        reconfigureMessages(serverIds: ids)
-    }
-
     /// Dernier item de tête pour lequel la sticky pill a été calculée. Permet
     /// d'éviter le recalcul (résolution `store.message` + `toMessage`) à chaque
     /// frame de `scrollViewDidScroll` tant que la cellule de tête ne change pas.
@@ -753,78 +717,6 @@ final class MessageListViewController: UIViewController {
         onNewMessagesBadge?(pendingUnreadCount)
     }
 
-    // MARK: - CollectionView Setup
-
-    private func configureCollectionView() {
-        // **L'estimation doit coller au mode rendu.**
-        //
-        // `.estimated(h)` est la hauteur que le layout SUPPOSE avant qu'une
-        // cellule ne se mesure. Chaque écart entre cette supposition et la
-        // hauteur réelle produit une correction de `contentSize` au moment où
-        // la cellule se réalise — et dans une liste INVERSÉE, une correction
-        // au-dessus de la zone visible fait RECULER le contenu sous le doigt.
-        //
-        // Mesuré sur un film utilisateur : au milieu d'un geste régulier
-        // (−7, −7, −6, −6, −5…), le contenu repart à +9, +3, +3, +4 avant de
-        // reprendre. Ce n'est pas une saccade de rendu, c'est le contenu qui
-        // recule.
-        //
-        // `80` convient à la bulle. La rangée Focal, elle, réserve
-        // en permanence la hauteur d'en-tête focale (34) ET le créneau de la
-        // barre de contrôles (28), plus ses marges : elle tourne autour de
-        // 150. Supposer 80 garantissait donc une correction de ~70 pt par
-        // cellule réalisée, à chaque fois qu'on remonte le fil.
-        //
-        // Le provider est rappelé à chaque invalidation de layout, il peut
-        // donc lire le mode courant — `applyReadingModeChange` invalide déjà.
-        // `MessageListLayout` (et pas le compositionnel nu) : les corrections
-        // de self-sizing sous la fenêtre et les insertions en tête sont
-        // absorbées par `contentOffset` dans la même transaction de layout —
-        // sans quoi la scène visible saute (et l'échelle Focal avec elle,
-        // `visualMidY` étant fonction de `center.y − offset`).
-        let layout = MessageListLayout { [weak self] _, _ in
-            // L'estimation est APPRISE du fil courant dès que la liste a
-            // posé assez de cellules — la constante n'est que le
-            // point de départ. Repli sur la cote de bulle quand l'hôte est
-            // parti.
-            let estimate = self?.currentRowHeightEstimate ?? Self.estimatedBubbleRowLayoutHeight
-            return MessageListSectionLayout.section(
-                estimate: estimate,
-                horizontalInset: Self.sectionHorizontalInset
-            )
-        }
-        // Même règle « près du bas » que `isCurrentlyNearBottom` : sous ce
-        // seuil la poussée naturelle d'un message entrant reste le
-        // comportement historique (auto-scroll RC2.1 compris).
-        layout.nearBottomThreshold = Self.nearBottomFollowThreshold
-
-        collectionView = MessageListCollectionView(frame: view.bounds, collectionViewLayout: layout)
-        collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        collectionView.backgroundColor = .clear
-        // La liste est inversée (transform ci-dessous) : l'ajustement
-        // automatique poserait la safe area du mauvais côté du flux. Les deux
-        // gardes sont donc explicites — `applyBottomInset` (composer, côté
-        // `contentInset.top`) et `applyTopInset` (bande îlot, côté
-        // `contentInset.bottom`).
-        collectionView.contentInsetAdjustmentBehavior = .never
-        collectionView.keyboardDismissMode = .none
-        // Inverted axis: newest messages appear at the bottom while data flows
-        // from top of the array. The cell's contentView is counter-flipped in
-        // the SwiftUI host so visual content stays right-side-up.
-        collectionView.transform = CGAffineTransform(scaleX: 1, y: -1)
-        // Disable native status-bar-tap scroll-to-top: with the inverted
-        // transform it would scroll to the newest (visual bottom) instead of
-        // the oldest (visual top). We handle status-bar taps manually if needed.
-        collectionView.scrollsToTop = false
-        collectionView.delegate = self
-        // LE FIL N'EST PAS VOILÉ. Un masque plein écran pour estomper le fil sous
-        // l'en-tête et le composeur cacherait tout ce qui se trouve À CÔTÉ des
-        // PASTILLES FLOTTANTES qui font le chrome, et un texte masqué ne se lit ni
-        // ne se touche : le fil se manipule de l'en-tête à la frontière de
-        // l'universal composer bar.
-        view.addSubview(collectionView)
-    }
-
     /// Les groupes de rangées (Script/Focal), lus sur la fenêtre affichée.
     var rowGroups: MessageRowGroupReader {
         MessageRowGroupReader(prep: lastSnapshotPrep, store: store, viewModel: conversationViewModel, currentUserId: currentUserId)
@@ -849,20 +741,9 @@ final class MessageListViewController: UIViewController {
     /// globale est arrivée pendant le geste.
     var deferredReconfigureScope: SnapshotReconfigureScope = .changedRecords
 
-    // MARK: - Verrou de scène (rouleau)
+    // MARK: - Verrou de scène (rouleau) — `MessageListSceneLock.swift`
 
-    /// L'ancre du VERROU DE SCÈNE : la rangée du bord haut de l'écran et le
-    /// décalage de l'offset par rapport à elle, capturés tant que
-    /// l'utilisateur pilote (geste, momentum, scroll intentionnel). Loin du
-    /// bas, TOUT mouvement d'offset qui n'est PAS piloté est annulé
-    /// sur-le-champ en restaurant cette ancre — quel que soit le mécanisme
-    /// du saut (re-hosting qui repasse par la hauteur estimée, clamp d'un
-    /// contentSize transitoirement effondré, corrections du solveur
-    /// self-sizing : tous reproduits au simulateur, aucun
-    /// compensable à sa source car le chemin self-resizing des cellules
-    /// hosting ne traverse aucun hook du layout). C'est la loi du ROULEAU :
-    /// la scène n'appartient qu'au doigt.
-    private var sceneLockAnchor: (item: MessageListItem, offsetDelta: CGFloat)?
+    let sceneLock = MessageListSceneLock()
 
     /// Vrai pendant un défilement programmatique VOULU (saut recherche/
     /// citation, slow-scroll de recherche) — le verrou laisse faire.
@@ -895,38 +776,6 @@ final class MessageListViewController: UIViewController {
     /// ou qu'un autre scroll voulu part (`scrollToBottom`, slow-scroll).
     var scrollSettleTarget: ScrollToMessageSettleLaw.PendingTarget?
 
-    /// Démarre une visée vérifiée vers `localId` (déjà résolu, présent dans le
-    /// snapshot à `indexPath`). Le flash n'est plus émis à l'AVEUGLE sur un
-    /// délai — il part à la POSE vérifiée, quand la cellule est réellement là.
-    func beginVerifiedScroll(toLocalId localId: String, at indexPath: IndexPath, strong: Bool) {
-        // L'index vient du SNAPSHOT (`dataSource.snapshot()`), qui peut être
-        // en avance sur ce que la collection view a déjà INGÉRÉ (apply en
-        // vol) : `scrollToItem` sur un index pas encore matérialisé lève une
-        // NSInternalInconsistencyException. Le trigger parent re-visera une
-        // fois la fenêtre posée — même contrat que la cible absente.
-        guard collectionView.numberOfSections > 0,
-              indexPath.item < collectionView.numberOfItems(inSection: 0) else { return }
-        beginIntentionalProgrammaticScroll()
-        scrollSettleTarget = ScrollToMessageSettleLaw.PendingTarget(localId: localId, strong: strong)
-        collectionView.scrollToItem(at: indexPath, at: .centeredVertically, animated: true)
-        scheduleScrollSettleFallback()
-    }
-
-    /// Filet du no-op : un `scrollToItem(animated: true)` DÉJÀ à l'offset
-    /// cible ne livre jamais `scrollViewDidEndScrollingAnimation`. Si l'offset
-    /// n'a pas bougé d'ici là (aucune animation n'a démarré), la vérification
-    /// se joue ici ; s'il a bougé, l'animation vit encore et son épilogue
-    /// (`scrollViewDidEndScrollingAnimation`) s'en charge.
-    func scheduleScrollSettleFallback() {
-        let capturedOffsetY = collectionView.contentOffset.y
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            guard let self, self.scrollSettleTarget != nil else { return }
-            guard !self.collectionView.isDragging, !self.collectionView.isDecelerating else { return }
-            guard abs(self.collectionView.contentOffset.y - capturedOffsetY) < 0.5 else { return }
-            self.verifyScrollSettleTarget()
-        }
-    }
-
     /// `visibleIndexPaths` : l'inventaire déjà lu par l'appelant du tour de
     /// frame (`scrollViewDidScroll`) — `nil` ⇒ lecture interne, pour les
     /// appels hors défilement (`scrollToBottom`, `settleAtRest`).
@@ -935,38 +784,11 @@ final class MessageListViewController: UIViewController {
     // l'ancre la position atteinte — même raison de portée que `isDark` et
     // `applySnapshot` plus haut (`private` porte sur le FICHIER en Swift).
     func captureSceneLockAnchor(visibleIndexPaths: [IndexPath]? = nil) {
-        // Appelé à CHAQUE frame de défilement : une seule lecture d'attributs
-        // par cellule visible (le `max(by:)` en relisait deux par comparaison,
-        // soit ~2·n·log n par frame).
-        var topIndexPath: IndexPath?
-        var topAttributes: UICollectionViewLayoutAttributes?
-        for indexPath in visibleIndexPaths ?? collectionView.indexPathsForVisibleItems {
-            guard let attributes = collectionView.layoutAttributesForItem(at: indexPath) else { continue }
-            if let current = topAttributes, attributes.frame.minY <= current.frame.minY { continue }
-            topIndexPath = indexPath
-            topAttributes = attributes
-        }
-        guard let dataSource,
-              let topIndexPath,
-              let attrs = topAttributes,
-              let item = dataSource.itemIdentifier(for: topIndexPath)
-        else {
-            sceneLockAnchor = nil
-            return
-        }
-        sceneLockAnchor = (item, collectionView.contentOffset.y - attrs.frame.minY)
+        sceneLock.capture(in: collectionView, dataSource: dataSource, visibleIndexPaths: visibleIndexPaths)
     }
 
-    /// Restaure l'ancre si la scène a bougé sans pilote (> 2 pt). Sans
-    /// animation — le rouleau ne rebondit pas.
     func enforceSceneLock() {
-        guard let sceneLockAnchor, let dataSource,
-              let indexPath = dataSource.indexPath(for: sceneLockAnchor.item),
-              let attrs = collectionView.layoutAttributesForItem(at: indexPath)
-        else { return }
-        let target = max(0, attrs.frame.minY + sceneLockAnchor.offsetDelta)
-        guard abs(collectionView.contentOffset.y - target) > 2 else { return }
-        collectionView.setContentOffset(CGPoint(x: 0, y: target), animated: false)
+        sceneLock.enforce(on: collectionView, dataSource: dataSource)
     }
 
 }

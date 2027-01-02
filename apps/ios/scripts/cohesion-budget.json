@@ -219,7 +219,6 @@
     "packages/MeeshySDK/Sources/MeeshyUI/Story/Canvas/StoryCanvasUIView+Gestures.swift::StoryCanvasUIView.handlePan": 88,
     "packages/MeeshySDK/Sources/MeeshyUI/Story/Canvas/StoryCanvasUIView+Gestures.swift::StoryCanvasUIView.updateManipulatedItemLayer": 142,
     "packages/MeeshySDK/Sources/MeeshyUI/Story/Canvas/StoryCanvasUIView+Rendering.swift::StoryCanvasUIView.rebuildLayers": 227,
-    "packages/MeeshySDK/Sources/MeeshyUI/Story/Canvas/StoryCanvasUIView.swift::StoryCanvasUIView.init": 81,
     "packages/MeeshySDK/Sources/MeeshyUI/Story/Canvas/StoryExportBranding.swift::StoryExportBranding.wrap": 191,
     "packages/MeeshySDK/Sources/MeeshyUI/Story/Canvas/StoryExportEncoder.swift::StoryExportEncoder.encode": 115,
     "packages/MeeshySDK/Sources/MeeshyUI/Story/Canvas/StoryExportIntro.swift::StoryExportIntro.prepend": 101,
@@ -256,8 +255,8 @@
     "Meeshy::ConversationViewModel": 3870,
     "Meeshy::FeedViewModel": 1537,
     "Meeshy::MeeshyComposerHost": 7100,
-    "Meeshy::MessageListViewController": 4161,
-    "Meeshy::PostDetailView": 2353,
+    "Meeshy::MessageListViewController": 4125,
+    "Meeshy::PostDetailView": 2348,
     "Meeshy::StoryCardView": 1929,
     "Meeshy::StoryViewModel": 3433,
     "Meeshy::StoryViewerView": 1989,
@@ -268,7 +267,7 @@
     "MeeshySDK::MessagePersistenceActor": 2269,
     "MeeshySDK::MessageSocketManager": 1812,
     "MeeshySDK::OfflineQueue": 2913,
-    "MeeshyUI::StoryCanvasUIView": 6535,
+    "MeeshyUI::StoryCanvasUIView": 6459,
     "MeeshyUI::StoryComposerViewModel": 4356,
     "MeeshyUI::TimelineViewModel": 1502
   }
