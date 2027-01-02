@@ -64,20 +64,22 @@ function recordingSink() {
   const played: { readonly talkieId: string; readonly first: number }[] = [];
   const silenced: string[] = [];
   const released: string[] = [];
-  const sink: TalkieSink = {
+  const prepared: string[] = [];
+  const sink: TalkieSink & { prepare: (talkieId: string) => void } = {
     play: (talkieId, bytes) => played.push({ talkieId, first: bytes[0] ?? -1 }),
     silence: (talkieId) => silenced.push(talkieId),
     release: (talkieId) => released.push(talkieId),
+    prepare: (talkieId) => prepared.push(talkieId),
   };
-  return { sink, played, silenced, released };
+  return { sink, played, silenced, released, prepared };
 }
 
 function bound() {
   const store = createTalkieStore({ now: () => NOW });
   const { socket, fire, count } = fakeSocket();
-  const { sink, played, silenced, released } = recordingSink();
+  const { sink, played, silenced, released, prepared } = recordingSink();
   const unbind = bindTalkieLive({ socket, store, sink, viewerId: () => ME });
-  return { store, fire, count, played, silenced, released, unbind };
+  return { store, fire, count, played, silenced, released, prepared, unbind };
 }
 
 describe('les décodeurs du talkie', () => {
@@ -199,5 +201,35 @@ describe('la prise de parole reçue', () => {
     expect(count()).toBe(3);
     unbind();
     expect(count()).toBe(0);
+  });
+});
+
+describe('#17094 — préparer la sortie à l’annonce', () => {
+  test('`talkie:incoming` prépare le lecteur avant le premier fragment', () => {
+    const { fire, prepared, played } = bound();
+    fire(TALKIE_SERVER_EVENTS.TALKIE_INCOMING, incoming());
+    expect(prepared).toEqual(['t1']);
+    expect(played).toEqual([]);
+  });
+
+  test('ma propre voix ne prépare rien', () => {
+    const { fire, prepared } = bound();
+    fire(TALKIE_SERVER_EVENTS.TALKIE_INCOMING, incoming({ fromUserId: ME }));
+    expect(prepared).toEqual([]);
+  });
+
+  test('un lecteur sans prepare continue de jouer : la préparation est optionnelle', () => {
+    const store = createTalkieStore({ now: () => NOW });
+    const { socket, fire } = fakeSocket();
+    const played: number[] = [];
+    const sink: TalkieSink = {
+      play: (_talkieId, bytes) => played.push(bytes[0] ?? -1),
+      silence: () => undefined,
+      release: () => undefined,
+    };
+    bindTalkieLive({ socket, store, sink, viewerId: () => ME });
+    fire(TALKIE_SERVER_EVENTS.TALKIE_INCOMING, incoming());
+    fire(TALKIE_SERVER_EVENTS.TALKIE_CHUNK, chunk(0));
+    expect(played).toEqual([0]);
   });
 });

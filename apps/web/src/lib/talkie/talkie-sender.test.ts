@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { TALKIE_CLIENT_EVENTS, TALKIE_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/talkie-event-names';
 import { TALKIE_MAX_DURATION_MS } from '@meeshy/shared/types/talkie-constants';
 
-import { bindTalkieSender, outcomeOfRefusal } from './talkie-sender';
-import { fakeCapture, harness, PROCHE, settle, TALKIE_ID } from './talkie-sender.test-support';
+import { createTalkieSender, TALKIE_FRAGMENT_MS, bindTalkieSender, outcomeOfRefusal, type TalkieCaptureFactory } from './talkie-sender';
+import { accepted, fakeCapture, fakeSocket, harness, PROCHE, settle, TALKIE_ID } from './talkie-sender.test-support';
 
 /**
  * ÉMETTRE LE TALKIE DEPUIS LE WEB (#16641) — appuyer ouvre `talkie:start` et le
@@ -37,14 +37,14 @@ describe('appuyer → parler → relâcher', () => {
     expect(h.sender.store.getState().phase).toMatchObject({ delivery: 'live' });
   });
 
-  test('les trames sont regroupées en fragments de ~250 ms, numérotés dans l’ordre, binaires', async () => {
+  test('les trames sont regroupées en fragments de ~120 ms, numérotés dans l’ordre, binaires', async () => {
     const h = harness();
     h.sender.press(PROCHE);
     await settle();
     h.capture.push(10);
     const sent = h.chunks();
-    expect(sent.map((c) => c.seq)).toEqual([0, 1]);
-    expect(sent.every((c) => c.talkieId === TALKIE_ID && c.data instanceof Uint8Array && c.data.byteLength === 1_000)).toBe(true);
+    expect(sent.map((c) => c.seq)).toEqual([0, 1, 2]);
+    expect(sent.every((c) => c.talkieId === TALKIE_ID && c.data instanceof Uint8Array && c.data.byteLength === 600)).toBe(true);
     expect(typeof sent[0]?.capturedAt).toBe('number');
   });
 
@@ -67,8 +67,8 @@ describe('appuyer → parler → relâcher', () => {
     h.capture.push(7);
     await h.sender.release();
     expect(h.capture.stopped()).toBe(1);
-    expect(h.chunks().map((c) => c.seq)).toEqual([0, 1]);
-    expect(h.chunks()[1]?.data.byteLength).toBe(400);
+    expect(h.chunks().map((c) => c.seq)).toEqual([0, 1, 2]);
+    expect(h.chunks()[2]?.data.byteLength).toBe(200);
     expect(h.ends()).toEqual([{ talkieId: TALKIE_ID }]);
     expect(h.sender.store.getState().phase).toEqual({ kind: 'idle' });
   });
@@ -204,5 +204,95 @@ describe('les refus, rendus sans fuite', () => {
     expect(h.outcomes).toEqual(['mic-denied']);
     expect(h.ends()).toEqual([{ talkieId: TALKIE_ID }]);
     expect(h.sender.store.getState().phase).toEqual({ kind: 'idle' });
+  });
+});
+
+type LatencyMarks = { readonly pressedAt: number; readonly micReady: number; readonly opened: number; readonly firstChunk: number };
+const lastLatencyOf = (sender: ReturnType<typeof createTalkieSender>): LatencyMarks | null =>
+  (sender as unknown as { readonly lastLatency: LatencyMarks | null }).lastLatency;
+
+describe('#17094 — fragments de 120 ms, ordre d’ouverture et mesure', () => {
+  test('un fragment part toutes les 120 ms', () => {
+    expect(TALKIE_FRAGMENT_MS).toBe(120);
+  });
+
+  test('15 s de trames tiennent dans le plafond de 300 fragments', async () => {
+    const h = harness();
+    h.sender.press(PROCHE);
+    await settle();
+    h.capture.push(300);
+    expect(h.chunks().length).toBeLessThanOrEqual(300);
+    expect(h.chunks().length).toBeGreaterThanOrEqual(100);
+  });
+
+  test('talkie:start part avant l’ouverture du micro', async () => {
+    const order: string[] = [];
+    let frame: ((bytes: Uint8Array, durationMs: number) => void) | null = null;
+    const capture: TalkieCaptureFactory = async ({ onFrame }) => {
+      order.push('mic');
+      frame = onFrame;
+      return { stop: async () => undefined };
+    };
+    const wire = fakeSocket(accepted);
+    const ask = wire.socket.emitWithAck;
+    wire.socket.emitWithAck = async (event, payload, timeoutMs) => {
+      order.push('start');
+      return ask?.(event, payload, timeoutMs);
+    };
+    const sender = createTalkieSender({ socket: () => wire.socket, capture, now: () => 1_000, onOutcome: () => undefined, copier: async () => true });
+    sender.press(PROCHE);
+    await settle();
+    expect(order).toEqual(['start', 'mic']);
+    expect(frame).not.toBeNull();
+  });
+
+  test('lastLatency se remplit au premier fragment, depuis l’appui', async () => {
+    let clock = 1_000;
+    let frame: ((bytes: Uint8Array, durationMs: number) => void) | null = null;
+    const capture: TalkieCaptureFactory = async ({ onFrame }) => {
+      frame = onFrame;
+      return { stop: async () => undefined };
+    };
+    const wire = fakeSocket(accepted);
+    const sender = createTalkieSender({ socket: () => wire.socket, capture, now: () => clock, onOutcome: () => undefined, copier: async () => true });
+    sender.press(PROCHE);
+    await settle();
+    expect(lastLatencyOf(sender)).toBeNull();
+    clock += 300;
+    frame?.(new Uint8Array(200), 120);
+    const latency = lastLatencyOf(sender);
+    expect(latency).not.toBeNull();
+    expect(latency?.pressedAt).toBe(1_000);
+    expect(latency?.micReady).toBeGreaterThanOrEqual(1_000);
+    expect(latency?.opened).toBeGreaterThanOrEqual(latency?.micReady ?? Number.POSITIVE_INFINITY);
+    expect(latency?.firstChunk).toBe(1_300);
+  });
+
+  test('un refus ne fabrique aucune mesure', async () => {
+    const h = harness({ ack: () => Promise.resolve({ success: false, error: 'x', code: 'TALKIE_E2EE_CONVERSATION' }) });
+    h.sender.press(PROCHE);
+    await settle();
+    await settle();
+    expect(lastLatencyOf(h.sender)).toBeNull();
+  });
+
+  test('un micro refusé ne fabrique aucune mesure', async () => {
+    const h = harness({ capture: fakeCapture({ fails: true }) });
+    h.sender.press(PROCHE);
+    await settle();
+    await settle();
+    expect(lastLatencyOf(h.sender)).toBeNull();
+  });
+
+  test('un relâchement avant l’accusé, sans fragment, ne fabrique aucune mesure', async () => {
+    let open: (value: unknown) => void = () => undefined;
+    const h = harness({ ack: () => new Promise((resolve) => (open = resolve)) });
+    h.sender.press(PROCHE);
+    await settle();
+    const released = h.sender.release();
+    open({ success: true, data: { talkieId: TALKIE_ID, maxDurationMs: 30_000, maxChunkBytes: 16_384 } });
+    await released;
+    await settle();
+    expect(lastLatencyOf(h.sender)).toBeNull();
   });
 });

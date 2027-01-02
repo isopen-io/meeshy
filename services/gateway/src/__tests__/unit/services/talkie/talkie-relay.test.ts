@@ -408,6 +408,86 @@ describe('#13949 — le relais transporte une voix scellée sans la lire', () =>
     expect(Array.from(of(t, 'talkie:chunk')[0].payload.data as Uint8Array)).toEqual(Array.from(random));
   });
 
+});
+
+describe('#17094 — l’admission chevauche jugement et coupure, et se mesure', () => {
+  it('cutAt démarre avant la fin de judge, après le limiteur', async () => {
+    const order: string[] = [];
+    let resolveJudge: (verdict: TalkieVerdict) => void = () => undefined;
+    const judgePromise = new Promise<TalkieVerdict>((resolve) => { resolveJudge = resolve; });
+    const t = relayWith({
+      withinStartRate: async () => { order.push('limiter'); return true; },
+      judge: async () => { order.push('judge'); return judgePromise; },
+      cutAt: async () => { order.push('cut'); return null; },
+    });
+    const pending = t.relay.start(SOCKET, FROM, { toUserId: TO, codec: 'aac-adts' });
+    for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
+    expect(order).toEqual(['limiter', 'judge', 'cut']);
+    resolveJudge({ ok: true });
+    const ack = await pending;
+    expect(ack.success).toBe(true);
+    t.relay.dispose();
+  });
+
+  it('une coupure posée pendant le jugement, à l’instant de l’ouverture (≥ cutFrom), refuse quand même', async () => {
+    let resolveJudge: (verdict: TalkieVerdict) => void = () => undefined;
+    const judgePromise = new Promise<TalkieVerdict>((resolve) => { resolveJudge = resolve; });
+    const t = relayWith({
+      judge: async () => judgePromise,
+      cutAt: async () => Date.parse('2026-11-02T10:00:00Z'),
+    });
+    const pending = t.relay.start(SOCKET, FROM, { toUserId: TO, codec: 'aac-adts' });
+    for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
+    resolveJudge({ ok: true });
+    const ack = await pending;
+    expect(ack).toMatchObject({ success: false, code: 'TALKIE_NOT_ALLOWED' });
+    expect(t.emissions).toEqual([]);
+  });
+
+  it('une lecture de coupure en échec pendant le jugement FERME : TALKIE_UNAVAILABLE', async () => {
+    const t = relayWith({
+      judge: async () => ({ ok: true }),
+      cutAt: async () => { throw new Error('redis'); },
+    });
+    const ack = await t.relay.start(SOCKET, FROM, { toUserId: TO, codec: 'aac-adts' });
+    expect(ack).toMatchObject({ success: false, code: 'TALKIE_UNAVAILABLE' });
+  });
+
+  it('une porte en échec lance quand même la lecture de coupure, puis FERME : TALKIE_UNAVAILABLE', async () => {
+    let cutCalls = 0;
+    const t = relayWith({
+      judge: async () => { throw new Error('mongo'); },
+      cutAt: async () => { cutCalls += 1; return null; },
+    });
+    const ack = await t.relay.start(SOCKET, FROM, { toUserId: TO, codec: 'aac-adts' });
+    expect(ack).toMatchObject({ success: false, code: 'TALKIE_UNAVAILABLE' });
+    expect(cutCalls).toBe(1);
+  });
+
+  it('la trace d’admission porte les trois durées : limiteur, jugement, coupure', async () => {
+    const BASE = Date.parse('2026-11-02T10:00:00Z');
+    let offset = 0;
+    const traced: { event: string; fields: Readonly<Record<string, unknown>> }[] = [];
+    const t = relayWith({
+      now: () => BASE + offset,
+      withinStartRate: async () => { offset += 10; return true; },
+      judge: async () => { offset += 30; return { ok: true }; },
+      cutAt: async () => { offset += 20; return null; },
+      trace: (event: string, fields: Readonly<Record<string, unknown>>) => { traced.push({ event, fields }); },
+    });
+    const ack = await t.relay.start(SOCKET, FROM, { toUserId: TO, codec: 'aac-adts' });
+    t.relay.dispose();
+    expect(ack.success).toBe(true);
+    const admissions = traced.filter((entry) => entry.event === '[TALKIE_ADMISSION]');
+    expect(admissions).toHaveLength(1);
+    expect(admissions[0]?.fields).toEqual(expect.objectContaining({
+      fromUserId: FROM, toUserId: TO, limiterMs: 10, judgeMs: 30, cutMs: 20,
+    }));
+  });
+});
+
+describe('#13949 — la fin du rejugement d’arrière-plan garde le sceau', () => {
+  const KEY_ID = 'q7Hk2-_xVb9LmN0pRsT4uW';
   it('le rejugement d’arrière-plan garde le sceau : une paire chiffrée ne coupe pas une voix scellée', async () => {
     const judge = jest.fn(async (_f: string, _t: string, sealed: boolean): Promise<TalkieVerdict> =>
       (sealed ? { ok: true } : { ok: false, code: 'TALKIE_E2EE_CONVERSATION', message: 'x' }));

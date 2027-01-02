@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { createTalkieLevelMeter } from './talkie-header-law';
-import { browserTalkieAudio, createTalkiePlayer, type TalkieAudio } from './talkie-player';
+import { browserTalkieAudio, createTalkiePlayer, type TalkieAudio, type TalkiePlayer } from './talkie-player';
 
 /**
  * LE LECTEUR DE FRAGMENTS (#16638) — chaque fragment AAC ADTS se décode dès son
@@ -110,6 +110,29 @@ describe('le lecteur de fragments du talkie', () => {
     const player = createTalkiePlayer({ audio: () => null });
     expect(() => player.play('t1', bytes(0))).not.toThrow();
     expect(() => player.silence('t1')).not.toThrow();
+  });
+});
+
+describe('#17094 — préparer la sortie à l’annonce', () => {
+  test('prepare réveille le port dès l’annonce, et le premier fragment sort sans gigue, le second à sa fin', async () => {
+    const { audio, started, pending, resumes } = fakeAudio();
+    const player = createTalkiePlayer({ audio: () => audio });
+    const prepared = player as TalkiePlayer & { prepare?: (talkieId: string) => void };
+    expect(typeof prepared.prepare).toBe('function');
+    prepared.prepare!('t1');
+    expect(resumes()).toBe(1);
+    player.play('t1', bytes(0));
+    player.play('t1', bytes(1));
+    pending[0]!.resolve(0.4);
+    pending[1]!.resolve(0.5);
+    await flush();
+    expect(started.map((entry) => entry.at)).toEqual([10, 10.4]);
+  });
+
+  test('prepare sans audio dans ce navigateur ne casse rien', () => {
+    const player = createTalkiePlayer({ audio: () => null });
+    const prepared = player as TalkiePlayer & { prepare?: (talkieId: string) => void };
+    expect(() => prepared.prepare?.('t1')).not.toThrow();
   });
 });
 
