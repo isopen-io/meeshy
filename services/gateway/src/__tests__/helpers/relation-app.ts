@@ -80,6 +80,8 @@ export type AppOptions = {
 export type TestApp = {
   /** Les lignes `Notification` restées en base après les appels (#20542). */
   readonly notifications: () => readonly StoredNotification[];
+  /** L'état des lignes `User` du double, pour qu'un témoin pose un blocage sans remplacer une requête. */
+  readonly users: Map<string, Record<string, unknown>>;
   readonly store: RelationStore;
   readonly emissions: Emission[];
   readonly notifier: Record<string, jest.Mock>;
@@ -204,7 +206,7 @@ export async function buildRelationApp(
   await app.ready();
   void CACHE;
   return {
-    store, emissions, notifier, consents, prisma, notifications: notes.rows, reglages: () => reglages.map((r) => ({ ...r })),
+    store, users, emissions, notifier, consents, prisma, notifications: notes.rows, reglages: () => reglages.map((r) => ({ ...r })),
     call: async (method, url, body, as) => {
       acting = as ?? options.userId ?? MOI;
       const res = await app.inject({
