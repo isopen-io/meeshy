@@ -43,7 +43,6 @@ import {
   type SharedLocationEndedItem,
   type SharedLocationEndReason,
   type SharedLocationErrorCode,
-  type SharedLocationOwnSnapshot,
   type SharedLocationPrecision,
   type SharedLocationServedArrival,
   type SharedLocationSnapshot,
@@ -52,9 +51,9 @@ import {
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { comptesAuMoins } from '../friendship';
+import { comptesAuMoins, liensStockesAuMoins } from '../friendship';
 import { pairAccessAmong } from '../relations/pairAccess';
-import { teamPeerCandidates } from '../relations/teamPeers';
+import { teamAccountIds, teamPeerCandidates } from '../relations/teamPeers';
 import { safely } from '../deviceState/relayKit';
 import {
   advanceSharedLocationGeneration,
@@ -83,6 +82,7 @@ import { deadlineOf, liveRecipients, recipientOf } from './sharedLocationRecipie
 import { noteSharedLocationHeld, purgeSharedLocationForgetKeys } from './sharedLocationForget';
 import { signalSharedLocationArrival, type SharedLocationArrivalSignal } from './sharedLocationArrivalSignal';
 import { forgetSharedLocationEnds, noteSharedLocationReaderServed, noteSharedLocationReadersServed, noteSharedLocationServed, noteSharedLocationStopped, sharedLocationEndsFor } from './sharedLocationEnds';
+import { ownSharedLocationFor, servedSharedLocationReader, withinBbox, type SharedLocationBbox } from './sharedLocationOwn';
 
 export type SharedLocationDb = SharedLocationAccountsDb;
 
@@ -147,13 +147,6 @@ const circleOf = (level: RelationLevel | undefined): SharedLocationCircle | null
 
 const sameAccess = (a: SharedLocationReaderAccess, b: SharedLocationReaderAccess): boolean =>
   a === 'none' || b === 'none' ? a === b : a.precision === b.precision && a.circle === b.circle;
-
-export type SharedLocationBbox = {
-  readonly minLongitude: number;
-  readonly minLatitude: number;
-  readonly maxLongitude: number;
-  readonly maxLatitude: number;
-};
 
 /** Au-delà, le rattrapage s'arrête aux liens les plus proches (`comptesAuMoins` range du Sang à l'Ami). */
 const SNAPSHOT_LINK_LIMIT = 500;
@@ -458,6 +451,9 @@ const STARTED_ELSEWHERE = failed(SHARED_LOCATION_ERROR_CODES.STARTED_ELSEWHERE, 
 
 export { liveRecipients } from './sharedLocationRecipients';
 
+/** Les lectures propres du partage (#18389, #19463) vivent dans une feuille : réexportées ici, où les appelants les cherchent. */
+export { ownSharedLocationFor, servedSharedLocationReader, withinBbox, type SharedLocationBbox };
+
 /** Plus rien à servir : la liste seule vaut un arrêt. */
 async function stoppedByListOnly(deps: SharedLocationRelayDeps, emitterId: string): Promise<SharedLocationAck> {
   await advanceSharedLocationGeneration(deps.cache, emitterId);
@@ -736,6 +732,59 @@ export async function refreshSharedLocationBetween(
   }
 }
 
+/**
+ * Les contreparties dont la paire avec `userId` peut porter un partage : ses liens
+ * stockés d'au moins Ami et toute l'équipe — par rôle, indépendamment du rôle de
+ * `userId`, pour qu'un compte rétrogradé garde ses ex-collègues (#17164). La loi
+ * juge chaque paire ensuite ; c'est un sur-ensemble, jamais une audience.
+ */
+async function sharedLocationCounterparts(deps: SharedLocationRelayDeps, userId: string): Promise<readonly string[]> {
+  const [linked, team] = await Promise.all([liensStockesAuMoins(deps.prisma, userId, 'FRIEND'), teamAccountIds(deps.prisma)]);
+  return [...new Set([...linked, ...team])].filter((id) => id !== userId);
+}
+
+/**
+ * L'accès de chaque paire de `userId`, à capturer AVANT un changement de rôle ou
+ * d'âge déclaré (#17164). Une paire dont la capture échoue est ignorée : son
+ * `before` manquera au rejeu, qui retombe sur `none`, comme sans capture.
+ */
+export async function captureSharedLocationAround(deps: SharedLocationRelayDeps, userId: string): Promise<SharedLocationPairAccess> {
+  const merged = new Map<string, SharedLocationReaderAccess>();
+  for (const otherId of await sharedLocationCounterparts(deps, userId)) {
+    try {
+      for (const [key, access] of await captureSharedLocationAccess(deps, { userA: userId, userB: otherId })) merged.set(key, access);
+    } catch {
+      // Paire ignorée : son rejeu partira sans `before`.
+    }
+  }
+  return merged;
+}
+
+/**
+ * Rejoue chaque paire de `userId` APRÈS le changement, dans les deux sens
+ * (#17164). Une paire en panne ne retient pas les autres : la première erreur
+ * est relevée à la fin, après avoir tenté toutes les contreparties.
+ */
+export async function refreshSharedLocationAround(
+  deps: SharedLocationRelayDeps,
+  userId: string,
+  before?: SharedLocationPairAccess,
+): Promise<void> {
+  let firstError: unknown;
+  let failed = false;
+  for (const otherId of await sharedLocationCounterparts(deps, userId)) {
+    try {
+      await refreshSharedLocationBetween(deps, { userA: userId, userB: otherId, before });
+    } catch (error) {
+      if (!failed) {
+        firstError = error;
+        failed = true;
+      }
+    }
+  }
+  if (failed) throw firstError;
+}
+
 /** Ce que le réglage du fantôme global vient de faire (#19203) : `writeLocationGhost` le rend. */
 export type LocationGhostChange = 'entered' | 'left' | 'unchanged';
 
@@ -805,14 +854,6 @@ export async function replaySharedLocationBatteryOf(deps: SharedLocationRelayDep
   await refreshBatteryOf(deps, emitterId, [await readSharedLocation(deps.cache, emitterId, deps.now())]);
 }
 
-/** Le point servi est-il dans l'emprise ? Absente : toute la carte. */
-export const withinBbox = (item: { readonly latitude: number; readonly longitude: number }, bbox: SharedLocationBbox | undefined): boolean =>
-  !bbox ||
-  (item.latitude >= bbox.minLatitude &&
-    item.latitude <= bbox.maxLatitude &&
-    item.longitude >= bbox.minLongitude &&
-    item.longitude <= bbox.maxLongitude);
-
 /**
  * Termine le partage d'un compte qui part (désactivé, supprimé, purgé) : il s'arrête et
  * ceux qu'il servait reçoivent la fin, comme à `location:share-stop`. Avec `forget` (la
@@ -834,41 +875,6 @@ export async function endSharedLocationOfAccount(
     return UNAVAILABLE;
   }
   return stopped;
-}
-
-/**
- * MON partage, tel que mes appareils le relisent (#18389) : la passerelle ne connaît qu'un
- * partage par compte, et c'est lui qui fait foi. La liste CHOISIE, sans verdict de loi (le
- * filtrer par cercle ou blocage trahirait qu'un destinataire a bloqué), sans les personnes
- * échues, et sans rien de la position : chaque appareil a la sienne.
- */
-export async function ownSharedLocationFor(deps: SharedLocationRelayDeps, emitterId: string): Promise<SharedLocationOwnSnapshot> {
-  const state = await readSharedLocation(deps.cache, emitterId, deps.now());
-  if (!state) return { recipients: [], expiresAt: null };
-  const recipients = liveRecipients(state, deps.now())
-    .map((recipient) => ({ userId: recipient.userId.toLowerCase(), precision: recipient.precision, expiresAt: deadlineOf(state, recipient.userId) }))
-    .sort((a, b) => a.userId.localeCompare(b.userId));
-  if (recipients.length === 0) return { recipients, expiresAt: null };
-  const startedAt = state.startedAt === undefined ? {} : { startedAt: state.startedAt };
-  return { recipients, expiresAt: state.expiresAt, shareBattery: state.shareBattery === true, ...startedAt, source: state.source ?? 'device' };
-}
-
-/**
- * L'échéance et la précision de `readerId` dans le partage COURANT de `emitterId`, s'il en est un
- * lecteur SERVI (noté avant l'envoi, retiré à sa fin) ; sinon `null` (#19463, #24881). Ce que le
- * lecteur sait déjà.
- */
-export async function servedSharedLocationReader(
-  deps: SharedLocationRelayDeps,
-  emitterId: string,
-  readerId: string,
-): Promise<{ readonly expiresAt: string; readonly precision: SharedLocationPrecision } | null> {
-  const now = deps.now();
-  const state = await readSharedLocation(deps.cache, emitterId, now);
-  const recipient = state ? liveRecipients(state, now).find((entry) => entry.userId.toLowerCase() === readerId.toLowerCase()) : undefined;
-  if (!state || !recipient) return null;
-  const served = await sharedLocationSeenAmong(deps.cache, emitterId, state.sessionId, [readerId.toLowerCase()]);
-  return served.length > 0 ? { expiresAt: deadlineOf(state, readerId), precision: recipient.precision } : null;
 }
 
 /** Les émetteurs à lire : les liens du lecteur dès Ami, et les collègues de l'équipe (la loi les ouvre sans lien). */

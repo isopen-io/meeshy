@@ -24,7 +24,7 @@ jest.mock('../../../../services/CacheStore', () => ({
   }),
 }));
 
-import { endSharedLocationAfter, sharedLocationRelayDepsOf } from '../../../../services/sharedLocation/sharedLocationDeps';
+import { endSharedLocationAfter, prepareSharedLocationRefresh, sharedLocationRelayDepsOf } from '../../../../services/sharedLocation/sharedLocationDeps';
 import { startSharedLocation, stopSharedLocation, updateSharedLocation } from '../../../../services/sharedLocation/sharedLocationRelay';
 import { messagingWorld } from '../../../helpers/messaging-circle-world';
 
@@ -46,6 +46,29 @@ describe('sans Redis, le partage est indisponible — jamais rangé dans la mém
     expect(await stopSharedLocation(deps, MOI)).toMatchObject(indisponible);
     expect(repli.size).toBe(0);
     expect(emissions).toEqual([]);
+  });
+});
+
+describe('le rejeu de position après un rôle ou une date de naissance (#17164)', () => {
+  it('sans Redis, la préparation ne lève jamais et rend une fin inoffensive', async () => {
+    const world = messagingWorld({
+      users: [{ id: MOI, role: 'ADMIN' }, { id: AMI, role: 'ADMIN' }],
+      links: [[MOI, AMI, 'FRIEND']],
+    });
+    const report = jest.fn();
+    const finish = await prepareSharedLocationRefresh({ prisma: world.prisma as unknown as PrismaClient, io: undefined, report }, MOI);
+
+    expect(typeof finish).toBe('function');
+    await expect(finish()).resolves.toBeUndefined();
+  });
+
+  it('sans paire, la préparation rend une fin inoffensive', async () => {
+    const world = messagingWorld({ users: [{ id: MOI }], links: [] });
+    const report = jest.fn();
+    const finish = await prepareSharedLocationRefresh({ prisma: world.prisma as unknown as PrismaClient, io: undefined, report }, MOI);
+
+    expect(typeof finish).toBe('function');
+    await expect(finish()).resolves.toBeUndefined();
   });
 });
 

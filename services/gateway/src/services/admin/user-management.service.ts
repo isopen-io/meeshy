@@ -123,6 +123,14 @@ export type UserManagementServiceDeps = {
    * après l'écriture est vide et l'écoute reste affichée jusqu'à son expiration.
    */
   readonly prepareAccountExit?: (userId: string) => Promise<AccountExitFinish>;
+  /**
+   * Capture, AVANT un changement de rôle ou de date de naissance, l'accès de
+   * chaque paire du compte ; la fonction rendue rejoue la position partagée
+   * APRÈS l'écriture (#17164) : un lecteur d'équipe rétrogradé reçoit la fin,
+   * une promotion ressert la dernière position. Sans elle, un rôle ou un âge
+   * qui ferme la loi laisse le dernier point affiché jusqu'au terme.
+   */
+  readonly prepareSharedLocationRefresh?: (userId: string) => Promise<() => Promise<void>>;
 };
 
 /**
@@ -376,12 +384,16 @@ export class UserManagementService {
 
     // Une coordonnée CHANGÉE emporte son état vérifié, la demande en attente et
     // les liens déjà émis, dans la MÊME écriture (`team-contact-change`).
+    const finishSharedLocation = data.birthDate !== undefined ? await this.prepareSharedLocationRefreshBestEffort(userId) : null;
     const user = await (contactChanges.email || contactChanges.phone
       ? writeTeamContacts({ prisma: this.prisma, notifications: this.deps.resolveNotifications?.() }, { userId, changes: contactChanges, email, phoneNumber: phone.phoneNumber }, (tx, contactFields) => tx.user.update(write(contactFields)))
       : this.prisma.user.update(write())
     ).catch(rethrowIdentifierTaken);
 
-    if (data.birthDate !== undefined) await this.forgetTeamCirclesBestEffort(userId);
+    if (data.birthDate !== undefined) {
+      await this.finishSharedLocationRefreshBestEffort(userId, finishSharedLocation);
+      await this.forgetTeamCirclesBestEffort(userId);
+    }
 
     return user as unknown as FullUser;
   }
@@ -471,6 +483,7 @@ export class UserManagementService {
     userId: string,
     data: UpdateRoleDTO
   ): Promise<FullUser> {
+    const finishSharedLocation = await this.prepareSharedLocationRefreshBestEffort(userId);
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: {
@@ -479,6 +492,7 @@ export class UserManagementService {
       },
     });
 
+    await this.finishSharedLocationRefreshBestEffort(userId, finishSharedLocation);
     await this.forgetTeamCirclesBestEffort(userId);
     await this.revokeTeamSharesBestEffort(userId);
 
@@ -535,6 +549,28 @@ export class UserManagementService {
     } catch (error) {
       logWarn(logger, `[UserManagement] Listening and battery audience was not captured before the departure of user ${userId}`, error);
       return null;
+    }
+  }
+
+  /** Best-effort, AVANT l'écriture : une capture qui échoue ne retient pas le changement (rien ne sera rejoué). */
+  private async prepareSharedLocationRefreshBestEffort(userId: string): Promise<(() => Promise<void>) | null> {
+    const prepare = this.deps.prepareSharedLocationRefresh;
+    if (!prepare) return null;
+    try {
+      return await prepare(userId);
+    } catch (error) {
+      logWarn(logger, `[UserManagement] Shared location access was not captured before the change of user ${userId}`, error);
+      return null;
+    }
+  }
+
+  /** Best-effort, APRÈS l'écriture : un rejeu qui échoue ne défait pas le changement. */
+  private async finishSharedLocationRefreshBestEffort(userId: string, finish: (() => Promise<void>) | null): Promise<void> {
+    if (!finish) return;
+    try {
+      await finish();
+    } catch (error) {
+      logWarn(logger, `[UserManagement] Shared location was not refreshed after the change of user ${userId}`, error);
     }
   }
 
