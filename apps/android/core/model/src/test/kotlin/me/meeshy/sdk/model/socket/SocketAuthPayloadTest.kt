@@ -37,6 +37,13 @@ class SocketAuthPayloadTest {
     }
 
     @Test
+    fun `un compte inscrit annonce la capacite talkie-heard dans la poignee de main`() {
+        val auth = SocketAuthPayload.registered("jwt", "sess", identity)
+
+        assertThat(auth["capabilities"]).isEqualTo(listOf("talkie-heard"))
+    }
+
+    @Test
     fun `un compte sans session n'annonce que son jwt`() {
         val auth = SocketAuthPayload.registered("jwt", null, null)
 

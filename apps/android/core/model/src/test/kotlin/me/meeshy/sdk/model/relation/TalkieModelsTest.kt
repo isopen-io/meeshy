@@ -28,6 +28,18 @@ class TalkieModelsTest {
     }
 
     @Test
+    fun `la fin porte heard quand la passerelle le dit, absente pour une fin ancienne`() {
+        val unheard = json.decodeFromString<TalkieEnded>(
+            """{"talkieId":"t1","fromUserId":"alice","toUserId":"me","reason":"sender","endedAt":"2026-11-08T05:00:10Z","heard":false}""",
+        )
+        assertThat(unheard.heard).isFalse()
+        val legacy = json.decodeFromString<TalkieEnded>(
+            """{"talkieId":"t1","fromUserId":"alice","toUserId":"me","reason":"sender","endedAt":"2026-11-08T05:00:10Z"}""",
+        )
+        assertThat(legacy.heard).isNull()
+    }
+
+    @Test
     fun `un fragment incomplet ne se lit pas`() {
         val data = byteArrayOf(1)
         assertThat(TalkieChunk.of("t1", "alice", 0, data)).isEqualTo(TalkieChunk("t1", "alice", 0, byteArrayOf(1)))

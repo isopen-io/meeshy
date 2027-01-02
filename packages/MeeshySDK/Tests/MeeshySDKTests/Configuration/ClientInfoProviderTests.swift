@@ -295,6 +295,12 @@ final class ClientInfoProviderTests: XCTestCase {
         XCTAssertTrue(Set(client.keys).isSubset(of: contrat), "Hors contrat : \(Set(client.keys).subtracting(contrat))")
     }
 
+    /// #18009 — la poignée de main annonce la capacité d'accuser le premier
+    /// fragment, sous `capabilities`, que la passerelle relit.
+    func test_socketAuthPayload_annonceLaCapaciteTalkieHeard() {
+        XCTAssertEqual(ClientInfoProvider.socketAuthPayload()["capabilities"] as? [String], ["talkie-heard"])
+    }
+
     /// Une SEULE source : ce que l'app envoie contient, valeur pour valeur,
     /// l'identité que l'extension envoie.
     func test_buildHeaders_contientLIdentiteValeurPourValeur() async {

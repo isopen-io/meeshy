@@ -10,6 +10,19 @@ describe('les capacités qu’une socket annonce à son ouverture', () => {
   it('nomme la clé de `handshake.auth` et les capacités connues', () => {
     expect(CLIENT_CAPABILITIES_AUTH_KEY).toBe('capabilities');
     expect(CLIENT_CAPABILITIES).toContain('call-live-frame-group');
+    expect(CLIENT_CAPABILITIES).toContain('talkie-heard');
+  });
+
+  it('#18009 — un destinataire qui sait accuser le premier fragment annonce `talkie-heard`', () => {
+    const declared = readClientCapabilities({ token: 'jwt', capabilities: ['talkie-heard', 'call-live-frame-group'] });
+
+    expect(declared.has('talkie-heard')).toBe(true);
+    expect(declared.has('call-live-frame-group')).toBe(true);
+  });
+
+  it('#18009 — un ancien client sans `talkie-heard` n’est jamais traité comme un accusé manquant', () => {
+    expect(readClientCapabilities({ token: 'jwt', capabilities: ['call-live-frame-group'] }).has('talkie-heard')).toBe(false);
+    expect(readClientCapabilities({ token: 'jwt' }).has('talkie-heard')).toBe(false);
   });
 
   it('lit les capacités connues annoncées par le client', () => {

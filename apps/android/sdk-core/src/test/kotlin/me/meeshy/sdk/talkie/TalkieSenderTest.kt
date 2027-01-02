@@ -363,6 +363,32 @@ class TalkieSenderTest {
     }
 
     @Test
+    fun `une voix en direct non entendue (heard false) part en copie vocale, entendue jamais`() = runTest {
+        val rig = rig()
+        rig.sut.press("bob")
+        runCurrent()
+        rig.emitter.resolve(TalkieStartVerdict.Opened(OPENED))
+        runCurrent()
+        rig.capture.speak(FRAMES_PER_FRAGMENT)
+        rig.sut.release()
+        assertThat(rig.copier.sent).isEmpty()
+
+        rig.sut.ended(TALKIE, TalkieEndReason.SENDER, heard = false)
+        assertThat(rig.copier.sent.map { it.second }).containsExactly("bob")
+        assertThat(rig.sut.notice.value).isEqualTo(TalkieSendOutcome.VOICE)
+
+        val heard = rig()
+        heard.sut.press("bob")
+        runCurrent()
+        heard.emitter.resolve(TalkieStartVerdict.Opened(OPENED))
+        runCurrent()
+        heard.capture.speak(FRAMES_PER_FRAGMENT)
+        heard.sut.release()
+        heard.sut.ended(TALKIE, TalkieEndReason.SENDER, heard = true)
+        assertThat(heard.copier.sent).isEmpty()
+    }
+
+    @Test
     fun `un refus not allowed se dit, pour que la ligne se retire`() = runTest {
         val rig = rig()
         rig.sut.press("bob")

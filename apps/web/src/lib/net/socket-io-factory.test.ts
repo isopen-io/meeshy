@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { describe, expect, test } from 'bun:test';
 
 import { readClientSessionAuth } from '@meeshy/shared/utils/client-session';
+import { readClientCapabilities } from '@meeshy/shared/utils/client-capabilities';
 
 import { createSocketIOClient, handshakeAuth } from './socket-io-factory';
 
@@ -17,6 +18,18 @@ describe('la poignée de main déclare le client (#9611)', () => {
 
   test('une déclaration encore vide n’ajoute pas de clé', () => {
     expect(handshakeAuth({ token: 'jwt', sessionToken: '' }, {})).toEqual({ token: 'jwt', sessionToken: '' });
+  });
+
+  test('#18009 — la poignée de main annonce `talkie-heard` sous `auth.capabilities`, que la passerelle relit', () => {
+    const auth = handshakeAuth({ token: 'jwt', sessionToken: 'st' }, { appVersion: '2.13.0' }, ['talkie-heard']);
+    expect(auth.capabilities).toEqual(['talkie-heard']);
+    expect(readClientCapabilities(auth).has('talkie-heard')).toBe(true);
+    expect(readClientSessionAuth(auth)).toMatchObject({ appVersion: '2.13.0' });
+  });
+
+  test('#18009 — aucune capacité annoncée : pas de clé `capabilities`', () => {
+    expect(handshakeAuth({ token: 'jwt', sessionToken: '' }, {})).not.toHaveProperty('capabilities');
+    expect(handshakeAuth({ token: 'jwt', sessionToken: '' }, {}, [])).not.toHaveProperty('capabilities');
   });
 });
 

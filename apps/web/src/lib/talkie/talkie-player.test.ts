@@ -111,6 +111,42 @@ describe('le lecteur de fragments du talkie', () => {
     expect(() => player.play('t1', bytes(0))).not.toThrow();
     expect(() => player.silence('t1')).not.toThrow();
   });
+
+  test('#18009 — l’accusé « entendu » part une fois, au premier décodage RÉUSSI, pas à l’arrivée', async () => {
+    const { audio, pending } = fakeAudio();
+    const heard: string[] = [];
+    const player = createTalkiePlayer({ audio: () => audio, onHeard: (talkieId) => heard.push(talkieId) });
+    player.play('t1', bytes(0));
+    player.play('t1', bytes(1));
+    expect(heard).toEqual([]);
+    pending[0]!.resolve(0.4);
+    await flush();
+    expect(heard).toEqual(['t1']);
+    pending[1]!.resolve(0.5);
+    await flush();
+    expect(heard).toEqual(['t1']);
+  });
+
+  test('#18009 — un premier décodage raté n’accuse pas ; le premier qui réussit accuse, une fois', async () => {
+    const { audio, pending } = fakeAudio();
+    const heard: string[] = [];
+    const player = createTalkiePlayer({ audio: () => audio, onHeard: (talkieId) => heard.push(talkieId) });
+    player.play('t1', bytes(0));
+    player.play('t1', bytes(1));
+    pending[0]!.reject();
+    await flush();
+    expect(heard).toEqual([]);
+    pending[1]!.resolve(0.5);
+    await flush();
+    expect(heard).toEqual(['t1']);
+  });
+
+  test('#18009 — sans audio, aucun accusé ne part (rien n’a été entendu)', () => {
+    const heard: string[] = [];
+    const player = createTalkiePlayer({ audio: () => null, onHeard: (talkieId) => heard.push(talkieId) });
+    player.play('t1', bytes(0));
+    expect(heard).toEqual([]);
+  });
 });
 
 describe('le niveau de la voix qui arrive (#17338)', () => {

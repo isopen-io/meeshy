@@ -57,7 +57,7 @@ jest.mock('../../../services/talkie/talkieGate', () => ({
   judgeTalkie: (deps: GateDeps) => judgeTalkie(deps),
 }));
 
-import { listenTalkie, talkieHandlerDeps } from '../../../socketio/handlers/TalkieHandler';
+import { listenTalkie, TALKIE_HEARD_RELAY, talkieHandlerDeps } from '../../../socketio/handlers/TalkieHandler';
 
 const FROM = '507f1f77bcf86cd799439011';
 const TO = '507f1f77bcf86cd799439022';
@@ -332,6 +332,128 @@ describe('#17142 — talkie:join et le réveil', () => {
     listeners.get('talkie:join-relay')?.({ socketId: 'remote-sock', userId: 'pas-un-id', talkieId: 'b'.repeat(24) });
     expect(join).toHaveBeenCalledTimes(1);
     expect(join).toHaveBeenCalledWith('remote-sock', TO, { talkieId: 'b'.repeat(24) });
+  });
+});
+
+describe('#18009 — talkie:heard : le destinataire accuse, la passerelle marque la session', () => {
+  const flush = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); };
+  const emitSocket = (id: string) => {
+    const handlers = new Map<string, (...args: unknown[]) => void>();
+    return {
+      id,
+      on: (event: string, listener: (...args: unknown[]) => void) => { handlers.set(event, listener); },
+      emit: (event: string, payload: unknown) => handlers.get(event)?.(payload),
+    };
+  };
+  const ioWithRecipientSockets = (sockets: unknown[]) => {
+    const emissions: Array<{ room: string; event: string; payload: unknown }> = [];
+    return {
+      emissions,
+      io: {
+        to: (room: string) => ({ emit: (event: string, payload: unknown) => { emissions.push({ room, event, payload }); } }),
+        in: () => ({ fetchSockets: async () => sockets }),
+      },
+    };
+  };
+
+  it('un inscrit accuse par son identité authentifiée ; un invité n’accuse rien', async () => {
+    const { io } = ioWithRecipientSockets([{ handshake: { auth: { capabilities: ['talkie-heard'] } } }]);
+    const deps = depsFor(io, { [TO]: { isAnonymous: false }, [FROM]: { isAnonymous: true } });
+    const heard = jest.spyOn(deps.relay, 'heard');
+    const member = emitSocket(`sock-${TO}`);
+    const guest = emitSocket(`sock-${FROM}`);
+    listenTalkie(member, deps);
+    listenTalkie(guest, deps);
+
+    member.emit('talkie:heard', { talkieId: 'a'.repeat(24) });
+    guest.emit('talkie:heard', { talkieId: 'a'.repeat(24) });
+    await flush();
+
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveBeenCalledWith(TO, { talkieId: 'a'.repeat(24) });
+    deps.relay.dispose();
+  });
+
+  it('un accusé d’une session inconnue ici est relayé aux autres instances avec l’identité AUTHENTIFIÉE ; celles-ci l’appliquent', async () => {
+    const relayed: unknown[] = [];
+    const listeners = new Map<string, (payload: unknown) => void>();
+    const { io } = ioWithRecipientSockets([{ handshake: { auth: { capabilities: ['talkie-heard'] } } }]);
+    const withAdapter = {
+      ...io,
+      serverSideEmit: (event: string, payload: unknown) => { relayed.push({ event, payload }); },
+      on: (event: string, listener: (payload: unknown) => void) => { listeners.set(event, listener); },
+    };
+    const deps = depsFor(withAdapter, { [TO]: { isAnonymous: false } });
+    const member = emitSocket(`sock-${TO}`);
+    listenTalkie(member, deps);
+
+    member.emit('talkie:heard', { talkieId: 'a'.repeat(24) });
+    await flush();
+
+    expect(relayed).toEqual([{ event: TALKIE_HEARD_RELAY, payload: { userId: TO, talkieId: 'a'.repeat(24) } }]);
+    const heard = jest.spyOn(deps.relay, 'heard');
+    listeners.get(TALKIE_HEARD_RELAY)?.({ userId: TO, talkieId: 'b'.repeat(24) });
+    listeners.get(TALKIE_HEARD_RELAY)?.({ userId: 'pas-un-id', talkieId: 'b'.repeat(24) });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveBeenCalledWith(TO, { talkieId: 'b'.repeat(24) });
+    deps.relay.dispose();
+  });
+
+  it('un accusé d’une session connue ici n’est pas relayé', async () => {
+    const relayed: unknown[] = [];
+    const { io } = ioWithRecipientSockets([{ handshake: { auth: { capabilities: ['talkie-heard'] } } }]);
+    const withAdapter = {
+      ...io,
+      serverSideEmit: (event: string, payload: unknown) => { relayed.push({ event, payload }); },
+      on: () => undefined,
+    };
+    const deps = depsFor(withAdapter, { [FROM]: { isAnonymous: false }, [TO]: { isAnonymous: false } });
+    const sender = emitSocket(`sock-${FROM}`);
+    const recipient = emitSocket(`sock-${TO}`);
+    listenTalkie(sender, deps);
+    listenTalkie(recipient, deps);
+    const ack = await deps.relay.start(`sock-${FROM}`, FROM, { toUserId: TO, codec: 'aac-adts' });
+    if (!ack.success) throw new Error(`refus ${ack.code}`);
+    await deps.relay.chunk(`sock-${FROM}`, FROM, { talkieId: ack.data.talkieId, seq: 0, data: new Uint8Array(100) });
+    recipient.emit('talkie:heard', { talkieId: ack.data.talkieId });
+    await flush();
+
+    expect(relayed).toEqual([]);
+    deps.relay.dispose();
+  });
+
+  it('destinataire capable (capacité annoncée à la poignée de main) : sans accusé, le délai déclenche talkie:unheard', async () => {
+    jest.useFakeTimers();
+    try {
+      const { io, emissions } = ioWithRecipientSockets([{ handshake: { auth: { capabilities: ['talkie-heard'] } } }]);
+      const deps = depsFor(io, { [FROM]: { isAnonymous: false }, [TO]: { isAnonymous: false } });
+      const ack = await deps.relay.start(`sock-${FROM}`, FROM, { toUserId: TO, codec: 'aac-adts' });
+      if (!ack.success) throw new Error(`refus ${ack.code}`);
+      await deps.relay.chunk(`sock-${FROM}`, FROM, { talkieId: ack.data.talkieId, seq: 0, data: new Uint8Array(100) });
+      jest.advanceTimersByTime(2_000);
+
+      expect(emissions.filter((e) => e.event === 'talkie:unheard').map((e) => e.room)).toEqual([`user:${FROM}`]);
+      deps.relay.dispose();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('destinataire ancien (aucune capacité annoncée) : aucun unheard, jamais traité comme une socket morte', async () => {
+    jest.useFakeTimers();
+    try {
+      const { io, emissions } = ioWithRecipientSockets([{ handshake: { auth: { token: 'jwt' } } }]);
+      const deps = depsFor(io, { [FROM]: { isAnonymous: false }, [TO]: { isAnonymous: false } });
+      const ack = await deps.relay.start(`sock-${FROM}`, FROM, { toUserId: TO, codec: 'aac-adts' });
+      if (!ack.success) throw new Error(`refus ${ack.code}`);
+      await deps.relay.chunk(`sock-${FROM}`, FROM, { talkieId: ack.data.talkieId, seq: 0, data: new Uint8Array(100) });
+      jest.advanceTimersByTime(4_000);
+
+      expect(emissions.filter((e) => e.event === 'talkie:unheard')).toEqual([]);
+      deps.relay.dispose();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 

@@ -93,6 +93,13 @@ describe('les décodeurs du talkie', () => {
     expect(decodeTalkieIncoming(incoming({ codec: TALKIE_SEALED_CODEC, sealed: { keyId: 'q7Hk2-_xVb9LmN0pRsT4uW' } }))).toBeNull();
   });
 
+  test('#18009 — la fin porte heard, quand la passerelle le dit ; absent pour une fin ancienne', () => {
+    expect(decodeTalkieEnded(ended('sender', { heard: false }))?.heard).toBe(false);
+    expect(decodeTalkieEnded(ended('sender', { heard: true }))?.heard).toBe(true);
+    expect(decodeTalkieEnded(ended('sender'))).not.toHaveProperty('heard');
+    expect(decodeTalkieEnded(ended('sender', { heard: 'oui' }))).not.toHaveProperty('heard');
+  });
+
   test('un fragment se lit en octets, qu’il arrive en ArrayBuffer ou en vue typée ; du texte n’est pas de l’audio', () => {
     expect(decodeTalkieChunk(chunk(0))?.data).toEqual(new Uint8Array([0, 1, 2]));
     expect(decodeTalkieChunk(chunk(1, { data: new Uint8Array([9]) }))?.data).toEqual(new Uint8Array([9]));

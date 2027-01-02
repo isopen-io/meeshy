@@ -43,6 +43,20 @@ final class TalkieSocketEventsTests: XCTestCase {
         XCTAssertEqual(SocketEvent.talkieIncoming.rawValue, "talkie:incoming")
         XCTAssertEqual(SocketEvent.talkieChunk.rawValue, "talkie:chunk")
         XCTAssertEqual(SocketEvent.talkieEnded.rawValue, "talkie:ended")
+        XCTAssertEqual(SocketEvent.talkieHeard.rawValue, "talkie:heard")
+        XCTAssertEqual(SocketEvent.talkieUnheard.rawValue, "talkie:unheard")
+    }
+
+    /// #18009 — la fin porte `heard` quand la passerelle le dit ; absent pour une fin ancienne.
+    func test_endedCarriesHeard_whenTheGatewaySaysIt() throws {
+        let heard = try JSONDecoder().decode(TalkieEnded.self, from: Data(
+            #"{"talkieId":"t","fromUserId":"u","toUserId":"me","reason":"sender","endedAt":"x","heard":false}"#.utf8
+        ))
+        XCTAssertEqual(heard.heard, false)
+        let absent = try JSONDecoder().decode(TalkieEnded.self, from: Data(
+            #"{"talkieId":"t","fromUserId":"u","toUserId":"me","reason":"sender","endedAt":"x"}"#.utf8
+        ))
+        XCTAssertNil(absent.heard)
     }
 
     func test_incomingIsDeliveredDecoded() async {

@@ -14,10 +14,14 @@ import {
   TALKIE_SEALED_CODEC,
   TALKIE_JOIN_WINDOW_MS,
   TALKIE_PUSH_TYPES,
+  TALKIE_HEARD_DEADLINE_MS,
   talkieChunkPayloadSchema,
+  talkieHeardPayloadSchema,
   talkieJoinPayloadSchema,
   talkieStartPayloadSchema,
+  type TalkieEndedEventData,
   type TalkieStartAck,
+  type TalkieUnheardEventData,
 } from '../types/talkie';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '../types/socketio-events';
 import { NOTIFICATION_PREFERENCE_DEFAULTS } from '../types/preferences/notification';
@@ -111,5 +115,32 @@ describe('le contrat du talkie', () => {
     const talkieId = 'a'.repeat(24);
     expect(talkieChunkPayloadSchema.parse({ talkieId, seq: 3, last: true, data: new Uint8Array(4) }).last).toBe(true);
     expect(talkieChunkPayloadSchema.safeParse({ talkieId, seq: 3, last: 'oui', data: new Uint8Array(4) }).success).toBe(false);
+  });
+
+  it('#18009 — l’accusé « entendu » du premier fragment : talkie:heard (client) et talkie:unheard (serveur)', () => {
+    expect(CLIENT_EVENTS.TALKIE_HEARD).toBe('talkie:heard');
+    expect(SERVER_EVENTS.TALKIE_UNHEARD).toBe('talkie:unheard');
+    expect(talkieHeardPayloadSchema.safeParse({ talkieId: 'c'.repeat(24) }).success).toBe(true);
+    expect(talkieHeardPayloadSchema.safeParse({ talkieId: 'pas-un-id' }).success).toBe(false);
+    expect(talkieHeardPayloadSchema.safeParse({}).success).toBe(false);
+    expect(talkieHeardPayloadSchema.safeParse({ talkieId: 42 }).success).toBe(false);
+  });
+
+  it('#18009 — le délai borné sans accusé est de 2 s après le premier fragment relayé', () => {
+    expect(TALKIE_HEARD_DEADLINE_MS).toBe(2_000);
+  });
+
+  it('#18009 — la fin porte heard: false quand le destinataire capable n’a jamais accusé, et le non-reçu ne porte que le talkieId', () => {
+    const ended: TalkieEndedEventData = {
+      talkieId: 'a'.repeat(24),
+      fromUserId: 'b'.repeat(24),
+      toUserId: 'c'.repeat(24),
+      reason: 'sender',
+      endedAt: '2026-11-02T10:00:01.000Z',
+      heard: false,
+    };
+    expect(ended.heard).toBe(false);
+    const unheard: TalkieUnheardEventData = { talkieId: 'a'.repeat(24) };
+    expect(unheard.talkieId).toBe('a'.repeat(24));
   });
 });

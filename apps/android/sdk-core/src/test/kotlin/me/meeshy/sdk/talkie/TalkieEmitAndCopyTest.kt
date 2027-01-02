@@ -68,6 +68,18 @@ class TalkieEmitAndCopyTest {
         assertThat(wire.sent).hasSize(2)
     }
 
+    @Test
+    fun `l'accuse entendu porte le talkieId, et rien ne part hors ligne`() {
+        val wire = Wire()
+        val sut = emitter(wire)
+        sut.heard("t1")
+        assertThat(wire.sent.single().first).isEqualTo(SocketEventNames.TALKIE_HEARD)
+        assertThat(wire.sent.single().second.getString("talkieId")).isEqualTo("t1")
+        wire.connected = false
+        sut.heard("t1")
+        assertThat(wire.sent).hasSize(1)
+    }
+
     private class FakePorts(
         val candidates: List<TalkieCopyCandidate> = emptyList(),
         val direct: String? = "direct",
