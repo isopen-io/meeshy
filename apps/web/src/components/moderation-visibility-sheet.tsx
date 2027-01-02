@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type { AdminSettableVisibility } from '@meeshy/shared/types/admin-publication-states';
 
@@ -33,6 +33,9 @@ export function ModerationVisibilitySheet({
 }) {
   const language = currentInterfaceLanguage();
   const [chosen, setChosen] = useState<AdminSettableVisibility | null>(null);
+  /* La feuille des niveaux, remplacée par celle du motif, annonce encore sa fermeture APRÈS coup (le navigateur
+     poste `close`, et Preact garde l'écouteur du nœud parti) : ce n'est pas une annulation. */
+  const moved = useRef(false);
 
   if (chosen !== null) {
     return (
@@ -51,13 +54,16 @@ export function ModerationVisibilitySheet({
     );
   }
   return (
-    <Sheet title={translateModerationVisibility(language, 'moderationVisibility.choose')} presentation="bottom" onClose={onCancel}>
+    <Sheet title={translateModerationVisibility(language, 'moderationVisibility.choose')} presentation="bottom" onClose={() => (moved.current ? undefined : onCancel())}>
       {audiences.map((audience) => (
         <li key={audience}>
           <button
             type="button"
             data-moderation-audience={audience}
-            onClick={() => setChosen(audience)}
+            onClick={() => {
+              moved.current = true;
+              setChosen(audience);
+            }}
             className="btn-press flex w-full items-center gap-3 px-4 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
             style={{ minHeight: 48, color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
           >

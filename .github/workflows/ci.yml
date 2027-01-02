@@ -1807,6 +1807,14 @@ jobs:
           cd apps/web
           node scripts/check-rich-text.mjs
 
+      # #26974 — « VISIBILITÉ… » : LE NIVEAU CHOISI OUVRE LA RAISON. Le `close`
+      # tardif de la première feuille annulait la seconde, sous Preact seulement.
+      - name: Gate visibilité de la modération (le niveau ouvre la raison)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-moderation-visibility-sheet.mjs
+
       # #21167 — TOUCHER LA CARTE D'UNE PUBLICATION OUVRE SA FEUILLE DE DÉTAIL
       # au-dessus de la conversation, sans changer d'adresse. Seul un moteur
       # réel dit que le <dialog> est modal, qu'Échap, le ✕ et le retour du
