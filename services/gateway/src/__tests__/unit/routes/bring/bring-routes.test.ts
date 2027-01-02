@@ -796,3 +796,79 @@ describe('#13936 — la charge push vers iOS et Android', () => {
     expect(pushes.some((p) => (p.platforms ?? []).includes('web'))).toBe(false);
   });
 });
+
+describe('#17442 — l’état Critical Alerts se lit dans l’availability, depuis la seule variable serveur', () => {
+  it('sans APNS_CRITICAL_ALERTS_ENABLED : availability dit `criticalAlerts: false` et le push reste `time-sensitive`', async () => {
+    delete process.env.APNS_CRITICAL_ALERTS_ENABLED;
+    let disponible: Awaited<ReturnType<typeof dispo>>;
+    let envoi: Awaited<ReturnType<typeof sonner>>;
+    try {
+      const app = await appli(niveau('FRIEND'));
+      disponible = await dispo(app);
+      envoi = await sonner(app);
+      await app.close();
+    } finally {
+      delete process.env.APNS_CRITICAL_ALERTS_ENABLED;
+    }
+
+    expect(disponible!.body.data).toMatchObject({ available: true, criticalAlerts: false });
+    expect(envoi!.status).toBe(201);
+    const ios = pushes.find((p) => p.types?.includes('apns'))!;
+    expect(ios.payload).toMatchObject({ interruptionLevel: 'time-sensitive' });
+    expect(ios.payload.criticalSound).toBeUndefined();
+  });
+
+  it('avec APNS_CRITICAL_ALERTS_ENABLED : availability dit `criticalAlerts: true` et le push passe au niveau `critical`', async () => {
+    process.env.APNS_CRITICAL_ALERTS_ENABLED = 'true';
+    let disponible: Awaited<ReturnType<typeof dispo>>;
+    let envoi: Awaited<ReturnType<typeof sonner>>;
+    try {
+      const app = await appli(niveau('FRIEND'));
+      disponible = await dispo(app);
+      envoi = await sonner(app);
+      await app.close();
+    } finally {
+      delete process.env.APNS_CRITICAL_ALERTS_ENABLED;
+    }
+
+    expect(disponible!.body.data).toMatchObject({ available: true, criticalAlerts: true });
+    expect(envoi!.status).toBe(201);
+    const ios = pushes.find((p) => p.types?.includes('apns'))!;
+    expect(ios.payload).toMatchObject({ interruptionLevel: 'critical', criticalSound: { volume: 1 } });
+  });
+
+  it.each([
+    ['sans la variable', undefined, false],
+    ['avec la variable', 'true', true],
+  ] as const)('sous Ami, indisponible mais traçable : le drapeau suit la variable, et rien ne sonne', async (_label, valeur, attendu) => {
+    if (valeur === undefined) delete process.env.APNS_CRITICAL_ALERTS_ENABLED;
+    else process.env.APNS_CRITICAL_ALERTS_ENABLED = valeur;
+    let disponible: Awaited<ReturnType<typeof dispo>>;
+    try {
+      const app = await appli(niveau('ACQUAINTANCE'));
+      disponible = await dispo(app);
+      await app.close();
+    } finally {
+      delete process.env.APNS_CRITICAL_ALERTS_ENABLED;
+    }
+
+    expect(disponible!.body.data).toMatchObject({ available: false, remainingToday: 0, criticalAlerts: attendu });
+    expect(pushes).toEqual([]);
+  });
+
+  it('service coupé : l’availability trace toujours `criticalAlerts: false` sans la variable', async () => {
+    delete process.env.BRING_ENABLED;
+    delete process.env.APNS_CRITICAL_ALERTS_ENABLED;
+    let disponible: Awaited<ReturnType<typeof dispo>>;
+    try {
+      const app = await appli(niveau('BLOOD'));
+      disponible = await dispo(app);
+      await app.close();
+    } finally {
+      process.env.BRING_ENABLED = 'true';
+      delete process.env.APNS_CRITICAL_ALERTS_ENABLED;
+    }
+
+    expect(disponible!.body.data).toMatchObject({ available: false, remainingToday: 0, criticalAlerts: false });
+  });
+});

@@ -107,6 +107,37 @@ describe('le contrat du Bring', () => {
     expect(keys).toEqual(['body', 'bringId', 'expiresAt', 'fromAvatar', 'fromName', 'fromUserId', 'message', 'sentAt', 'stopLabel', 'title', 'type']);
   });
 
+  it('#17442 — un availability sans `criticalAlerts` reste valide : un ancien serveur se lit comme avant', () => {
+    const charge: unknown = { userId: 'u', available: true, perDay: 3, remainingToday: 2, resetsAt: '2026-11-02T10:00:00.000Z' };
+    const lu = bringAvailabilitySchema.parse(charge);
+    expect(lu).toEqual(charge);
+    expect(lu).not.toHaveProperty('criticalAlerts');
+  });
+
+  it('#17442 — un availability avec `criticalAlerts: false` le conserve : non accordé, le silencieux peut l’emporter', () => {
+    const charge: unknown = { userId: 'u', available: true, perDay: 3, remainingToday: 2, resetsAt: '2026-11-02T10:00:00.000Z', criticalAlerts: false };
+    expect(bringAvailabilitySchema.parse(charge)).toEqual(charge);
+  });
+
+  it('#17442 — un availability avec `criticalAlerts: true` le conserve', () => {
+    const charge: unknown = { userId: 'u', available: false, perDay: 0, remainingToday: 0, resetsAt: '2026-11-02T10:00:00.000Z', criticalAlerts: true };
+    expect(bringAvailabilitySchema.parse(charge)).toEqual(charge);
+  });
+
+  it('#17442 — un `criticalAlerts` qui n’est pas un booléen est refusé, jamais coercié', () => {
+    const base: unknown = { userId: 'u', available: true, perDay: 3, remainingToday: 2, resetsAt: '2026-11-02T10:00:00.000Z' };
+    for (const valeur of ['true', 1, null]) {
+      expect(bringAvailabilitySchema.safeParse({ ...(base as Record<string, unknown>), criticalAlerts: valeur }).success).toBe(false);
+    }
+  });
+
+  it('#17442 — un champ futur inconnu est retiré, `criticalAlerts` survit', () => {
+    const charge: unknown = { userId: 'u', available: true, perDay: 3, remainingToday: 2, resetsAt: '2026-11-02T10:00:00.000Z', criticalAlerts: false, futur: 1 };
+    const lu = bringAvailabilitySchema.parse(charge);
+    expect(lu).toMatchObject({ criticalAlerts: false });
+    expect(lu).not.toHaveProperty('futur');
+  });
+
   it('le réglage par personne refuse un réglage qu’il ne sait pas tenir', () => {
     expect(relationPersonSettingsUpdateSchema.safeParse({ bringBlocked: true }).success).toBe(true);
     expect(relationPersonSettingsUpdateSchema.safeParse({ bringBlocked: true, ghost: false }).success).toBe(false);
