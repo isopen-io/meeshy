@@ -412,7 +412,8 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
             }
             imageManager.requestImageDataAndOrientation(for: asset, options: options, resultHandler: completion)
         }
-        return data.map { RecentMediaAsset(assetId: assetId, payload: .imageData($0)) }
+        guard let data else { return nil }
+        return RecentMediaAsset(assetId: assetId, payload: .imageData(await RecentMediaPhotoBytes.offMemory(data)))
     }
 
     private func resolveImage(_ asset: PHAsset) async -> RecentMediaPick? {
@@ -450,6 +451,9 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
                     .appendingPathComponent("recent_\(UUID().uuidString).mov")
                 do {
                     try FileManager.default.copyItem(at: urlAsset.url, to: dest)
+                    // Gardée au Kernel, la copie se lit encore téléphone verrouillé (#26988).
+                    try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                                                           ofItemAtPath: dest.path)
                     continuation.resume(returning: dest)
                 } catch {
                     continuation.resume(returning: nil)

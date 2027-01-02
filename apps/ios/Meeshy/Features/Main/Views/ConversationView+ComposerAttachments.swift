@@ -17,7 +17,7 @@ extension ConversationView {
     // (`ComposerAttachmentZone`, `ComposerAttachmentTile`, #9736) : cette
     // surface n'y verse que ses pièces.
     var pendingAttachmentsPreview: some View {
-        ComposerAttachmentZone(accentColor: accentColor) {
+        ComposerAttachmentZone(accentColor: accentColor, pieceCount: composerState.preparingAttachments.count + composerState.pendingAttachments.count) {
             ForEach(composerState.preparingAttachments) { prep in
                 AttachmentLoadingTile(prep: prep) {
                     cancelPreparation(prep)

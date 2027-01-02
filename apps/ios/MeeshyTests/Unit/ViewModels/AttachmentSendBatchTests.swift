@@ -105,6 +105,19 @@ final class AttachmentSendBatchTests: XCTestCase {
 
     // MARK: - MediaGroupUploadItem.items
 
+    /// #26988 — l'empreinte vient de la préparation : la recalculer pour 199 pièces au toucher fige l'écran.
+    func test_items_reuseTheThumbHashOfThePreparation() {
+        let photo = MeeshyMessageAttachment(id: "photo", mimeType: "image/jpeg", thumbHash: "prêt")
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { $0.fill(CGRect(x: 0, y: 0, width: 8, height: 8)) }
+
+        let items = MediaGroupUploadItem.items(
+            for: group(.visual, [photo]), mediaFiles: ["photo": URL(fileURLWithPath: "/tmp/photo.jpg")],
+            thumbnails: ["photo": image], transcriptions: [:]
+        )
+
+        XCTAssertEqual(items.map(\.thumbHash), ["prêt"])
+    }
+
     func test_items_audioGroup_forcesAudioMp4() {
         let voice = attachment("voice", mimeType: "audio/x-m4a")
         let url = URL(fileURLWithPath: "/tmp/voice.m4a")

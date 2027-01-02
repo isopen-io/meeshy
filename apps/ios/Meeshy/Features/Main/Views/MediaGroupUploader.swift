@@ -38,7 +38,7 @@ extension MediaGroupUploadItem {
                 isImage: !isAudioGroup && attachment.type == .image,
                 fileURL: fileURL,
                 mimeType: isAudioGroup ? "audio/mp4" : attachment.mimeType,
-                thumbHash: thumbnails[attachment.id]?.toThumbHash(),
+                thumbHash: attachment.thumbHash ?? thumbnails[attachment.id]?.toThumbHash(),
                 transcription: transcriptions[attachment.id]?.tusUploadMetadata,
                 capturedInApp: attachment.capturedInApp,
                 provenance: provenance(of: attachment),

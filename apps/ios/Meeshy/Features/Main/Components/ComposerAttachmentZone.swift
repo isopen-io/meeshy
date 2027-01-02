@@ -18,20 +18,21 @@ import MeeshyUI
 /// Le plateau horizontal des pièces en attente, posé au-dessus du champ.
 struct ComposerAttachmentZone<Content: View>: View {
     let accentColor: String
+    /// Au-delà de `eagerLimit`, seules les tuiles proches de l'écran existent : 199 vignettes ne se décodent pas ensemble (#26988).
+    var pieceCount = 0
     @ViewBuilder var content: () -> Content
 
     static var height: CGFloat { 100 }
+    static var eagerLimit: Int { 12 }
 
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: ComposerAttachmentRemoveTarget.rowSpacing) {
-                content()
-            }
-            .padding(.leading, MeeshySpacing.md)
-            .padding(.trailing, ComposerAttachmentRemoveTarget.trailingPadding)
-            .padding(.vertical, ComposerAttachmentRemoveTarget.topRoom)
+            row
+                .padding(.leading, MeeshySpacing.md)
+                .padding(.trailing, ComposerAttachmentRemoveTarget.trailingPadding)
+                .padding(.vertical, ComposerAttachmentRemoveTarget.topRoom)
         }
         .frame(height: Self.height)
         .accessibilityElement(children: .contain)
@@ -44,6 +45,14 @@ struct ComposerAttachmentZone<Content: View>: View {
                         .stroke(theme.border(tint: accentColor, intensity: 0.3), lineWidth: 1)
                 )
         )
+    }
+
+    @ViewBuilder private var row: some View {
+        if pieceCount > Self.eagerLimit {
+            LazyHStack(spacing: ComposerAttachmentRemoveTarget.rowSpacing) { content() }
+        } else {
+            HStack(spacing: ComposerAttachmentRemoveTarget.rowSpacing) { content() }
+        }
     }
 }
 

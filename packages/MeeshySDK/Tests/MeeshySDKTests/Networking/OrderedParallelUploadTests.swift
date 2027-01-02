@@ -35,4 +35,27 @@ final class OrderedParallelUploadTests: XCTestCase {
         let ids = try await OrderedParallelUpload.run([String]()) { $0 }
         XCTAssertEqual(ids, [])
     }
+
+    private actor Workload {
+        private var busy = 0
+        private(set) var peak = 0
+        func begin() { busy += 1; peak = max(peak, busy) }
+        func end() { busy -= 1 }
+    }
+
+    /// #26988 — 199 pièces : quelques-unes en main à la fois, toutes rendues dans l'ordre.
+    func test_run_aLargeBatch_holdsOnlyAFewPiecesAtOnce() async throws {
+        let workload = Workload()
+
+        let ids = try await OrderedParallelUpload.run(Array(0..<199)) { piece in
+            await workload.begin()
+            try await Task.sleep(nanoseconds: 2_000_000)
+            await workload.end()
+            return piece
+        }
+
+        XCTAssertEqual(ids, Array(0..<199))
+        let peak = await workload.peak
+        XCTAssertLessThanOrEqual(peak, OrderedParallelUpload.defaultLimit)
+    }
 }

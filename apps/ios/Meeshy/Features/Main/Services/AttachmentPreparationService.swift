@@ -191,8 +191,9 @@ final class AttachmentPreparationService {
     nonisolated deinit {}
     static let shared = AttachmentPreparationService()
     private let log = MeeshyLog.logger(.attachmentPrep)
-    /// Cent photos choisies d'un coup ne se lisent pas toutes en mémoire à la fois.
+    /// Cent médias choisis d'un coup ne se préparent pas tous à la fois, d'où qu'ils viennent (#26988).
     private let lane = BoundedLane()
+    private let tileLane = BoundedLane()
 
     init() {}
 
@@ -219,7 +220,11 @@ final class AttachmentPreparationService {
         let prep = PreparingAttachment(kind: .image, accentColor: accentColor)
         prep.stage = .loading
         Task { [weak self] in
-            await self?.runPickedImageData(data, prep: prep, context: context)
+            guard let self else { return }
+            await lane.run {
+                guard !prep.isWithdrawn else { return }
+                await self.runPickedImageData(data, prep: prep, context: context)
+            }
         }
         return prep
     }
@@ -259,12 +264,19 @@ final class AttachmentPreparationService {
                              context: MediaContext = .message,
                              accentColor: String = MeeshyColors.brandDeepHex) -> PreparingAttachment {
         let prep = PreparingAttachment(kind: .video, accentColor: accentColor)
-        prep.stage = .compressing
         Task { [weak self] in
-            await self?.runVideoPreparation(prep: prep,
-                                            sourceURL: sourceURL,
-                                            deleteSource: deleteSourceAfterCompression,
-                                            context: context)
+            guard let self else { return }
+            await lane.run {
+                guard !prep.isWithdrawn else {
+                    guard deleteSourceAfterCompression else { return }
+                    return FileManager.default.removeItemLogging(at: sourceURL, context: "withdrawn video source", logger: self.log)
+                }
+                prep.stage = .compressing
+                await self.runVideoPreparation(prep: prep,
+                                               sourceURL: sourceURL,
+                                               deleteSource: deleteSourceAfterCompression,
+                                               context: context)
+            }
         }
         return prep
     }
@@ -305,7 +317,9 @@ final class AttachmentPreparationService {
             accentColor: resolvedColor
         )
         prep.stage = .loading
-        Task { await Self.showLibraryTile(of: item, on: prep) }
+        Task { [tileLane] in
+            await tileLane.run { await Self.showLibraryTile(of: item, on: prep) }
+        }
         Task { [weak self] in
             guard let self else { return }
             await lane.run {
@@ -323,7 +337,8 @@ final class AttachmentPreparationService {
     /// La vignette que la photothèque tient déjà, dès le choix : un média resté
     /// dans iCloud ne laisse pas une tuile vide le temps de son téléchargement.
     private static func showLibraryTile(of item: PhotosPickerItem, on prep: PreparingAttachment) async {
-        guard let tile = await ComposerSceneIntakePreview.tile(of: item), prep.thumbnail == nil else { return }
+        guard !prep.isWithdrawn, prep.thumbnail == nil,
+              let tile = await ComposerSceneIntakePreview.tile(of: item), prep.thumbnail == nil else { return }
         prep.thumbnail = tile
     }
 
@@ -397,7 +412,7 @@ final class AttachmentPreparationService {
                                      context: MediaContext) async {
         // L'affiche vient de la SOURCE, avant la compression : c'est l'étape la
         // plus longue, et la source peut être supprimée ensuite (#26812).
-        var poster = await Self.generateVideoThumbnail(url: sourceURL)
+        var poster = await AttachmentHeldThumbnail.compact(Self.generateVideoThumbnail(url: sourceURL))
         if let poster { prep.thumbnail = poster }
 
         let compressedURL: URL
@@ -414,7 +429,7 @@ final class AttachmentPreparationService {
 
         if poster == nil {
             prep.stage = .thumbnailing
-            poster = await Self.generateVideoThumbnail(url: compressedURL)
+            poster = await AttachmentHeldThumbnail.compact(Self.generateVideoThumbnail(url: compressedURL))
             if let poster { prep.thumbnail = poster }
         }
 
@@ -488,6 +503,8 @@ final class AttachmentPreparationService {
             prep.failUnreadable(named: name)
             return
         }
+        let held: UIImage = await AttachmentHeldThumbnail.compact(preview.image)
+        prep.thumbnail = held
         await populateImage(prep: prep, result: result, preview: preview.image)
     }
 
@@ -575,6 +592,34 @@ final class AttachmentPreparationService {
     nonisolated static func downsampledPreview(from data: Data, maxPixelSize: CGFloat = 1024) -> UIImage? {
         ImageDownsampler.thumbnail(data: data, maxPixelSize: maxPixelSize, decodeImmediately: false)
             .map { UIImage(cgImage: $0) }
+    }
+}
+
+// MARK: - L'aperçu qui attend l'envoi
+
+/// **L'aperçu d'une pièce en attente se garde COMPRESSÉ** (#26988) : décodé, il
+/// pèse 3 Mo pour une photo et 8 Mo pour une vidéo, et la zone en tient jusqu'à
+/// 199. Même taille, même échelle ; le système le décode quand il se montre et
+/// relâche ce décodage quand la place manque. La transparence est conservée.
+nonisolated enum AttachmentHeldThumbnail {
+    static func compact(_ image: UIImage) async -> UIImage {
+        await compacted(SendableAttachmentImage(image: image)).image
+    }
+
+    static func compact(_ image: UIImage?) async -> UIImage? {
+        guard let image else { return nil }
+        let held: UIImage = await compact(image)
+        return held
+    }
+
+    @concurrent
+    private static func compacted(_ held: SendableAttachmentImage) async -> SendableAttachmentImage {
+        let image = held.image
+        guard let alpha = image.cgImage?.alphaInfo else { return held }
+        let isOpaque = [.none, .noneSkipFirst, .noneSkipLast].contains(alpha)
+        guard let data = isOpaque ? image.jpegData(compressionQuality: 0.9) : image.pngData(),
+              let light = UIImage(data: data, scale: image.scale) else { return held }
+        return SendableAttachmentImage(image: light)
     }
 }
 
