@@ -26,7 +26,7 @@ export const PUBLIC_ADMIN_NEIGHBOURS: Readonly<Record<string, string>> = {
   'src/lib/admin/admin-routes.ts': 'la table des sections, que `sections.ts` lit pour cette porte',
   'src/lib/admin/interpret/html-text.ts': 'le texte d’un HTML servi, que `lib/api/communities.ts` lit pour tout membre',
   'src/lib/api/admin.ts': 'le rôle du LECTEUR (`GET /me` et ses permissions), que la ligne de liste lit pour tout membre',
-  'src/lib/api/admin-user-publications.ts': 'le retrait d’une story par la modération de plateforme, depuis le lecteur public (#11150)',
+  'src/lib/api/admin-post-gestures.ts': 'le changement de visibilité par la modération de plateforme, depuis le menu « … » public ; chargé à l’acceptation (#26974)',
 };
 
 export const isAdminModule = (path: string): boolean =>

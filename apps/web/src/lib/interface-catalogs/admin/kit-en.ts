@@ -48,6 +48,8 @@ const f = {
   'admin.kit.confirm.motiveCountMax': '{count} of {max} characters',
   'admin.kit.confirm.busy': 'In progress…',
   'admin.kit.motiveOptional': 'Reason (optional)',
+  'admin.kit.motiveOptionalNote': 'With a reason, the author is told. Without one, they are not.',
+  'admin.kit.motiveOptionalTold': 'The author will be told, with or without a reason.',
   'admin.kit.motiveDefault': 'Random check, feature test and customer follow-up',
   'admin.kit.motiveDefaultNote': 'Left empty, the suggested reason is sent as is.',
   'admin.kit.motiveProposed': 'Suggested reason',

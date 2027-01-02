@@ -247,9 +247,9 @@ describe('les formes des audits du greffon, construites (#25746)', () => {
     }],
     ['G11 feuille publique qui désigne un fragment et une donnée', 'vert', smallImage('.a { mask: url(#m); background: url("data:image/gif;base64,R0lGODlhAQABAAAAACw=") }\n')],
     ['G12 lien public vers la fiche d’administration par clé', 'vert', home("return preload('adminUsers');", "import { preload } from '@/routes/route-table';\n")],
-    ['G13 voisin ouvert lib/api/admin-user-publications', 'vert', {
-      'src/lib/api/admin-user-publications.ts': "import { readerRole } from './admin';\nexport const removeStory = () => readerRole();\n",
-      ...home("return import('@/lib/api/admin-user-publications');", ''),
+    ['G13 voisin ouvert lib/api/admin-post-gestures', 'vert', {
+      'src/lib/api/admin-post-gestures.ts': "import { readerRole } from './admin';\nexport const removeStory = () => readerRole();\n",
+      ...home("return import('@/lib/api/admin-post-gestures');", ''),
     }],
     ['V1 alias local du porteur', 'rouge', home('const r = ROUTES; return r.adminUsers.screen();')],
     ['V2 porteur parcouru, chargeurs appelés', 'rouge', home('return Object.values(ROUTES).map((route) => route.screen());')],

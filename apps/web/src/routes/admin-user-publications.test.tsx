@@ -163,6 +163,42 @@ describe('les publications d’un membre', () => {
     expect(document.querySelector('[data-admin-confirm-error]')?.textContent).not.toBe('');
   });
 
+  test('rendre privé (#26974) : ADMIN et BIGBOSS confirment sans motif, MODERATOR l’écrit', async () => {
+    for (const [identity, note, body] of [
+      [ADMIN, 'L’auteur sera prévenu, avec ou sans motif.', { action: 'make-private', postIds: ['p-1'] }],
+      [BIGBOSS, 'Avec un motif, l’auteur est prévenu. Sans motif, il ne l’est pas.', { action: 'make-private', postIds: ['p-1'] }],
+      [adminIdentityFixture({ role: 'MODERATOR' }), null, null],
+    ] as const) {
+      const { host, gateway } = await open(identity);
+      await click(host.querySelector('[data-admin-publication="p-1"] [data-admin-publication-select]'));
+      await click(host.querySelector('[data-admin-action="make-private"]'));
+      expect(document.querySelector<HTMLTextAreaElement>('[data-admin-motive]')?.value).toBe('');
+      expect(confirmer()?.disabled).toBe(note === null);
+      if (note !== null) expect(document.querySelector('[data-admin-motive-count]')?.textContent).toBe(note);
+      await click(confirmer());
+      await mounter.settle();
+      expect(posts(gateway)[0]?.body ?? null).toEqual(body);
+      await mounter.unmountAll();
+    }
+  });
+
+  test('rendre privé (#26974) : une seule publication hors ligne dans la sélection, et ADMIN écrit le motif ; BIGBOSS non', async () => {
+    const offline = row('p-9', { state: 'offline', moderationHiddenAt: '2026-10-11T00:00:00.000Z' });
+    for (const [identity, blocked] of [[ADMIN, true], [BIGBOSS, false]] as const) {
+      const gateway = routedTransport((request) =>
+        request.method === 'GET' ? ({ ok: true, data: [ROWS[0], offline], pagination: { total: 2, offset: 0, limit: 24, hasMore: false } } as ApiResult<unknown>) : undefined,
+      );
+      const deps: AdminDeps = { source: 'gateway', transport: gateway.transport };
+      const host = await mount(<AdminUserPublicationsSection userId={USER} language="fr" onAnnounce={() => undefined} deps={deps} now={NOW} />, identity);
+      await mounter.settle();
+      await mounter.settle();
+      await click(host.querySelector('[data-admin-publications-all]'));
+      await click(host.querySelector('[data-admin-action="make-private"]'));
+      expect(confirmer()?.disabled).toBe(blocked);
+      await mounter.unmountAll();
+    }
+  });
+
   test('le rang souverain agit sans motif', async () => {
     const { host, gateway } = await open(BIGBOSS);
     await click(host.querySelector('[data-admin-publication="p-1"] [data-admin-publication-select]'));

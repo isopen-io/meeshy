@@ -33,12 +33,17 @@ import { inMediaOrder } from '@/lib/view/media-actions';
  * Décision porteur du 2026-10-09 : « seuls les administrateurs peuvent voir qui
  * a vu les posts » — l'AUTEUR d'un post ou d'un réel n'en voit que le NOMBRE,
  * comme avant #9727 —, étendue aux modérateurs le 2027-01-01 (#26973). L'entrée
- * ne s'offre donc qu'à MODERATOR, ADMIN et BIGBOSS (`useServedGlobalRole`), sur toute
- * publication, avant le bloc de l'auteur ; elle ouvre la feuille « Vues »
+ * ne s'offre donc qu'à MODERATOR, ADMIN et BIGBOSS (`useServedGlobalRole`), sur
+ * la publication d'un AUTRE, dans la section de modération ; sur la sienne, la
+ * portée de la carte (`feed-post-reach.tsx`) ouvre la même feuille
  * (`publication-viewers-sheet.tsx`, `GET /posts/:postId/interactions`), dont
  * chaque lecture est journalisée côté passerelle (#9733). Les stories gardent
- * LEUR « Vues » à l'auteur, par leurs propres surfaces (`story.tsx`). Même
- * règle dans le menu iOS (`FeedPostCard+Header.swift`).
+ * LEUR « Vues » à l'auteur, par leurs propres surfaces (`story.tsx`).
+ *
+ * ## « VISIBILITÉ… » (#26974) — LA MÊME SECTION, LE MÊME RANG
+ *
+ * Le niveau, puis le motif (`moderation-visibility-sheet.tsx`). Absente quand la
+ * passerelle n'accepterait aucun niveau (`moderationAudiences`).
  *
  * ## « À MOI » SE DÉCIDE PAR L'IDENTITÉ DE SESSION
  *
@@ -72,7 +77,7 @@ import { inMediaOrder } from '@/lib/view/media-actions';
  * publication d'un autre (avant « Retirer ») ; la passerelle garde la
  * hiérarchie entre rôles (403), un refus se défait et s'annonce.
  */
-export type PostMenuEntry = 'open' | 'copyText' | 'translate' | 'share' | 'saveMedia' | 'imager' | 'save' | 'keep' | 'views' | 'pin' | 'edit' | 'comments' | 'delete' | 'remove' | 'report';
+export type PostMenuEntry = 'open' | 'copyText' | 'translate' | 'share' | 'saveMedia' | 'imager' | 'save' | 'keep' | 'pin' | 'edit' | 'comments' | 'delete' | 'views' | 'visibility' | 'remove' | 'report';
 
 export function postMenuEntries(params: {
   readonly viewerId: string | null;
@@ -89,6 +94,8 @@ export function postMenuEntries(params: {
   readonly viewerReadsViewers: boolean;
   /** MODERATOR/ADMIN/BIGBOSS (#11150) — absent ⇒ non : « Retirer » ne s'offre pas. */
   readonly viewerModerates?: boolean;
+  /** « VISIBILITÉ… » (#26974) — un niveau plus étroit que l'audience servie s'offre. Absent ⇒ non. */
+  readonly canRestrict?: boolean;
   /**
    * LA PUBLICATION PORTE UNE SCÈNE (#13873) — « Sauvegarder » l'exporte en
    * vidéo complète, son compris (miroir `feed.reel.save_media` iOS). Ouvert
@@ -124,10 +131,11 @@ export function postMenuEntries(params: {
       save: params.canSaveScene === true ? 'saveMedia' : canSave && signedIn && params.bookmarkInRail !== true ? 'save' : undefined,
       keep: signedIn && params.canKeep === true ? 'keep' : undefined,
     }),
-    ...(signedIn && viewerReadsViewers ? (['views'] as const) : []),
     ...(isOwn ? (['pin', 'edit'] as const) : []),
     ...(signedIn && params.canToggleComments === true && (isOwn || params.viewerModerates === true) ? (['comments'] as const) : []),
     ...(isOwn ? (['delete'] as const) : []),
+    ...(signedIn && !isOwn && viewerReadsViewers ? (['views'] as const) : []),
+    ...(signedIn && !isOwn && params.viewerModerates === true && params.canRestrict === true ? (['visibility'] as const) : []),
     ...(signedIn && !isOwn && params.viewerModerates === true ? (['remove'] as const) : []),
     ...(signedIn && !isOwn ? (['report'] as const) : []),
   ];

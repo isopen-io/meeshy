@@ -1311,6 +1311,15 @@
         "source": "Mesure du 2026-12-29 (`bun run build` puis `node scripts/measure-weight.mjs`) : 4,12 Ko gzip -9 pour les SEPT catalogues des objets poses sur une scene (cles `sceneObject.*` : liens, mentions et publications du studio, #26804, #26805, #26806), de 0,54 Ko (en) a 0,65 Ko (ar). Charges avec le studio seulement (`i18n-scene-object-catalog`), jamais avec la premiere peinture ; un lecteur n en telecharge qu UN. POURQUOI UN CATALOGUE A PART : `interface_catalogs` est a 242,69 Ko sous un plafond de 243, aucune cle synchrone n y tient. Arrondi au Ko SUPERIEUR (5) + 1 Ko de marge."
       }
     },
+    "interface_catalogs_moderation_visibility": {
+      "pattern": "^assets/catalog-moderation-visibility-(fr|en|es|pt|de|it|ar)-[A-Za-z0-9_-]+\\.js$",
+      "dynamic_only": true,
+      "kb": {
+        "value": 2,
+        "status": "CIBLE -- MESUREE PAR #26974, NON ARBITREE",
+        "source": "Mesure du 2027-01-01 (`bun run build` puis `node scripts/measure-weight.mjs`) : 1,98 Ko gzip -9 pour les SEPT catalogues de « Visibilite… » de la moderation (cles `moderationVisibility.*`, #26974). Charges avec la loi des niveaux pour MODERATOR, ADMIN et BIGBOSS seulement ; un lecteur ordinaire n en telecharge aucun. POURQUOI UN CATALOGUE A PART : dans `interface_catalogs` ces cles le portaient a 243,61 Ko pour un plafond de 243. Arrondi au Ko SUPERIEUR."
+      }
+    },
     "interface_catalogs_viewer_engagement": {
       "pattern": "^assets/catalog-viewer-engagement-(fr|en|es|pt|de|it|ar)-[A-Za-z0-9_-]+\\.js$",
       "dynamic_only": true,

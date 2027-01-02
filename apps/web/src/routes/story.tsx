@@ -654,7 +654,7 @@ export default function StoryScreen() {
     },
     [dismissByUser],
   );
-  const removal = useStoryRemoval({ storyId: currentStory?.id, authorId: visitor ? undefined : group?.authorId, isMine: group?.isMine === true, announce, onRemoved: leaveWithNotice });
+  const removal = useStoryRemoval({ storyId: currentStory?.id, visibility: currentStory?.visibility, isMine: group?.isMine === true, openViewers: ownerRail.viewers.open, announce, onRemoved: leaveWithNotice });
   const acts = useStoryActs({
     storyId: currentStory?.id,
     isMine: group?.isMine === true,
@@ -895,7 +895,8 @@ export default function StoryScreen() {
             onToggleComments={commentSettings.onToggle}
             commentsDisabled={commentSettings.disabled}
             onRemove={removal.onRemove}
-            onMakePrivate={removal.onMakePrivate}
+            onViews={removal.onViews}
+            visibility={removal.visibility}
             fullscreen={fullscreen}
             onToggleFullscreen={fullscreen ? leaveFullscreen : enterFullscreen}
             ownStory={group.isMine}

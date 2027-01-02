@@ -18,6 +18,7 @@ const f = {
   'admin.gesture.audience.title': 'Servir cette publication à : {audience} ?',
   'admin.gesture.audience.body': 'L’audience choisie est servie à la place de celle de l’auteur, qui reste retenue pour la lui rendre ; un retrait de modération en cours est levé.',
   'admin.gesture.refused.widening': 'L’administration ne sert jamais une publication au-delà de l’audience choisie par son auteur.',
+  'admin.gesture.refused.reason': 'Cette publication est hors ligne : écrivez un motif pour la remettre en ligne.',
   'admin.gesture.motive': 'Motif',
   'admin.gesture.done.takeOffline': 'Publication mise hors ligne.',
   'admin.gesture.done.restore': 'Publication remise en ligne.',

@@ -17,6 +17,8 @@ import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { FeedPostCard } from './feed-post-card';
+import { loadVisibilityModeration } from '@/lib/view/moderation-audiences';
+
 import { ModelPostMenu, type PostMenuHost } from './feed-post-menu';
 
 /**
@@ -194,6 +196,37 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     const lecteur = host('u-reader');
     monte(post(), { ...lecteur.menu, onToggleComments: () => undefined });
     expect((await ouvre()).map((e) => e.dataset.feedPostAction)).not.toContain('comments');
+  });
+
+  test('« Visibilité… » (#26974) : le niveau, puis la raison ; le choix part vers l’hôte', async () => {
+    const { menu } = host('u-me');
+    const journal: string[] = [];
+    monte(post({ visibility: 'FRIENDS' }), {
+      ...menu,
+      viewerModerates: true,
+      onRemove: () => undefined,
+      reasonRule: 'optional-silent',
+      visibilityModeration: { ...(await loadVisibilityModeration('fr')), audiencesFor: (visibility) => (visibility === 'FRIENDS' ? ['CLOSE', 'PRIVATE'] : []) },
+      onChangeVisibility: (id, visibility, reason) => journal.push(`${id}:${visibility}:${String(reason)}`),
+    });
+    const entrees = await ouvre();
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'translate', 'visibility', 'remove', 'report']);
+    act(() => entrees.find((e) => e.dataset.feedPostAction === 'visibility')?.click());
+    await act(async () => {
+      await import('./moderation-visibility-sheet');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect([...document.querySelectorAll<HTMLElement>('[data-moderation-audience]')].map((row) => row.dataset.moderationAudience)).toEqual(['CLOSE', 'PRIVATE']);
+    act(() => document.querySelector<HTMLButtonElement>('[data-moderation-audience="CLOSE"]')?.click());
+    act(() => document.querySelector<HTMLButtonElement>('[data-content-removal="confirm"]')?.click());
+    expect(journal).toEqual(['p1:CLOSE:null']);
+    expect(document.querySelector('[data-content-removal-sheet]')).toBeNull();
+  });
+
+  test('« Visibilité… » est absente quand aucun niveau ne s’offre', async () => {
+    const { menu } = host('u-me');
+    monte(post({ visibility: 'PRIVATE' }), { ...menu, viewerModerates: true, onRemove: () => undefined, visibilityModeration: await loadVisibilityModeration('fr'), onChangeVisibility: () => undefined });
+    expect((await ouvre()).map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'translate', 'remove', 'report']);
   });
 
   test('« Retirer » ne s’offre pas sans le rôle, ni sur sa propre publication', async () => {

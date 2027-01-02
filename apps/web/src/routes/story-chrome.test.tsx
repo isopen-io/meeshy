@@ -339,12 +339,13 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     expect(inFullscreen.querySelector('[data-viewer-menu-item="fullscreen"]')?.textContent).toContain('Quitter le plein écran');
   });
 
-  test('« Rendre privée » se pose juste avant « Retirer », pour la modération', () => {
-    const el = mount(topBar({ onReport: () => undefined, onMakePrivate: () => undefined, onRemove: () => undefined }));
+  test('« Vues » et « Visibilité… » se posent entre « Signaler » et « Retirer », pour la modération', () => {
+    const el = mount(topBar({ onReport: () => undefined, onViews: () => undefined, visibility: { label: 'Visibilité…', onSelect: () => undefined }, onRemove: () => undefined }));
     click(el.querySelector('[data-story-options]'));
     const keys = Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'));
-    expect(keys).toEqual(['report', 'makePrivate', 'remove']);
-    expect(el.querySelector('[data-viewer-menu-item="makePrivate"]')?.textContent).toContain('Rendre privée');
+    expect(keys).toEqual(['report', 'views', 'visibility', 'remove']);
+    expect(el.querySelector('[data-viewer-menu-item="visibility"]')?.textContent).toContain('Visibilité…');
+    expect(el.querySelector('[data-viewer-menu-item="views"]')?.textContent).toContain('Vues');
   });
 
   test('sur SA story, « Enregistrer » vit au menu, comme pour tout lecteur : le rail n’en montre que l’anneau (#25787)', () => {

@@ -186,17 +186,77 @@ describe('les gestes d’une publication, depuis la liste', () => {
     expect(posts(calls)[0]?.body).toEqual({ gesture: 'set-visibility', visibility: 'CLOSE', reason: 'Hors sujet' });
   });
 
-  for (const [role, identity] of [['ADMIN', ADMIN], ['MODERATOR', adminIdentityFixture({ role: 'MODERATOR' })]] as const) {
-    test(`${role} : changer l’audience exige une raison écrite, jamais préremplie (#26974)`, async () => {
-      const { host, calls } = await ouvrir(() => ({ ok: true, data: view(1, { state: 'published', visibility: 'CLOSE', moderationHiddenAt: null, moderationPriorVisibility: 'PUBLIC' }) }), identity);
-      await pick(host, 1, 'set-visibility', 'CLOSE');
-      expect(document.querySelector<HTMLTextAreaElement>('[data-admin-motive]')?.value).toBe('');
-      expect(confirmer()?.disabled).toBe(true);
-      mounter.type(document, '[data-admin-motive]', 'Hors sujet');
-      await click(confirmer());
-      expect(posts(calls)[0]?.body).toEqual({ gesture: 'set-visibility', visibility: 'CLOSE', reason: 'Hors sujet' });
-    });
-  }
+  test('BIGBOSS lit quand l’auteur est prévenu, à la place du compteur tant que le champ est vide (#26974)', async () => {
+    const phrase = 'Avec un motif, l’auteur est prévenu. Sans motif, il ne l’est pas.';
+    const { host } = await ouvrir(() => ({ ok: true, data: view(1) }));
+    await pick(host, 1, 'set-visibility', 'CLOSE');
+    const note = () => document.querySelector('[data-admin-motive-count]')?.textContent ?? '';
+    expect(note()).toBe(phrase);
+    mounter.type(document, '[data-admin-motive]', 'ab');
+    expect(note()).toContain('2 sur 3');
+    expect(confirmer()?.disabled).toBe(true);
+  });
+
+  const CLOSED = () => ({ ok: true, data: view(1, { state: 'published', visibility: 'CLOSE', moderationHiddenAt: null, moderationPriorVisibility: 'PUBLIC' }) }) as const;
+
+  test('ADMIN : changer l’audience propose une raison facultative, jamais préremplie, et dit l’auteur prévenu (#26974)', async () => {
+    const { host, calls } = await ouvrir(CLOSED, ADMIN);
+    await pick(host, 1, 'set-visibility', 'CLOSE');
+    const field = () => document.querySelector<HTMLTextAreaElement>('[data-admin-motive]');
+    expect(field()?.value).toBe('');
+    expect(field()?.closest('label')?.textContent).toContain('facultatif');
+    expect(document.querySelector('[data-admin-motive-count]')?.textContent).toBe('L’auteur sera prévenu, avec ou sans motif.');
+    mounter.type(document, '[data-admin-motive]', 'ab');
+    expect(confirmer()?.disabled).toBe(true);
+    mounter.type(document, '[data-admin-motive]', '');
+    await click(confirmer());
+    expect(posts(calls)[0]?.body).toEqual({ gesture: 'set-visibility', visibility: 'CLOSE' });
+  });
+
+  test('ADMIN : sur une publication hors ligne, la raison est exigée — changer l’audience la remet en ligne (#26974)', async () => {
+    const { host, calls } = await ouvrir(CLOSED, ADMIN);
+    await pick(host, 2, 'set-visibility', 'CLOSE');
+    const field = document.querySelector<HTMLTextAreaElement>('[data-admin-motive]');
+    expect(field?.value).toBe('');
+    expect(field?.closest('label')?.textContent).not.toContain('facultatif');
+    expect(confirmer()?.disabled).toBe(true);
+    mounter.type(document, '[data-admin-motive]', 'Hors sujet');
+    await click(confirmer());
+    expect(posts(calls)[0]?.body).toEqual({ gesture: 'set-visibility', visibility: 'CLOSE', reason: 'Hors sujet' });
+  });
+
+  test('BIGBOSS : hors ligne aussi, la raison reste facultative (#26974)', async () => {
+    const { host } = await ouvrir(CLOSED);
+    await pick(host, 2, 'set-visibility', 'CLOSE');
+    expect(confirmer()?.disabled).toBe(false);
+  });
+
+  test('un refus REASON_REQUIRED se dit en mots : il faut un motif pour remettre en ligne (#26974)', async () => {
+    const { host } = await ouvrir(() => ({ ok: false, status: 400, error: 'refusé', code: 'REASON_REQUIRED' }), ADMIN);
+    await pick(host, 1, 'set-visibility', 'CLOSE');
+    await click(confirmer());
+    await mounter.settle();
+    expect(document.querySelector('[data-admin-confirm-error]')?.textContent).toBe('Cette publication est hors ligne : écrivez un motif pour la remettre en ligne.');
+  });
+
+  test('ADMIN : la raison écrite part (#26974)', async () => {
+    const { host, calls } = await ouvrir(CLOSED, ADMIN);
+    await pick(host, 1, 'set-visibility', 'CLOSE');
+    mounter.type(document, '[data-admin-motive]', 'Hors sujet');
+    await click(confirmer());
+    expect(posts(calls)[0]?.body).toEqual({ gesture: 'set-visibility', visibility: 'CLOSE', reason: 'Hors sujet' });
+  });
+
+  test('MODERATOR : changer l’audience exige une raison écrite, jamais préremplie (#26974)', async () => {
+    const { host, calls } = await ouvrir(CLOSED, adminIdentityFixture({ role: 'MODERATOR' }));
+    await pick(host, 1, 'set-visibility', 'CLOSE');
+    expect(document.querySelector<HTMLTextAreaElement>('[data-admin-motive]')?.value).toBe('');
+    expect(document.querySelector('[data-admin-motive-count]')?.textContent).toContain('0 sur 3');
+    expect(confirmer()?.disabled).toBe(true);
+    mounter.type(document, '[data-admin-motive]', 'Hors sujet');
+    await click(confirmer());
+    expect(posts(calls)[0]?.body).toEqual({ gesture: 'set-visibility', visibility: 'CLOSE', reason: 'Hors sujet' });
+  });
 
   test('le menu ne propose que les audiences que la passerelle accepte : jamais plus large que l’auteur, jamais celle déjà servie (#10471)', async () => {
     const { host } = await ouvrir(() => ({ ok: true, data: view(1) }));

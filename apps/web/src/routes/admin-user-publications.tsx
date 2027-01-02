@@ -120,6 +120,7 @@ export function AdminUserPublicationsSection({
   const rows = page.data?.publications ?? [];
   const candidates = rows.filter(selectable);
   const allSelected = candidates.length > 0 && candidates.every((publication) => selected.has(publication.id));
+  const relights = rows.some((publication) => selected.has(publication.id) && publication.moderationHiddenAt !== null);
   const tooMany = selected.size > ADMIN_PUBLICATIONS_BATCH_MAX;
 
   const toggle = (id: string) =>
@@ -228,7 +229,7 @@ export function AdminUserPublicationsSection({
           body={translateAdmin(language, GESTURE_KEYS[pending].body, { count: String(selected.size) })}
           confirmLabel={translateAdmin(language, GESTURE_KEYS[pending].action)}
           tone={pending === 'take-offline' ? 'danger' : 'primary'}
-          motive={{ label: translateAdmin(language, 'admin.people.publications.motive'), minLength: MOTIVE_MIN, required: true, explicit: pending === 'make-private' }}
+          motive={{ label: translateAdmin(language, 'admin.people.publications.motive'), minLength: MOTIVE_MIN, required: true, ...(pending === 'make-private' ? { optionalFor: relights ? 'sovereign' : 'administration' } : {}) }}
           busy={action.state.phase === 'running'}
           error={action.state.phase === 'error' ? action.state.message : null}
           onConfirm={(motive) => void run(pending, motive)}

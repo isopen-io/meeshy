@@ -16,6 +16,7 @@ const f = {
   'admin.gesture.audience.title': '¿Mostrar esta publicación a: {audience}?',
   'admin.gesture.audience.body': 'La audiencia elegida se sirve en lugar de la del autor, que se conserva para devolvérsela; se levanta cualquier retirada de moderación.',
   'admin.gesture.refused.widening': 'La administración nunca sirve una publicación más allá de la audiencia elegida por su autor.',
+  'admin.gesture.refused.reason': 'Esta publicación está retirada: escribe un motivo para volver a publicarla.',
   'admin.gesture.motive': 'Motivo',
   'admin.gesture.done.takeOffline': 'Publicación retirada.',
   'admin.gesture.done.restore': 'Publicación de nuevo en línea.',
