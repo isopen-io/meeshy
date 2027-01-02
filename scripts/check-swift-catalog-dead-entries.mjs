@@ -673,7 +673,7 @@ const PENDING_CLIENT_ENTRIES = {
 // profil se lit une fois par `/me`, et les accusés partent par `/conversations/:id/receipts` ; les deux routes restent
 // servies aux versions déjà installées. `MeEndpoint.root` gagne le sien.
 // 326 -> 325 (#26882) : `UsersEndpoint.meReferralCode` gagne son appelant, la page Parrainage.
-const BASELINE_DEAD_ENTRIES = 325;
+const BASELINE_DEAD_ENTRIES = 324;
 
 const CATALOG_ENUM_RE = /public enum ([A-Za-z0-9_]+)\s*:\s*MeeshyEndpoint\b/;
 // Une déclaration de cas n'a jamais de point après `case` ; une branche de

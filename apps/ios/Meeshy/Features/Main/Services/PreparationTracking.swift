@@ -103,7 +103,6 @@ struct ComposerPiecesOnTheWay {
     var isPending: Bool { !grid.joiningIds.isEmpty || host?.isPending() == true }
 
     func whenArrived(_ resume: @escaping @MainActor () -> Void) {
-        HapticFeedback.light()
         Task {
             while !grid.joiningIds.isEmpty, await cancellableSleep(for: .milliseconds(50)) {}
             await host?.finish()
