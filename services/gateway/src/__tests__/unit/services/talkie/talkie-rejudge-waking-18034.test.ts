@@ -7,9 +7,10 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect, jest } from '@jest/globals';
+import { describe, it, expect, jest, afterEach } from '@jest/globals';
 import { judgeTalkie, type TalkieGateDb, type TalkieVerdict, type TalkieWakeChannel } from '../../../../services/talkie/talkieGate';
-import { TalkieRelay, REJUDGE_EVERY_MS, type TalkieRelayDeps } from '../../../../services/talkie/talkieRelay';
+import { TalkieRelay, REJUDGE_EVERY_MS, REJUDGE_TIMEOUT_MS, type TalkieRelayDeps } from '../../../../services/talkie/talkieRelay';
+import { TALKIE_ERROR_CODES } from '@meeshy/shared/types/talkie';
 import { relationStore } from '../../../helpers/user-relation-store';
 import { AUTRE, MOI, NOW, lien } from '../../../helpers/relation-app';
 
@@ -20,6 +21,9 @@ type GateCase = {
   readonly level?: string;
   readonly held?: TalkieWakeChannel;
   readonly wake?: 'push' | 'throws' | null;
+  /** La paire partage un tête-à-tête chiffré de bout en bout. */
+  readonly e2ee?: boolean;
+  readonly presenceServed?: boolean;
 };
 
 function gateDb(c: GateCase): TalkieGateDb {
@@ -35,8 +39,13 @@ function gateDb(c: GateCase): TalkieGateDb {
     relationFeatureSetting: { findUnique: async () => null },
     userPreferences: { findUnique: async () => (c.notification ? { notification: c.notification } : null) },
     participant: {
-      findMany: async (args: { where: Record<string, unknown> }) => ('conversation' in args.where ? [] : [{ id: 'p-autre' }]),
-      findFirst: async () => null,
+      findMany: async (args: { where: Record<string, unknown> }) =>
+        'conversation' in args.where
+          ? c.e2ee
+            ? [{ userId: MOI, conversationId: 'c1' }, { userId: AUTRE, conversationId: 'c1' }]
+            : []
+          : [{ id: 'p-autre' }],
+      findFirst: async () => (c.e2ee ? { id: 'p-autre' } : null),
     },
     callParticipant: { findFirst: async () => (c.inCall ? { id: 'cp' } : null) },
   } as unknown as TalkieGateDb;
@@ -52,7 +61,7 @@ async function judgeGate(c: GateCase) {
       prisma: gateDb(c),
       now: () => NOW,
       recipientConnected: async () => c.connected ?? false,
-      presenceServed: async () => true,
+      presenceServed: async () => c.presenceServed ?? true,
       wakeChannel,
     },
     MOI,
@@ -91,6 +100,20 @@ describe('#18034 — la porte rejuge une voix réveillée sans relire les jetons
     const { verdict } = await judgeGate({ held: 'push', ...c } as GateCase);
 
     expect(verdict.ok).toBe(false);
+  });
+
+  it('déjà réveillée, la paire passée en chiffrement de bout en bout : refusée, sans relire les jetons', async () => {
+    const { verdict, wakeChannel } = await judgeGate({ held: 'push', e2ee: true });
+
+    expect(verdict).toMatchObject({ ok: false, code: TALKIE_ERROR_CODES.E2EE_CONVERSATION });
+    expect(wakeChannel).not.toHaveBeenCalled();
+  });
+
+  it('déjà réveillée, la présence masquée : le même repli, sans relire les jetons', async () => {
+    const { verdict, wakeChannel } = await judgeGate({ held: 'push', presenceServed: false });
+
+    expect(verdict).toMatchObject({ ok: false, code: TALKIE_ERROR_CODES.FALLBACK_VOICE, cause: 'presence-masked' });
+    expect(wakeChannel).not.toHaveBeenCalled();
   });
 
   it('sans voix réveillée, la porte lit les jetons comme avant (ouverture)', async () => {
@@ -165,6 +188,181 @@ describe('#18034 — le relais dit à la porte qu’une voix est déjà réveill
     const talkieId = await speakPastRejudge(t);
 
     expect(t.trace).toHaveBeenCalledWith('[TALKIE_REJUDGED]', { talkieId, fromUserId: FROM, toUserId: TO, delivery: 'waking', tookMs: 0, ok: true });
+    t.relay.dispose();
+  });
+});
+
+function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void; readonly reject: (reason?: unknown) => void } {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+type RejudgeFixture = {
+  readonly relay: TalkieRelay;
+  readonly reports: string[];
+  readonly traces: Array<{ readonly event: string; readonly fields: Record<string, unknown> }>;
+  readonly advance: (ms: number) => void;
+  readonly rejudged: () => Array<Record<string, unknown>>;
+};
+
+function relayForRejudge(judge: TalkieRelayDeps['judge']): RejudgeFixture {
+  let clock = Date.parse('2026-12-05T10:00:00Z');
+  const reports: string[] = [];
+  const traces: RejudgeFixture['traces'] = [];
+  const relay = new TalkieRelay({
+    io: { to: () => ({ emit: () => undefined }) } as never,
+    judge,
+    withinStartRate: async () => true,
+    cutAt: async () => null,
+    now: () => clock,
+    report: (message) => { reports.push(message); },
+    wake: async () => undefined,
+    trace: (event, fields) => { traces.push({ event, fields: { ...fields } }); },
+  });
+  return {
+    relay,
+    reports,
+    traces,
+    advance: (ms: number) => { clock += ms; },
+    rejudged: () => traces.filter((t) => t.event === '[TALKIE_REJUDGED]').map((t) => t.fields),
+  };
+}
+
+async function openAndTriggerRejudge(t: RejudgeFixture): Promise<string> {
+  const ack = await t.relay.start(SENDER_SOCKET, FROM, { toUserId: TO, codec: 'aac-adts' });
+  if (!ack.success) throw new Error(`refus ${ack.code}`);
+  t.advance(REJUDGE_EVERY_MS);
+  await t.relay.chunk(SENDER_SOCKET, FROM, { talkieId: ack.data.talkieId, seq: 0, data: new Uint8Array(100).fill(1) });
+  return ack.data.talkieId;
+}
+
+const flushMicrotasks = async (): Promise<void> => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); };
+
+describe('#18034 — chaque rejugement trace exactement une fois, même au dépassement', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('un rejugement qui ne rend pas trace une fois au délai, coupe et libère le tampon réveillé', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] });
+    const pending = deferred<TalkieVerdict>();
+    let calls = 0;
+    const judge = jest.fn<TalkieRelayDeps['judge']>(async (): Promise<TalkieVerdict> => {
+      calls += 1;
+      return calls === 1 ? { ok: true, delivery: 'waking', channel: 'push' } : pending.promise;
+    });
+    const t = relayForRejudge(judge);
+    const talkieId = await openAndTriggerRejudge(t);
+
+    expect(t.relay.openCount).toBe(1);
+    expect(t.relay.recipientOf(talkieId)).toBe(TO);
+    jest.advanceTimersByTime(REJUDGE_TIMEOUT_MS - 1);
+    expect(t.rejudged()).toEqual([]);
+    expect(t.relay.openCount).toBe(1);
+
+    jest.advanceTimersByTime(1);
+    expect(t.rejudged()).toEqual([{ talkieId, fromUserId: FROM, toUserId: TO, delivery: 'waking', tookMs: REJUDGE_TIMEOUT_MS, ok: false }]);
+    expect(t.reports).toEqual(['Talkie rejudge timed out']);
+    expect(t.relay.openCount).toBe(0);
+    expect(t.relay.recipientOf(talkieId)).toBeNull();
+    t.relay.dispose();
+  });
+
+  it('une voix en direct qui dépasse le délai trace aussi, une fois, avant la coupure', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] });
+    const pending = deferred<TalkieVerdict>();
+    let calls = 0;
+    const judge = jest.fn<TalkieRelayDeps['judge']>(async (): Promise<TalkieVerdict> => {
+      calls += 1;
+      return calls === 1 ? { ok: true } : pending.promise;
+    });
+    const t = relayForRejudge(judge);
+    const talkieId = await openAndTriggerRejudge(t);
+
+    jest.advanceTimersByTime(REJUDGE_TIMEOUT_MS);
+
+    expect(t.rejudged()).toEqual([{ talkieId, fromUserId: FROM, toUserId: TO, delivery: 'live', tookMs: REJUDGE_TIMEOUT_MS, ok: false }]);
+    expect(t.relay.openCount).toBe(0);
+    t.relay.dispose();
+  });
+
+  it('une résolution tardive, après le dépassement, ne produit pas de seconde trace', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] });
+    const pending = deferred<TalkieVerdict>();
+    let calls = 0;
+    const judge = jest.fn<TalkieRelayDeps['judge']>(async (): Promise<TalkieVerdict> => {
+      calls += 1;
+      return calls === 1 ? { ok: true, delivery: 'waking', channel: 'push' } : pending.promise;
+    });
+    const t = relayForRejudge(judge);
+    const talkieId = await openAndTriggerRejudge(t);
+    jest.advanceTimersByTime(REJUDGE_TIMEOUT_MS);
+    expect(t.rejudged()).toHaveLength(1);
+
+    pending.resolve({ ok: true, delivery: 'waking', channel: 'push' });
+    await flushMicrotasks();
+
+    expect(t.rejudged()).toHaveLength(1);
+    expect(t.relay.openCount).toBe(0);
+    expect(t.relay.recipientOf(talkieId)).toBeNull();
+    t.relay.dispose();
+  });
+
+  it('un verdict rendu juste avant le délai maintient la voix et trace une fois', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] });
+    const pending = deferred<TalkieVerdict>();
+    let calls = 0;
+    const judge = jest.fn<TalkieRelayDeps['judge']>(async (): Promise<TalkieVerdict> => {
+      calls += 1;
+      return calls === 1 ? { ok: true, delivery: 'waking', channel: 'push' } : pending.promise;
+    });
+    const t = relayForRejudge(judge);
+    const talkieId = await openAndTriggerRejudge(t);
+    jest.advanceTimersByTime(REJUDGE_TIMEOUT_MS - 1);
+
+    pending.resolve({ ok: true, delivery: 'waking', channel: 'push' });
+    await flushMicrotasks();
+    jest.advanceTimersByTime(REJUDGE_TIMEOUT_MS * 2);
+
+    expect(t.rejudged()).toEqual([{ talkieId, fromUserId: FROM, toUserId: TO, delivery: 'waking', tookMs: 0, ok: true }]);
+    expect(t.relay.openCount).toBe(1);
+    expect(t.reports).toEqual([]);
+    t.relay.dispose();
+  });
+
+  it('un refus au rejugement trace une fois et libère le tampon réveillé', async () => {
+    let calls = 0;
+    const judge = jest.fn<TalkieRelayDeps['judge']>(async (): Promise<TalkieVerdict> => {
+      calls += 1;
+      return calls === 1
+        ? { ok: true, delivery: 'waking', channel: 'push' }
+        : { ok: false, code: TALKIE_ERROR_CODES.FALLBACK_VOICE, message: 'Envoie un message vocal' };
+    });
+    const t = relayForRejudge(judge);
+    const talkieId = await openAndTriggerRejudge(t);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(t.rejudged()).toEqual([{ talkieId, fromUserId: FROM, toUserId: TO, delivery: 'waking', tookMs: 0, ok: false }]);
+    expect(t.relay.openCount).toBe(0);
+    expect(t.relay.recipientOf(talkieId)).toBeNull();
+    t.relay.dispose();
+  });
+
+  it('une exception au rejugement trace une fois, signale la panne et libère le tampon réveillé', async () => {
+    let calls = 0;
+    const judge = jest.fn<TalkieRelayDeps['judge']>(async (): Promise<TalkieVerdict> => {
+      calls += 1;
+      if (calls === 1) return { ok: true, delivery: 'waking', channel: 'push' };
+      throw new Error('mongo');
+    });
+    const t = relayForRejudge(judge);
+    const talkieId = await openAndTriggerRejudge(t);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(t.rejudged()).toEqual([{ talkieId, fromUserId: FROM, toUserId: TO, delivery: 'waking', tookMs: 0, ok: false }]);
+    expect(t.reports).toEqual(['Talkie rejudge failed']);
+    expect(t.relay.openCount).toBe(0);
+    expect(t.relay.recipientOf(talkieId)).toBeNull();
     t.relay.dispose();
   });
 });

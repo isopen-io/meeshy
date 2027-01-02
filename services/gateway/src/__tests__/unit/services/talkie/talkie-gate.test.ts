@@ -8,7 +8,7 @@
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
-import { TALKIE_NOT_ALLOWED, judgeTalkie, type TalkieGateDb } from '../../../../services/talkie/talkieGate';
+import { TALKIE_NOT_ALLOWED, judgeTalkie, pairHasE2eeDirectConversation, type TalkieGateDb } from '../../../../services/talkie/talkieGate';
 import { talkieWakeChannel } from '../../../../services/talkie/talkiePush';
 import { TALKIE_ERROR_CODES, TALKIE_FALLBACK_VOICE_MESSAGE } from '@meeshy/shared/types/talkie';
 import { relationStore } from '../../../helpers/user-relation-store';
@@ -47,8 +47,10 @@ function db(options: Options = {}) {
     : { id: 'c1', type: 'direct', ...(options.directMode === 'absent' ? {} : { encryptionMode: options.directMode }) };
   const participants = conversation ? [MOI, AUTRE].map((userId) => ({ id: `p-${userId}`, userId, isActive: true, conversationId: 'c1', conversation })) : [];
   const participantFindMany = jest.fn(async (args: { where: Record<string, unknown> }) =>
-    participants.filter((p) => matchesMongoWhere(p as never, args.where as never)).map((p) => ({ id: p.id, conversationId: p.conversationId })));
+    participants.filter((p) => matchesMongoWhere(p as never, args.where as never)).map((p) => ({ id: p.id, userId: p.userId, conversationId: p.conversationId })));
   const accountParticipants = jest.fn(async (args: { where: { userId: string } }) => [{ id: `p-${args.where.userId}` }]);
+  const participantFindFirst = jest.fn(async (args: { where: { userId: string; conversationId: { in: string[] } } }) =>
+    participants.find((p) => p.userId === args.where.userId && args.where.conversationId.in.includes(p.conversationId)) ?? null);
   return {
     user: {
       findUnique: async (args: { where: { id: string } }) => users.get(args.where.id) ?? null,
@@ -62,14 +64,14 @@ function db(options: Options = {}) {
     participant: {
       findMany: (args: { where: Record<string, unknown> }) =>
         ('conversation' in args.where ? participantFindMany(args) : accountParticipants(args as { where: { userId: string } })),
-      findFirst: async (args: { where: { userId: string; conversationId: { in: string[] } } }) =>
-        participants.find((p) => p.userId === args.where.userId && args.where.conversationId.in.includes(p.conversationId)) ?? null,
+      findFirst: participantFindFirst,
     },
     callParticipant: {
       findFirst: async (args: { where: { participantId: { in: string[] } } }) =>
         (options.inCall && args.where.participantId.in.includes(`p-${AUTRE}`) ? { id: 'cp' } : null),
     },
     participantFindMany,
+    participantFindFirst,
   };
 }
 
@@ -353,6 +355,75 @@ describe('#17094 — l’ouverture ne fait pas attendre ce qui peut se lire ense
   it('une paire chiffrée garde son refus même quand la présence n’est pas servie', async () => {
     expect((await juger({ level: 'BLOOD', directMode: 'e2ee', presenceServed: false })).verdict)
       .toMatchObject({ ok: false, code: 'TALKIE_E2EE_CONVERSATION' });
+  });
+});
+
+describe('#18034 — le contrôle E2EE d’une paire ne coûte qu’une lecture', () => {
+  type ParticipationRow = {
+    readonly id: string;
+    readonly userId: string;
+    readonly isActive: boolean;
+    readonly conversationId: string;
+    readonly conversation: { readonly id: string; readonly type: string; readonly encryptionMode?: string };
+  };
+  const row = (userId: string, conversationId: string, encryptionMode = 'e2ee', isActive = true): ParticipationRow => ({
+    id: `p-${userId}-${conversationId}`,
+    userId,
+    isActive,
+    conversationId,
+    conversation: { id: conversationId, type: 'direct', encryptionMode },
+  });
+  const e2eeDb = (rows: readonly ParticipationRow[]) => {
+    const findMany = jest.fn(async (args: { where: Record<string, unknown> }) =>
+      rows.filter((r) => matchesMongoWhere(r as never, args.where as never)).map((r) => ({ userId: r.userId, conversationId: r.conversationId })));
+    const findFirst = jest.fn(async (args: { where: Record<string, unknown> }) => {
+      const found = rows.find((r) => matchesMongoWhere(r as never, args.where as never));
+      return found ? { id: found.id } : null;
+    });
+    return { prisma: { participant: { findMany, findFirst } } as unknown as Parameters<typeof pairHasE2eeDirectConversation>[0], findMany, findFirst };
+  };
+
+  it('un tête-à-tête chiffré partagé par les deux, actifs : vrai, en une seule lecture', async () => {
+    const { prisma, findMany, findFirst } = e2eeDb([row(MOI, 'c1'), row(AUTRE, 'c1')]);
+
+    expect(await pairHasE2eeDirectConversation(prisma, MOI, AUTRE)).toBe(true);
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(findFirst).not.toHaveBeenCalled();
+  });
+
+  it.each(['e2ee', 'E2EE', 'mls-futur'])('un tête-à-tête partagé en « %s » : vrai, comme avant', async (mode) => {
+    const { prisma } = e2eeDb([row(MOI, 'c1', mode), row(AUTRE, 'c1', mode)]);
+
+    expect(await pairHasE2eeDirectConversation(prisma, MOI, AUTRE)).toBe(true);
+  });
+
+  it.each([
+    ['seul l’émetteur', [row(MOI, 'c1')]],
+    ['seul le destinataire', [row(AUTRE, 'c1')]],
+    ['deux conversations chiffrées distinctes', [row(MOI, 'c1'), row(AUTRE, 'c2')]],
+    ['le destinataire a quitté la conversation', [row(MOI, 'c1'), row(AUTRE, 'c1', 'e2ee', false)]],
+    ['l’émetteur a quitté la conversation', [row(MOI, 'c1', 'e2ee', false), row(AUTRE, 'c1')]],
+    ['un tête-à-tête partagé que le serveur lit', [row(MOI, 'c1', 'server'), row(AUTRE, 'c1', 'server')]],
+  ])('%s : faux', async (_cas, rows) => {
+    const { prisma, findMany, findFirst } = e2eeDb(rows);
+
+    expect(await pairHasE2eeDirectConversation(prisma, MOI, AUTRE)).toBe(false);
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(findFirst).not.toHaveBeenCalled();
+  });
+
+  it('la même personne deux fois n’est pas une paire : faux', async () => {
+    const { prisma } = e2eeDb([row(MOI, 'c1')]);
+
+    expect(await pairHasE2eeDirectConversation(prisma, MOI, MOI)).toBe(false);
+  });
+
+  it('à travers la porte, le contrôle E2EE ne lit participant qu’une fois', async () => {
+    const { verdict, prisma } = await juger({ level: 'BLOOD', directMode: 'e2ee' });
+
+    expect(verdict).toMatchObject({ ok: false, code: 'TALKIE_E2EE_CONVERSATION' });
+    expect(prisma.participantFindMany).toHaveBeenCalledTimes(1);
+    expect(prisma.participantFindFirst).not.toHaveBeenCalled();
   });
 });
 
