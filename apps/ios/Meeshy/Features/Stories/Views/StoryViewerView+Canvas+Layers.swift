@@ -85,7 +85,7 @@ extension StoryCardView {
                 showReportSheet: $showReportSheet,
                 sharedContentWrapper: $sharedContentWrapper,
                 storySaveRequested: $storySaveRequested,
-                deleteCurrentStory: storyWithdrawal.delete, makeCurrentStoryPrivate: storyWithdrawal.makePrivate, toggleComments: storyWithdrawal.toggleComments,
+                deleteStory: storyWithdrawal.delete, changeStoryAudience: storyWithdrawal.changeAudience, showViewers: { showViewersSheet = true }, toggleComments: storyWithdrawal.toggleComments,
                 pauseTimer: pauseTimer,
                 dismissViewer: dismissViewer,
                 reportStory: reportStory,

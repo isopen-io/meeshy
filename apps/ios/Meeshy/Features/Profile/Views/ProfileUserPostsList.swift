@@ -353,7 +353,7 @@ struct ProfileUserPostsList: View {
             onOpenViewer: { openViewer($0) },
             onEdit: isOwnPost ? { post in editingPost = post } : nil,
             onDelete: isOwnPost ? { id in Task { await viewModel.deletePost(id) } } : nil,
-            onRemove: ContentRemovalOffer.publication(for: post) { [viewModel] in await viewModel.withdrawPost($0, $1) },
+            onRemove: ContentRemovalOffer.publication(for: post) { [viewModel] in await viewModel.withdrawPost($0, $1) } changeAudience: { [viewModel] in await viewModel.changeAudience($0, $1) },
             onReport: !isOwnPost ? { id in Task { await viewModel.report(id) } } : nil,
             onPin: isOwnPost ? { id in Task { await viewModel.pinPost(id) } } : nil,
             onToggleComments: commentSettingsToggle(for: post)
@@ -381,7 +381,7 @@ struct ProfileUserPostsList: View {
             onTapPost: { tapped in openPost(tapped) },
             onTapRepost: { openReposted($0, of: post) },
             onDelete: isOwnPost ? { id in Task { await viewModel.deletePost(id) } } : nil,
-            onRemove: ContentRemovalOffer.publication(for: post) { [viewModel] in await viewModel.withdrawPost($0, $1) },
+            onRemove: ContentRemovalOffer.publication(for: post) { [viewModel] in await viewModel.withdrawPost($0, $1) } changeAudience: { [viewModel] in await viewModel.changeAudience($0, $1) },
             onReport: !isOwnPost ? { id in
                 Task { await viewModel.report(id) }
             } : nil,

@@ -636,6 +636,16 @@ final class ReelsViewModel: ObservableObject {
         }
     }
 
+    /// La modération change la visibilité d'un réel, qui reste à l'écran (#26974).
+    func changeAudience(_ postId: String, _ change: PublicationAudienceChange,
+                        with service: any PublicationAudienceServiceProviding = PublicationAudienceService()) async {
+        guard let current = reels.first(where: { $0.id == postId }) else { return }
+        await PublicationAudienceModeration.run(postId: postId, current: current.visibility, change: change, service: service) { served in
+            guard let index = reels.firstIndex(where: { $0.id == postId }) else { return }
+            reels[index].visibility = served
+        }
+    }
+
     func pinPost(_ postId: String) async {
         do {
             try await service.pinPost(postId: postId)

@@ -462,7 +462,8 @@ struct ReelsPlayerView: View {
                         onOpenDetail: onOpenDetail.map { handler in { handler(reel.id) } },
                         canSaveMedia: PostSaveAction.route(for: reel, coordinator: mediaSaveCoordinator) != .unavailable,
                         onSaveMedia: { requestSaveMedia(reel) },
-                        onKeepInKernel: PostSaveAction.keepInKernelAction(for: reel, coordinator: mediaSaveCoordinator)
+                        onKeepInKernel: PostSaveAction.keepInKernelAction(for: reel, coordinator: mediaSaveCoordinator),
+                        onOpenViewer: { onOpenProfile?($0.id, $0.username) }
                     )
                 }
             }

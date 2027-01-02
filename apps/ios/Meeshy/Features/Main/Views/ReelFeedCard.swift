@@ -140,6 +140,7 @@ struct ReelFeedCard: View, Equatable {
             && lhs.post.content == rhs.post.content
             && lhs.post.trackedLinkMap == rhs.post.trackedLinkMap
             && lhs.post.translatedContent == rhs.post.translatedContent
+            && lhs.post.visibility == rhs.post.visibility
             && lhs.post.commentsDisabled == rhs.post.commentsDisabled && lhs.post.allowKeeping == rhs.post.allowKeeping
             && (lhs.onToggleComments == nil) == (rhs.onToggleComments == nil)
             && (lhs.onTapAuthor == nil) == (rhs.onTapAuthor == nil)
@@ -596,7 +597,7 @@ struct ReelFeedCard: View, Equatable {
                 }
             }
             KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post, coordinator: mediaSaveCoordinator))
-            if PublicationViewersAccess.mayList(postType: post.type, isAuthor: isAuthor, viewerRole: AuthManager.shared.currentUser?.role) {
+            if onRemove == nil, PublicationViewersAccess.mayList(postType: post.type, isAuthor: isAuthor, viewerRole: AuthManager.shared.currentUser?.role) {
                 PublicationViewersMenuButton { showViewersSheet = true }
             }
             if let onPin {
@@ -618,7 +619,8 @@ struct ReelFeedCard: View, Equatable {
             CommentSettingsMenuItem(commentsDisabled: post.commentsDisabled) { onToggleComments(post.id) }
         }
         KeepingPermissionMenuItem.offered(for: post)
-        PublicationDestructiveMenuItems(postId: post.id, onDelete: onDelete, onRemove: onRemove)
+        PublicationDestructiveMenuItems(postId: post.id, onDelete: onDelete, onRemove: onRemove,
+                                        showViewers: { showViewersSheet = true })
         if let onReport {
             Divider()
             Button(role: .destructive) {

@@ -252,8 +252,8 @@ extension StoryViewerView {
 
     // MARK: - Delete Story
 
-    func deleteCurrentStory(reason: String? = nil) {
-        guard let story = currentStory else { return }
+    func deleteStory(_ story: StoryItem?, reason: String? = nil) {
+        guard let story else { return }
         Task {
             let success = PendingStoryMarker.isPending(storyId: story.id)
                 ? await StoryWaitingCancellation.cancelQueued(storyId: story.id, on: viewModel)

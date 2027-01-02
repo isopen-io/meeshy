@@ -60,9 +60,10 @@ enum ContentRemovalKind: String, Identifiable, Equatable {
 struct ContentRemovalReasonSheet: View {
     let kind: ContentRemovalKind
     var count: Int = 1
-    /// Retirer, ou rendre privé (#11535) — la même feuille, les mots du geste.
+    /// Retirer, ou changer la visibilité (#26974) — la même feuille, les mots du geste.
     var gesture: ContentModerationGesture = .remove
-    let onConfirm: (String) -> Void
+    /// `nil` : aucun motif écrit, quand le geste le permet.
+    let onConfirm: (String?) -> Void
     /// Referme la feuille — le contrôleur qui la présente (`ContentRemovalPresenter`).
     let onClose: () -> Void
 
@@ -70,7 +71,7 @@ struct ContentRemovalReasonSheet: View {
     @State private var reason = ""
 
     private var isDark: Bool { colorScheme == .dark }
-    private var normalized: String? { ContentRemovalPolicy.normalizedReason(reason) }
+    private var isAccepted: Bool { gesture.reasonRule.accepts(reason) }
     private var maxLength: Int { ContentRemovalPolicy.reasonLengthRange.upperBound }
     private var isOverLimit: Bool { reason.trimmingCharacters(in: .whitespacesAndNewlines).count > maxLength }
 
@@ -108,13 +109,13 @@ struct ContentRemovalReasonSheet: View {
                 .fill(ReportSheetPalette.inputBackground(isDark: isDark))
         )
         .accessibilityLabel(gesture.reasonLabel)
-        .accessibilityHint(String(localized: "moderation.removal.author_notified", defaultValue: "L'auteur sera prévenu du motif.", bundle: .main))
+        .accessibilityHint(gesture.reasonRule.notice)
         .accessibilityIdentifier("moderation.removal.reason")
     }
 
     private var footer: some View {
         HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.sm) {
-            Label(String(localized: "moderation.removal.author_notified", defaultValue: "L'auteur sera prévenu du motif.", bundle: .main), systemImage: "bell")
+            Label(gesture.reasonRule.notice, systemImage: "bell")
                 .font(.footnote)
                 .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
             Spacer(minLength: MeeshySpacing.sm)
@@ -131,29 +132,31 @@ struct ContentRemovalReasonSheet: View {
             Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)) { onClose() }
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button(role: .destructive) {
-                guard let normalized else { return }
-                onConfirm(normalized)
+            Button(role: gesture == .remove ? .destructive : nil) {
+                guard isAccepted else { return }
+                onConfirm(ContentRemovalPolicy.normalizedReason(reason))
                 onClose()
             } label: {
                 Text(gesture.confirmLabel)
                     .fontWeight(.semibold)
             }
-            .tint(MeeshyColors.error)
-            .disabled(normalized == nil)
+            .tint(gesture == .remove ? MeeshyColors.error : MeeshyColors.brandPrimary)
+            .disabled(!isAccepted)
             .accessibilityIdentifier("moderation.removal.confirm")
         }
     }
 }
 
 /// **Les entrées destructives du menu « … » d'une publication** (#11151) :
-/// « Supprimer » pour l'auteur, « Rendre privé » et « Retirer » pour la
-/// modération (#11535) — l'hôte décide
+/// « Supprimer » pour l'auteur ; « Vues », « Visibilité… » et « Retirer » pour
+/// la modération (#26973, #26974) — l'hôte décide
 /// laquelle s'offre en passant, ou non, sa fermeture.
 struct PublicationDestructiveMenuItems: View {
     let postId: String
     let onDelete: ((String) -> Void)?
     let onRemove: PublicationModerationOffer?
+    /// Ouvre la liste des vues, à côté des gestes de modération.
+    var showViewers: (() -> Void)?
 
     var body: some View {
         if let onDelete {
@@ -170,16 +173,12 @@ struct PublicationDestructiveMenuItems: View {
         }
         if let onRemove {
             Divider()
-            Button {
-                onRemove.makePrivate(postId)
-            } label: {
-                Label(ContentModerationGesture.makePrivate.actionLabel, systemImage: ContentModerationGesture.privateSymbol)
-            }
-            .accessibilityIdentifier("moderation.private.action")
+            if let showViewers { PublicationViewersMenuButton(action: showViewers) }
+            ModerationAudienceMenu(levels: onRemove.audiences) { onRemove.changeAudience(postId, $0) }
             Button(role: .destructive) {
                 onRemove.remove(postId)
             } label: {
-                Label(ContentModerationGesture.remove.actionLabel, systemImage: ContentRemovalKind.symbol)
+                Label(ContentModerationGesture.removeLabel, systemImage: ContentRemovalKind.symbol)
             }
         }
     }
