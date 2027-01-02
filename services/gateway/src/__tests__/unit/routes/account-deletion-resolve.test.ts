@@ -43,6 +43,14 @@ jest.mock('../../../services/relations/accountExitLive', () => ({
   },
 }));
 
+const mockRevokeJournal: string[] = [];
+const mockRevokeTeamSharesOf = jest.fn(async (_prisma: unknown, params: { userId: string; now: Date }) => {
+  mockRevokeJournal.push(`revoked:${params.userId}`);
+});
+jest.mock('../../../services/relations/teamShareGrant', () => ({
+  revokeTeamSharesOf: mockRevokeTeamSharesOf,
+}));
+
 import { accountDeletionRoutes, MAX_RESOLVE_ATTEMPTS } from '../../../routes/account-deletion';
 
 const PREFIXE = '/api/v1/account/deletion';
@@ -257,6 +265,26 @@ describe('POST … /resolve — les effets', () => {
 
     expect(res.statusCode).toBe(200);
     expect(mockExitJournal.slice(0, 3)).toEqual([`capture:${USER_ID}`, 'written', `clear:${USER_ID}:true`]);
+    await app.close();
+  });
+
+  it('#17991 — la purge immédiate éteint les accords hors rituel avant la purge des données isolées', async () => {
+    const { prisma } = buildApp({ status: 'GRACE_PERIOD_EXPIRED', tokenExpiresAt: dans(3600_000) });
+    mockRevokeJournal.length = 0;
+    mockRevokeTeamSharesOf.mockClear();
+    const deleteManySessions = prisma.userSession.deleteMany;
+    prisma.userSession.deleteMany = jest.fn(async (a: unknown) => { mockRevokeJournal.push('purge'); return deleteManySessions(a); });
+    const app = await monter(prisma);
+
+    const res = await app.inject({ method: 'POST', url: `${PREFIXE}/resolve`, payload: { token: JETON, action: 'purge' } });
+
+    expect(res.statusCode).toBe(200);
+    expect(mockRevokeTeamSharesOf).toHaveBeenCalledTimes(1);
+    const params = mockRevokeTeamSharesOf.mock.calls[0]?.[1] as { userId: string; now: unknown } | undefined;
+    expect(params?.userId).toBe(USER_ID);
+    expect(params?.now).toBeInstanceOf(Date);
+    expect(mockRevokeJournal).toEqual([`revoked:${USER_ID}`, 'purge']);
+
     await app.close();
   });
 

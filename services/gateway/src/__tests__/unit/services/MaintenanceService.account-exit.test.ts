@@ -7,7 +7,7 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect, jest } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
 jest.mock('../../../utils/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } }));
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -28,14 +28,30 @@ jest.mock('../../../services/relations/accountExitLive', () => ({
 jest.mock('../../../services/messaging/anonymizeDeletedAccountMessages', () => ({ anonymizeMessagesOfDeletedAccount: jest.fn(async () => ({ anonymized: 0 })) }));
 jest.mock('../../../services/purgeDeletedAccountMedia', () => ({ purgeMediaOfDeletedAccount: jest.fn(async () => ({ attachmentsDeleted: 0, postMediaDeleted: 0 })) }));
 jest.mock('../../../services/deactivateDeletedAccountCommunityMemberships', () => ({ deactivateCommunityMembershipsOfDeletedAccount: jest.fn(async () => ({ deactivated: 0 })) }));
+const mockRevokeControl = { fail: false };
+const mockRevokeTeamSharesOf = jest.fn(async (_prisma: unknown, _params: unknown) => {
+  if (mockRevokeControl.fail) throw new Error('revocation injoignable');
+});
+jest.mock('../../../services/relations/teamShareGrant', () => ({
+  revokeTeamSharesOf: mockRevokeTeamSharesOf,
+}));
+const mockPurgeAccountIsolatedData = jest.fn(async () => undefined);
 jest.mock('../../../services/AccountPurgeService', () => ({
-  purgeAccountIsolatedData: jest.fn(async () => undefined),
+  purgeAccountIsolatedData: mockPurgeAccountIsolatedData,
   anonymizeUserIdentity: jest.fn(async () => undefined),
 }));
 jest.mock('../../../services/together/togetherDeps', () => ({ cutTogetherWhere: jest.fn(async () => undefined) }));
 jest.mock('../../../services/SessionService', () => ({ cleanupExpiredSessions: jest.fn(async () => 0) }));
 
 import { MaintenanceService } from '../../../services/MaintenanceService';
+import { logger } from '../../../utils/logger';
+
+beforeEach(() => {
+  mockRevokeControl.fail = false;
+  mockRevokeTeamSharesOf.mockClear();
+  mockPurgeAccountIsolatedData.mockClear();
+  (logger.warn as unknown as jest.Mock).mockClear();
+});
 
 const expired = (id: string, userId: string) => ({ id, userId, status: 'CONFIRMED', gracePeriodEndsAt: new Date(Date.now() - 1000) });
 
@@ -76,5 +92,43 @@ describe('processAccountDeletionRequests — l\'écoute et la batterie s\'efface
     await (sut as unknown as DeletionSweep).processAccountDeletionRequests();
 
     expect(mockJournal).toEqual(['capture:user-a', 'capture:user-b', 'written', 'revoked:user-b', 'clear:user-b:true']);
+  });
+});
+
+describe('processAccountDeletionRequests — les accords hors rituel s\'éteignent avant la purge (#17991)', () => {
+  it('revokeTeamSharesOf est appelé après l\'écriture, avant la purge des données isolées', async () => {
+    mockJournal.length = 0;
+    const prisma = prismaOf(async () => {
+      mockJournal.push('written');
+      return [];
+    });
+    const sut = new MaintenanceService(prisma as never, { deleteAttachment: jest.fn() } as never);
+    sut.setSessionRevoker(async () => 1);
+
+    await (sut as unknown as DeletionSweep).processAccountDeletionRequests();
+
+    expect(mockRevokeTeamSharesOf.mock.calls.map((call) => (call[1] as { userId: string }).userId)).toEqual(['user-a', 'user-b']);
+    const firstRevoke = mockRevokeTeamSharesOf.mock.calls[0] as unknown[];
+    expect((firstRevoke[1] as { now: unknown }).now).toBeInstanceOf(Date);
+    expect(mockRevokeTeamSharesOf.mock.invocationCallOrder[0]).toBeGreaterThan(prisma.$transaction.mock.invocationCallOrder[0]);
+    expect(mockRevokeTeamSharesOf.mock.invocationCallOrder[0]).toBeLessThan(mockPurgeAccountIsolatedData.mock.invocationCallOrder[0]);
+    expect(mockPurgeAccountIsolatedData).toHaveBeenCalledTimes(2);
+  });
+
+  it('l\'échec de l\'extinction est journalisé et la purge continue', async () => {
+    mockRevokeControl.fail = true;
+    const prisma = prismaOf(async () => {
+      mockJournal.push('written');
+      return [];
+    });
+    const sut = new MaintenanceService(prisma as never, { deleteAttachment: jest.fn() } as never);
+    sut.setSessionRevoker(async () => 1);
+
+    await expect((sut as unknown as DeletionSweep).processAccountDeletionRequests()).resolves.toBeUndefined();
+
+    expect(mockRevokeTeamSharesOf).toHaveBeenCalledTimes(2);
+    expect(mockPurgeAccountIsolatedData).toHaveBeenCalledTimes(2);
+    const warn = logger.warn as unknown as jest.Mock;
+    expect(warn.mock.calls.some((call: unknown[]) => typeof call[0] === 'string' && call[0].includes('user-a'))).toBe(true);
   });
 });

@@ -173,3 +173,52 @@ describe('#16642 — tout ce qui n\'est pas deux collègues utilisables est refu
     expect(app.reglages.has(`${MOI}:${AUTRE}`)).toBe(false);
   });
 });
+
+describe('#17991 — le Sang lié, les dates et la course sur le rôle', () => {
+  it('un PUT true entre deux collègues déjà au Sang est refusé en 400, ligne inchangée', async () => {
+    const app = await appli({
+      ...equipe(),
+      liens: [lien('BLOOD', 'BLOOD')],
+      reglages: [{ ownerId: MOI, otherId: AUTRE, bringBlockedAt: null, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, consentedAt: new Date('2026-01-15T12:00:00Z') }],
+    });
+    const avant = { ...app.reglages.get(`${MOI}:${AUTRE}`) };
+    const res = await regler(app, { proximityShared: true });
+    await app.close();
+
+    expect(res.status).toBe(400);
+    expect(app.reglages.get(`${MOI}:${AUTRE}`)).toEqual(avant);
+  });
+
+  it('re-accorder un partage déjà vrai ne réécrit pas consentedAt ; une transition faux→vrai, si', async () => {
+    const ancien = new Date('2026-01-15T12:00:00Z');
+    const app = await appli({
+      ...equipe(),
+      reglages: [{ ownerId: MOI, otherId: AUTRE, bringBlockedAt: null, listeningTitleShared: false, locationShared: true, locationHistoryShared: false, proximityShared: false, consentedAt: ancien, locationWithdrawnAt: null }],
+    });
+    const reGrant = await regler(app, { locationShared: true });
+    const apresReGrant = { ...app.reglages.get(`${MOI}:${AUTRE}`) };
+    const nouveau = await regler(app, { listeningTitleShared: true });
+    await app.close();
+
+    expect(reGrant.status).toBe(200);
+    expect(apresReGrant).toMatchObject({ locationShared: true, consentedAt: ancien });
+    expect(nouveau.status).toBe(200);
+    expect(app.reglages.get(`${MOI}:${AUTRE}`)).toMatchObject({ locationShared: true, listeningTitleShared: true, consentedAt: NOW });
+  });
+
+  it('un rôle retiré entre la vérification et l\'écriture éteint le grant écrit avant la réponse', async () => {
+    const app = await appli(equipe());
+    const upsert = app.prisma.relationFeatureSetting.upsert.getMockImplementation()!;
+    app.prisma.relationFeatureSetting.upsert.mockImplementation(async (args: unknown) => {
+      const written = await upsert(args);
+      app.users.get(MOI)!.role = 'USER';
+      return written;
+    });
+    const res = await regler(app, { locationShared: true });
+    await app.close();
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ locationShared: false });
+    expect(app.reglages.get(`${MOI}:${AUTRE}`)).toMatchObject({ locationShared: false, locationWithdrawnAt: NOW });
+  });
+});
