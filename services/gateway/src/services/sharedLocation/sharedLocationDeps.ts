@@ -28,7 +28,9 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { forgetSharedLocationBetween, forgetSharedLocationFor, type SharedLocationForgetDeps } from './sharedLocationForget';
 import {
   captureSharedLocationAccess,
+  captureSharedLocationAround,
   endSharedLocationOfAccount,
+  refreshSharedLocationAround,
   refreshSharedLocationBetween,
   type SharedLocationIo,
   type SharedLocationPairAccess,
@@ -153,6 +155,30 @@ export async function refreshSharedLocationAfter(
   }
   // #23174 — la dernière position connue que la paire ne peut plus porter s'efface au geste.
   await settleKnownPositionsAfter(params, pair);
+}
+
+/**
+ * Un rôle ou une date de naissance réécrite par l'administration change ce que la
+ * loi ouvre entre le compte et ses paires (#17164) : capture l'accès AVANT
+ * l'écriture, et la fonction rendue rejoue chaque paire APRÈS. Ne lève jamais :
+ * une capture en panne rend une fin vide, un rejeu en panne est rapporté — le
+ * geste d'administration ne doit jamais échouer pour la position.
+ */
+export async function prepareSharedLocationRefresh(params: RefreshParams, userId: string): Promise<() => Promise<void>> {
+  let before: SharedLocationPairAccess;
+  try {
+    before = await captureSharedLocationAround(sharedLocationRelayDepsOf(params), userId);
+  } catch (error) {
+    params.report(error);
+    return async () => undefined;
+  }
+  return async () => {
+    try {
+      await refreshSharedLocationAround(sharedLocationRelayDepsOf(params), userId, before);
+    } catch (error) {
+      params.report(error);
+    }
+  };
 }
 
 /**
