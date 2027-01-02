@@ -182,6 +182,9 @@ export function useDialogExit(ref: RefObject<HTMLDialogElement | null>, { kind }
     return () => {
       dialog.removeEventListener('cancel', onCancel);
       leaveDialogAsGhost(dialog, kindRef.current);
+      /* Démonté, le dialogue n'a plus rien à annoncer : le navigateur POSTE son `close`, et Preact garde
+         l'écouteur du nœud parti — il annulait la feuille qui venait de le remplacer (#26974). */
+      dialog.addEventListener('close', (event) => event.stopImmediatePropagation(), { capture: true });
     };
   }, [ref]);
 

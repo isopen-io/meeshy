@@ -89,8 +89,13 @@ export function useVisibilityModeration(moderates: boolean): VisibilityModeratio
  */
 export type ReasonRule = 'required' | 'optional-told' | 'optional-silent';
 
-export const reasonRuleOf = (platformRole: string | null | undefined): ReasonRule =>
-  platformRole === 'BIGBOSS' ? 'optional-silent' : platformRole === 'ADMIN' ? 'optional-told' : 'required';
+const REASON_RULE_BY_RANK: ReadonlyMap<string, ReasonRule> = new Map([
+  ['MODERATOR', 'required'],
+  ['ADMIN', 'optional-told'],
+  ['BIGBOSS', 'optional-silent'],
+]);
+
+export const reasonRuleOf = (platformRole: string | null | undefined): ReasonRule => REASON_RULE_BY_RANK.get(platformRole ?? '') ?? 'required';
 
 export const sendVisibilityChange: ChangeVisibility = (change) =>
   import('@/lib/api/post-visibility').then(({ changePostVisibilityAction }) => changePostVisibilityAction(change)).catch(() => false);
