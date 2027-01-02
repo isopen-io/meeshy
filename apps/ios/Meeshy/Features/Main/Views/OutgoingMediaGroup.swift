@@ -1,5 +1,6 @@
 import UIKit
 import MeeshySDK
+import MeeshyUI
 
 // MARK: - Les groupes de pièces d'un envoi, prêts pour la phase optimiste ET l'upload
 //
@@ -17,6 +18,9 @@ struct OutgoingMediaGroup {
     /// qu'en ligne, jamais recopiée dans l'outbox durable sous Documents.
     var carriesKernelPiece = false
 
+    /// Les photos qui partent se relisent quelques-unes à la fois, jamais tout le lot (#26988).
+    private static let seedLane = BoundedLane()
+
     /// Construit la liste des groupes envoyables. Les effets de bord (amorçage
     /// du cache d'images) ont lieu ICI, une seule fois.
     static func sendable(
@@ -29,6 +33,7 @@ struct OutgoingMediaGroup {
         pending: EndToEndPendingPieces? = nil
     ) -> [OutgoingMediaGroup] {
         plan.filter { $0.kind != .text }.compactMap { group in
+            let shown = Set(group.attachments.prefix(OptimisticVideoThumbnail.writtenAtOnce).map(\.id))
             let locals: [MeeshyMessageAttachment] = group.attachments.compactMap { att in
                 guard let fileURL = mediaFiles[att.id] else { return nil }
                 let isImage = att.mimeType.hasPrefix("image/")
@@ -49,10 +54,12 @@ struct OutgoingMediaGroup {
                         DiskCacheStore.cacheImageForPreview(preview, key: persistKey)
                     }
                     Task {
-                        guard let data = await OutgoingAttachmentRules.readAttachmentFileBytes(fileURL),
-                              let image = UIImage(data: data) else { return }
-                        DiskCacheStore.cacheImageForPreview(image, key: persistKey)
-                        await CacheCoordinator.shared.images.save(data, for: persistKey)
+                        await seedLane.run {
+                            guard let data = await OutgoingAttachmentRules.readAttachmentFileBytes(fileURL),
+                                  let image = UIImage(data: data) else { return }
+                            DiskCacheStore.cacheImageForPreview(image, key: persistKey)
+                            await CacheCoordinator.shared.images.save(data, for: persistKey)
+                        }
                     }
                 }
                 // Une vidéo ne se décode pas comme une image fixe : sa vignette devient un
@@ -61,7 +68,8 @@ struct OutgoingMediaGroup {
                 let optimisticThumbHash = att.thumbHash ?? (isImage ? nil : thumbnails[att.id]?.toThumbHash())
                 let optimisticThumbnailUrl = isImage
                     ? fileURL.absoluteString
-                    : thumbnails[att.id].flatMap { OptimisticVideoThumbnail.writeFile($0, attachmentId: att.id, pending: pending, isKernelPiece: kernelPieceIds.contains(att.id)) }
+                    : thumbnails[att.id].flatMap { OptimisticVideoThumbnail.writeFile($0, attachmentId: att.id, pending: pending, isKernelPiece: kernelPieceIds.contains(att.id),
+                                                                                      waits: !shown.contains(att.id)) }
                 return MeeshyMessageAttachment(
                     id: att.id,
                     // Le NOM et le POIDS voyagent avec la bulle optimiste. Sans
@@ -103,7 +111,14 @@ struct OutgoingMediaGroup {
 /// chiffrée de bout en bout (`pending`), il attend dans le dossier protégé des pièces, et part
 /// avec elles ; celle d'une vidéo du Kernel reste dans le dossier de ses copies (#26581).
 enum OptimisticVideoThumbnail {
-    static func writeFile(_ image: UIImage, attachmentId: String, pending: EndToEndPendingPieces? = nil, isKernelPiece: Bool = false) -> String? {
+    /// Les affiches que la bulle montre d'emblée. Encoder celles de tout un lot au toucher figerait l'écran (#26988).
+    static let writtenAtOnce = 8
+    private static let lane = BoundedLane()
+
+    /// `waits` : l'affiche s'écrit derrière, hors du fil principal ; son adresse vaut dès maintenant.
+    static func writeFile(_ image: UIImage, attachmentId: String, pending: EndToEndPendingPieces? = nil, isKernelPiece: Bool = false,
+                          waits: Bool = false) -> String? {
+        if waits, pending == nil, !isKernelPiece { return writeLater(image, attachmentId: attachmentId) }
         guard let data = image.jpegData(compressionQuality: 0.8) else { return nil }
         let url: URL
         if let pending {
@@ -112,12 +127,30 @@ enum OptimisticVideoThumbnail {
         } else {
             do {
                 let folder = try isKernelPiece ? KernelExitFile.home() : FileManager.default.temporaryDirectory
-                url = folder.appendingPathComponent("optimistic-thumb-\(attachmentId).jpg")
+                url = folder.appendingPathComponent(name(of: attachmentId))
                 try data.write(to: url, options: isKernelPiece ? [.atomic, .completeFileProtection] : .atomic)
             } catch { return nil }
         }
         let key = url.absoluteString
         DiskCacheStore.cacheImageForPreview(image, key: key)
         return key
+    }
+
+    private static func name(of attachmentId: String) -> String { "optimistic-thumb-\(attachmentId).jpg" }
+
+    private static func writeLater(_ image: UIImage, attachmentId: String) -> String {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name(of: attachmentId))
+        Task {
+            await lane.run {
+                guard let data = await ImageCompressor.jpegOffMain(image, quality: 0.8) else { return }
+                await write(data, to: url)
+            }
+        }
+        return url.absoluteString
+    }
+
+    @concurrent
+    private static func write(_ data: Data, to url: URL) async {
+        try? data.write(to: url, options: .atomic)
     }
 }

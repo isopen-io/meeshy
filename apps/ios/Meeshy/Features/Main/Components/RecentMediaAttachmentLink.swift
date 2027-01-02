@@ -34,6 +34,27 @@ nonisolated struct RecentMediaAsset {
     }
 }
 
+/// **Les octets d'une photo choisie ne restent pas dans la mémoire de l'app**
+/// (#26988) : 199 originaux y pèsent plus d'un gigaoctet, et iOS la ferme. Ils
+/// s'écrivent dans un fichier, qui est projeté puis aussitôt effacé : le système
+/// les relit du disque quand on y touche et les relâche quand la place manque,
+/// et rien ne reste lisible dans `tmp`.
+nonisolated enum RecentMediaPhotoBytes {
+    @concurrent
+    static func offMemory(_ data: Data, in folder: URL = FileManager.default.temporaryDirectory) async -> Data {
+        guard !data.isEmpty else { return data }
+        let file = folder.appendingPathComponent("recent_\(UUID().uuidString).photo")
+        defer { try? FileManager.default.removeItem(at: file) }
+        do {
+            // Le téléphone peut se verrouiller pendant qu'un lot se garde : lire une projection scellée arrêterait l'app.
+            try data.write(to: file, options: .completeFileProtectionUntilFirstUserAuthentication)
+            return try Data(contentsOf: file, options: .alwaysMapped)
+        } catch {
+            return data
+        }
+    }
+}
+
 // ============================================================================
 // MARK: - RecentMediaAttachmentLink
 // ============================================================================

@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 import UIKit
 @testable import Meeshy
@@ -216,8 +217,10 @@ final class AttachmentPreparationServiceTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private static func makeTestImage(size: CGSize) -> UIImage {
-        let renderer = UIGraphicsImageRenderer(size: size)
+    private static func makeTestImage(size: CGSize, scale: CGFloat? = nil) -> UIImage {
+        let format = UIGraphicsImageRendererFormat.default()
+        if let scale { format.scale = scale }
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
         return renderer.image { ctx in
             UIColor.systemIndigo.setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
@@ -263,4 +266,142 @@ final class AttachmentPreparationServiceTests: XCTestCase {
 
         XCTAssertEqual(max(poster.size.width, poster.size.height) * poster.scale, 640)
     }
+
+    // MARK: - 199 médias choisis d'un coup (#26988)
+
+    /// Combien de pièces se préparent ensemble, et le plus haut point atteint.
+    @MainActor
+    private final class Workload {
+        private var busy: Set<String> = []
+        private(set) var peak = 0
+        private var watches: [AnyCancellable] = []
+
+        nonisolated deinit {}
+
+        func follow(_ prep: PreparingAttachment) {
+            let id = prep.id
+            watches.append(prep.$stage.sink { [weak self] stage in
+                MainActor.assumeIsolated { self?.note(stage, of: id) }
+            })
+        }
+
+        private func note(_ stage: AttachmentPreparationStage, of id: String) {
+            switch stage {
+            case .compressing, .thumbnailing, .hashing: busy.insert(id)
+            case .loading, .ready, .failed: busy.remove(id)
+            }
+            peak = max(peak, busy.count)
+        }
+    }
+
+    func test_prepareImageData_199Photos_areAllReady_aFewAtATime_andTheirPreviewsStayLight() async throws {
+        let service = AttachmentPreparationService()
+        let data = try XCTUnwrap(Self.makeTestImage(size: CGSize(width: 1_024, height: 768), scale: 1).jpegData(compressionQuality: 0.9))
+        let workload = Workload()
+        let before = MemoryFootprint.bytes()
+
+        let preps = (0..<199).map { _ in service.prepareImageData(data, context: .message, accentColor: "4ECDC4") }
+        preps.forEach(workload.follow)
+        var ready = 0
+        for prep in preps {
+            guard case .success(let prepared) = await prep.awaitCompletion() else { continue }
+            ready += 1
+            try? FileManager.default.removeItem(at: prepared.fileURL)
+        }
+
+        XCTAssertEqual(ready, 199)
+        XCTAssertGreaterThan(workload.peak, 0, "le témoin n'a rien mesuré")
+        XCTAssertLessThanOrEqual(workload.peak, BoundedParallel.mediaLimit)
+        XCTAssertEqual(preps.compactMap(\.thumbnail?.size.width), Array(repeating: 1_024, count: 199))
+        XCTAssertLessThan(MemoryFootprint.grown(since: before), 200_000_000, "199 aperçus décodés pèsent plus de 600 Mo")
+    }
+
+    func test_prepareVideo_manyVideos_areCompressedAFewAtATime() async throws {
+        let service = AttachmentPreparationService()
+        let movie = try await KernelNoiseMovie.make(side: 320, frames: 6, bitRate: 1_000_000)
+        let sources = try (0..<12).map { rank in
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("lot-\(rank)-\(UUID().uuidString).mp4")
+            try movie.write(to: url)
+            return url
+        }
+        let workload = Workload()
+
+        let preps = sources.map { service.prepareVideo(sourceURL: $0, deleteSourceAfterCompression: true) }
+        preps.forEach(workload.follow)
+        for prep in preps {
+            guard case .success(let prepared) = await prep.awaitCompletion() else { XCTFail("une vidéo n'est pas prête"); continue }
+            try? FileManager.default.removeItem(at: prepared.fileURL)
+        }
+
+        XCTAssertGreaterThan(workload.peak, 0, "le témoin n'a rien mesuré")
+        XCTAssertLessThanOrEqual(workload.peak, BoundedParallel.mediaLimit)
+    }
+
+    func test_prepareVideo_withdrawnBeforeItsTurn_leavesNoSourceBehind() async throws {
+        let service = AttachmentPreparationService()
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("retiree-\(UUID().uuidString).mp4")
+        try Data([1, 2, 3]).write(to: source)
+
+        let prep = service.prepareVideo(sourceURL: source, deleteSourceAfterCompression: true)
+        prep.withdraw()
+        for _ in 0..<100 where FileManager.default.fileExists(atPath: source.path) { try await Task.sleep(for: .milliseconds(20)) }
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+    }
+
+    func test_heldThumbnail_keepsSizeScaleAndTransparency() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.opaque = false
+        let sticker = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 20), format: format).image { ctx in
+            UIColor.systemPink.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 20, height: 20))
+        }
+
+        let held: UIImage = await AttachmentHeldThumbnail.compact(sticker)
+
+        XCTAssertEqual(held.size, sticker.size)
+        XCTAssertEqual(held.scale, sticker.scale)
+        let alpha = try XCTUnwrap(held.cgImage?.alphaInfo)
+        XCTAssertFalse([.none, .noneSkipFirst, .noneSkipLast].contains(alpha), "la transparence est perdue")
+    }
+
+    func test_photoBytes_waitOnDisk_notInMemory_andLeaveNoFile() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("octets-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let photo = 5_000_000
+        let before = MemoryFootprint.bytes()
+
+        var held: [Data] = []
+        for rank in 0..<40 { held.append(await RecentMediaPhotoBytes.offMemory(Data(repeating: UInt8(rank), count: photo), in: folder)) }
+
+        XCTAssertLessThan(MemoryFootprint.grown(since: before), 60_000_000, "200 Mo d'originaux attendent en mémoire")
+        XCTAssertEqual(held.map(\.count), Array(repeating: photo, count: 40))
+        XCTAssertEqual(held.compactMap(\.last), (0..<40).map { UInt8($0) })
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+    }
+
+    func test_photoBytes_withoutRoomToWrite_stayWhole() async {
+        let nowhere = URL(fileURLWithPath: "/absent-\(UUID().uuidString)")
+        let bytes = Data([1, 2, 3])
+        let held = await RecentMediaPhotoBytes.offMemory(bytes, in: nowhere)
+        XCTAssertEqual(held, bytes)
+    }
+}
+
+/// La mémoire que le système compte à l'app, celle sur laquelle il décide de la fermer.
+private enum MemoryFootprint {
+    static func bytes() -> UInt64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? info.phys_footprint : 0
+    }
+
+    static func grown(since before: UInt64) -> Int { Int(bytes()) - Int(before) }
 }

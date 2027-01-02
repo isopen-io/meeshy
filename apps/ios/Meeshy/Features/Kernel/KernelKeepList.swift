@@ -167,10 +167,17 @@ struct KernelKeepList: View {
         .accessibilityIdentifier("kernel.keep.list")
     }
 
-    /// Toutes les rangées existent d'emblée : VoiceOver passe de l'une à l'autre jusqu'à la dernière.
+    private static let eagerLimit = 20
+
+    /// Toutes les rangées existent d'emblée : VoiceOver passe de l'une à l'autre jusqu'à la dernière. Un grand lot ne monte que
+    /// celles qui se voient : 199 vignettes ne se décodent pas à chaque chiffre du code (#26988).
     private var rows: some View {
         VStack(spacing: 0) {
-            ForEach(lines) { line($0).frame(height: row) }
+            if lines.count > Self.eagerLimit {
+                LazyVStack(spacing: 0) { mediaRows }
+            } else {
+                mediaRows
+            }
             if let note {
                 MeeshyNote(note, form: .band, kind: noteKind)
                     .fixedSize(horizontal: false, vertical: true)
@@ -178,6 +185,10 @@ struct KernelKeepList: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noteHeight = $0 }
             }
         }
+    }
+
+    private var mediaRows: some View {
+        ForEach(lines) { line($0).frame(height: row) }
     }
 
     private func line(_ line: KernelKeepLine) -> some View {
