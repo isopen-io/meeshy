@@ -26,6 +26,19 @@ async function app(world: ReturnType<typeof bloodWorldAvecConsentements>, as: st
   return fastify;
 }
 
+async function appSansJeton(world: ReturnType<typeof bloodWorldAvecConsentements>): Promise<FastifyInstance> {
+  const fastify = Fastify();
+  fastify.decorateRequest('user', null);
+  fastify.decorate('authenticate', async (_request: unknown, reply: { code: (status: number) => { send: (body: unknown) => void } }) => {
+    reply.code(401).send({ success: false, error: 'Unauthorized' });
+  });
+  fastify.decorate('prisma', world.prisma as never);
+  await fastify.register(bloodLocationMeRoutes, { prefix: '/me' });
+  await fastify.register(async (scope) => registerRelationBloodLocation(scope), { prefix: '/relations' });
+  await fastify.ready();
+  return fastify;
+}
+
 const ROUTES: ReadonlyArray<readonly [method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown]> = [
   ['POST', '/me/location/blood', PARIS],
   ['DELETE', '/me/location/history', undefined],
@@ -101,5 +114,43 @@ describe('le drapeau — allumé pour la liste blanche', () => {
     expect((await fastify.inject({ method: 'POST', url: '/me/location/blood', payload: { latitude: 200, longitude: 0 } })).statusCode).toBe(400);
     expect((await fastify.inject({ method: 'PUT', url: '/me/location/blood-settings', payload: { proximityRadiusMeters: 300 } })).statusCode).toBe(400);
     expect((await fastify.inject({ method: 'GET', url: '/relations/pas-un-id/location/history' })).statusCode).toBe(400);
+  });
+});
+
+describe('la porte avant la validation — le 404 précède le 400', () => {
+  it('drapeau éteint : un identifiant invalide et un limit invalide rendent 404, pas 400', async () => {
+    delete process.env.BLOOD_LOCATION_ENABLED;
+    delete process.env.BLOOD_LOCATION_ALLOWLIST;
+    fastify = await app(bloodWorldAvecConsentements(), MOI);
+
+    expect((await fastify.inject({ method: 'GET', url: '/relations/pas-un-id/location/history' })).statusCode).toBe(404);
+    expect((await fastify.inject({ method: 'GET', url: `/relations/${SANG}/location/history?limit=0` })).statusCode).toBe(404);
+    expect((await fastify.inject({ method: 'GET', url: '/relations/pas-un-id/location/history?limit=0' })).statusCode).toBe(404);
+  });
+
+  it('drapeau allumé, compte hors liste blanche : les mêmes entrées invalides rendent 404 avant validation', async () => {
+    process.env.BLOOD_LOCATION_ENABLED = 'true';
+    process.env.BLOOD_LOCATION_ALLOWLIST = SANG;
+    fastify = await app(bloodWorldAvecConsentements(), MOI);
+
+    expect((await fastify.inject({ method: 'GET', url: '/relations/pas-un-id/location/history' })).statusCode).toBe(404);
+    expect((await fastify.inject({ method: 'GET', url: `/relations/${SANG}/location/history?limit=0` })).statusCode).toBe(404);
+  });
+
+  it('drapeau allumé pour l\'appelant : les mêmes entrées invalides restent en 400', async () => {
+    process.env.BLOOD_LOCATION_ENABLED = 'true';
+    process.env.BLOOD_LOCATION_ALLOWLIST = `${MOI},${SANG}`;
+    fastify = await app(bloodWorldAvecConsentements(), MOI);
+
+    expect((await fastify.inject({ method: 'GET', url: '/relations/pas-un-id/location/history' })).statusCode).toBe(400);
+    expect((await fastify.inject({ method: 'GET', url: `/relations/${SANG}/location/history?limit=0` })).statusCode).toBe(400);
+  });
+
+  it('sans jeton : 401, même drapeau éteint et paramètres invalides — l\'authentification précède la porte', async () => {
+    delete process.env.BLOOD_LOCATION_ENABLED;
+    delete process.env.BLOOD_LOCATION_ALLOWLIST;
+    fastify = await appSansJeton(bloodWorldAvecConsentements());
+
+    expect((await fastify.inject({ method: 'GET', url: '/relations/pas-un-id/location/history?limit=0' })).statusCode).toBe(401);
   });
 });

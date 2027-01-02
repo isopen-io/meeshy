@@ -92,6 +92,23 @@ describe('GET /me/location/blood-settings — derrière le drapeau Sang', () => 
     expect(response.json().code).toBe(unknown.json().code);
   });
 
+  it('drapeau éteint : un userId invalide rend 404, pas 400 — la porte précède la validation', async () => {
+    delete process.env.BLOOD_LOCATION_ENABLED;
+    delete process.env.BLOOD_LOCATION_ALLOWLIST;
+    fastify = await app(bloodWorldAvecConsentements(), MOI);
+
+    expect((await fastify.inject({ method: 'GET', url: '/me/location/blood-settings?userId=pas-un-id' })).statusCode).toBe(404);
+    expect((await fastify.inject({ method: 'GET', url: `/me/location/blood-settings?userId=${SANG}&userId=${MOI}` })).statusCode).toBe(404);
+
+    await fastify.close();
+    fastify = undefined;
+    process.env.BLOOD_LOCATION_ENABLED = 'true';
+    process.env.BLOOD_LOCATION_ALLOWLIST = `${MOI},${SANG}`;
+    fastify = await app(bloodWorldAvecConsentements(), MOI);
+
+    expect((await fastify.inject({ method: 'GET', url: '/me/location/blood-settings?userId=pas-un-id' })).statusCode).toBe(400);
+  });
+
   describe('drapeau allumé', () => {
     beforeEach(() => {
       process.env.BLOOD_LOCATION_ENABLED = 'true';

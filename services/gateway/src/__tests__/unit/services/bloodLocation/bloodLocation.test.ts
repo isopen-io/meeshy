@@ -16,6 +16,7 @@ import {
   readBloodLocationHistory,
   recordBloodLocation,
   updateBloodLocationSettings,
+  type BloodLocationDeps,
 } from '../../../../services/bloodLocation/bloodLocationService';
 import { BLOOD_BUNDLE_VERSION } from '@meeshy/shared/utils/blood-bundle';
 import { openSecret } from '../../../../utils/secret-at-rest';
@@ -261,6 +262,57 @@ describe('le journal des consultations — du seul observé', () => {
     expect(journal.items.map((c) => c.observerId)).toContain(AUTRE_SANG);
     expect(journal.items[0]).toEqual({ observerId: MOI, consultedAt: new Date(w.horloge()).toISOString() });
     expect(journal.excessiveObserverIds).toEqual([MOI]);
+  });
+
+  it('trente lectures simultanées d\'une même paire ne dépassent pas 21 lignes, la dernière à l\'heure la plus récente, et n\'y cachent personne', async () => {
+    const w = bloodLocationWorld({
+      links: [...LIENS, [SANG, AUTRE_SANG, 'BLOOD']],
+      consents: [[SANG, MOI, TOUT_PARTAGE], [SANG, AUTRE_SANG, TOUT_PARTAGE]],
+    });
+    await readBloodLocationHistory(w.deps, AUTRE_SANG, SANG, {});
+    w.avancer(MINUTE);
+
+    const verdicts = await Promise.all(Array.from({ length: 30 }, () => readBloodLocationHistory(w.deps, MOI, SANG, {})));
+    const journal = await listBloodLocationConsultations(w.deps, SANG);
+
+    expect(verdicts.every((verdict) => verdict.kind === 'ok')).toBe(true);
+    expect(w.consultations.rows.filter((row) => row.observerId === MOI)).toHaveLength(21);
+    expect(journal.items[0]).toEqual({ observerId: MOI, consultedAt: new Date(T0 + MINUTE).toISOString() });
+    expect(journal.items.map((c) => c.observerId)).toContain(AUTRE_SANG);
+    expect(journal.excessive).toBe(true);
+    expect(journal.excessiveObserverIds).toEqual([MOI]);
+  });
+
+  it('des paires distinctes comptent indépendamment sous concurrence : 30 lectures de chaque observateur donnent 21 lignes à chacun', async () => {
+    const w = bloodLocationWorld({
+      links: [...LIENS, [SANG, AUTRE_SANG, 'BLOOD']],
+      consents: [[SANG, MOI, TOUT_PARTAGE], [SANG, AUTRE_SANG, TOUT_PARTAGE]],
+    });
+
+    const verdicts = await Promise.all([
+      ...Array.from({ length: 30 }, () => readBloodLocationHistory(w.deps, MOI, SANG, {})),
+      ...Array.from({ length: 30 }, () => readBloodLocationHistory(w.deps, AUTRE_SANG, SANG, {})),
+    ]);
+    const journal = await listBloodLocationConsultations(w.deps, SANG);
+
+    expect(verdicts.every((verdict) => verdict.kind === 'ok')).toBe(true);
+    expect(w.consultations.rows.filter((row) => row.observerId === MOI)).toHaveLength(21);
+    expect(w.consultations.rows.filter((row) => row.observerId === AUTRE_SANG)).toHaveLength(21);
+    expect(journal.excessiveObserverIds).toHaveLength(2);
+    expect(journal.excessiveObserverIds).toEqual(expect.arrayContaining([MOI, AUTRE_SANG]));
+  });
+
+  it('compteur de consultations en panne : la lecture lève, aucune ligne n\'est perdue ni le plafond contournable', async () => {
+    const w = bloodWorldAvecConsentements();
+    const deps = {
+      ...w.deps,
+      countConsultationReads: async (): Promise<number> => {
+        throw new Error('redis injoignable');
+      },
+    } as unknown as BloodLocationDeps;
+
+    await expect(readBloodLocationHistory(deps, MOI, SANG, {})).rejects.toThrow('redis injoignable');
+    expect(w.consultations.rows).toEqual([]);
   });
 
   it('les consultations de plus de 30 jours ne sont plus servies', async () => {
