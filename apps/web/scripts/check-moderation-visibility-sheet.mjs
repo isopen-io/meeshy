@@ -74,8 +74,8 @@ const opened = async () => {
 
 const choosing = await opened();
 await choosing.click('[data-moderation-audience=PRIVATE]');
-/* Le `close` tardif arrive en une tâche : le laisser passer avant de conclure. */
-await choosing.waitForTimeout(400);
+/* Le `close` tardif arrive en une tâche : deux images laissent la tâche en attente s'exécuter, sans dépendre de la vitesse de la machine. */
+await choosing.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 expect((await choosing.locator('[data-content-removal-sheet]').count()) === 1, 'le niveau choisi ouvre la feuille du motif, et elle reste');
 expect((await choosing.evaluate(() => window.cancelled)) === undefined, 'le choix n’a rien annulé');
 if (failures.length === 0) {
