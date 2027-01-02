@@ -363,6 +363,41 @@ class TalkieSenderTest {
     }
 
     @Test
+    fun `une voix en direct coupée joined false dit non recu, sans copie`() = runTest {
+        val rig = rig()
+        rig.sut.press("bob")
+        runCurrent()
+        rig.emitter.resolve(TalkieStartVerdict.Opened(OPENED))
+        runCurrent()
+        rig.capture.speak(FRAMES_PER_FRAGMENT)
+
+        rig.sut.ended(TALKIE, TalkieEndReason.CUT, joined = false)
+
+        assertThat(rig.capture.stops).isEqualTo(1)
+        assertThat(rig.sut.phase.value).isEqualTo(TalkieSendPhase.Idle)
+        assertThat(rig.sut.notice.value?.name).isEqualTo("NOT_RECEIVED")
+        assertThat(rig.copier.sent).isEmpty()
+        assertThat(rig.emitter.ends).isEmpty()
+    }
+
+    @Test
+    fun `une voix en direct joined true s'arrete sans non recu`() = runTest {
+        val rig = rig()
+        rig.sut.press("bob")
+        runCurrent()
+        rig.emitter.resolve(TalkieStartVerdict.Opened(OPENED))
+        runCurrent()
+        rig.capture.speak(FRAMES_PER_FRAGMENT)
+
+        rig.sut.ended(TALKIE, TalkieEndReason.CUT, joined = true)
+
+        assertThat(rig.capture.stops).isEqualTo(1)
+        assertThat(rig.sut.phase.value).isEqualTo(TalkieSendPhase.Idle)
+        assertThat(rig.sut.notice.value?.name).isNotEqualTo("NOT_RECEIVED")
+        assertThat(rig.copier.sent).isEmpty()
+    }
+
+    @Test
     fun `un refus not allowed se dit, pour que la ligne se retire`() = runTest {
         val rig = rig()
         rig.sut.press("bob")

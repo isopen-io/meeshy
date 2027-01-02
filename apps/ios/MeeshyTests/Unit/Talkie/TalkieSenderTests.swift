@@ -476,6 +476,43 @@ final class TalkieSenderTests: XCTestCase {
         XCTAssertTrue(live.copier.sent.isEmpty)
     }
 
+    /// #17252 — un direct dont aucun fragment n’atteint un destinataire présent : la passerelle ferme
+    /// `cut` avec `joined: false` pendant la parole. Le micro s’arrête, l’issue dit « non reçu »,
+    /// et aucune copie vocale ne part (réservée aux voix réveillées).
+    func test_aLiveVoiceCutWithJoinedFalse_saysNotReceived_withoutCopy() async {
+        let rig = makeRig()
+        rig.sut.press(toUserId: "bob")
+        await settle()
+        rig.emitter.resolve(.opened(Self.opened))
+        await settle()
+        rig.capture.speak(frames: Self.framesPerFragment)
+
+        await rig.sut.ended(Self.opened.talkieId, reason: .cut, joined: false)
+
+        XCTAssertEqual(rig.capture.stops, 1)
+        XCTAssertEqual(rig.sut.phase, .idle)
+        XCTAssertEqual(rig.sut.notice?.rawValue, "notReceived")
+        XCTAssertTrue(rig.copier.sent.isEmpty)
+        XCTAssertTrue(rig.emitter.ends.isEmpty)
+    }
+
+    /// #17252 — `joined: true` en direct : inchangé, le micro s’arrête sans issue « non reçu ».
+    func test_aLiveVoiceCutWithJoinedTrue_stopsWithoutNotReceived() async {
+        let rig = makeRig()
+        rig.sut.press(toUserId: "bob")
+        await settle()
+        rig.emitter.resolve(.opened(Self.opened))
+        await settle()
+        rig.capture.speak(frames: Self.framesPerFragment)
+
+        await rig.sut.ended(Self.opened.talkieId, reason: .cut, joined: true)
+
+        XCTAssertEqual(rig.capture.stops, 1)
+        XCTAssertEqual(rig.sut.phase, .idle)
+        XCTAssertNotEqual(rig.sut.notice?.rawValue, "notReceived")
+        XCTAssertTrue(rig.copier.sent.isEmpty)
+    }
+
     func test_aLiveDelivery_isNotWaking() async {
         let rig = makeRig()
         rig.sut.press(toUserId: "bob")
