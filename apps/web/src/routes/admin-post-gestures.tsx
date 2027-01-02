@@ -13,7 +13,7 @@ import { translatedRefusal, useAdminAction } from '@/lib/admin/use-admin-action'
 import type { AdminDeps } from '@/lib/api/admin';
 import { sendAdminPostGesture, type AdminPostView } from '@/lib/api/admin-post-gestures';
 import { apiDeps } from '@/lib/api/deps';
-import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
+import { translateAdmin, type AdminLanguage, type AdminPlainCatalogKey } from '@/lib/i18n-admin-catalog';
 import { useOnline } from '@/lib/net/online';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
@@ -22,7 +22,7 @@ import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
  * liste de la plateforme et dans la fiche : « Mettre hors ligne », « Remettre en
  * ligne », et l'audience — seulement celles que la passerelle accepte, jamais plus
  * large que l'audience choisie par l'auteur (`audiencesOffered`, #10471) ; un refus
- * `AUDIENCE_WIDENING` se dit en mots.
+ * `AUDIENCE_WIDENING` ou `REASON_REQUIRED` se dit en mots.
  *
  * Un geste = un appui, puis la feuille de confirmation qui dit l'effet et demande le
  * motif (sauf au rang souverain, que la feuille sait reconnaître) : deux gestes au
@@ -30,6 +30,11 @@ import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
  * relecture qui suit fait foi. Hors ligne réseau, les gestes sont désactivés.
  */
 const MOTIVE_MIN = 3;
+
+const REFUSALS: ReadonlyMap<string, AdminPlainCatalogKey> = new Map([
+  ['AUDIENCE_WIDENING', 'admin.gesture.refused.widening'],
+  ['REASON_REQUIRED', 'admin.gesture.refused.reason'],
+]);
 
 type Pending = PostGestureIntent | null;
 
@@ -71,7 +76,8 @@ function usePostGestures({ language, post, onAnnounce, optimistic, invalidate = 
     const done = await action.run({
       call: async () => {
         const outcome = await sendAdminPostGesture({ ...deps, postId: post.id, intent, reason: motive });
-        return !outcome.ok && outcome.code === 'AUDIENCE_WIDENING' ? translatedRefusal(translateAdmin(language, 'admin.gesture.refused.widening')) : outcome;
+        const refused = outcome.ok ? undefined : REFUSALS.get(outcome.code ?? '');
+        return refused === undefined ? outcome : translatedRefusal(translateAdmin(language, refused));
       },
       success: intent.gesture === 'set-visibility' ? 'admin.gesture.done.audience' : KEYS[intent.gesture].done,
       ...(optimistic === undefined ? {} : { optimistic: { key: optimistic.key, apply: (before: unknown) => optimistic.apply(before, intent, at) } }),
@@ -117,7 +123,7 @@ function usePostGestures({ language, post, onAnnounce, optimistic, invalidate = 
         body={translateAdmin(language, pending.gesture === 'set-visibility' ? 'admin.gesture.audience.body' : KEYS[pending.gesture].body)}
         confirmLabel={pending.gesture === 'set-visibility' ? audienceLabel(pending.visibility) : translateAdmin(language, KEYS[pending.gesture].action)}
         tone={pending.gesture === 'take-offline' ? 'danger' : 'primary'}
-        motive={{ label: translateAdmin(language, 'admin.gesture.motive'), minLength: MOTIVE_MIN, required: true, explicit: pending.gesture === 'set-visibility' }}
+        motive={{ label: translateAdmin(language, 'admin.gesture.motive'), minLength: MOTIVE_MIN, required: true, ...(pending.gesture === 'set-visibility' ? { optionalFor: post.state === 'offline' ? 'sovereign' : 'administration' } : {}) }}
         busy={action.state.phase === 'running'}
         error={action.state.phase === 'error' ? action.state.message : null}
         onConfirm={(motive) => void run(pending, motive)}

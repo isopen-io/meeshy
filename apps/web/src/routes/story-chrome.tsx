@@ -162,7 +162,8 @@ export function StoryTopBar({
   onToggleComments,
   commentsDisabled = false,
   onRemove,
-  onMakePrivate,
+  onViews,
+  visibility,
   fullscreen = false,
   onToggleFullscreen,
   ownStory = false,
@@ -196,8 +197,10 @@ export function StoryTopBar({
   readonly commentsDisabled?: boolean;
   /** « Retirer » (#11150) — la modération, sur la story d'un autre ; absent ⇒ aucune entrée. */
   readonly onRemove?: (() => void) | undefined;
-  /** « Rendre privée » — la modération, sur la story d'un autre ; absent ⇒ aucune entrée. */
-  readonly onMakePrivate?: (() => void) | undefined;
+  /** « Vues » (#26973) — la modération, sur la story d'un autre ; l'auteur a les siennes au rail. */
+  readonly onViews?: (() => void) | undefined;
+  /** « Visibilité… » (#26974) — la modération, quand un niveau plus étroit s'offre ; absent ⇒ aucune entrée. */
+  readonly visibility?: { readonly label: string; readonly onSelect: () => void } | undefined;
   /** La session plein écran, dont le menu dit l'entrée ou la sortie. */
   readonly fullscreen?: boolean;
   readonly onToggleFullscreen?: (() => void) | undefined;
@@ -258,7 +261,8 @@ export function StoryTopBar({
                 onSelect: onToggleComments,
               },
               { key: 'report', section: 'acting', label: translate(language, 'report.action'), glyph: <GlyphSvg glyph={GLYPHS.warningCircle} size={18} />, onSelect: ownStory ? undefined : onReport, destructive: true },
-              { key: 'makePrivate', section: 'acting', label: translate(language, 'moderation.makePrivate.action'), glyph: <GlyphSvg glyph={GLYPHS.lock} size={18} />, onSelect: ownStory ? undefined : onMakePrivate },
+              { key: 'views', section: 'acting', label: translate(language, 'story.action.views'), glyph: <GlyphSvg glyph={GLYPHS.eye} size={18} />, onSelect: onViews },
+              { key: 'visibility', section: 'acting', label: visibility?.label ?? '', glyph: <GlyphSvg glyph={GLYPHS.lock} size={18} />, onSelect: visibility?.onSelect },
               { key: 'remove', section: 'acting', label: translate(language, 'moderation.remove.action'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: onRemove, destructive: true },
               { key: 'delete', section: 'acting', label: translate(language, 'storiesMine.action.delete'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: ownStory ? onDelete : undefined, destructive: true },
             ]}

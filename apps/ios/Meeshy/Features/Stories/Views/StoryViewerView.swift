@@ -625,7 +625,7 @@ struct StoryViewerView: View {
                 makeStoryCommentRow(comment)
             },
             toggleStoryCommentThread: { await commentSession.toggleThread($0) },
-            storyWithdrawal: StoryWithdrawalActions(delete: { deleteCurrentStory(reason: $0) }, makePrivate: { StoryPrivatization.makePrivate(currentStory, of: currentGroup, reason: $0, viewModel: viewModel, dismiss: dismissViewer) }, toggleComments: StoryCommentSettings.action(for: currentStory, of: currentGroup, in: viewModel)),
+            storyWithdrawal: StoryWithdrawalActions(delete: { deleteStory($0, reason: $1) }, changeAudience: { StoryPrivatization.apply($1, to: $0, viewModel: viewModel, dismiss: dismissViewer) }, toggleComments: StoryCommentSettings.action(for: currentStory, of: currentGroup, in: viewModel)),
             dismissViewer: { dismissViewer() },
             reportStory: { storyId, reportType, reason in
                 try await ReportService.shared.reportStory(storyId: storyId, reportType: reportType, reason: reason)

@@ -55,7 +55,7 @@ export const router = { preload };
     "export const loadAdminScreen = (name: string) => SCREENS[name as 'admin-users']();\n",
   'src/routes/admin-users.tsx': "import { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable('users'); }\n",
   'src/components/admin/table.tsx': 'export const AdminTable = (label: string) => `admin:${label}`;\n',
-  'src/lib/api/admin-user-publications.ts': "export const moderate = () => fetch('/api/v1/admin/users/u/publications/moderation');\n",
+  'src/lib/api/admin-post-gestures.ts': "export const moderate = () => fetch('/api/v1/admin/posts/p/gestures');\n",
   'src/lib/i18n-row-menu-catalog.ts': "export const ROW_MENU = { pin: 'épingler' };\n",
   'src/routes/home.tsx': screen('home'),
   'src/routes/conversations.tsx': screen('conversations', "import { ROW_MENU } from '@/lib/i18n-row-menu-catalog';\nexport const MENU = ROW_MENU;\n"),
@@ -130,12 +130,12 @@ describe('le graphe construit et le précache du socle, montés ensemble (troisi
     }, 120_000);
   });
 
-  test('un client de l’API d’administration que le graphe construit ouvre (le retrait d’une story), entré au socle, reste refusé par le précache', async () => {
+  test('un client de l’API d’administration que le graphe construit ouvre (le changement de visibilité), entré au socle, reste refusé par le précache', async () => {
     const { failure, root } = await buildApp({
-      'src/routes/home.tsx': screen('home', "import { moderate } from '@/lib/api/admin-user-publications';\nexport const MODERATE = moderate;\n"),
+      'src/routes/home.tsx': screen('home', "import { moderate } from '@/lib/api/admin-post-gestures';\nexport const MODERATE = moderate;\n"),
     });
     expect(failure).toContain(PRECACHE_REFUSED);
-    expect(failure).toContain('src/lib/api/admin-user-publications.ts');
+    expect(failure).toContain('src/lib/api/admin-post-gestures.ts');
     expect(failure).not.toContain(ADMIN_REACH);
     expect(existsSync(join(root, 'dist/sw.js'))).toBe(false);
   }, 120_000);

@@ -1,4 +1,9 @@
+import { useEffect, useState } from 'react';
+
+import type { AdminSettableVisibility } from '@meeshy/shared/types/admin-publication-states';
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
+
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 /**
  * **RETIRER LE CONTENU D'UN AUTRE** (#11150) — la loi du client, reflet du
@@ -36,3 +41,56 @@ export function removalBody(reason: string | undefined): { readonly body?: { rea
  * (`messageActionsOf`).
  */
 export const moderatesPlatformContent = (platformRole: string | null | undefined): boolean => isPrivilegedPlatformRole(platformRole);
+
+/**
+ * **« VISIBILITÉ… », CÔTÉ HÔTE** (#26974) — ce que le lecteur de stories et le menu « ⋯ » partagent. La loi des
+ * niveaux, ses mots, le port et la feuille viennent à la demande : un lecteur sans rôle de modération n'en télécharge rien.
+ * Dans CE module, et pas un autre : le chemin critique de `/story` compte ses modules (#25632).
+ */
+export type AudiencesFor = (visibility: string | null | undefined) => readonly AdminSettableVisibility[];
+
+export type VisibilityChange = { readonly postId: string; readonly visibility: AdminSettableVisibility; readonly reason: string | null };
+
+export type ChangeVisibility = (change: VisibilityChange) => Promise<boolean>;
+
+export type VisibilityModeration = {
+  readonly audiencesFor: AudiencesFor;
+  /** « Visibilité… », dans la langue de l'interface. */
+  readonly actionLabel: string;
+  /** L'annonce du résultat : elle ne dit l'auteur prévenu que s'il l'est. */
+  readonly noticeOf: (outcome: { readonly changed: boolean; readonly rule: ReasonRule; readonly reason: string | null }) => string;
+};
+
+/** `null` tant que tout n'est pas là, ou pour qui ne modère pas : l'entrée n'existe alors pas. */
+export function useVisibilityModeration(moderates: boolean): VisibilityModeration | null {
+  const language = currentInterfaceLanguage();
+  const [moderation, setModeration] = useState<VisibilityModeration | null>(null);
+  useEffect(() => {
+    if (!moderates) return;
+    let mounted = true;
+    void import('./moderation-audiences')
+      .then(({ loadVisibilityModeration }) => loadVisibilityModeration(language))
+      .then(
+        (loaded) => {
+          if (mounted) setModeration(loaded);
+        },
+        () => undefined,
+      );
+    return () => {
+      mounted = false;
+    };
+  }, [moderates, language]);
+  return moderates ? moderation : null;
+}
+
+/**
+ * **LE MOTIF D'UN CHANGEMENT DE VISIBILITÉ, SELON LE RANG** (#26974) — MODERATOR l'écrit ; ADMIN peut s'en passer, et
+ * l'auteur est prévenu de toute façon ; BIGBOSS peut s'en passer, et l'auteur n'est prévenu que s'il l'écrit.
+ */
+export type ReasonRule = 'required' | 'optional-told' | 'optional-silent';
+
+export const reasonRuleOf = (platformRole: string | null | undefined): ReasonRule =>
+  platformRole === 'BIGBOSS' ? 'optional-silent' : platformRole === 'ADMIN' ? 'optional-told' : 'required';
+
+export const sendVisibilityChange: ChangeVisibility = (change) =>
+  import('@/lib/api/post-visibility').then(({ changePostVisibilityAction }) => changePostVisibilityAction(change)).catch(() => false);

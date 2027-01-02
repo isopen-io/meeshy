@@ -29,6 +29,7 @@ import {
   type PairInteractionNature,
 } from '@meeshy/shared/utils/relation-interactions';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
+import { lienChoisi, type RelationLevelDb } from '../friendship.js';
 
 const logger = enhancedLogger.child({ module: 'PairInteractionRecorder' });
 
@@ -39,12 +40,23 @@ const MAX_ATTEMPTS = 3;
 
 type PairKey = { readonly userLowId: string; readonly userHighId: string; readonly day: Date };
 
-export interface PairInteractionDb {
+/** Ce que lit l'opposition d'une paire : les deux choix stockés, puis le lien. */
+export interface PairOppositionDb extends RelationLevelDb {
+  readonly userPreferences: {
+    findMany(args: {
+      where: { userId: { in: string[] } };
+      select: { userId: true; privacy: true };
+    }): PromiseLike<ReadonlyArray<{ readonly userId: string; readonly privacy: unknown }>>;
+  };
+}
+
+export interface PairInteractionDb extends PairOppositionDb {
   readonly pairInteractionDay: {
     update(args: {
       where: { userLowId_userHighId_day: PairKey };
       data: Record<string, { increment: number }>;
     }): PromiseLike<unknown>;
+    deleteMany(args: { where: PairKey }): PromiseLike<unknown>;
     create(args: { data: PairKey & { expiresAt: Date } & Record<string, unknown> }): PromiseLike<unknown>;
   };
 }
@@ -64,6 +76,32 @@ const errorCode = (error: unknown): unknown =>
 const isKnownNature = (nature: unknown): nature is PairInteractionNature =>
   (PAIR_INTERACTION_NATURES as readonly unknown[]).includes(nature);
 
+/**
+ * Opposition stockée (#14682, RGPD art. 21) sans lien choisi : seul
+ * `privacy.autoAcquaintance === false` explicite compte (absence, `true` et
+ * non-booléen ne sont pas une opposition ; le défaut mineur sans choix
+ * non plus). Le lien n'est lu que si un `false` est stocké. Une lecture en
+ * échec jette : `notePairInteraction` avale, rien n'est compté.
+ */
+export async function optedOutWithoutChosenLink(
+  db: PairOppositionDb,
+  pair: { readonly userLowId: string; readonly userHighId: string },
+): Promise<boolean> {
+  const documents = await db.userPreferences.findMany({
+    where: { userId: { in: [pair.userLowId, pair.userHighId] } },
+    select: { userId: true, privacy: true },
+  });
+  const refused = documents.some(
+    (document) =>
+      document.privacy !== null &&
+      typeof document.privacy === 'object' &&
+      !Array.isArray(document.privacy) &&
+      (document.privacy as Record<string, unknown>).autoAcquaintance === false,
+  );
+  if (!refused) return false;
+  return !(await lienChoisi(db, pair));
+}
+
 export async function recordPairInteraction(
   db: PairInteractionDb,
   record: PairInteractionRecord,
@@ -74,6 +112,7 @@ export async function recordPairInteraction(
   const pair = relationPairKey(actorId, otherId);
   const side = relationSideOf(pair, actorId);
   if (!side) return 'ignored';
+  if (await optedOutWithoutChosenLink(db, pair)) return 'ignored';
 
   const day = utcDayStart(at);
   const key: PairKey = { ...pair, day };
@@ -90,7 +129,11 @@ export async function recordPairInteraction(
       await db.pairInteractionDay.create({
         data: { ...key, [column]: 1, expiresAt: addUtcDays(day, PAIR_INTERACTION_RETENTION_DAYS) },
       });
-      return 'recorded';
+      // Une opposition posée depuis la première lecture a pu effacer la paire AVANT cette création, seule écriture
+      // qui ressuscite une ligne (`update` d'une ligne effacée échoue) : elle se relit, et la ligne repart.
+      if (!(await optedOutWithoutChosenLink(db, pair))) return 'recorded';
+      await db.pairInteractionDay.deleteMany({ where: key });
+      return 'ignored';
     } catch (error) {
       if (errorCode(error) !== 'P2002') throw error;
     }

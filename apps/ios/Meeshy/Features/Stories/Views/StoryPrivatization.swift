@@ -2,10 +2,12 @@ import Foundation
 import MeeshySDK
 
 /// Ce que le lecteur de stories fait de la story d'un AUTRE ou de la sienne :
-/// la supprimer / la retirer (motif optionnel), ou la rendre privée (motif).
+/// la supprimer / la retirer (motif optionnel), ou changer sa visibilité.
 struct StoryWithdrawalActions {
-    let delete: (_ reason: String?) -> Void
-    let makePrivate: (_ reason: String) -> Void
+    /// Les deux gestes visent la story du MENU touché : le lecteur a pu avancer
+    /// pendant que la feuille du motif était ouverte (#26974).
+    let delete: (_ story: StoryItem?, _ reason: String?) -> Void
+    let changeAudience: (_ story: StoryItem, _ change: PublicationAudienceChange) -> Void
     /// « Désactiver / Réactiver les commentaires » (#16541) — `nil` quand le
     /// lecteur n'est ni l'auteur ni la modération.
     var toggleComments: (() -> Void)? = nil
@@ -18,24 +20,37 @@ struct StoryWithdrawalActions {
 @MainActor
 enum StoryPrivatization {
 
-    static func makePrivate(
-        _ story: StoryItem?, of group: StoryGroup?, reason: String,
+    /// Privée, la story quitte le lecteur ; un autre niveau change sur place.
+    static func apply(
+        _ change: PublicationAudienceChange, to story: StoryItem,
         viewModel: StoryViewModel, dismiss: @escaping () -> Void
     ) {
-        guard let story, let authorId = group?.id else { return }
         Task {
-            let applied = await run(storyId: story.id, authorId: authorId, reason: reason, viewModel: viewModel)
+            guard change.level == .private else { return await changeAudience(of: story, change, in: viewModel) }
+            let applied = await run(storyId: story.id, change, viewModel: viewModel)
             guard applied else { return HapticFeedback.error() }
             HapticFeedback.success()
             dismiss()
         }
     }
 
-    static func run(storyId: String, authorId: String, reason: String, viewModel: StoryViewModel) async -> Bool {
+    static func changeAudience(
+        of story: StoryItem, _ change: PublicationAudienceChange, in stories: StoryViewModel,
+        with service: any PublicationAudienceServiceProviding = PublicationAudienceService()
+    ) async {
+        await PublicationAudienceModeration.run(postId: story.id, current: story.visibility, change: change, service: service) { served in
+            if StoryTrayRules.mutateStory(postId: story.id, in: &stories.storyGroups, { $0.visibility = served }) {
+                stories.persistStoryCache()
+            }
+        }
+    }
+
+    static func run(storyId: String, _ change: PublicationAudienceChange, viewModel: StoryViewModel,
+                    with service: any PublicationAudienceServiceProviding = PublicationAudienceService()) async -> Bool {
         do {
-            try await makePrivateRemotely(storyId: storyId, authorId: authorId, reason: reason, with: viewModel.postService)
+            try await makePrivateRemotely(storyId: storyId, reason: change.reason, with: service)
             viewModel.purgeDeadStories(deletedIds: [storyId], includingExpired: false)
-            FeedbackToastManager.shared.showSuccess(PublicationWithdrawal.madePrivateText)
+            FeedbackToastManager.shared.showSuccess(PublicationWithdrawal.madePrivateText(tellsAuthor: change.tellsAuthor))
             return true
         } catch {
             FeedbackToastManager.shared.showError(PublicationWithdrawal.makePrivateFailedText)
@@ -47,9 +62,9 @@ enum StoryPrivatization {
     /// purge retombe sur le main quoi que fasse la chaîne réseau.
     @concurrent
     nonisolated static func makePrivateRemotely(
-        storyId: String, authorId: String, reason: String,
-        with service: any PostServiceProviding
+        storyId: String, reason: String?,
+        with service: any PublicationAudienceServiceProviding
     ) async throws {
-        try await service.makePrivate(postId: storyId, authorId: authorId, reason: reason)
+        _ = try await service.setAudience(postId: storyId, level: "PRIVATE", reason: reason)
     }
 }

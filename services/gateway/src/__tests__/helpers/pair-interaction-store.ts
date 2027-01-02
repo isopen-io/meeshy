@@ -72,6 +72,7 @@ export function pairInteractionStore(
     days?: readonly Row[];
     users?: readonly Row[];
     relations?: readonly Row[];
+    friendRequests?: readonly Row[];
     notifications?: readonly Row[];
     conversations?: readonly Row[];
     /** `UserPreferences` : { userId, privacy } — le document JSON des réglages. */
@@ -89,7 +90,7 @@ export function pairInteractionStore(
     failCreate?: Error;
   } = {},
 ) {
-  const base = relationStore({ relations: seed.relations });
+  const base = relationStore({ relations: seed.relations, friendRequests: seed.friendRequests });
   const state = {
     days: [...(seed.days ?? [])].map((r) => ({ ...r })) as Row[],
     users: [...(seed.users ?? [])].map((r) => ({ ...r })) as Row[],
@@ -143,6 +144,11 @@ export function pairInteractionStore(
       const page = ordered.slice(from, args.take === undefined ? undefined : from + args.take);
       const keys = args.select ? Object.keys(args.select) : null;
       return Promise.resolve(page.map((row) => (keys ? Object.fromEntries(keys.map((k) => [k, row[k]])) : { ...row })));
+    },
+    deleteMany: (args: { where?: Row }): Promise<{ count: number }> => {
+      const before = state.days.length;
+      state.days = state.days.filter((row) => !matchesMongoWhere(row, args.where));
+      return Promise.resolve({ count: before - state.days.length });
     },
     /** SET du rattrapage (#14033) : la ligne existante est remplacée, jamais incrémentée ; l'unique (paire, jour) est respectée. */
     upsert: (args: {

@@ -30,6 +30,7 @@ export const memCache = () => {
     },
     advanceStrict: async (k: string, from: string, to: string) => { if (m.get(k) !== from) return false; m.set(k, to); return true; },
     del: async (k: string) => { m.delete(k); },
+    delStrict: async (k: string) => { m.delete(k); },
   };
 };
 

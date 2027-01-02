@@ -7,7 +7,11 @@ import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 
 import { FEED_QUERY_KEY } from '@/lib/api/feed';
 import type { FeedInfiniteData, FeedPost } from '@/lib/api/feed-pages';
+import type { PostMenuHost } from '@/components/feed-post-menu';
+import { apiDeps } from '@/lib/api/deps';
+import type { ApiResult } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
+import { sessionStore } from '@/lib/api/session';
 import { closeSendSheet, sendSheetStore } from '@/lib/send/send-sheet-store';
 
 import { usePostGesture } from './use-post-gesture';
@@ -521,5 +525,85 @@ describe('usePostGesture — repartager DEMANDE une confirmation avant d’envoy
     await laisserPasser();
     expect(pendingOf(el)).toBe('');
     expect(liveOf(el)).toBe('');
+  });
+});
+
+/** #26974 — le menu d'un modérateur change la visibilité d'un autre, et l'annonce ne promet rien de faux. */
+describe('usePostGesture — « Visibilité… » de la modération', () => {
+  const ROLE_KEY = ['admin', 'permissions'];
+  const original = apiDeps.transport.request;
+  const session = sessionStore.getState().session;
+  afterEach(() => {
+    apiDeps.transport.request = original;
+    sessionStore.setState({ session });
+    appQueryClient.removeQueries({ queryKey: ROLE_KEY });
+  });
+
+  const mountAs = async (role: string, answer: ApiResult<unknown>) => {
+    const bodies: unknown[] = [];
+    const deleted: string[] = [];
+    apiDeps.transport.request = (async (request: { readonly body?: unknown }) => {
+      bodies.push(request.body);
+      return answer;
+    }) as typeof original;
+    sessionStore.setState({ session: { status: 'authenticated', token: 't', user: { id: 'u-me', username: 'me' } } as unknown as typeof session });
+    appQueryClient.setQueryData(ROLE_KEY, { role });
+    const held: { menu?: PostMenuHost } = {};
+    function MenuHarness() {
+      const { announcement, menu } = usePostGesture({ onDeleted: (id) => deleted.push(id) });
+      held.menu = menu;
+      return <span data-live>{announcement}</span>;
+    }
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => root.render(<MenuHarness />));
+    await attendre();
+    return { held, bodies, deleted };
+  };
+  const attendre = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  const served = (visibility: string): ApiResult<unknown> => ({ ok: true, data: { id: 'p1', state: 'published', visibility } });
+
+  test('BIGBOSS sans raison : le geste part sans raison et l’annonce ne dit pas l’auteur prévenu', async () => {
+    const { held, bodies, deleted } = await mountAs('BIGBOSS', served('CLOSE'));
+    expect(held.menu?.reasonRule).toBe('optional-silent');
+    expect(held.menu?.visibilityModeration?.audiencesFor('CLOSE')).toEqual(['BLOOD', 'PRIVATE']);
+    act(() => held.menu?.onChangeVisibility?.('p1', 'CLOSE', null));
+    await attendre();
+    expect(bodies.at(-1)).toEqual({ gesture: 'set-visibility', visibility: 'CLOSE' });
+    expect(liveOf(container as HTMLDivElement)).toBe('Visibilité changée.');
+    expect(deleted).toEqual([]);
+  });
+
+  test('ADMIN vers Privé : la raison part, l’auteur est dit prévenu, la fiche se quitte', async () => {
+    const { held, bodies, deleted } = await mountAs('ADMIN', served('PRIVATE'));
+    expect(held.menu?.reasonRule).toBe('optional-told');
+    act(() => held.menu?.onChangeVisibility?.('p1', 'PRIVATE', 'Hors charte'));
+    await attendre();
+    expect(bodies.at(-1)).toEqual({ gesture: 'set-visibility', visibility: 'PRIVATE', reason: 'Hors charte' });
+    expect(liveOf(container as HTMLDivElement)).toBe('Visibilité changée. L’auteur est prévenu.');
+    expect(deleted).toEqual(['p1']);
+  });
+
+  test('ADMIN sans raison : la clé ne part pas, l’auteur est dit prévenu ; MODERATOR doit l’écrire', async () => {
+    const { held, bodies } = await mountAs('ADMIN', served('CLOSE'));
+    act(() => held.menu?.onChangeVisibility?.('p1', 'CLOSE', null));
+    await attendre();
+    expect(bodies.at(-1)).toEqual({ gesture: 'set-visibility', visibility: 'CLOSE' });
+    expect(liveOf(container as HTMLDivElement)).toBe('Visibilité changée. L’auteur est prévenu.');
+    act(() => root.unmount());
+    container.remove();
+    expect((await mountAs('MODERATOR', served('CLOSE'))).held.menu?.reasonRule).toBe('required');
+  });
+
+  test('un refus se dit ; un lecteur ordinaire n’a aucun niveau', async () => {
+    const { held, deleted } = await mountAs('ADMIN', { ok: false, status: 403, error: 'refusé' });
+    act(() => held.menu?.onChangeVisibility?.('p1', 'PRIVATE', 'Hors charte'));
+    await attendre();
+    expect(liveOf(container as HTMLDivElement)).toBe('La visibilité n’a pas pu être changée.');
+    expect(deleted).toEqual([]);
+    act(() => root.unmount());
+    container.remove();
+    expect((await mountAs('USER', served('CLOSE'))).held.menu?.visibilityModeration).toBeNull();
   });
 });

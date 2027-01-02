@@ -14,15 +14,29 @@ enum ContentRemovalPresenter {
     private static let retryDelay: TimeInterval = 0.15
 
     static func present(
-        _ kind: ContentRemovalKind, count: Int = 1, gesture: ContentModerationGesture = .remove,
-        onConfirm: @escaping (String) -> Void
+        _ kind: ContentRemovalKind, count: Int = 1, onConfirm: @escaping (String) -> Void
     ) {
-        present(kind, count: count, gesture: gesture, onConfirm: onConfirm, attempt: 0)
+        present(kind, count: count, gesture: .remove, onConfirm: { reason in
+            guard let reason else { return }
+            onConfirm(reason)
+        }, attempt: 0)
+    }
+
+    /// La raison d'un changement de visibilité (#26974), selon le rang qui agit.
+    static func presentAudience(
+        _ level: PostVisibility, of kind: ContentRemovalKind,
+        role: String? = AuthManager.shared.currentUser?.role,
+        onConfirm: @escaping (PublicationAudienceChange) -> Void
+    ) {
+        let rule = ModerationReasonRule.of(role: role)
+        present(kind, count: 1, gesture: .audience(level, rule), onConfirm: { reason in
+            onConfirm(PublicationAudienceChange(level: level, reason: reason, rule: rule))
+        }, attempt: 0)
     }
 
     private static func present(
         _ kind: ContentRemovalKind, count: Int, gesture: ContentModerationGesture,
-        onConfirm: @escaping (String) -> Void, attempt: Int
+        onConfirm: @escaping (String?) -> Void, attempt: Int
     ) {
         switch MessageCardExportPresenter.topMostController() {
         case .busy:
@@ -47,15 +61,17 @@ enum ContentRemovalPresenter {
 }
 
 /// **Les gestes de la modération sur une publication d'autrui** (#11151,
-/// #11535) : « Retirer » et « Rendre privé », chacun derrière la feuille du
+/// #26974) : « Retirer » et « Visibilité… », chacun derrière la feuille du
 /// motif. Les mêmes rôles et la même condition les offrent tous deux — comme la
 /// console web, qui sert les deux gestes sur la même permission.
 struct PublicationModerationOffer {
     let remove: (String) -> Void
-    let makePrivate: (String) -> Void
+    /// Les niveaux possibles depuis la visibilité servie ; vide ⇒ pas d'entrée.
+    let audiences: [PostVisibility]
+    let changeAudience: (String, PostVisibility) -> Void
 }
 
-/// **« Retirer » / « Rendre privé » s'offrent-ils sur une publication, pour ce
+/// **« Retirer » / « Visibilité… » s'offrent-ils sur une publication, pour ce
 /// lecteur ?** (#11151) `nil` ⇒ les entrées n'apparaissent pas. Sinon, chaque
 /// geste présente la feuille du motif, puis remet `(postId, retrait)` à l'hôte.
 enum ContentRemovalOffer {
@@ -63,19 +79,24 @@ enum ContentRemovalOffer {
         for post: FeedPost,
         viewerId: String? = AuthManager.shared.currentUser?.id,
         viewerRole: String? = AuthManager.shared.currentUser?.role,
-        withdraw: @escaping (_ postId: String, _ withdrawal: PublicationWithdrawal) async -> Void
+        withdraw: @escaping (_ postId: String, _ withdrawal: PublicationWithdrawal) async -> Void,
+        changeAudience: @escaping (_ postId: String, _ change: PublicationAudienceChange) async -> Void
     ) -> PublicationModerationOffer? {
         let mine = viewerId.map { !$0.isEmpty && $0 == post.authorId } ?? false
         guard ContentRemovalPolicy.mayRemovePublication(authoredByViewer: mine, platformRole: viewerRole) else { return nil }
         let kind = ContentRemovalKind.of(post: post)
-        let authorId = post.authorId
         return PublicationModerationOffer(
             remove: { postId in
                 ContentRemovalPresenter.present(kind) { reason in Task { await withdraw(postId, .delete(reason: reason)) } }
             },
-            makePrivate: { postId in
-                ContentRemovalPresenter.present(kind, gesture: .makePrivate) { reason in
-                    Task { await withdraw(postId, .makePrivate(authorId: authorId, reason: reason)) }
+            audiences: PostVisibility.moderationLevels(servedAs: post.visibility),
+            changeAudience: { postId, level in
+                ContentRemovalPresenter.presentAudience(level, of: kind, role: viewerRole) { change in
+                    Task {
+                        // Privée, la publication quitte l'écran ; un autre niveau change sur place.
+                        guard change.level == .private else { return await changeAudience(postId, change) }
+                        await withdraw(postId, .makePrivate(change))
+                    }
                 }
             }
         )

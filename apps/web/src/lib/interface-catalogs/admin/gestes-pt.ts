@@ -16,6 +16,7 @@ const f = {
   'admin.gesture.audience.title': 'Mostrar esta publicação a: {audience}?',
   'admin.gesture.audience.body': 'O público escolhido é servido no lugar do público do autor, que fica guardado para lhe ser devolvido; qualquer retirada de moderação é levantada.',
   'admin.gesture.refused.widening': 'A administração nunca serve uma publicação além do público escolhido pelo seu autor.',
+  'admin.gesture.refused.reason': 'Esta publicação está fora do ar: escreva um motivo para recolocá-la no ar.',
   'admin.gesture.motive': 'Motivo',
   'admin.gesture.done.takeOffline': 'Publicação tirada do ar.',
   'admin.gesture.done.restore': 'Publicação de volta ao ar.',

@@ -61,8 +61,10 @@ nonisolated enum StoryOptionsMenuEntry: Hashable {
     /// « Enregistrer » — absent sans Kernel disponible ou avant l'envoi.
     case keepInKernel
     case report
-    /// #11535 — la modération rend PRIVÉE la story d'un autre, avec un motif.
-    case makePrivate
+    /// « Vues » (#26973) — la modération lit qui a vu la story d'un autre.
+    case viewers
+    /// « Visibilité… » (#26974) — la modération resserre l'audience de la story d'un autre.
+    case audience
     /// #11151 — la modération retire la story d'un autre, avec un motif.
     case remove
     /// #16541 — l'auteur ou la modération ferme / rouvre les commentaires.
@@ -94,7 +96,9 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
         setsKeeping: Bool = false,
         offersKernel: Bool = false,
         railOffersSend: Bool = false,
-        canTranslate: Bool = false
+        canTranslate: Bool = false,
+        offersViewers: Bool = false,
+        offersAudience: Bool = false
     ) -> StoryOptionsMenuPlan {
         let reading: [StoryOptionsMenuEntry] = [.fullscreen] + (hasAudioTranscript ? [.transcript] : [])
             + (canTranslate && !isPending ? [.translate] : [])
@@ -107,7 +111,8 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
         let saving: [StoryOptionsMenuEntry] = offersKernel ? [.save, .keepInKernel, .imager] : [.save, .imager]
         let sending: [StoryOptionsMenuEntry] = railOffersSend ? [] : [.share]
         let making: [StoryOptionsMenuEntry] = sending + (canCompose ? [.compose] : []) + saving
-        let moderation: [StoryOptionsMenuEntry] = isOwnStory ? [.delete] : (canRemove ? [.report, .makePrivate, .remove] : [.report])
+        let moderation: [StoryOptionsMenuEntry] = isOwnStory ? [.delete]
+            : [.report] + (offersViewers ? [.viewers] : []) + (canRemove && offersAudience ? [.audience] : []) + (canRemove ? [.remove] : [])
         let acting = (canToggleComments ? [StoryOptionsMenuEntry.commentSettings] : []) + (setsKeeping ? [.keepingPermission] : []) + moderation
         return StoryOptionsMenuPlan(sections: [reading, making, acting, [.close]])
     }
@@ -181,9 +186,10 @@ struct StoryHeaderView: View {
     @Binding var storySaveRequested: Bool
 
     /// `nil` : l'auteur supprime ; un motif : la modération retire (#11151).
-    let deleteCurrentStory: (_ reason: String?) -> Void
-    /// #11535 — la modération rend la story d'un autre privée, avec un motif.
-    let makeCurrentStoryPrivate: (_ reason: String) -> Void
+    let deleteStory: (_ story: StoryItem?, _ reason: String?) -> Void
+    /// #26974 — la modération change la visibilité de la story d'un autre.
+    let changeStoryAudience: (_ story: StoryItem, _ change: PublicationAudienceChange) -> Void
+    let showViewers: () -> Void
     /// #16541 — « Désactiver / Réactiver les commentaires », `nil` = absente.
     var toggleComments: (() -> Void)? = nil
     let pauseTimer: () -> Void
@@ -476,8 +482,14 @@ struct StoryHeaderView: View {
                 && KernelEntryAvailability.offersKeep(kernelAvailable: KernelEntryAvailability.isAvailable(),
                                                       isRegistered: KernelEntryAvailability.accountIsRegistered),
             railOffersSend: StoryActionRailPlan.offersSend(isPending: StoryHeaderTime.showsPendingClock(for: currentStory)),
-            canTranslate: openTranslation != nil
+            canTranslate: openTranslation != nil,
+            offersViewers: PublicationViewersAccess.readsEveryList(role: AuthManager.shared.currentUser?.role),
+            offersAudience: !moderationLevels.isEmpty
         )
+    }
+
+    private var moderationLevels: [PostVisibility] {
+        PostVisibility.moderationLevels(servedAs: currentStory?.visibility)
     }
 
     private var storyKernelMark: KernelPublicationMark? {
@@ -551,7 +563,7 @@ struct StoryHeaderView: View {
             }
         case .save, .keepInKernel, .imager:
             savingMenuItem(entry)
-        case .report, .makePrivate, .remove, .delete, .cancelSend, .commentSettings, .keepingPermission:
+        case .report, .viewers, .audience, .remove, .delete, .cancelSend, .commentSettings, .keepingPermission:
             actingMenuItem(entry)
         case .close:
             Button {
@@ -595,7 +607,7 @@ struct StoryHeaderView: View {
                     Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
                 }
             }
-        case .fullscreen, .transcript, .translate, .share, .compose, .report, .makePrivate, .remove,
+        case .fullscreen, .transcript, .translate, .share, .compose, .report, .viewers, .audience, .remove,
              .commentSettings, .keepingPermission, .delete, .cancelSend, .close:
             EmptyView()
         }
@@ -615,27 +627,30 @@ struct StoryHeaderView: View {
                 KeepingPermissionMenuItem(postId: currentStory.id, served: currentStory.allowKeeping ?? false,
                                           permission: .shared)
             }
-        case .makePrivate:
-            Button {
-                ContentRemovalPresenter.present(.story, gesture: .makePrivate) { makeCurrentStoryPrivate($0) }
-            } label: {
-                Label(ContentModerationGesture.makePrivate.actionLabel, systemImage: ContentModerationGesture.privateSymbol)
+        case .viewers:
+            PublicationViewersMenuButton(action: showViewers)
+        case .audience:
+            if let story = currentStory {
+                ModerationAudienceMenu(levels: moderationLevels, onOpen: { optionsMenuPresenceChange?(true) }) { level in
+                    ContentRemovalPresenter.presentAudience(level, of: .story) { changeStoryAudience(story, $0) }
+                }
             }
         case .remove:
             Button(role: .destructive) {
-                ContentRemovalPresenter.present(.story) { deleteCurrentStory($0) }
+                let story = currentStory
+                ContentRemovalPresenter.present(.story) { deleteStory(story, $0) }
             } label: {
                 Label(String(localized: "moderation.removal.action", defaultValue: "Retirer", bundle: .main), systemImage: ContentRemovalKind.symbol)
             }
         case .delete:
             Button(role: .destructive) {
-                deleteCurrentStory(nil)
+                deleteStory(currentStory, nil)
             } label: {
                 Label(String(localized: "story.viewer.delete", defaultValue: "Supprimer", bundle: .main), systemImage: "trash")
             }
         case .cancelSend:
             Button(role: .destructive) {
-                deleteCurrentStory(nil)
+                deleteStory(currentStory, nil)
             } label: {
                 Label(WaitingStoryCopy.cancel, systemImage: "xmark.circle")
             }
@@ -645,8 +660,7 @@ struct StoryHeaderView: View {
             } label: {
                 Label(String(localized: "story.viewer.report", defaultValue: "Signaler", bundle: .main), systemImage: "exclamationmark.triangle")
             }
-        // Exhaustif, sans `default:` : une entrée nouvelle (#11535 a ajouté
-        // `.makePrivate`) ne disparaît plus du menu en silence (#11151).
+        // Exhaustif, sans `default:` : une entrée nouvelle (#11535) ne disparaît plus du menu en silence (#11151).
         case .fullscreen, .transcript, .translate, .share, .compose, .save, .keepInKernel, .imager, .close:
             EmptyView()
         }

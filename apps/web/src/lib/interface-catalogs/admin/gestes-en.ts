@@ -16,6 +16,7 @@ const f = {
   'admin.gesture.audience.title': 'Serve this post to: {audience}?',
   'admin.gesture.audience.body': 'The chosen audience is served instead of the author’s, which is kept so it can be given back; any moderation hold is lifted.',
   'admin.gesture.refused.widening': 'Administration never serves a publication beyond the audience its author chose.',
+  'admin.gesture.refused.reason': 'This post is offline: write a reason to put it back online.',
   'admin.gesture.motive': 'Reason',
   'admin.gesture.done.takeOffline': 'Post taken offline.',
   'admin.gesture.done.restore': 'Post back online.',

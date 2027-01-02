@@ -166,13 +166,13 @@ extension FeedPostCard {
                 SocialTranslationMenuItem(content: translatable, translation: translation)
                 if !PendingPublicationMarker.isPending(postId: post.id) {
                     FeedPostOnlineMenuItems(
-                        post: post, canSaveMedia: canSaveMedia, canListViewers: canListViewers,
+                        post: post, canSaveMedia: canSaveMedia, canListViewers: canListViewers && onRemove == nil,
                         requestSaveMedia: requestSaveMedia, saveCoordinator: mediaSaveCoordinator,
                         showViewers: { showViewersSheet = true },
                         onPin: onPin, onEdit: onEdit
                     )
                 }
-                PublicationDestructiveMenuItems(postId: post.id, onDelete: onDelete, onRemove: onRemove)
+                PublicationDestructiveMenuItems(postId: post.id, onDelete: onDelete, onRemove: onRemove, showViewers: { showViewersSheet = true })
                 if onReport != nil {
                     Divider()
                     Button(role: .destructive) {

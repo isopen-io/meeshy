@@ -21,7 +21,7 @@ import { href, navigate } from '@/routes/route-table';
 import { withCommentsAnchor } from './comments-anchor';
 import { copyPlainText } from './copy-text';
 import { openPublicationShare } from './publication-share';
-import { moderatesPlatformContent } from './content-removal';
+import { moderatesPlatformContent, reasonRuleOf, sendVisibilityChange, useVisibilityModeration } from './content-removal';
 import { useServedGlobalRole } from './use-admin-access';
 import { useLiveAnnouncer, type AnnouncementTone } from './use-live-announcer';
 
@@ -150,7 +150,10 @@ export function usePostGesture(options?: {
     onDeletingRef.current = options?.onDeleting;
   });
   const viewerId = useStore(sessionStore, (s) => (s.session.status === 'authenticated' ? s.session.user.id : null));
-  const viewerModerates = moderatesPlatformContent(useServedGlobalRole());
+  const platformRole = useServedGlobalRole();
+  const viewerModerates = moderatesPlatformContent(platformRole);
+  const reasonRule = reasonRuleOf(platformRole);
+  const visibilityModeration = useVisibilityModeration(viewerModerates);
   const viewerReadsViewers = viewerModerates;
 
   const onGesture = useCallback(
@@ -246,6 +249,16 @@ export function usePostGesture(options?: {
         }),
       onDelete: (postId: string) => removeOptimistically(postId, undefined, ['feed.post.deleted', 'feed.post.delete_failed']),
       onRemove: (postId: string, reason: string) => removeOptimistically(postId, reason, ['moderation.remove.done', 'moderation.remove.failed']),
+      visibilityModeration,
+      reasonRule,
+      onChangeVisibility: (postId, visibility, reason) => {
+        const undo = visibility === 'PRIVATE' ? onDeletingRef.current?.(postId) : undefined;
+        void sendVisibilityChange({ postId, visibility, reason }).then((changed) => {
+          if (visibilityModeration !== null) announce(visibilityModeration.noticeOf({ changed, rule: reasonRule, reason }), changed ? 'neutral' : 'error');
+          if (!changed) undo?.();
+          else if (visibility === 'PRIVATE') onDeletedRef.current?.(postId);
+        });
+      },
       onToggleComments: (postId: string, disable: boolean) => {
         void commentSettingAction(postId, disable).then((outcome) =>
           say(outcome !== 'done' ? 'feed.post.comments_toggle.failed' : disable ? 'feed.post.comments_off.done' : 'feed.post.comments_on.done'),
@@ -259,7 +272,7 @@ export function usePostGesture(options?: {
         });
       },
     };
-  }, [viewerId, viewerReadsViewers, viewerModerates, announce]);
+  }, [viewerId, viewerReadsViewers, viewerModerates, visibilityModeration, reasonRule, announce]);
 
   return { announcement, tone, onGesture, onShare, onComment, onRepost, pendingRepostId, confirmRepost, cancelRepost, repostConfirm, menu };
 }

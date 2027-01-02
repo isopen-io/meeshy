@@ -19,6 +19,7 @@ const SAMPLES = [
   'src/lib/admin/format.ts',
   'src/lib/admin/interpret/html-text.ts',
   'src/lib/api/admin.ts',
+  'src/lib/api/admin-post-gestures.ts',
   'src/lib/api/admin-user-publications.ts',
   'src/lib/api/admin-users.ts',
   'src/lib/i18n-admin-catalog.ts',
@@ -36,6 +37,7 @@ describe('UN critère « module d’administration », que le précache élargit
       'src/components/admin/table.tsx',
       'src/components/admin/icon.svg',
       'src/lib/admin/format.ts',
+      'src/lib/api/admin-user-publications.ts',
       'src/lib/api/admin-users.ts',
       'src/lib/i18n-admin-catalog.ts',
       'src/lib/interface-catalogs/catalog-admin-fr.ts',
@@ -47,7 +49,7 @@ describe('UN critère « module d’administration », que le précache élargit
     expect(SAMPLES.filter((module) => isAdminModule(module) && !isAdminCode(module))).toEqual([]);
     expect(SAMPLES.filter((module) => isAdminCode(module) && !isAdminModule(module))).toEqual([
       'src/routes/admin-users.css',
-      'src/lib/api/admin-user-publications.ts',
+      'src/lib/api/admin-post-gestures.ts',
     ]);
   });
 

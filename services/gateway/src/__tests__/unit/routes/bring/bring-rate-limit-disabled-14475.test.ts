@@ -52,6 +52,7 @@ jest.mock('../../../../services/CacheStore', () => ({
       return true;
     },
     del: async (key: string) => { cache.delete(key); },
+    delStrict: async (key: string) => { cache.delete(key); },
   }),
 }));
 

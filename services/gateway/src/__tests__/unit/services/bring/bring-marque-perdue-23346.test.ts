@@ -33,6 +33,7 @@ const memCache = () => {
     swapUnlessStrict: async (k: string, v: string, keep: readonly string[]) => { const old = m.get(k) ?? null; if (old !== null && keep.includes(old)) return old; m.set(k, v); return old; },
     advanceStrict: async (k: string, from: string, to: string) => { if (m.get(k) !== from) return false; m.set(k, to); return true; },
     del: async (k: string) => { m.delete(k); },
+    delStrict: async (k: string) => { m.delete(k); },
   };
 };
 
@@ -181,8 +182,9 @@ describe('#23346 — l’arrêt ne dépend ni d’un effacement ni d’une lectu
     const stuck = {
       ...cache,
       del: async (k: string) => { if (!k.startsWith('bring:pair:')) cache.store.delete(k); },
+      delStrict: async (k: string) => { if (k.startsWith('bring:pair:')) throw new Error('redis'); cache.store.delete(k); },
       setStrict: async (k: string, v: string) => {
-        if (k.startsWith('bring:rang:')) await stopBringsOnBlock({ ...deps, cache: stuck }, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+        if (k.startsWith('bring:rang:')) await expect(stopBringsOnBlock({ ...deps, cache: stuck }, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' })).rejects.toThrow('redis');
         await cache.setStrict(k, v);
       },
     };
@@ -227,10 +229,16 @@ describe('#23346 — l’arrêt ne dépend ni d’un effacement ni d’une lectu
 
   it('un Bring retiré par son envoi ne laisse pas un arrêt concurrent notifier faute de phase', async () => {
     const { deps, emits, cache } = world();
-    const watching = { ...cache, del: async (k: string) => {
-      if (k.startsWith('bring:pair:')) await stopBringsOnBlock(deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
-      await cache.del(k);
-    } };
+    const watching = { ...cache,
+      del: async (k: string) => {
+        if (k.startsWith('bring:pair:')) await stopBringsOnBlock(deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
+        await cache.del(k);
+      },
+      delStrict: async (k: string) => {
+        if (k.startsWith('bring:pair:')) await stopBringsOnBlock(deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
+        await cache.delStrict(k);
+      },
+    };
     await sendBring({ ...deps, cache: watching, quota: { consume: async () => null, release: async () => undefined } }, MOI, AUTRE);
 
     expect(emits).toEqual([]);

@@ -128,55 +128,120 @@ describe('useStoryRemoval', () => {
   });
 });
 
-function PrivateProbe(props: { readonly role: string | null; readonly isMine: boolean; readonly ok: boolean; readonly journal: string[] }) {
-  const { role, isMine, ok, journal } = props;
+type ProbeProps = {
+  readonly role: string | null;
+  readonly isMine?: boolean;
+  readonly visibility?: string | null;
+  readonly ok?: boolean;
+  readonly journal: string[];
+};
+
+function VisibilityProbe({ role, isMine = false, visibility = 'PUBLIC', ok = true, journal }: ProbeProps) {
   const removal = useStoryRemoval({
     storyId: 's-1',
-    authorId: 'u-autre',
+    visibility,
     isMine,
     platformRole: role,
+    openViewers: (id) => journal.push(`views:${id}`),
     announce: (message) => journal.push(`announce:${message}`),
     onRemoved: (notice) => journal.push(`closed:${notice}`),
-    makePrivate: async (params) => {
-      journal.push(`private:${params.authorId}:${params.postId}:${params.reason}`);
+    changeVisibility: async (params) => {
+      journal.push(`visibility:${params.postId}:${params.visibility}:${String(params.reason)}`);
       return ok;
     },
   });
   return (
     <div>
-      {removal.onMakePrivate === undefined ? null : (
-        <button type="button" data-probe-private onClick={removal.onMakePrivate}>
-          private
-        </button>
-      )}
+      {removal.onViews === undefined ? null : <button type="button" data-probe-views onClick={removal.onViews} />}
+      {removal.visibility === undefined ? null : <button type="button" data-probe-visibility onClick={removal.visibility.onSelect} />}
       {removal.sheet}
     </div>
   );
 }
 
-describe('useStoryRemoval — « Rendre privée », comme le menu d’iOS', () => {
-  test('offert aux mêmes rôles que « Retirer », jamais sur la sienne', async () => {
-    expect((await mounter.mount(<PrivateProbe role="MODERATOR" isMine={false} ok journal={[]} />)).querySelector('[data-probe-private]')).not.toBeNull();
-    expect((await mounter.mount(<PrivateProbe role="ADMIN" isMine ok journal={[]} />)).querySelector('[data-probe-private]')).toBeNull();
-    expect((await mounter.mount(<PrivateProbe role="USER" isMine={false} ok journal={[]} />)).querySelector('[data-probe-private]')).toBeNull();
+const probe = async (props: ProbeProps) => {
+  const host = await mounter.mount(<VisibilityProbe {...props} />);
+  for (let turn = 0; turn < 5; turn += 1) await mounter.settle();
+  return host;
+};
+const entry = (host: HTMLElement, name: string) => host.querySelector<HTMLElement>(`[data-probe-${name}]`);
+const pick = async (host: HTMLElement, visibility: string) => {
+  await mounter.click(entry(host, 'visibility'));
+  await mounter.settle();
+  await mounter.click(host.ownerDocument.querySelector(`[data-moderation-audience="${visibility}"]`));
+};
+const accept = async (host: HTMLElement) => {
+  await mounter.click(host.ownerDocument.querySelector('[data-content-removal="confirm"]'));
+  await mounter.settle();
+};
+
+describe('useStoryRemoval — « Vues » et « Visibilité… » (#26973, #26974)', () => {
+  test('offertes à MODERATOR, ADMIN et BIGBOSS sur la story d’un autre, à personne d’autre', async () => {
+    for (const role of ['MODERATOR', 'ADMIN', 'BIGBOSS']) {
+      const host = await probe({ role, journal: [] });
+      expect(entry(host, 'views')).not.toBeNull();
+      expect(entry(host, 'visibility')).not.toBeNull();
+    }
+    for (const props of [{ role: 'BIGBOSS', isMine: true }, { role: 'USER' }, { role: 'AUDIT' }, { role: null }]) {
+      const host = await probe({ ...props, journal: [] });
+      expect(entry(host, 'views')).toBeNull();
+      expect(entry(host, 'visibility')).toBeNull();
+    }
   });
 
-  test('le motif saisi, la story passe en privé, l’issue s’annonce et le lecteur reste ouvert', async () => {
-    const journal: string[] = [];
-    const host = await mounter.mount(<PrivateProbe role="ADMIN" isMine={false} ok journal={journal} />);
-    await mounter.click(host.querySelector('[data-probe-private]'));
-    expect(host.ownerDocument.querySelector('[data-content-removal-sheet]')?.textContent).toContain('Rendre privée');
-    await fill(host, 'Hors charte');
-    await mounter.settle();
-    expect(journal).toEqual(['private:u-autre:s-1:Hors charte', 'announce:Story rendue privée']);
+  test('déjà privée ou d’audience inconnue : pas de « Visibilité… », « Vues » reste', async () => {
+    for (const visibility of ['PRIVATE', 'INCONNUE', null]) {
+      const host = await probe({ role: 'ADMIN', visibility, journal: [] });
+      expect(entry(host, 'visibility')).toBeNull();
+      expect(entry(host, 'views')).not.toBeNull();
+    }
   });
 
-  test('un refus se dit', async () => {
+  test('« Vues » ouvre la feuille des vues de la story regardée', async () => {
     const journal: string[] = [];
-    const host = await mounter.mount(<PrivateProbe role="ADMIN" isMine={false} ok={false} journal={journal} />);
-    await mounter.click(host.querySelector('[data-probe-private]'));
+    await mounter.click(entry(await probe({ role: 'MODERATOR', journal }), 'views'));
+    expect(journal).toEqual(['views:s-1']);
+  });
+
+  test('BIGBOSS, sans raison : le niveau change, rien ne dit que l’auteur est prévenu, le lecteur reste', async () => {
+    const journal: string[] = [];
+    const host = await probe({ role: 'BIGBOSS', journal });
+    await pick(host, 'CLOSE');
+    await accept(host);
+    expect(journal).toEqual(['visibility:s-1:CLOSE:null', 'announce:Visibilité changée.']);
+  });
+
+  test('avec une raison, l’annonce dit que l’auteur est prévenu', async () => {
+    const journal: string[] = [];
+    const host = await probe({ role: 'BIGBOSS', journal });
+    await pick(host, 'CLOSE');
     await fill(host, 'Hors charte');
     await mounter.settle();
-    expect(journal).toEqual(['private:u-autre:s-1:Hors charte', 'announce:La story n’a pas pu être rendue privée.']);
+    expect(journal).toEqual(['visibility:s-1:CLOSE:Hors charte', 'announce:Visibilité changée. L’auteur est prévenu.']);
+  });
+
+  test('ADMIN, sans raison : rien ne part en motif, l’annonce dit l’auteur prévenu', async () => {
+    const journal: string[] = [];
+    const host = await probe({ role: 'ADMIN', journal });
+    await pick(host, 'CLOSE');
+    await accept(host);
+    expect(journal).toEqual(['visibility:s-1:CLOSE:null', 'announce:Visibilité changée. L’auteur est prévenu.']);
+  });
+
+  test('vers Privé, la story quitte l’écran', async () => {
+    const journal: string[] = [];
+    const host = await probe({ role: 'ADMIN', journal });
+    await pick(host, 'PRIVATE');
+    await fill(host, 'Hors charte');
+    await mounter.settle();
+    expect(journal).toEqual(['visibility:s-1:PRIVATE:Hors charte', 'closed:Visibilité changée. L’auteur est prévenu.']);
+  });
+
+  test('un refus se dit et laisse le lecteur ouvert', async () => {
+    const journal: string[] = [];
+    const host = await probe({ role: 'BIGBOSS', ok: false, journal });
+    await pick(host, 'PRIVATE');
+    await accept(host);
+    expect(journal).toEqual(['visibility:s-1:PRIVATE:null', 'announce:La visibilité n’a pas pu être changée.']);
   });
 });

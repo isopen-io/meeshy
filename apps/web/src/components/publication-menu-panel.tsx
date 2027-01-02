@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 
+import type { AdminSettableVisibility } from '@meeshy/shared/types/admin-publication-states';
+
 import { preloadImager } from '@/components/imager-wand';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import type { PostMenuEntry } from '@/lib/feed/publication-menu';
@@ -33,6 +35,7 @@ import { ReportSheet } from './report-sheet';
  */
 const PublicationEditSheet = lazy(() => import('./publication-edit-sheet').then((m) => ({ default: m.PublicationEditSheet })));
 
+const ModerationVisibilitySheet = lazy(() => import('./moderation-visibility-sheet').then((m) => ({ default: m.ModerationVisibilitySheet })));
 
 /**
  * **LE PANNEAU DU MENU « ⋯ », CHARGÉ À LA DEMANDE** (#7533) — même discipline
@@ -43,6 +46,7 @@ const PublicationEditSheet = lazy(() => import('./publication-edit-sheet').then(
  */
 const MENU_ITEM_HEIGHT = 44;
 const DESTRUCTIVE: ReadonlySet<PostMenuEntry> = new Set(['delete', 'remove', 'report']);
+const SECTION: ReadonlySet<PostMenuEntry> = new Set(['delete', 'views', 'visibility', 'remove', 'report']);
 
 export type PostMenuPanelProps = {
   readonly open: boolean;
@@ -84,6 +88,10 @@ export type PostMenuPanelProps = {
   /** « RETIRER » (#11150) — la feuille du motif est ouverte. */
   readonly removing: boolean;
   readonly setRemoving: (value: boolean) => void;
+  /** « VISIBILITÉ… » (#26974) — les niveaux offerts, et si leur feuille est ouverte. */
+  readonly audiences: readonly AdminSettableVisibility[];
+  readonly restricting: boolean;
+  readonly setRestricting: (value: boolean) => void;
 };
 
 export function PostMenuPanel(props: PostMenuPanelProps) {
@@ -120,6 +128,9 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
     setViewing,
     removing,
     setRemoving,
+    audiences,
+    restricting,
+    setRestricting,
   } = props;
   const language = currentInterfaceLanguage();
   const saveScene = () => {
@@ -173,6 +184,8 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
           };
         case 'delete':
           return { id, label: translate(language, 'feed.post.menu.delete'), icon: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={16} />, run: () => menu.onDelete(postId) };
+        case 'visibility':
+          return { id, label: menu.visibilityModeration?.actionLabel ?? '', icon: <Glyph name="lock" size={16} />, run: () => setRestricting(true) };
         case 'remove':
           return { id, label: translate(language, 'moderation.remove.action'), icon: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={16} />, run: () => setRemoving(true) };
         case 'report':
@@ -189,6 +202,9 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
     },
   );
 
+  /* Le séparateur d'iOS (`Divider()`) : avant « Supprimer », ou avant la première entrée de modération. */
+  const sectionStart = entries.find((id) => SECTION.has(id));
+
   return (
     <>
       {open && typeof document !== 'undefined'
@@ -203,9 +219,7 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
             >
               {items.map((item, index) => {
                 const destructive = DESTRUCTIVE.has(item.id);
-                /* Le séparateur d'iOS (`Divider()`) : AVANT « Supprimer » ou
-                   « Retirer », et avant « Signaler » quand il ferme seul la liste. */
-                const separe = item.id === 'delete' || item.id === 'remove' || (item.id === 'report' && !entries.includes('delete') && !entries.includes('remove'));
+                const separe = item.id === sectionStart;
                 return (
                   <button
                     key={item.id}
@@ -265,6 +279,23 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
             closeAndFocusButton();
           }}
         />
+      ) : null}
+
+      {restricting ? (
+        <Suspense fallback={null}>
+          <ModerationVisibilitySheet
+            audiences={audiences}
+            reasonRule={menu.reasonRule ?? 'required'}
+            onConfirm={(visibility, reason) => {
+              setRestricting(false);
+              menu.onChangeVisibility?.(postId, visibility, reason);
+            }}
+            onCancel={() => {
+              setRestricting(false);
+              closeAndFocusButton();
+            }}
+          />
+        </Suspense>
       ) : null}
 
       {/* « VUES » (#9727) — la feuille des stories ; son chunk n'arrive qu'au tap. */}

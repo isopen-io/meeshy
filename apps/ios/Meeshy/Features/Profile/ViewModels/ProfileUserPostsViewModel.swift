@@ -464,6 +464,19 @@ final class ProfileUserPostsViewModel: ObservableObject {
         }
     }
 
+    /// La modération change la visibilité d'une publication, qui reste au profil (#26974).
+    func changeAudience(_ postId: String, _ change: PublicationAudienceChange,
+                        with service: any PublicationAudienceServiceProviding = PublicationAudienceService()) async {
+        guard let current = posts.first(where: { $0.id == postId }) else { return }
+        let applied = await PublicationAudienceModeration.run(postId: postId, current: current.visibility, change: change, service: service) { served in
+            guard let index = posts.firstIndex(where: { $0.id == postId }) else { return }
+            posts[index].visibility = served
+        }
+        guard applied else { return }
+        let level = change.level.rawValue
+        await feedCache.patchEverywhere(itemId: postId) { $0.visibility = level }
+    }
+
     func pinPost(_ postId: String) async {
         do {
             try await postService.pinPost(postId: postId)

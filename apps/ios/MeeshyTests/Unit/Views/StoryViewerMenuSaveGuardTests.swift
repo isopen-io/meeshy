@@ -203,8 +203,8 @@ final class StoryHeaderMenuWiringGuardTests: XCTestCase {
             ("case .save:", "storySaveRequested = true"),
             ("case .imager:", "MessageCardExportPresenter.present(ImagerCardRequest.story("),
             ("case .report:", "showReportSheet = true"),
-            ("case .remove:", "ContentRemovalPresenter.present(.story) { deleteCurrentStory($0) }"),
-            ("case .delete:", "deleteCurrentStory(nil)"),
+            ("case .remove:", "ContentRemovalPresenter.present(.story) { deleteStory(story, $0) }"),
+            ("case .delete:", "deleteStory(currentStory, nil)"),
             ("case .close:", "dismissViewer()"),
         ]
         for (marker, effect) in effects {

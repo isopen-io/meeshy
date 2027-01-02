@@ -15,6 +15,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { postLinkOf } from '@/lib/kernel/kernel-kept';
 import { placePopover, placePopoverVertical } from '@/lib/view/popover';
 import { LAYER_MOTION_MS } from '@/lib/view/dialog-exit';
+import type { ReasonRule, VisibilityChange, VisibilityModeration } from '@/lib/view/content-removal';
 import { useRovingMenu } from '@/lib/view/roving-menu';
 import { useKernelLinkDoor } from '@/lib/view/use-kernel-link-door';
 
@@ -67,6 +68,11 @@ export type PostMenuHost = {
   readonly onDelete: (postId: string) => void;
   /** RETIRER LA PUBLICATION D'UN AUTRE (#11150) — le motif nettoyé, saisi dans `ContentRemovalSheet`. Absent ⇒ aucune entrée. */
   readonly onRemove?: (postId: string, reason: string) => void;
+  /** LES NIVEAUX QUE LA MODÉRATION PEUT POSER (#26974) — `null` ou absent ⇒ aucune entrée « Visibilité… ». */
+  readonly visibilityModeration?: VisibilityModeration | null;
+  /** Le motif de « Visibilité… » selon le rang ; absent ⇒ exigé. */
+  readonly reasonRule?: ReasonRule;
+  readonly onChangeVisibility?: (postId: string, visibility: VisibilityChange['visibility'], reason: string | null) => void;
   readonly onReport: (postId: string, reason: ReportReason) => void;
   /** FERMER (`true`) OU ROUVRIR (`false`) LES COMMENTAIRES (#16541) — l'auteur ou la modération. Absent ⇒ aucune entrée. */
   readonly onToggleComments?: (postId: string, disable: boolean) => void;
@@ -96,6 +102,7 @@ export function FeedPostMenu({
   canTranslate = false,
   bookmarked,
   commentsDisabled = false,
+  visibility,
   studioEditable = false,
   sceneExport,
   imaging,
@@ -127,6 +134,8 @@ export function FeedPostMenu({
   readonly bookmarked: boolean;
   /** LE RÉGLAGE PROPRE de la publication (#16541) — « Désactiver » ou « Réactiver les commentaires ». */
   readonly commentsDisabled?: boolean;
+  /** L'AUDIENCE SERVIE (#26974) — ce que « Visibilité… » peut resserrer. */
+  readonly visibility?: string | undefined;
   /** « MODIFIER » ROUVRE LE STUDIO (#9317) — la carte porte une scène ou un
    * média, et n'est pas une republication : sa modification se fait dans le
    * studio (`/posts/:id/edit`). Sinon, la feuille de texte (#7534). */
@@ -153,6 +162,8 @@ export function FeedPostMenu({
   const [editing, setEditing] = useState(false);
   const [viewing, setViewing] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [restricting, setRestricting] = useState(false);
+  const audiences = menu.onChangeVisibility === undefined ? [] : (menu.visibilityModeration?.audiencesFor(visibility) ?? []);
   /* Les libellés de l'export vivent dans un catalogue chargé à l'ouverture du
      menu, avec le panneau et la loi d'« Imager » : les entrées s'offrent dès
      qu'ils sont là. */
@@ -172,6 +183,7 @@ export function FeedPostMenu({
     canKeep: door !== null && link !== null,
     viewerReadsViewers: menu.viewerReadsViewers === true,
     viewerModerates: menu.viewerModerates === true && menu.onRemove !== undefined,
+    canRestrict: audiences.length > 0,
     canSaveScene: sceneExport?.scene !== undefined && labelsLoaded,
     canImage: imageRequest !== null && labelsLoaded,
     canToggleComments: menu.onToggleComments !== undefined,
@@ -259,7 +271,7 @@ export function FeedPostMenu({
         )}
       </button>
 
-      {mounted || reporting || editing || viewing || removing ? (
+      {mounted || reporting || editing || viewing || removing || restricting ? (
         <Suspense fallback={null}>
           <PostMenuPanel
             open={mounted}
@@ -294,6 +306,9 @@ export function FeedPostMenu({
             setViewing={setViewing}
             removing={removing}
             setRemoving={setRemoving}
+            audiences={audiences}
+            restricting={restricting}
+            setRestricting={setRestricting}
           />
         </Suspense>
       ) : null}
@@ -345,6 +360,7 @@ export function ModelPostMenu({
       canTranslate={(!model.isReel || model.text !== undefined) && hasOtherLanguages(model.translatable, menu.viewerId !== null)}
       bookmarked={model.viewer.bookmarked}
       commentsDisabled={model.commentsDisabled === true}
+      visibility={model.visibility}
       studioEditable={model.repostOf === undefined && (model.scene !== undefined || model.media.length > 0)}
       sceneExport={model.scene === undefined ? undefined : model}
       imaging={model}

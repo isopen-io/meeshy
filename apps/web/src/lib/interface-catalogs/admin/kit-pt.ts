@@ -48,6 +48,8 @@ const f = {
   'admin.kit.confirm.motiveCountMax': '{count} de {max} caracteres',
   'admin.kit.confirm.busy': 'Em andamento…',
   'admin.kit.motiveOptional': 'Motivo (opcional)',
+  'admin.kit.motiveOptionalNote': 'Com um motivo, o autor é avisado. Sem motivo, não.',
+  'admin.kit.motiveOptionalTold': 'O autor será avisado, com ou sem motivo.',
   'admin.kit.motiveDefault': 'Controle aleatório, teste de funcionalidade e acompanhamento do cliente',
   'admin.kit.motiveDefaultNote': 'Se ficar vazio, o motivo sugerido é enviado como está.',
   'admin.kit.motiveProposed': 'Motivo sugerido',

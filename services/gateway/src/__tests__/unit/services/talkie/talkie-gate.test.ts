@@ -31,6 +31,8 @@ type Options = {
   readonly sealed?: boolean;
   /** Le canal de réveil du destinataire (#17142) : absent ⇒ aucune dépendance de réveil. */
   readonly wake?: 'pushtotalk' | 'push' | null | 'throws' | { readonly miss: 'no-token' | 'apns-not-configured' | 'fcm-not-configured' | 'push-disabled' };
+  /** L'instant du jugement (#14482) ; absent ⇒ `NOW` (12:00Z, le jour en UTC). */
+  readonly now?: Date;
 };
 
 function db(options: Options = {}) {
@@ -80,7 +82,7 @@ const juger = async (options: Options = {}) => {
     return options.wake ?? null;
   });
   const verdict = await judgeTalkie(
-    { prisma: prisma as unknown as TalkieGateDb, now: () => NOW, recipientConnected, presenceServed, ...(options.wake === undefined ? {} : { wakeChannel }) },
+    { prisma: prisma as unknown as TalkieGateDb, now: () => options.now ?? NOW, recipientConnected, presenceServed, ...(options.wake === undefined ? {} : { wakeChannel }) },
     MOI,
     AUTRE,
     { sealed: options.sealed ?? false },
@@ -202,6 +204,130 @@ describe('#26131 — « Ne pas déranger » du destinataire, à l’heure de son
   it.each([[23, false], [15, true]])('il est %i h chez lui ⇒ ouverture permise : %s', async (hour, ok) => {
     const { verdict } = await juger({ level: 'CLOSE', notification: NIGHT, recipient: { deviceTimeZone: zoneAt(hour) } });
     expect(verdict.ok).toBe(ok);
+  });
+});
+
+describe('#14482 — les heures calmes du talkie : la nuit de la politique, à l’heure du destinataire', () => {
+  /** La zone `Etc/GMT` où `at` marque `hour` (signe inversé : `Etc/GMT-5` = UTC+5). */
+  const zoneAt = (at: Date, hour: number): string => {
+    const offset = (hour - at.getUTCHours() + 36) % 24 - 12;
+    return offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
+  };
+
+  it.each([[21], [8]])('il est %i h dans User.timezone, DND non posé : repli vocal, cause quiet-hours', async (hour) => {
+    const { verdict } = await juger({ level: 'CLOSE', recipient: { timezone: zoneAt(NOW, hour) } });
+
+    expect(verdict).toMatchObject({ ok: false, code: TALKIE_ERROR_CODES.FALLBACK_VOICE, cause: 'quiet-hours', message: TALKIE_FALLBACK_VOICE_MESSAGE });
+  });
+
+  it.each([[20], [9]])('il est %i h dans User.timezone : ouvert (21 h incluse, 9 h exclue)', async (hour) => {
+    expect((await juger({ level: 'CLOSE', recipient: { timezone: zoneAt(NOW, hour) } })).verdict).toEqual({ ok: true });
+  });
+
+  it.each([
+    ['2026-10-31T20:59:00Z', true],
+    ['2026-10-31T21:00:00Z', false],
+    ['2026-10-31T21:30:00Z', false],
+    ['2026-10-31T08:59:00Z', false],
+    ['2026-10-31T09:00:00Z', true],
+  ])('à %s en UTC, granularité heure : ouvert = %s', async (iso, ok) => {
+    const { verdict } = await juger({ level: 'CLOSE', now: new Date(iso), recipient: { timezone: 'UTC' } });
+
+    expect(verdict.ok).toBe(ok);
+    if (!ok) expect(verdict).toMatchObject({ ok: false, code: TALKIE_ERROR_CODES.FALLBACK_VOICE, cause: 'quiet-hours' });
+  });
+
+  it('DND activé, fenêtre 23 h → 7 h, 22 h chez lui : ouvert, la nuit de la politique ne s’y ajoute pas', async () => {
+    const zone = zoneAt(NOW, 22);
+
+    expect((await juger({
+      level: 'CLOSE',
+      notification: { dndEnabled: true, dndStartTime: '23:00', dndEndTime: '07:00', dndDays: [] },
+      recipient: { deviceTimeZone: zone, timezone: zone },
+    })).verdict).toEqual({ ok: true });
+  });
+
+  it.each([
+    ['inscrit à Paris, vit à Montréal, 15 h chez lui', '2026-11-10T20:00:00Z', { timezone: 'Europe/Paris', deviceTimeZone: 'America/Toronto' }, true],
+    ['inscrit à Paris, vit à Montréal, 3 h chez lui', '2026-11-10T08:00:00Z', { timezone: 'Europe/Paris', deviceTimeZone: 'America/Toronto' }, false],
+    ['fuseau du compte absent, à Tokyo, 7 h chez lui', '2026-11-09T22:00:00Z', { deviceTimeZone: 'Asia/Tokyo' }, false],
+    ['fuseau du compte absent, à Tokyo, 12 h chez lui', '2026-11-10T03:00:00Z', { deviceTimeZone: 'Asia/Tokyo' }, true],
+    ['fuseau de l’appareil illisible : celui du compte, 7 h à Tokyo', '2026-11-09T22:30:00Z', { deviceTimeZone: 'Zone/Inconnue', timezone: 'Asia/Tokyo' }, false],
+    ['fuseau de l’appareil illisible : celui du compte, 12 h à Tokyo', '2026-11-10T03:00:00Z', { deviceTimeZone: 'Zone/Inconnue', timezone: 'Asia/Tokyo' }, true],
+    ['aucun fuseau : UTC, la nuit', '2026-11-10T22:00:00Z', {}, false],
+    ['aucun fuseau : UTC, le jour', '2026-11-10T12:00:00Z', {}, true],
+    ['deux fuseaux illisibles : UTC, la nuit', '2026-11-10T22:00:00Z', { deviceTimeZone: 'Zone/Inconnue', timezone: 'Zone/Inconnue' }, false],
+  ])('%s (%s)', async (_cas, iso, recipient, ok) => {
+    const { verdict } = await juger({ level: 'CLOSE', now: new Date(iso), recipient });
+
+    expect(verdict.ok).toBe(ok);
+    if (!ok) expect(verdict).toMatchObject({ code: TALKIE_ERROR_CODES.FALLBACK_VOICE, cause: 'quiet-hours' });
+  });
+
+  it('le décalage figé du « Ne pas déranger » éteint ne décide pas de la nuit', async () => {
+    expect((await juger({ level: 'CLOSE', notification: { dndEnabled: false, dndUtcOffsetMinutes: 600 } })).verdict).toEqual({ ok: true });
+  });
+
+  it('entre deux Sangs, la nuit ne tait rien : la voix passe, ou réveille', async () => {
+    const recipient = { deviceTimeZone: zoneAt(NOW, 2) };
+
+    expect((await juger({ level: 'BLOOD', recipient })).verdict).toEqual({ ok: true });
+    expect((await juger({ level: 'BLOOD', connected: false, wake: 'push', recipient })).verdict).toEqual({ ok: true, delivery: 'waking', channel: 'push' });
+  });
+
+  it('entre deux Sangs, un « Ne pas déranger » posé se respecte', async () => {
+    const { verdict } = await juger({
+      level: 'BLOOD',
+      notification: { dndEnabled: true, dndStartTime: '22:00', dndEndTime: '08:00', dndDays: [] },
+      recipient: { deviceTimeZone: zoneAt(NOW, 2) },
+    });
+
+    expect(verdict).toMatchObject({ ok: false, code: TALKIE_ERROR_CODES.FALLBACK_VOICE, cause: 'dnd' });
+  });
+
+  it('deux comptes de l’équipe sans lien de Sang : la nuit se tait comme pour un Proche', async () => {
+    const { verdict } = await juger({ sender: { role: 'MODERATOR' }, recipient: { role: 'ADMIN', deviceTimeZone: zoneAt(NOW, 2) } });
+
+    expect(verdict).toMatchObject({ ok: false, code: TALKIE_ERROR_CODES.FALLBACK_VOICE, cause: 'quiet-hours' });
+  });
+
+  it('déconnecté, la nuit, canal push : repli, aucun réveil demandé', async () => {
+    const { verdict, wakeChannel } = await juger({
+      level: 'CLOSE',
+      connected: false,
+      wake: 'push',
+      recipient: { timezone: zoneAt(NOW, 21) },
+    });
+
+    expect(verdict).toMatchObject({ ok: false, code: TALKIE_ERROR_CODES.FALLBACK_VOICE });
+    expect(wakeChannel).not.toHaveBeenCalled();
+  });
+
+  it('présence masquée, la nuit, déconnecté : le même repli, sans lire la disponibilité ni réveiller', async () => {
+    const { verdict, recipientConnected, wakeChannel } = await juger({
+      level: 'BLOOD',
+      presenceServed: false,
+      connected: false,
+      wake: 'push',
+      recipient: { timezone: zoneAt(NOW, 22) },
+    });
+
+    expect(verdict).toMatchObject({ ok: false, code: TALKIE_ERROR_CODES.FALLBACK_VOICE, cause: 'presence-masked' });
+    expect(recipientConnected).not.toHaveBeenCalled();
+    expect(wakeChannel).not.toHaveBeenCalled();
+  });
+
+  it('la nuit partage le code et le message des autres replis : le client n’apprend rien de plus', async () => {
+    const verdicts = await Promise.all([
+      juger({ level: 'CLOSE', recipient: { timezone: zoneAt(NOW, 22) } }),
+      juger({ level: 'BLOOD', presenceServed: false }),
+      juger({ level: 'BLOOD', inCall: true }),
+      juger({ level: 'BLOOD', connected: false }),
+    ]);
+    const visibles = verdicts.map(({ verdict }) => (verdict.ok ? null : { code: verdict.code, message: verdict.message }));
+
+    expect(new Set(visibles.map((v) => JSON.stringify(v))).size).toBe(1);
+    expect(visibles[0]).toEqual({ code: TALKIE_ERROR_CODES.FALLBACK_VOICE, message: TALKIE_FALLBACK_VOICE_MESSAGE });
   });
 });
 

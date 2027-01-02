@@ -62,7 +62,6 @@ function viewOf(params: {
   readonly progress: RelationProgress | undefined;
 }): RelationLinkView {
   const { progress } = params;
-  const belongs = relationLevelIfAtLeast(params.level, 'ACQUAINTANCE') !== null;
   return {
     userId: params.otherId,
     effectiveLevel: params.level,
@@ -71,7 +70,8 @@ function viewOf(params: {
     progress: {
       activeWeeks: progress?.series.activeWeeks ?? 0,
       needed: progress?.series.needed ?? null,
-      missing: belongs ? [] : (progress?.acquaintance.missing ?? []),
+      // Sous Connaissance, le champ est présent sans information : jamais la liste interne (#14527).
+      missing: [],
     },
     eligibleFor: progress?.series.eligibleFor ?? null,
   };

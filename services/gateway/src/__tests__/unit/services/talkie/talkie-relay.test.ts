@@ -305,16 +305,32 @@ describe('#13935 — un blocage coupe immédiatement, et ne s’annonce qu’à 
 describe('#14459 (m4, m5) — la coupure partagée', () => {
   it('un cache partagé attendu mais injoignable FERME la lecture de coupure (le repli mémoire ne la voit pas)', async () => {
     const { readTalkieCut } = await import('../../../../services/talkie/talkieCut');
-    const down = { get: async () => null, isAvailable: () => false };
+    const down = { get: async () => null, getShared: async (): Promise<string | null> => { throw new Error('redis'); }, isAvailable: () => false };
 
     await expect(readTalkieCut(down, FROM, TO, { requireShared: true })).rejects.toThrow();
     await expect(readTalkieCut(down, FROM, TO, { requireShared: false })).resolves.toBeNull();
   });
 
+  it('#14491 — disjoncteur fermé mais lecture partagée en échec : requireShared LÈVE, sans passer par get()', async () => {
+    const { readTalkieCut } = await import('../../../../services/talkie/talkieCut');
+    const calls = { get: 0, getShared: 0 };
+    const sharedDown = {
+      get: async (): Promise<string | null> => { calls.get += 1; return null; },
+      getShared: async (): Promise<string | null> => { calls.getShared += 1; throw new Error('redis'); },
+      isAvailable: () => true,
+    };
+
+    await expect(readTalkieCut(sharedDown, FROM, TO, { requireShared: true })).rejects.toThrow();
+    expect(calls).toEqual({ get: 0, getShared: 1 });
+
+    await expect(readTalkieCut(sharedDown, FROM, TO, { requireShared: false })).resolves.toBeNull();
+    expect(calls).toEqual({ get: 1, getShared: 1 });
+  });
+
   it('la clé de coupure ne dépend pas de la casse des identifiants', async () => {
     const { cutTalkiesOnBlock, readTalkieCut } = await import('../../../../services/talkie/talkieCut');
     const store = new Map<string, string>();
-    const cache = { get: async (k: string) => store.get(k) ?? null, setStrict: async (k: string, v: string) => { store.set(k, v); }, isAvailable: () => true };
+    const cache = { get: async (k: string) => store.get(k) ?? null, getShared: async (k: string) => store.get(k) ?? null, setStrict: async (k: string, v: string) => { store.set(k, v); }, isAvailable: () => true };
     await cutTalkiesOnBlock({ cache, relay: null, now: () => 42 }, { blockerId: TO.toUpperCase(), blockedId: FROM.toUpperCase(), scope: 'talkie' });
 
     expect(await readTalkieCut(cache, FROM, TO)).toBe(42);

@@ -262,6 +262,14 @@ export const isAutomaticAcquaintance = (row: UserRelationRow | null): boolean =>
 export const wasEverAutomatic = (row: UserRelationRow | null): boolean =>
   row !== null && (row.transitions ?? []).some((_, index) => isAutomaticPassage(row, index));
 
+/**
+ * Un lien CHOISI (#14682) : niveau effectif au moins Connaissance et pas une
+ * Connaissance automatique restée telle quelle. L'accord unilatéral reste
+ * PUBLIC en effectif ; une Connaissance née toute seule ne suffit pas.
+ */
+export const isChosenLink = (row: UserRelationRow | null): boolean =>
+  row !== null && compareRelationLevel(effectiveLevelOfRow(row), 'ACQUAINTANCE') >= 0 && !isAutomaticAcquaintance(row);
+
 const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
 
@@ -337,6 +345,30 @@ async function moveTo(
   return count > 0;
 }
 
+/**
+ * Réaffirme une Connaissance AUTOMATIQUE comme CHOISIE (#14608, N14) : un passage
+ * à niveau égal `explicit` par acteur, sans toucher aux accords ni à `levelSince`.
+ * `false` si la ligne a bougé depuis la lecture (garde optimiste) : l'appelant relit.
+ */
+async function reaffirmAutomaticAcquaintance(
+  db: UserRelationDb,
+  row: UserRelationRow,
+  pair: RelationPairKey,
+  at: Date,
+): Promise<boolean> {
+  const passages: WrittenTransition[] = [
+    { actorId: pair.userLowId, from: 'ACQUAINTANCE', to: 'ACQUAINTANCE', at, cause: 'explicit' },
+    { actorId: pair.userHighId, from: 'ACQUAINTANCE', to: 'ACQUAINTANCE', at, cause: 'explicit' },
+  ];
+  const { count } = await db.userRelation.updateMany({
+    where: { id: row.id, grantedByLow: row.grantedByLow, grantedByHigh: row.grantedByHigh },
+    data: {
+      transitions: { set: compactRelationTransitions([...(row.transitions ?? []), ...passages], row.origin) as WrittenTransition[] },
+    },
+  });
+  return count > 0;
+}
+
 const readPair = (db: UserRelationDb, pair: RelationPairKey) =>
   db.userRelation.findUnique({ where: { userLowId_userHighId: pair } });
 
@@ -405,6 +437,7 @@ async function raiseTo(
     respectDropsSince?: { acceptedAt: Date | null };
     refuseAfterAnyDrop?: boolean;
     cause?: RelationTransitionCause;
+    reaffirmAutomaticAcquaintance?: boolean;
   },
 ): Promise<RelationWriteOutcome> {
   const cause = params.cause ?? 'explicit';
@@ -418,7 +451,16 @@ async function raiseTo(
     if (params.respectDropsSince && dropOutlivesAcceptance(row, params.respectDropsSince.acceptedAt)) return 'unchanged';
     const current = grantsOf(row);
     const target = atLeast(current, params.level);
-    if (target.low === current.low && target.high === current.high) return 'unchanged';
+    if (target.low === current.low && target.high === current.high) {
+      // Acceptation d'une demande de Connaissance sur une Connaissance automatique
+      // (#14608, N14) : les accords ne bougent pas, mais le consentement devient
+      // explicite — un refus de la préférence ne doit plus l'effacer.
+      if (params.reaffirmAutomaticAcquaintance && params.level === 'ACQUAINTANCE' && isAutomaticAcquaintance(row)) {
+        if (await reaffirmAutomaticAcquaintance(db, row, pair, params.at)) return 'unchanged';
+        continue; // Garde optimiste manquée : la boucle relit et réessaie.
+      }
+      return 'unchanged';
+    }
     if (await moveTo(db, row, pair, target, params.at, null, cause)) return 'raised';
   }
   throw new Error('userRelationWriter: la paire change sans cesse, abandon après plusieurs reprises');
@@ -445,7 +487,7 @@ export async function recordLevel(
 ): Promise<RelationWriteOutcome> {
   const pair = pairOf(params.userA, params.userB);
   if (!pair) return 'ignored';
-  return raiseTo(db, pair, { origin: params.origin, at: params.at, level: params.level });
+  return raiseTo(db, pair, { origin: params.origin, at: params.at, level: params.level, reaffirmAutomaticAcquaintance: true });
 }
 
 /**

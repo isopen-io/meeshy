@@ -289,6 +289,8 @@ export type FeedCardModel = {
    * n'offrent pas un geste que la passerelle refuserait. Présent seulement
    * quand il est fermé ; audience non servie ⇒ ouvert, la passerelle tranche. */
   readonly repostClosed?: true;
+  /** L'AUDIENCE servie (#26974) — la modération y lit les niveaux plus étroits qu'elle peut poser. */
+  readonly visibility?: string;
   /** Voir `FeedCardProtection` — absente : rien n'est déclaré. */
   readonly protection?: FeedCardProtection;
 };
@@ -665,6 +667,7 @@ export function resolveFeedCardModel(
     isReel,
     ...(isReel || post.type === 'POST' ? {} : { otherType: post.type }),
     ...(post.commentsDisabled === true ? { commentsDisabled: true as const } : {}),
+    ...(post.visibility != null ? { visibility: post.visibility } : {}),
     ...(post.visibility != null && !isRepostable(post.visibility) ? { repostClosed: true as const } : {}),
     author: cardAuthorOf(post.author),
     relativeTime: shortRelativeTime(new Date(post.createdAt), params.now),

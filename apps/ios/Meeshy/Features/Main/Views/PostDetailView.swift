@@ -55,6 +55,7 @@ struct PostDetailView: View {
     @StateObject var repostTranslation = SocialTranslation()
     @State var sentPost: SharedContentWrapper?
     @State var selectedProfileUser: ProfileSheetUser?
+    @State var showViewersSheet = false
     @State var likeScale: CGFloat = 1.0
     @State var fullscreenMediaId: String? = nil
     @State var showFullscreenGallery = false
@@ -516,17 +517,8 @@ struct PostDetailView: View {
                         Task { if await viewModel.deletePost(postId) { router.closePostDetail() } }
                     }, onRemove: nil)
                 } else {
-                    if let post = displayPost {
-                        PublicationDestructiveMenuItems(postId: postId, onDelete: nil, onRemove: ContentRemovalOffer.publication(for: post) { [viewModel, router] in
-                            if await viewModel.withdrawPost($0, $1) { router.closePostDetail() }
-                        })
-                    }
-                    Divider()
-                    Button(role: .destructive) {
-                        Task { await viewModel.reportPost(postId) }
-                    } label: {
-                        Label(String(localized: "feed.post.detail.report", defaultValue: "Signaler", bundle: .main), systemImage: "exclamationmark.triangle")
-                    }
+                    PostDetailOthersMenuItems(postId: postId, post: displayPost, viewModel: viewModel,
+                                              onWithdrawn: { router.closePostDetail() }, showViewers: { showViewersSheet = true })
                 }
             }
         } label: {

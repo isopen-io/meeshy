@@ -161,7 +161,7 @@ final class ContentRemovalOfferTests: XCTestCase {
     }
 
     private static func offer(_ post: FeedPost, viewerId: String? = "mod", role: String?) -> PublicationModerationOffer? {
-        ContentRemovalOffer.publication(for: post, viewerId: viewerId, viewerRole: role) { _, _ in }
+        ContentRemovalOffer.publication(for: post, viewerId: viewerId, viewerRole: role, withdraw: { _, _ in }, changeAudience: { _, _ in })
     }
 
     func test_publication_platformModeratorOnAnothersPost_isOffered() {

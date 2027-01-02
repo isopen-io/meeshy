@@ -192,6 +192,10 @@ struct ReelMoreOptionsMenu: View {
     var onSaveMedia: () -> Void
     /// « Ajouter au Kernel » (#26059) : le lien du réel. `nil` : l'entrée n'existe pas.
     var onKeepInKernel: (() -> Void)?
+    /// Le profil d'une personne touchée dans la liste des vues.
+    var onOpenViewer: (StoryViewerItem) -> Void = { _ in }
+
+    @State private var showViewersSheet = false
 
     private var isOwnReel: Bool {
         guard let me = AuthManager.shared.currentUser?.id else { return false }
@@ -203,6 +207,7 @@ struct ReelMoreOptionsMenu: View {
             entries
         }
         .accessibilityHint(String(localized: "feed.post.more_options.hint", defaultValue: "Ouvre le menu des actions", bundle: .main))
+        .publicationViewersSheet(isPresented: $showViewersSheet, post: reel, onOpenProfile: onOpenViewer)
     }
 
     @ViewBuilder
@@ -261,7 +266,9 @@ struct ReelMoreOptionsMenu: View {
         } else {
             PublicationDestructiveMenuItems(postId: reel.id, onDelete: nil, onRemove: ContentRemovalOffer.publication(for: reel) { [viewModel] in
                 await viewModel.withdrawPost($0, $1)
-            })
+            } changeAudience: { [viewModel] in
+                await viewModel.changeAudience($0, $1)
+            }, showViewers: { showViewersSheet = true })
             Divider()
             Button(role: .destructive) {
                 Task { await viewModel.reportPost(reel.id) }

@@ -542,6 +542,7 @@ extension FeedPostCard: Equatable {
             && lhs.post.shareCount == rhs.post.shareCount
             && lhs.post.commentCount == rhs.post.commentCount
             && lhs.post.content == rhs.post.content
+            && lhs.post.visibility == rhs.post.visibility
             && lhs.post.mentions == rhs.post.mentions
             && lhs.post.translatedContent == rhs.post.translatedContent
             && lhs.post.repost?.translatedContent == rhs.post.repost?.translatedContent && lhs.post.repost?.id == rhs.post.repost?.id

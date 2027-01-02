@@ -130,7 +130,7 @@ struct FeedPostRow: View {
     private var commentSettingsToggle: ((String) -> Void)? { CommentSettingsToggle.feedAction(for: post, in: viewModel) }
 
     private var removalOffer: PublicationModerationOffer? {
-        ContentRemovalOffer.publication(for: post) { [viewModel] in await viewModel.withdrawPost($0, $1) }
+        ContentRemovalOffer.publication(for: post) { [viewModel] in await viewModel.withdrawPost($0, $1) } changeAudience: { [viewModel] in await PublicationAudienceModeration.change($0, $1, in: viewModel) }
     }
 
     /// Carte Réel plein-cadre. Réutilise EXACTEMENT les handlers optimistes de

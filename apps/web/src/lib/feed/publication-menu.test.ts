@@ -18,15 +18,19 @@ describe('postMenuEntries', () => {
   });
 
   /**
-   * « VUES » (#9727, décision porteur du 2026-10-09) — seuls les ADMINISTRATEURS
-   * (ADMIN/BIGBOSS) voient QUI a vu un post ou un réel ; l'auteur n'en voit que
-   * le nombre, comme avant. La passerelle refuse la liste à tout autre (403).
+   * « VUES » et « VISIBILITÉ… » (#26973, #26974) — la modération, sur la publication d'un AUTRE, à côté de
+   * « Retirer » et « Signaler ». Sur la sienne, l'auteur modérateur ouvre ses vues par la portée de sa carte.
    */
-  test('« Vues » ne s’offre qu’à un administrateur — sur sa publication comme sur celle d’un autre', () => {
-    expect(postMenuEntries({ ...base, authorId: 'u-me', viewerReadsViewers: true })).toEqual([
-      'open', 'copyText', 'share', 'save', 'views', 'pin', 'edit', 'delete',
-    ]);
-    expect(postMenuEntries({ ...base, viewerReadsViewers: true })).toEqual(['open', 'copyText', 'share', 'save', 'views', 'report']);
+  test('« Vues » et « Visibilité… » rejoignent la section de modération, sur la publication d’un autre seulement', () => {
+    const moderator = { ...base, viewerReadsViewers: true, viewerModerates: true, canRestrict: true };
+    expect(postMenuEntries(moderator)).toEqual(['open', 'copyText', 'share', 'save', 'views', 'visibility', 'remove', 'report']);
+    expect(postMenuEntries({ ...moderator, authorId: 'u-me' })).toEqual(['open', 'copyText', 'share', 'save', 'pin', 'edit', 'delete']);
+  });
+
+  test('aucun niveau plus étroit, ou pas le rang : « Visibilité… » n’existe pas', () => {
+    expect(postMenuEntries({ ...base, viewerModerates: true, canRestrict: false })).not.toContain('visibility');
+    expect(postMenuEntries({ ...base, canRestrict: true })).not.toContain('visibility');
+    expect(postMenuEntries({ ...base, viewerId: null, viewerModerates: true, canRestrict: true })).not.toContain('visibility');
   });
 
   test('un invité n’a jamais « Vues », même si un rôle traînait', () => {
