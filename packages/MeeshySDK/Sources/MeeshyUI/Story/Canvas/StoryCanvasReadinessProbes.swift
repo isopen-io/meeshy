@@ -6,6 +6,9 @@ import Foundation
 /// Tout se désarme ensemble (`tearDown()`) à chaque changement de slide.
 final class StoryCanvasReadinessProbes {
 
+    /// Une deinit isolée au MainActor arrête xctest au démontage (Swift #85663).
+    nonisolated deinit {}
+
     /// KVO token watching `backgroundLayer.contentLayer.contents` while an
     /// image background is loading. Held until the real bytes land or the
     /// background is replaced. `NSKeyValueObservation` invalidates on deinit
