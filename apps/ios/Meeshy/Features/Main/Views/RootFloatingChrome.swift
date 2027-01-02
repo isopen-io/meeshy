@@ -124,7 +124,6 @@ struct RootFloatingChrome: View {
                 }
             },
             onLeftLongPress: {
-                HapticFeedback.medium()
                 // Long-press : les Réels, en plein écran, sans graine — le lecteur
                 // va chercher sa page. Le tap garde le Flux ; les deux gestes du
                 // même bouton mènent donc aux deux formes du même contenu.
@@ -144,7 +143,6 @@ struct RootFloatingChrome: View {
                 // Long-press sur l'avatar = raccourci direct vers la page profil
                 // (sans passer par le menu). Les réglages restent accessibles via
                 // le dernier item du menu (roue dentée).
-                HapticFeedback.medium()
                 if showMenu { setMenu(false) }
                 onPush(.profile)
             },
