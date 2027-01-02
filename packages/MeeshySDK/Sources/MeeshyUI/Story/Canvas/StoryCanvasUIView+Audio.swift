@@ -11,6 +11,17 @@ import MeeshySDK
 // MARK: - StoryCanvasUIView + Audio
 
 extension StoryCanvasUIView {
+    func editAudioOptInDidChange() {
+        if playsAudioInEditMode {
+            claimEditAudio()
+            lastAudioConfigRevision = nil
+            reconfigureAudioForPlayback()
+        } else {
+            audioMixer.stop()
+            releaseEditAudio()
+        }
+    }
+
     /// Identifiant stable de la COMPOSITION de la slide + de la résolution de
     /// langue. Il alimente la garde d'idempotence de `ReaderAudioMixer` : à clé
     /// égale, `play(originHost:slideKey:)` reprend le transport sans

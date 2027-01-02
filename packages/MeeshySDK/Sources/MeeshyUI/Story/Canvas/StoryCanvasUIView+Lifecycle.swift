@@ -64,6 +64,82 @@ extension StoryCanvasUIView {
         setNeedsLayout()
     }
 
+    // MARK: - Canvas birth
+
+    /// La moitié de l'`init` qui suit `super.init` : arbre de calques, gestes,
+    /// observateurs, préemption et démarrage éventuel de la lecture.
+    func startCanvasSession(startsPaused: Bool) {
+        installLayerTree()
+        setupGesturesAll()
+        observeAppLifecycle()
+        observeMuteNotifications()
+        observeStoryPlayerNotifications()
+        wireBackgroundPlayerAttach()
+        // Single-owner audio registry: registering the reader mixer lets a
+        // second reader surface (viewer + composer preview mounted together)
+        // stop this engine before starting its own (RC4.6).
+        PlaybackCoordinator.shared.registerExternal(audioMixer)
+        // Canvas-wide preemption : si on entre en `.play`, on coupe TOUS les
+        // canvases déjà en `.play` (bg AVPlayer + FG AVPlayer + audio mixer).
+        // Doit arriver AVANT `backgroundLayer.isPlaybackActive = true` plus
+        // bas, sinon le bg AVPlayer de self démarre AVANT que les autres
+        // canvases soient coupés → leur audio bleed pendant la fenêtre de
+        // teardown SwiftUI (~16-33 ms entre body re-render et
+        // removeFromSuperview du canvas évincé). Cas réel :
+        // « quand je reviens à une story arrière avec vidéo de fond puis
+        // repars à la story suivante, j'ai les deux médias qui jouent en
+        // même temps ».
+        //
+        // **Un canvas né EN PAUSE ne réclame rien** : la page voisine
+        // du lecteur de réels naît en `.play` puis en pause, et coupait le
+        // mixer du réel affiché sans jamais jouer. Il réclame en REPRENANT.
+        let claimsPlaybackAtBirth = mode == .play && !startsPaused
+        if claimsPlaybackAtBirth {
+            registerAsActiveAndPreemptOthers()
+        }
+        observeAudioSessionEvents()
+        // Calcul initial de la couche active à partir du contenu initial.
+        // `slide.didSet` ne se déclenche pas dans l'init donc on appelle
+        // explicitement (silencieux : pas de callback car la valeur n'a pas
+        // « changé » depuis sa valeur par défaut `.canvas`).
+        updateManipulationLayer()
+        // Alignement initial du gate de lecture du background vidéo sur le
+        // mode du canvas. Sans cette ligne, un canvas créé directement en
+        // `.play` (cas du viewer via `StoryReaderRepresentable`) n'active
+        // jamais `isPlaybackActive` (pas de transition de mode) et la vidéo
+        // de fond reste figée même quand l'utilisateur la regarde. Pour
+        // les canvas en `.edit` (prefetcher, composer preview), on reste
+        // sur `false` — la vidéo est attachée silencieuse, prête à jouer
+        // dès la promotion au mode `.play`.
+        backgroundLayer.isPlaybackActive = (mode == .play)
+        // Démarre le `CADisplayLink` quand le canvas est créé directement
+        // en `.play` (StoryReaderRepresentable.makeUIView). Sans ça, le
+        // displayLink n'est créé que via `setMode(.play)` — qui n'est
+        // appelé QU'AU SLIDE-CHANGE (identityChanged). Pour la première
+        // story ouverte (canvas frais en .play, pas de transition), le
+        // displayLink resterait inexistant → `displayLinkTick` jamais appelé
+        // → `currentTime` n'avancerait pas → `onPlaybackTime` jamais émis
+        // → progress bar du viewer gelée à 0 % même quand la vidéo BG
+        // jouerait en boucle (video bg piloté par `isPlaybackActive`,
+        // indépendant du displayLink) : « la vidéo joue en boucle mais la
+        // progress bar n'avance pas ».
+        if mode == .play {
+            // ALL-STOP préventif des autres mixers externes AVANT que le
+            // displayLink + setReaderContext de ce canvas démarrent leur
+            // audio. Empêche l'audio du slide précédent de jouer pendant
+            // la fenêtre `oldCanvas.deinit` → deferred Task → unregister
+            // (qui peut prendre plusieurs runloop ticks) — « des audios de slide précédent
+            // jouent dans les autres slide ». Le `willStartPlaying(external:)`
+            // itère tous les externals enregistrés et les stop sauf
+            // celui passé en argument.
+            if claimsPlaybackAtBirth {
+                PlaybackCoordinator.shared.willStartPlaying(external: audioMixer)
+            }
+            startPlayback()
+            if startsPaused { setStoryPlaybackPaused(true) }
+        }
+    }
+
     // MARK: - App lifecycle (UIScene-aware)
 
     func observeAppLifecycle() {

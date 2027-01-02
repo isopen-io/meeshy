@@ -94,14 +94,7 @@ public final class StoryCanvasUIView: UIView {
     public var playsAudioInEditMode: Bool = false {
         didSet {
             guard oldValue != playsAudioInEditMode else { return }
-            if playsAudioInEditMode {
-                claimEditAudio()
-                lastAudioConfigRevision = nil
-                reconfigureAudioForPlayback()
-            } else {
-                audioMixer.stop()
-                releaseEditAudio()
-            }
+            editAudioOptInDidChange()
         }
     }
 
@@ -116,13 +109,7 @@ public final class StoryCanvasUIView: UIView {
     public var playsStickerMotionInEditMode: Bool = false {
         didSet {
             guard oldValue != playsStickerMotionInEditMode else { return }
-            guard !playsStickerMotionInEditMode else { return }
-            // Rendre la pose plutôt que reconstruire : `rebuildLayers()`
-            // recyclerait des couches du cache, qui porteraient encore la
-            // dernière pose. On DÉFAIT ce qu'on a posé, c'est la seule forme
-            // qui ne dépende pas de ce que le cache a gardé.
-            restStickerMotion(animatedStickers)
-            stickerMotionClock = StoryStickerMotionClock()
+            stickerMotionOptInDidChange()
         }
     }
 
@@ -370,38 +357,9 @@ public final class StoryCanvasUIView: UIView {
         }
     }
 
-    /// KVO token watching `backgroundLayer.contentLayer.contents` while an
-    /// image background is loading. Held until the real bytes land or the
-    /// background is replaced. `NSKeyValueObservation` invalidates on deinit
-    /// so there is no manual `invalidate()` requirement on dealloc.
-    var imageContentsObserver: NSKeyValueObservation?
-
-    /// KVO token watching `avPlayer.currentItem.status` while a video
-    /// background is preparing. Released when the player reaches
-    /// `.readyToPlay` or the background is replaced.
-    var videoStatusObserver: NSKeyValueObservation?
-
-    /// KVO token watching the background `AVPlayerLayer.isReadyForDisplay`
-    /// (première frame réellement décodée ET composée à l'écran). C'est CE
-    /// signal — pas la simple présence disque du fichier — qui gate la progress
-    /// bar, pour qu'elle n'avance jamais sur le flou ThumbHash pendant le
-    /// spinup du decoder. Libéré dans `teardownReadinessObservers`.
-    var videoFirstFrameObserver: NSKeyValueObservation?
-
-    /// Tâche de sondage utilisée pour la branche cache-miss de
-    /// `scheduleContentReadyEvaluation(.video)` : quand `backgroundLayer
-    /// .configure` lance une `Task` async pour télécharger l'URL distante,
-    /// `avPlayer` n'existe pas encore au moment de l'évaluation et il faut
-    /// attendre son apparition pour brancher l'observer status. Annulée à
-    /// chaque changement de slide et dans `teardownReadinessObservers`.
-    var pendingVideoReadinessTask: Task<Void, Never>?
-
-    /// `CGImage` captured the moment the ThumbHash placeholder was assigned
-    /// to `backgroundLayer.contentLayer.contents`. Used to distinguish
-    /// "still showing the placeholder" from "real bitmap landed" — the
-    /// `imageContentsObserver` only fires `onContentReady` once `contents`
-    /// transitions to a `CGImage` that is not this reference.
-    weak var thumbHashPlaceholderRef: AnyObject?
+    /// Les observateurs KVO, tâches et repères qui attendent les médias de la
+    /// slide — voir `StoryCanvasReadinessProbes`.
+    let readinessProbes = StoryCanvasReadinessProbes()
 
     // MARK: - Gestures
 
@@ -561,28 +519,6 @@ public final class StoryCanvasUIView: UIView {
     /// que pour les pistes qui ont effectivement changé d'état.
     nonisolated(unsafe) var muteRegistryCancellable: AnyCancellable?
     var lastAppliedMutedSet: Set<String> = []
-
-    /// KVO tokens watching foreground video readiness so `onContentReady`
-    /// does not fire while a foreground clip is still a black rectangle (T6).
-    var foregroundVideoStatusObservers: [NSKeyValueObservation] = []
-
-    /// Failsafe timeout for the foreground-video readiness gate. The background
-    /// already owns a 2 s failsafe (`pendingVideoReadinessTask`) so a stuck
-    /// background can never freeze the slide — the foreground gate needs one
-    /// too: a foreground clip whose `AVPlayerItem.status` hangs on
-    /// `.unknown` (slow / stalled network, never reaching `.readyToPlay` NOR
-    /// `.failed`) would hold `contentReadyFired` false forever → the looping
-    /// background video would never be activated and the playhead would stay
-    /// frozen. Armed once by `observePendingForegroundVideos`,
-    /// cancelled in `teardownReadinessObservers`.
-    var foregroundVideoReadinessFailsafe: Task<Void, Never>?
-
-    /// Set by `foregroundVideoReadinessFailsafe` when the foreground gate has
-    /// waited past its window. Lets `fireContentReadyIfNeeded()` proceed even
-    /// though a foreground clip is still `.unknown` — the clip remains a
-    /// timeline component that appears once its bytes land. Reset on every
-    /// `scheduleContentReadyEvaluation` (new slide / rebuild).
-    var foregroundReadinessTimedOut: Bool = false
 
     // MARK: - Display link
 
@@ -748,75 +684,7 @@ public final class StoryCanvasUIView: UIView {
         // le son une fois — exactement ce que cette révision doit éviter.
         self.slideStructureFingerprint = Self.structureFingerprint(of: slide)
         super.init(frame: .zero)
-        installLayerTree()
-        setupGesturesAll()
-        observeAppLifecycle()
-        observeMuteNotifications()
-        observeStoryPlayerNotifications()
-        wireBackgroundPlayerAttach()
-        // Single-owner audio registry: registering the reader mixer lets a
-        // second reader surface (viewer + composer preview mounted together)
-        // stop this engine before starting its own (RC4.6).
-        PlaybackCoordinator.shared.registerExternal(audioMixer)
-        // Canvas-wide preemption : si on entre en `.play`, on coupe TOUS les
-        // canvases déjà en `.play` (bg AVPlayer + FG AVPlayer + audio mixer).
-        // Doit arriver AVANT `backgroundLayer.isPlaybackActive = true` plus
-        // bas, sinon le bg AVPlayer de self démarre AVANT que les autres
-        // canvases soient coupés → leur audio bleed pendant la fenêtre de
-        // teardown SwiftUI (~16-33 ms entre body re-render et
-        // removeFromSuperview du canvas évincé). Cas réel :
-        // « quand je reviens à une story arrière avec vidéo de fond puis
-        // repars à la story suivante, j'ai les deux médias qui jouent en
-        // même temps ».
-        //
-        // **Un canvas né EN PAUSE ne réclame rien** : la page voisine
-        // du lecteur de réels naît en `.play` puis en pause, et coupait le
-        // mixer du réel affiché sans jamais jouer. Il réclame en REPRENANT.
-        let claimsPlaybackAtBirth = mode == .play && !startsPaused
-        if claimsPlaybackAtBirth {
-            registerAsActiveAndPreemptOthers()
-        }
-        observeAudioSessionEvents()
-        // Calcul initial de la couche active à partir du contenu initial.
-        // `slide.didSet` ne se déclenche pas dans l'init donc on appelle
-        // explicitement (silencieux : pas de callback car la valeur n'a pas
-        // « changé » depuis sa valeur par défaut `.canvas`).
-        updateManipulationLayer()
-        // Alignement initial du gate de lecture du background vidéo sur le
-        // mode du canvas. Sans cette ligne, un canvas créé directement en
-        // `.play` (cas du viewer via `StoryReaderRepresentable`) n'active
-        // jamais `isPlaybackActive` (pas de transition de mode) et la vidéo
-        // de fond reste figée même quand l'utilisateur la regarde. Pour
-        // les canvas en `.edit` (prefetcher, composer preview), on reste
-        // sur `false` — la vidéo est attachée silencieuse, prête à jouer
-        // dès la promotion au mode `.play`.
-        backgroundLayer.isPlaybackActive = (mode == .play)
-        // Démarre le `CADisplayLink` quand le canvas est créé directement
-        // en `.play` (StoryReaderRepresentable.makeUIView). Sans ça, le
-        // displayLink n'est créé que via `setMode(.play)` — qui n'est
-        // appelé QU'AU SLIDE-CHANGE (identityChanged). Pour la première
-        // story ouverte (canvas frais en .play, pas de transition), le
-        // displayLink resterait inexistant → `displayLinkTick` jamais appelé
-        // → `currentTime` n'avancerait pas → `onPlaybackTime` jamais émis
-        // → progress bar du viewer gelée à 0 % même quand la vidéo BG
-        // jouerait en boucle (video bg piloté par `isPlaybackActive`,
-        // indépendant du displayLink) : « la vidéo joue en boucle mais la
-        // progress bar n'avance pas ».
-        if mode == .play {
-            // ALL-STOP préventif des autres mixers externes AVANT que le
-            // displayLink + setReaderContext de ce canvas démarrent leur
-            // audio. Empêche l'audio du slide précédent de jouer pendant
-            // la fenêtre `oldCanvas.deinit` → deferred Task → unregister
-            // (qui peut prendre plusieurs runloop ticks) — « des audios de slide précédent
-            // jouent dans les autres slide ». Le `willStartPlaying(external:)`
-            // itère tous les externals enregistrés et les stop sauf
-            // celui passé en argument.
-            if claimsPlaybackAtBirth {
-                PlaybackCoordinator.shared.willStartPlaying(external: audioMixer)
-            }
-            startPlayback()
-            if startsPaused { setStoryPlaybackPaused(true) }
-        }
+        startCanvasSession(startsPaused: startsPaused)
     }
 
     nonisolated deinit {
@@ -865,21 +733,8 @@ public final class StoryCanvasUIView: UIView {
     /// pour rester EN PHASE avec la progress bar du viewer.
     internal(set) public var isPlaybackStalled: Bool = false
 
-    /// Dernière valeur émise via `onPlaybackProgressing` — emit-on-change only.
-    /// Démarre à `true` : une slide commence « progressante » (non gatée).
-    var lastProgressingEmitted: Bool = true
-
-    /// Timestamp `CADisplayLink` du début du dernier épisode CONTINU de
-    /// non-lecture. `nil` tant que la lecture est saine. Alimente le watchdog.
-    var playbackStallSince: CFTimeInterval?
-
-    /// C-DIR3 — début de l'épisode continu où le player primaire est `.paused`
-    /// alors que toutes les portes disent « joue ». Alimente le self-heal
-    /// (`StoryPlaybackHealth.shouldKickPlayback`). `nil` hors épisode.
-    var playbackPausedProbeSince: CFTimeInterval?
-    /// Kicks de self-heal déjà délivrés pour la session de lecture courante
-    /// (reset par `resetPlaybackHealthState`). Borné par `maxPlaybackKicks`.
-    var playbackSelfHealKicks: Int = 0
+    /// Ce que la sonde de santé retient d'un tick à l'autre.
+    var healthMemory = StoryCanvasPlaybackHealthMemory()
 
     /// `true` quand la slide courante porte au moins un clip audio résolu
     /// (foreground ou background). Posé de façon SYNCHRONE par
@@ -910,23 +765,10 @@ public final class StoryCanvasUIView: UIView {
     /// on n'atténue jamais sur une hypothèse.
     var videoHasAudioTrack: [String: Bool] = [:]
 
-    // MARK: - ProMotion edit-mode link
+    // MARK: - Edit clock
 
-    var lastEditBackdropTimestamp: CFTimeInterval = 0
-
-    // MARK: - Edit clock idle throttle
-
-    /// Timestamp (`CACurrentMediaTime()` domain — same as `CADisplayLink
-    /// .timestamp`) of the last detected user interaction on this canvas:
-    /// a gesture beginning (`gestureRecognizerShouldBegin`), an inline text
-    /// keystroke (`textViewDidChange`), a timeline-preview scrub/play
-    /// (`setTimelinePreview`/`setTimelinePreviewPlaying`), or a genuine
-    /// model mutation reaching `slide.didSet` while editing. Re-seeded to
-    /// "now" whenever `editDisplayLink` is (re)armed
-    /// (`startEditDisplayLinkIfNeeded`) so a freshly opened/reattached
-    /// composer always gets a full grace window before it can idle down.
-    /// Feeds `EditClockThrottle.regime(...)` from `driveEditClock(now:)`.
-    var lastEditInteractionAt: CFTimeInterval = 0
+    /// Les deux horodatages de l'horloge d'édition.
+    var editClockMemory = StoryCanvasEditClockMemory()
 
     /// `true` while `editDisplayLink` is idled down (paused) and the
     /// edit-mode preview loop (background/foreground video, foreground/

@@ -37,7 +37,7 @@ extension StoryCanvasUIView {
     func scheduleContentReadyEvaluation(for kind: StoryBackgroundLayer.Kind) {
         contentReadyFired = false
         backgroundContentReady = false
-        foregroundReadinessTimedOut = false
+        readinessProbes.foregroundReadinessTimedOut = false
         teardownReadinessObservers()
 
         // Explicit `_` placeholders on the comma-combined cases — Swift 6.2
@@ -71,12 +71,12 @@ extension StoryCanvasUIView {
                 }
                 break
             }
-            thumbHashPlaceholderRef = backgroundLayer.contentLayer?.contents.map { $0 as AnyObject }
+            readinessProbes.thumbHashPlaceholderRef = backgroundLayer.contentLayer?.contents.map { $0 as AnyObject }
             // If the real bytes already landed synchronously (warm L1 cache),
             // we still want to honor the contract: fire on the next runloop
             // tick when no observable transition is pending.
             if let layer = backgroundLayer.contentLayer {
-                imageContentsObserver = layer.observe(\.contents, options: [.new]) { [weak self] _, change in
+                readinessProbes.imageContentsObserver = layer.observe(\.contents, options: [.new]) { [weak self] _, change in
                     // Convert the new contents to a Sendable `ObjectIdentifier`
                     // inside the KVO callback. AnyObject is non-Sendable so we
                     // cannot ship it across the actor hop, but ObjectIdentifier
@@ -92,7 +92,7 @@ extension StoryCanvasUIView {
                         // ThumbHash placeholder reference. A nil placeholder
                         // (no thumbHash on the slide) makes the first non-nil
                         // assignment the trigger.
-                        let placeholderID = self.thumbHashPlaceholderRef.map { ObjectIdentifier($0) }
+                        let placeholderID = self.readinessProbes.thumbHashPlaceholderRef.map { ObjectIdentifier($0) }
                         if let placeholderID, snapshotID == placeholderID { return }
                         self.backgroundDidBecomeReady()
                     }
@@ -103,8 +103,8 @@ extension StoryCanvasUIView {
                 // `backgroundDidBecomeReady` après 2s pour ne pas geler la
                 // progress bar indéfiniment (bug user-reporté 2026-05-27
                 // « progress bar ne progresse même plus du tout »).
-                pendingVideoReadinessTask?.cancel()
-                pendingVideoReadinessTask = Task { @MainActor [weak self] in
+                readinessProbes.pendingVideoReadinessTask?.cancel()
+                readinessProbes.pendingVideoReadinessTask = Task { @MainActor [weak self] in
                     guard await cancellableSleep(for: StoryCanvasUIView.contentReadinessFailsafe) else { return }
                     guard let self else { return }
                     guard !self.contentReadyFired else { return }
@@ -168,15 +168,15 @@ extension StoryCanvasUIView {
             // KVO `.status` (métadonnées prêtes), ancien comportement.
             // `item` peut être nil (AVQueuePlayer dont le looper n'a pas
             // encore enqueué) — le failsafe 2 s ci-dessous couvre ce cas.
-            videoStatusObserver = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
+            readinessProbes.videoStatusObserver = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
                 guard observed.status == .readyToPlay else { return }
                 Task { @MainActor in
                     self?.backgroundDidBecomeReady()
                 }
             }
         }
-        pendingVideoReadinessTask?.cancel()
-        pendingVideoReadinessTask = Task { @MainActor [weak self] in
+        readinessProbes.pendingVideoReadinessTask?.cancel()
+        readinessProbes.pendingVideoReadinessTask = Task { @MainActor [weak self] in
             guard await cancellableSleep(for: StoryCanvasUIView.contentReadinessFailsafe) else { return }
             guard let self else { return }
             guard !self.contentReadyFired else { return }
@@ -204,7 +204,7 @@ extension StoryCanvasUIView {
         // contre une transition false→true survenue entre le pré-check ci-dessus
         // et l'attache du KVO. Le `guard` interne rend l'appel synchrone no-op
         // tant que la frame n'est pas prête.
-        videoFirstFrameObserver = playerLayer.observe(\.isReadyForDisplay, options: [.new, .initial]) { [weak self] layer, _ in
+        readinessProbes.videoFirstFrameObserver = playerLayer.observe(\.isReadyForDisplay, options: [.new, .initial]) { [weak self] layer, _ in
             guard layer.isReadyForDisplay else { return }
             Task { @MainActor in
                 self?.backgroundDidBecomeReady()
@@ -248,7 +248,7 @@ extension StoryCanvasUIView {
         // `foregroundReadinessTimedOut` failsafe covers the remaining
         // colour/gradient-background case so it can never hang forever either.
         if !backgroundLayer.kind.isVisualMedia {
-            guard foregroundVideosReady() || foregroundReadinessTimedOut else {
+            guard foregroundVideosReady() || readinessProbes.foregroundReadinessTimedOut else {
                 storyMediaLog.debug("contentReady held: foreground video(s) not ready")
                 observePendingForegroundVideos()
                 return
@@ -370,8 +370,8 @@ extension StoryCanvasUIView {
     }
 
     func observePendingForegroundVideos() {
-        foregroundVideoStatusObservers.forEach { $0.invalidate() }
-        foregroundVideoStatusObservers = []
+        readinessProbes.foregroundVideoStatusObservers.forEach { $0.invalidate() }
+        readinessProbes.foregroundVideoStatusObservers = []
         for item in foregroundVideoItems() where item.status == .unknown {
             let token = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
                 guard observed.status != .unknown else { return }
@@ -380,36 +380,24 @@ extension StoryCanvasUIView {
                     self?.fireContentReadyIfNeeded()
                 }
             }
-            foregroundVideoStatusObservers.append(token)
+            readinessProbes.foregroundVideoStatusObservers.append(token)
         }
         // Arm the failsafe ONCE — a foreground clip stuck on `.unknown` (its
         // KVO never fires `.readyToPlay` nor `.failed`) would otherwise hold
         // `contentReadyFired` false forever. Mirrors the background's 2 s
         // `pendingVideoReadinessTask`. Guarded on `== nil` so the repeated
         // gate re-entries during loading don't restart the timer.
-        guard foregroundVideoReadinessFailsafe == nil else { return }
-        foregroundVideoReadinessFailsafe = Task { @MainActor [weak self] in
+        guard readinessProbes.foregroundVideoReadinessFailsafe == nil else { return }
+        readinessProbes.foregroundVideoReadinessFailsafe = Task { @MainActor [weak self] in
             guard await cancellableSleep(for: StoryCanvasUIView.contentReadinessFailsafe) else { return }
             guard let self, !self.contentReadyFired else { return }
-            self.foregroundReadinessTimedOut = true
+            self.readinessProbes.foregroundReadinessTimedOut = true
             self.fireContentReadyIfNeeded()
         }
     }
 
     func teardownReadinessObservers() {
-        imageContentsObserver?.invalidate()
-        imageContentsObserver = nil
-        videoStatusObserver?.invalidate()
-        videoStatusObserver = nil
-        videoFirstFrameObserver?.invalidate()
-        videoFirstFrameObserver = nil
-        pendingVideoReadinessTask?.cancel()
-        pendingVideoReadinessTask = nil
-        thumbHashPlaceholderRef = nil
-        foregroundVideoStatusObservers.forEach { $0.invalidate() }
-        foregroundVideoStatusObservers = []
-        foregroundVideoReadinessFailsafe?.cancel()
-        foregroundVideoReadinessFailsafe = nil
+        readinessProbes.tearDown()
     }
 
     /// Test-only seam : forces the readiness signal as if the background
