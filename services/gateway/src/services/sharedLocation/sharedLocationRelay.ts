@@ -736,6 +736,9 @@ export async function refreshSharedLocationBetween(
   }
 }
 
+/** Le rejeu d'un compte entier (#17164) vit dans `sharedLocationAround`, sous le budget de taille ; il se réexporte ici, où la loi par paire vit. */
+export { captureSharedLocationAround, refreshSharedLocationAround } from './sharedLocationAround';
+
 /** Ce que le réglage du fantôme global vient de faire (#19203) : `writeLocationGhost` le rend. */
 export type LocationGhostChange = 'entered' | 'left' | 'unchanged';
 
