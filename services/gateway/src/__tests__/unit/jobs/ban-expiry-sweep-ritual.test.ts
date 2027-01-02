@@ -16,6 +16,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import { BanExpirySweepJob } from '../../../jobs/ban-expiry-sweep';
 import { BanService, SYSTEM_ACTOR_ID } from '../../../services/admin/ban.service';
 import { UserManagementService } from '../../../services/admin/user-management.service';
+import type { CreateAuditLogParams } from '../../../services/admin/user-audit.service';
 import { UserAuditAction } from '@meeshy/shared/types';
 import { ritualSharesStore, SHARES_OFF, SHARES_ON } from '../../helpers/ritual-shares-store';
 import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
@@ -90,7 +91,7 @@ function setup() {
       deleteMany: jest.fn(async () => ({ count: 0 })),
     },
   };
-  const auditLog = jest.fn(async () => ({}));
+  const auditLog = jest.fn(async (_params: CreateAuditLogParams) => undefined);
   const job = new BanExpirySweepJob(
     new BanService(prisma as never, new UserManagementService(prisma as never)),
     { createAuditLog: auditLog } as never,
