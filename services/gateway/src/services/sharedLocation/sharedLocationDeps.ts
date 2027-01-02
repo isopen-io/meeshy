@@ -25,12 +25,11 @@ import { exportSharedLocationEnds, type SharedLocationEnd } from './sharedLocati
 import { lazySharedLocationCache as lazyCache } from './sharedLocationLazyCache';
 import { refreshBatteryForReaders } from '../battery/batteryDeps';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { prepareSharedLocationAround } from './sharedLocationAround';
 import { forgetSharedLocationBetween, forgetSharedLocationFor, type SharedLocationForgetDeps } from './sharedLocationForget';
 import {
   captureSharedLocationAccess,
-  captureSharedLocationAround,
   endSharedLocationOfAccount,
-  refreshSharedLocationAround,
   refreshSharedLocationBetween,
   type SharedLocationIo,
   type SharedLocationPairAccess,
@@ -158,28 +157,11 @@ export async function refreshSharedLocationAfter(
 }
 
 /**
- * Un rôle ou une date de naissance réécrite par l'administration change ce que la
- * loi ouvre entre le compte et ses paires (#17164) : capture l'accès AVANT
- * l'écriture, et la fonction rendue rejoue chaque paire APRÈS. Ne lève jamais :
- * une capture en panne rend une fin vide, un rejeu en panne est rapporté — le
- * geste d'administration ne doit jamais échouer pour la position.
+ * Un rôle ou une date de naissance réécrite par l'administration change ce que la loi ouvre
+ * entre le compte et ses paires (#17164) : voir {@link prepareSharedLocationAround}. Ne lève jamais.
  */
-export async function prepareSharedLocationRefresh(params: RefreshParams, userId: string): Promise<() => Promise<void>> {
-  let before: SharedLocationPairAccess;
-  try {
-    before = await captureSharedLocationAround(sharedLocationRelayDepsOf(params), userId);
-  } catch (error) {
-    params.report(error);
-    return async () => undefined;
-  }
-  return async () => {
-    try {
-      await refreshSharedLocationAround(sharedLocationRelayDepsOf(params), userId, before);
-    } catch (error) {
-      params.report(error);
-    }
-  };
-}
+export const prepareSharedLocationRefresh = (params: RefreshParams, userId: string): Promise<() => Promise<void>> =>
+  prepareSharedLocationAround(sharedLocationRelayDepsOf(params), { userId, report: params.report });
 
 /**
  * Un compte désactivé, supprimé ou purgé ne partage plus (#16987) : son partage s'arrête

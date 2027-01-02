@@ -391,8 +391,8 @@ export class UserManagementService {
     ).catch(rethrowIdentifierTaken);
 
     if (data.birthDate !== undefined) {
-      await this.finishSharedLocationRefreshBestEffort(userId, finishSharedLocation);
       await this.forgetTeamCirclesBestEffort(userId);
+      await this.finishSharedLocationRefreshBestEffort(userId, finishSharedLocation);
     }
 
     return user as unknown as FullUser;
@@ -492,9 +492,9 @@ export class UserManagementService {
       },
     });
 
-    await this.finishSharedLocationRefreshBestEffort(userId, finishSharedLocation);
     await this.forgetTeamCirclesBestEffort(userId);
     await this.revokeTeamSharesBestEffort(userId);
+    await this.finishSharedLocationRefreshBestEffort(userId, finishSharedLocation);
 
     return user as unknown as FullUser;
   }

@@ -9,14 +9,17 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, jest } from '@jest/globals';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import {
-  captureSharedLocationAround,
-  refreshSharedLocationAround,
   sharedLocationSnapshotFor,
   startSharedLocation,
 } from '../../../../services/sharedLocation/sharedLocationRelay';
+import {
+  captureSharedLocationAround,
+  prepareSharedLocationAround,
+  refreshSharedLocationAround,
+} from '../../../../services/sharedLocation/sharedLocationAround';
 import { monde, PARIS } from '../../../helpers/shared-location-relay-world';
 import { ADULT_BIRTH, MINOR_BIRTH } from '../../../helpers/messaging-circle-world';
 
@@ -233,5 +236,94 @@ describe('cas limites (#17164)', () => {
     await refreshSharedLocationAround(m.deps, LECTEUR, before);
 
     expect(m.emissions).toEqual([]);
+  });
+});
+
+describe('le geste d’administration passe d’abord (#17164)', () => {
+  const equipe = () => monde({ users: [{ id: LECTEUR, role: 'ADMIN' }, { id: EMETTEUR_A, role: 'ADMIN' }, { id: EMETTEUR_B, role: 'ADMIN' }, { id: AUTRE, role: 'ADMIN' }] });
+
+  it('sans aucun partage en cours, la capture ne relit l’accès d’aucune paire', async () => {
+    const m = equipe();
+    const avant = m.lectures.cache;
+
+    await captureSharedLocationAround(m.deps, LECTEUR);
+
+    expect(m.lectures.cache).toBe(avant);
+  });
+
+  it('la capture passe au rejeu : un lecteur qui garde son accès ne reçoit rien de plus', async () => {
+    const m = equipe();
+    await partager(m, EMETTEUR_A, LECTEUR);
+    const report = jest.fn();
+
+    const finish = await prepareSharedLocationAround(m.deps, { userId: LECTEUR, report });
+    m.emissions.length = 0;
+    await m.ecrireCompte(LECTEUR, { role: 'MODERATOR' });
+    await finish();
+
+    expect(m.emissions).toEqual([]);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('une capture en panne se rapporte, et la fin part quand même après l’écriture', async () => {
+    const m = equipe();
+    await partager(m, EMETTEUR_A, LECTEUR);
+    m.emissions.length = 0;
+    const report = jest.fn();
+    let enPanne = true;
+    const deps = {
+      ...m.deps,
+      cache: new Proxy(m.deps.cache, {
+        get: (target, prop) => (prop === 'mget' && enPanne ? async () => { throw new Error('redis down'); } : Reflect.get(target, prop)),
+      }),
+    };
+
+    const finish = await prepareSharedLocationAround(deps, { userId: LECTEUR, report });
+    enPanne = false;
+    await m.ecrireCompte(LECTEUR, { role: 'USER' });
+    await finish();
+
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(eventsTo(m, LECTEUR)).toEqual([SERVER_EVENTS.SHARED_LOCATION_ENDED]);
+  });
+
+  it('un magasin figé ne retient pas l’écriture au-delà du délai, et la fin part après', async () => {
+    const m = equipe();
+    await partager(m, EMETTEUR_A, LECTEUR);
+    m.emissions.length = 0;
+    const report = jest.fn();
+    let fige = true;
+    const deps = {
+      ...m.deps,
+      cache: new Proxy(m.deps.cache, {
+        get: (target, prop) => (prop === 'mget' && fige ? () => new Promise(() => undefined) : Reflect.get(target, prop)),
+      }),
+    };
+
+    const finish = await prepareSharedLocationAround(deps, { userId: LECTEUR, report, budgetMs: 10 });
+    fige = false;
+    await m.ecrireCompte(LECTEUR, { role: 'USER' });
+    await finish();
+
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(eventsTo(m, LECTEUR)).toEqual([SERVER_EVENTS.SHARED_LOCATION_ENDED]);
+  });
+
+  it('deux collègues rétrogradés ensemble ne se manquent pas', async () => {
+    const m = equipe();
+    await partager(m, EMETTEUR_A, LECTEUR);
+    m.emissions.length = 0;
+    const report = jest.fn();
+
+    const fins = [
+      await prepareSharedLocationAround(m.deps, { userId: LECTEUR, report }),
+      await prepareSharedLocationAround(m.deps, { userId: EMETTEUR_A, report }),
+    ];
+    await m.ecrireCompte(LECTEUR, { role: 'USER' });
+    await m.ecrireCompte(EMETTEUR_A, { role: 'USER' });
+    for (const finish of fins) await finish();
+
+    expect(eventsTo(m, LECTEUR)).toEqual([SERVER_EVENTS.SHARED_LOCATION_ENDED]);
+    expect(report).not.toHaveBeenCalled();
   });
 });

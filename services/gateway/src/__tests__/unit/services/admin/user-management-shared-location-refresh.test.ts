@@ -53,6 +53,20 @@ describe('UserManagementService — la position partagée suit un rôle ou une d
     expect(order).toEqual(['prepared:user-id', 'written', 'finished:user-id']);
   });
 
+  it('la position passe en dernier : elle ne retarde ni les cercles ni les partages d’équipe', async () => {
+    const order: string[] = [];
+    const svc = new UserManagementService(makePrisma({ update: jest.fn(async () => makeUser({})) }), {
+      prepareSharedLocationRefresh: prepareRecording(order),
+      forgetTeamCircles: async () => void order.push('circles'),
+      revokeTeamShares: async () => void order.push('shares'),
+    });
+
+    await svc.updateRole('user-id', { role: 'USER' } as never);
+    await svc.updateUser('user-id', { birthDate: new Date('2012-01-01T00:00:00Z') } as never);
+
+    expect(order).toEqual(['prepared:user-id', 'circles', 'shares', 'finished:user-id', 'prepared:user-id', 'circles', 'finished:user-id']);
+  });
+
   it('updateUser sans birthDate ne prépare rien', async () => {
     const prepare = jest.fn(async () => async () => undefined);
 
