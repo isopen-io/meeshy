@@ -28,7 +28,7 @@ extension StoryCanvasUIView {
         // composer, or reattaching after a cover/sheet dismiss — so a screen
         // that just appeared never idles down before the user gets a chance
         // to touch it (issue #3906).
-        lastEditInteractionAt = CACurrentMediaTime()
+        editClockMemory.lastInteractionAt = CACurrentMediaTime()
         isEditClockThrottled = false
     }
 
@@ -54,7 +54,7 @@ extension StoryCanvasUIView {
     /// `noteEditInteraction()`, called from every interaction entry point.
     func driveEditClock(now: CFTimeInterval) {
         let regime = EditClockThrottle.regime(now: now,
-                                              lastInteractionAt: lastEditInteractionAt,
+                                              lastInteractionAt: editClockMemory.lastInteractionAt,
                                               isMediaActivelyPlaying: isEditMediaActivelyPlaying)
         guard regime == .full else {
             idleDownEditClock()
@@ -90,7 +90,7 @@ extension StoryCanvasUIView {
     /// rate and resumes the suspended preview loop — an interaction must
     /// never wait out any part of the idle delay to feel responsive again.
     func noteEditInteraction() {
-        lastEditInteractionAt = CACurrentMediaTime()
+        editClockMemory.lastInteractionAt = CACurrentMediaTime()
         // Un son que quelqu'un d'autre a coupé (une écoute dans une feuille,
         // un lecteur voisin) reprend à la phase de la scène dès qu'on y
         // revient — seul le propriétaire du son le peut (#10362).
@@ -173,8 +173,8 @@ extension StoryCanvasUIView {
     /// `currentTime`, languages) so the crop geometry can't drift.
     func refreshEditGlassBackdropIfNeeded(now: CFTimeInterval) {
         guard mode == .edit, case .video = backgroundLayer.kind else { return }
-        guard StoryEditBackdropThrottle.shouldEmit(now: now, last: lastEditBackdropTimestamp) else { return }
-        lastEditBackdropTimestamp = now
+        guard StoryEditBackdropThrottle.shouldEmit(now: now, last: editClockMemory.lastBackdropTimestamp) else { return }
+        editClockMemory.lastBackdropTimestamp = now
         backdropCapture.invalidate()
         _ = backdropCapture.captureCanvasBackdrop(slide: slide,
                                                   geometry: geometry,

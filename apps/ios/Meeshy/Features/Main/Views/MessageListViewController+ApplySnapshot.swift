@@ -152,4 +152,19 @@ extension MessageListViewController {
             scrollToBottom(animated: false)
         }
     }
+
+    func flushDeferredReconfigureAtSettle() {
+        if hasDeferredGlobalReconfigure {
+            hasDeferredGlobalReconfigure = false
+            deferredTargetedReconfigureIds.removeAll()
+            let scope = deferredReconfigureScope
+            deferredReconfigureScope = .changedRecords
+            applySnapshot(reconfigure: scope)
+            return
+        }
+        guard !deferredTargetedReconfigureIds.isEmpty else { return }
+        let ids = deferredTargetedReconfigureIds
+        deferredTargetedReconfigureIds.removeAll()
+        reconfigureMessages(serverIds: ids)
+    }
 }

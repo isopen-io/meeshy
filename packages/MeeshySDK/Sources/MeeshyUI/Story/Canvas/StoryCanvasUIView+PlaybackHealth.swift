@@ -101,11 +101,11 @@ extension StoryCanvasUIView {
         let videoGated = status != nil && status != .playing
         let gatedForWatchdog = (videoGated || audioPending || mediaPending) && !isPlaybackPaused && !failed
         if !gatedForWatchdog {
-            playbackStallSince = nil
-        } else if playbackStallSince == nil {
-            playbackStallSince = now
+            healthMemory.stallSince = nil
+        } else if healthMemory.stallSince == nil {
+            healthMemory.stallSince = now
         }
-        let watchdogExpired = playbackStallSince.map { now - $0 >= Self.playbackStallWatchdogSeconds } ?? false
+        let watchdogExpired = healthMemory.stallSince.map { now - $0 >= Self.playbackStallWatchdogSeconds } ?? false
         let progressing = StoryPlaybackHealth.isProgressing(
             status: status,
             isUserPaused: isPlaybackPaused,
@@ -128,23 +128,23 @@ extension StoryCanvasUIView {
         // long-press/relâcher manuel. La sonde re-drive le chemin canonique
         // du resume, avec grâce et budget bornés (règle pure testée).
         if status == .paused, !isPlaybackPaused, !failed {
-            if playbackPausedProbeSince == nil { playbackPausedProbeSince = now }
+            if healthMemory.pausedProbeSince == nil { healthMemory.pausedProbeSince = now }
         } else {
-            playbackPausedProbeSince = nil
+            healthMemory.pausedProbeSince = nil
         }
         if StoryPlaybackHealth.shouldKickPlayback(
             status: status,
             isUserPaused: isPlaybackPaused,
             isFailed: failed,
-            pausedSinceSeconds: playbackPausedProbeSince.map { now - $0 } ?? 0,
-            kicksDelivered: playbackSelfHealKicks
+            pausedSinceSeconds: healthMemory.pausedProbeSince.map { now - $0 } ?? 0,
+            kicksDelivered: healthMemory.selfHealKicks
         ) {
-            playbackSelfHealKicks += 1
-            playbackPausedProbeSince = nil
+            healthMemory.selfHealKicks += 1
+            healthMemory.pausedProbeSince = nil
             kickPlayback()
         }
-        guard progressing != lastProgressingEmitted else { return }
-        lastProgressingEmitted = progressing
+        guard progressing != healthMemory.lastProgressingEmitted else { return }
+        healthMemory.lastProgressingEmitted = progressing
         onPlaybackProgressing?(progressing)
     }
 
@@ -193,7 +193,7 @@ extension StoryCanvasUIView {
     /// long-press/relâcher réparait à la main sur device. Loggé pour le
     /// diagnostic terrain (Console.app, catégorie story-media).
     func kickPlayback() {
-        storyMediaLog.info("playback self-heal kick #\(self.playbackSelfHealKicks, privacy: .public) — primary player stuck .paused while gates say play")
+        storyMediaLog.info("playback self-heal kick #\(self.healthMemory.selfHealKicks, privacy: .public) — primary player stuck .paused while gates say play")
         pushSlidePlayheadToLayers()
         backgroundLayer.isPlaybackActive = false
         backgroundLayer.isPlaybackActive = true
@@ -207,10 +207,7 @@ extension StoryCanvasUIView {
     /// du timer côté viewer réinitialisent symétriquement leur propre `isPlaybackStalled`.
     func resetPlaybackHealthState() {
         isPlaybackStalled = false
-        lastProgressingEmitted = true
-        playbackStallSince = nil
-        playbackPausedProbeSince = nil
-        playbackSelfHealKicks = 0
+        healthMemory = StoryCanvasPlaybackHealthMemory()
         // Une nouvelle session de lecture ne doit pas hériter d'une retenue R1
         // de la session précédente : son état restauré n'aurait plus de sens.
         videoGatesHeldForAudio = nil

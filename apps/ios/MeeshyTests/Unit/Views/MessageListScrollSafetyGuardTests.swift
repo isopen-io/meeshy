@@ -34,6 +34,7 @@ final class MessageListScrollSafetyGuardTests: XCTestCase {
             "Meeshy/Features/Main/Views/MessageListViewController.swift",
             "Meeshy/Features/Main/Views/MessageListViewController+UnreadSeparator.swift",
             "Meeshy/Features/Main/Views/MessageListViewController+ScrollNavigation.swift",
+            "Meeshy/Features/Main/Views/MessageListViewController+ScrollSettle.swift",
         ] {
             let code = AppSourceGuard.stripComments(try String(contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

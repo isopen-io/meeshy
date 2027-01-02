@@ -56,4 +56,36 @@ extension MessageListViewController {
             scheduleScrollSettleFallback()
         }
     }
+
+    /// Démarre une visée vérifiée vers `localId` (déjà résolu, présent dans le
+    /// snapshot à `indexPath`). Le flash n'est plus émis à l'AVEUGLE sur un
+    /// délai — il part à la POSE vérifiée, quand la cellule est réellement là.
+    func beginVerifiedScroll(toLocalId localId: String, at indexPath: IndexPath, strong: Bool) {
+        // L'index vient du SNAPSHOT (`dataSource.snapshot()`), qui peut être
+        // en avance sur ce que la collection view a déjà INGÉRÉ (apply en
+        // vol) : `scrollToItem` sur un index pas encore matérialisé lève une
+        // NSInternalInconsistencyException. Le trigger parent re-visera une
+        // fois la fenêtre posée — même contrat que la cible absente.
+        guard collectionView.numberOfSections > 0,
+              indexPath.item < collectionView.numberOfItems(inSection: 0) else { return }
+        beginIntentionalProgrammaticScroll()
+        scrollSettleTarget = ScrollToMessageSettleLaw.PendingTarget(localId: localId, strong: strong)
+        collectionView.scrollToItem(at: indexPath, at: .centeredVertically, animated: true)
+        scheduleScrollSettleFallback()
+    }
+
+    /// Filet du no-op : un `scrollToItem(animated: true)` DÉJÀ à l'offset
+    /// cible ne livre jamais `scrollViewDidEndScrollingAnimation`. Si l'offset
+    /// n'a pas bougé d'ici là (aucune animation n'a démarré), la vérification
+    /// se joue ici ; s'il a bougé, l'animation vit encore et son épilogue
+    /// (`scrollViewDidEndScrollingAnimation`) s'en charge.
+    func scheduleScrollSettleFallback() {
+        let capturedOffsetY = collectionView.contentOffset.y
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.scrollSettleTarget != nil else { return }
+            guard !self.collectionView.isDragging, !self.collectionView.isDecelerating else { return }
+            guard abs(self.collectionView.contentOffset.y - capturedOffsetY) < 0.5 else { return }
+            self.verifyScrollSettleTarget()
+        }
+    }
 }

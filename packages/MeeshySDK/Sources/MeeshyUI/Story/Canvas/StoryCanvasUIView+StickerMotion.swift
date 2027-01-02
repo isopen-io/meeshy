@@ -84,6 +84,16 @@ extension StoryCanvasUIView {
         stickerMotionClock.markPosed()
     }
 
+    func stickerMotionOptInDidChange() {
+        guard !playsStickerMotionInEditMode else { return }
+        // Rendre la pose plutôt que reconstruire : `rebuildLayers()`
+        // recyclerait des couches du cache, qui porteraient encore la
+        // dernière pose. On DÉFAIT ce qu'on a posé, c'est la seule forme
+        // qui ne dépende pas de ce que le cache a gardé.
+        restStickerMotion(animatedStickers)
+        stickerMotionClock = StoryStickerMotionClock()
+    }
+
     /// Rend aux décorations la pose que l'auteur a choisie — la pose
     /// d'identité, qui est par contrat celle de `pose(at: 0)`.
     func restStickerMotion(_ animees: [StorySticker]) {
