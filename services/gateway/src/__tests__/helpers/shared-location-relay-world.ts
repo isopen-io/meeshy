@@ -36,7 +36,7 @@ export const LIENS: readonly CircleLink[] = [
 export function monde(
   extra: {
     readonly links?: readonly CircleLink[];
-    readonly users?: readonly { readonly id: string; readonly role?: string }[];
+    readonly users?: readonly { readonly id: string; readonly role?: string; readonly birthDate?: Date }[];
     /** Les réglages par personne (`RelationFeatureSetting`), dont l'accord au palier du Sang (#25222). */
     readonly settings?: readonly Row[];
   } = {},

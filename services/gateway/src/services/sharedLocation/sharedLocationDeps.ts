@@ -28,14 +28,13 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { forgetSharedLocationBetween, forgetSharedLocationFor, type SharedLocationForgetDeps } from './sharedLocationForget';
 import {
   captureSharedLocationAccess,
-  captureSharedLocationAround,
   endSharedLocationOfAccount,
-  refreshSharedLocationAround,
   refreshSharedLocationBetween,
   type SharedLocationIo,
   type SharedLocationPairAccess,
   type SharedLocationRelayDeps,
 } from './sharedLocationRelay';
+import { captureSharedLocationAround, refreshSharedLocationAround } from './sharedLocationAround';
 
 const logger = enhancedLogger.child({ module: 'SharedLocationDeps' });
 

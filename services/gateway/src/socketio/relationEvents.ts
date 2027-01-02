@@ -24,7 +24,7 @@ import type { ServerEmitIO } from './serverEmit';
 export type RelationIo = ServerEmitIO;
 
 export type RelationFastify = {
-  readonly socketIOHandler?: { getManager?: () => { getIO?: () => RelationIo | undefined } | undefined } | null;
+  readonly socketIOHandler?: { getManager?: () => { getIO?: () => RelationIo | undefined } | null | undefined } | null;
 };
 
 export const relationIoOf = (fastify: RelationFastify): RelationIo | undefined =>
