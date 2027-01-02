@@ -10,7 +10,15 @@
  *   cette conversion, le web l'afficherait délavé.
  * - H.264 conforme ⇒ aucun rendu.
  *
- * Témoins sur ffmpeg et ffprobe RÉELS.
+ * Témoins sur ffmpeg et ffprobe RÉELS, portés par la porte unique
+ * `ffmpeg-capabilities` (#16718) : la base (`libx264`/`libx265`/`aac`,
+ * `setparams`/`scale`/`format`, `ffprobe`) pour les cas SDR et de refus, la
+ * base plus `zscale`+`tonemap` pour les cas HDR. La décision vient de
+ * `-filters`/`-encoders`, jamais du numéro de version : hors CI, une
+ * capacité manquante saute en le disant ; sous CI, elle rougit en nommant
+ * l’étape d’installation. Avant chaque appel HDR ou `hasFilter: false`, la
+ * source est d’abord sondée : un échec de transfert nomme la FIXTURE, pas
+ * la production.
  *
  * @jest-environment node
  */
@@ -33,6 +41,7 @@ import { resolveFileRouteVerdict, type FileRouteVerdictPrisma } from '../fileRou
 import { signReaderAttachmentUrls } from '../signedAttachmentUrls';
 import { readSigningKeys, readerFileUrlSigner } from '../readerFileSignature';
 import { copiedAttachmentFields } from '../../messaging/copiedAttachmentFields';
+import { describeWithFfmpegCapabilities, FFMPEG_BASE_REQUIREMENT, FFMPEG_HDR_REQUIREMENT } from '../../../__tests__/helpers/ffmpeg-capabilities';
 
 const dirs: string[] = [];
 const ORIGINAL_FLAG = process.env.VIDEO_COMPAT_RENDITION;
@@ -120,9 +129,17 @@ describe('planCompatibilityRendition (#11261)', () => {
   });
 });
 
-describe('produceCompatibilityRendition — ffmpeg réel (#11261)', () => {
+describeWithFfmpegCapabilities('produceCompatibilityRendition — ffmpeg réel, HDR (#11261)', FFMPEG_HDR_REQUIREMENT, () => {
   it.each(['hlg', 'pq'] as const)('une vidéo HEVC HDR (%s) rend un H.264 SDR BT.709 8 bits, l’original intact', async (colour) => {
     const { base, relPath } = await video({ codec: 'hevc', colour });
+    // La fixture doit d’abord prouver qu’elle EST HDR : sinon un rendu SDR
+    // passerait sans mappage tonal et l’échec nommerait la production.
+    expect(probe(path.join(base, relPath))).toMatchObject({
+      codec_name: 'hevc',
+      color_primaries: 'bt2020',
+      color_transfer: colour === 'hlg' ? 'arib-std-b67' : 'smpte2084',
+      color_space: 'bt2020nc',
+    });
     const before = await sha(path.join(base, relPath));
 
     const rendition = await produceCompatibilityRendition(deps(base), { relPath, fileSize: 1 });
@@ -136,12 +153,16 @@ describe('produceCompatibilityRendition — ffmpeg réel (#11261)', () => {
     expect(await sha(path.join(base, relPath))).toBe(before);
     expect(await moovBeforeMdat(path.join(base, rendition?.url ?? ''))).toBe(true);
   }, 120_000);
+});
 
+describeWithFfmpegCapabilities('produceCompatibilityRendition — ffmpeg réel, base (#11261)', FFMPEG_BASE_REQUIREMENT, () => {
   it('une vidéo HEVC SDR rend un H.264 BT.709, sans mappage tonal', async () => {
     const { base, relPath } = await video({ codec: 'hevc' });
+    expect(probe(path.join(base, relPath))).toMatchObject({ codec_name: 'hevc', color_transfer: 'bt709' });
 
     const rendition = await produceCompatibilityRendition(deps(base), { relPath, fileSize: 1 });
 
+    expect(rendition).not.toBeNull();
     expect(probe(path.join(base, rendition?.url ?? ''))).toMatchObject({ codec_name: 'h264', pix_fmt: 'yuv420p', color_transfer: 'bt709' });
   }, 120_000);
 
@@ -150,17 +171,20 @@ describe('produceCompatibilityRendition — ffmpeg réel (#11261)', () => {
 
     const rendition = await produceCompatibilityRendition(deps(base), { relPath, fileSize: 1 });
 
+    expect(rendition).not.toBeNull();
     expect([rendition?.width, rendition?.height]).toEqual([1920, 1080]);
   }, 120_000);
 
   it('une vidéo H.264 n’a AUCUN rendu', async () => {
     const { base, relPath } = await video({ codec: 'h264' });
+    expect(probe(path.join(base, relPath))).toMatchObject({ codec_name: 'h264' });
 
     expect(await produceCompatibilityRendition(deps(base), { relPath, fileSize: 1 })).toBeNull();
   }, 60_000);
 
   it('drapeau éteint (production tant que S2 n’a pas chiffré le CPU) ⇒ aucun rendu', async () => {
     const { base, relPath } = await video({ codec: 'hevc' });
+    expect(probe(path.join(base, relPath))).toMatchObject({ codec_name: 'hevc' });
     process.env.VIDEO_COMPAT_RENDITION = 'false';
 
     expect(await produceCompatibilityRendition(deps(base), { relPath, fileSize: 1 })).toBeNull();
@@ -168,6 +192,9 @@ describe('produceCompatibilityRendition — ffmpeg réel (#11261)', () => {
 
   it('sans `zscale` dans ffmpeg, une source HDR n’a PAS de rendu (jamais un rendu délavé)', async () => {
     const { base, relPath } = await video({ codec: 'hevc', colour: 'hlg' });
+    // `hasFilter: false` ne prouve rien si la source n’est pas HDR : le
+    // mappage n’est alors pas demandé et un rendu SDR serait légitime.
+    expect(probe(path.join(base, relPath))).toMatchObject({ codec_name: 'hevc', color_transfer: 'arib-std-b67' });
 
     const rendition = await produceCompatibilityRendition({ ...deps(base), hasFilter: async () => false }, { relPath, fileSize: 1 });
 
@@ -175,9 +202,12 @@ describe('produceCompatibilityRendition — ffmpeg réel (#11261)', () => {
   }, 60_000);
 });
 
-describe('la fabrique des rendus porte le rendu H.264 à côté de l’original (#11261)', () => {
+describeWithFfmpegCapabilities('la fabrique des rendus porte le rendu H.264 à côté de l’original (#11261)', FFMPEG_HDR_REQUIREMENT, () => {
   it('une vidéo HEVC garde son original servi, et gagne `renditions`', async () => {
     const { base, relPath } = await video({ codec: 'hevc', colour: 'hlg' });
+    // La fabrique rend via `produceCompatibilityRendition`, qui sonde le
+    // fichier : la fixture doit prouver qu’elle est HLG avant tout appel.
+    expect(probe(path.join(base, relPath))).toMatchObject({ codec_name: 'hevc', color_transfer: 'arib-std-b67' });
     const metadataManager = {
       generateThumbnail: async () => null,
       generateImageVariants: async () => [],
