@@ -443,7 +443,10 @@ describe('#14924 — course rituel ↔ baisse : un Sang qui tombe pendant l’é
     app.prisma.relationFeatureSetting.upsert = async (args: unknown) => {
       if (!blocked) {
         blocked = true;
-        app.prisma.user.findFirst = jest.fn(async () => ({ id: AUTRE, blockedUserIds: [MOI] })) as never;
+        // Le blocage est posé dans l'état du double de stockage, pas en
+        // remplaçant la requête d'`isBlockedBetween` : la relecture passe
+        // par le vrai `user.findFirst` du double.
+        app.users.get(AUTRE)!.blockedUserIds = [MOI];
       }
       return upsert(args);
     };
